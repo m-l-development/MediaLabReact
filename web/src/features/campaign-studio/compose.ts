@@ -94,8 +94,19 @@ export function makePage(choice: Choice, f: Format, o: { groupId: string; event:
 
 // ---------- ny kampanje: én mal, antall sider og layout per side ----------
 
-/** Standard layout per side for en mal (malens egen komposisjon først når malen har en). */
-export const defaultsFor = (p: TplPick | null, n: number): string[] => defaultSequence(n, !!p?.doc)
+/**
+ * Malens egen komposisjon tilbys bare når malens sideforhold ligger nær formatet (±12 %): et A4-oppsett tvunget inn i et
+ * kvadrat gir overlappende tekst og bilder. Ellers brukes layoutene i malens identitet (samme farger, fonter og grafikk).
+ */
+export function ownFits(p: Pick<TplPick, 'doc'> | null | undefined, f: Pick<Format, 'w' | 'h'> | null | undefined): boolean {
+  if (!p?.doc || !f) return false
+  const a = p.doc.w / p.doc.h
+  const b = f.w / f.h
+  return Math.abs(a / b - 1) <= 0.12
+}
+
+/** Standard layout per side for en mal (malens egen komposisjon først når den passer formatet). */
+export const defaultsFor = (p: TplPick | null, n: number, f?: Pick<Format, 'w' | 'h'> | null): string[] => defaultSequence(n, f === undefined ? !!p?.doc : ownFits(p, f))
 
 /** Gruppen og sidene en plan gir (brukes både til forhåndsvisningen og til å opprette). */
 export function planPages(p: TplPick, layouts: readonly string[], f: Format, e: EventInfo): { groups: Group[]; pages: Page[] } {

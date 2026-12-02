@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
-import { choiceFor, choiceKey, fmtByKey, groupFor, pickKey, pickOfGroup, type Choice, type TplPick } from './compose'
+import { choiceFor, choiceKey, fmtByKey, groupFor, ownFits, pickKey, pickOfGroup, type Choice, type TplPick } from './compose'
 import type { CampaignController } from './controller'
 import { builtinTheme } from './derive-theme'
 import { capacity, FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
@@ -110,7 +110,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       return { key, choice, name, theme, desc, fit, warn: r.unplaced.length > 0, doc: r.doc, result: r }
     }
     /** Alle layoutene i en mals identitet (malens egen komposisjon først), filtrert på funksjon. */
-    const forPick = (p: TplPick, g: Group | null) => [...(p.doc ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
+    const forPick = (p: TplPick, g: Group | null) => [...(ownFits(p, fmt) ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
       .filter((id) => !fn || hasFn(id, fn))
       .map((id) => make(choiceFor(p, id), layoutName(tx, id), p.ref.name, id === TPL_LAYOUT ? tx('Malens egen komposisjon, tilpasset formatet.') : (layoutById(id)?.desc ?? ''), g, p.theme, id === TPL_LAYOUT ? undefined : capacity(layoutById(id) as NonNullable<ReturnType<typeof layoutById>>, fmt)))
     let out: (Opt | null)[] = []

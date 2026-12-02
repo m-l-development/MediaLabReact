@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
-import { choiceFor, defaultsFor, fmtByKey, makePage, pickKey, planPages, type TplPick } from './compose'
+import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickKey, planPages, type TplPick } from './compose'
 import type { CampaignController } from './controller'
 import { FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
 import { MAX_PAGES, type EventInfo } from './model'
@@ -49,9 +49,9 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
     }
   }, [tpl])
   const fmt = fmtByKey(fmtK)
-  const defaults = defaultsFor(tpl, total)
+  const defaults = defaultsFor(tpl, total, fmt)
   const layouts = defaults.map((d, i) => picks[i] ?? d)
-  const ids = useMemo(() => [...(tpl?.doc ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)], [tpl])
+  const ids = useMemo(() => [...(ownFits(tpl, fmt) ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)], [tpl, fmt])
   // én forhåndsvisning per layout i malens identitet (samme byggefunksjon som sidene som opprettes)
   const docs = useMemo(() => {
     void tick
