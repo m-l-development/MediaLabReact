@@ -991,6 +991,8 @@ export const EN = {
   'Snu': 'Invert',
   'Velg 2–5 bilder av samme motiv med ulik eksponering (Shift-klikk).': 'Select 2–5 images of the same scene with different exposures (Shift-click).',
   'Ny mal …': 'New template …',
+  'Forslag …': 'Suggestions …',
+  'Få 3–5 forslag til maler ut fra anledning, format og stil': 'Get 3–5 template suggestions based on occasion, format and style',
   'Velg en ferdig mal i «Ny mal …» (alle maler, kategorier, søk og farger), eller start med en tom side.': 'Choose a ready-made template in “New template …” (all templates, categories, search and colours), or start with a blank page.',
   'Ny mal': 'New template',
   'Velg hvordan den nye malen skal starte.': 'Choose how the new template should start.',

@@ -23,6 +23,7 @@ import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
 import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
+import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdStore, PdStored } from './repo'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
@@ -443,6 +444,27 @@ export class PhotoController {
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
     this.openDoc(out, null, true)
+  }
+
+  /** Designforslag (L8) fra startsiden: nytt prosjekt fra forslaget (ferdig kopi med format, farger og fonter). */
+  createSuggested(d: PdDoc): void {
+    const now = this.now()
+    const out: PdDoc = { ...d, created: now, updated: now }
+    const pc = this.s.projCat
+    if (pc && this.s.cats.includes(pc)) out.cat = pc
+    this.dropMedia()
+    this.openDoc(out, null, true)
+  }
+
+  /** Designforslag i editoren: «Bruk hele forslaget» bytter innholdet (samme prosjekt), som ett angresteg. */
+  applySuggestion(next: PdDoc): void {
+    this.setDoc((d) => replaceWith(d, next))
+    this.set({ sel: null, multi: [], zoom: 1 })
+  }
+
+  /** Designforslag i editoren: «Bare fonter» (overskrift/brødtekst etter tekststørrelse), som ett angresteg. */
+  applySuggestedFonts(f: FontPair): void {
+    this.setDoc((d) => applyFonts(d, f))
   }
 
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
