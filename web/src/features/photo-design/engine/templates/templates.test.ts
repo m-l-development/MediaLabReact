@@ -8,10 +8,10 @@ import { LIB_CATS, loadLibrary } from '.'
 const cat = (katalog as { photo: { id: string; name: string; cat: string; format: string; spec: Record<string, string> }[] }).photo
 
 describe('ferdige Photo Design-maler fra designsamlingen (fase 5)', () => {
-  it('alle 120 (100 fra materialet + 20 i malbølge 1), med nummer, navn, kategori og format fra katalogen', async () => {
+  it('alle 165 (100 fra materialet + 20 i malbølge 1 + 45 i malbølge 2), med nummer, navn, kategori og format fra katalogen', async () => {
     const lib = await loadLibrary()
-    expect(lib).toHaveLength(120)
-    expect(new Set(lib.map((t) => t.id)).size).toBe(120)
+    expect(lib).toHaveLength(165)
+    expect(new Set(lib.map((t) => t.id)).size).toBe(165)
     for (const t of lib) {
       const m = cat.find((x) => x.id === t.id)
       expect(m, t.id).toBeTruthy()
@@ -21,7 +21,7 @@ describe('ferdige Photo Design-maler fra designsamlingen (fase 5)', () => {
       const wh = /(\d+)×(\d+)/.exec(m?.format ?? '')
       expect([t.doc.w, t.doc.h], t.id).toEqual([Number(wh?.[1]), Number(wh?.[2])])
     }
-    for (const k of LIB_CATS) expect(lib.filter((t) => t.cat === k && !t.id.startsWith('P1-'))).toHaveLength(20)
+    for (const k of LIB_CATS.slice(0, 5)) expect(lib.filter((t) => t.cat === k && !/^P\d-/.test(t.id))).toHaveLength(20)
   })
   it('ekte lag (ikke flate bilder), tomme bildefelt, og prosjektformatet godtar dem uendret', async () => {
     for (const t of await loadLibrary()) {
@@ -66,7 +66,7 @@ describe('malbølge 1 (P1-01–20): nye formater og kategorier', () => {
   it('20 maler fordelt på alle kategoriene, i formatene fra FORMATS, med norske tekster innenfor flaten', async () => {
     const p1 = (await loadLibrary()).filter((t) => t.id.startsWith('P1-'))
     expect(p1.map((t) => t.id)).toEqual(Array.from({ length: 20 }, (_, i) => `P1-${String(i + 1).padStart(2, '0')}`))
-    expect(new Set(p1.map((t) => t.cat))).toEqual(new Set(LIB_CATS))
+    expect(new Set(p1.map((t) => t.cat))).toEqual(new Set(LIB_CATS.slice(0, 5)))
     // de nye formatene er tatt i bruk (A5, diplom, kirkeskjerm, presentasjon, nyhetsbrev, Facebook-arrangement, kanalbanner, TikTok)
     for (const k of ['inv-a5', 'flyer-a5', 'prog-a5', 'diploma', 'screen', 'pres', 'newsletter', 'fbevent', 'ytbanner', 'tiktok']) {
       const f = FORMATS.find((x) => x.k === k)
@@ -89,5 +89,44 @@ describe('malbølge 1 (P1-01–20): nye formater og kategorier', () => {
         for (const line of String(l.text).split('\n')) expect(line, t.id).not.toMatch(/^\s*\d+\.\s/)
       }
     }
+  })
+})
+
+describe('malbølge 2 (P2-01–45): høytider, kirkeåret og menighetsliv', () => {
+  it('45 maler i anledningskategoriene og innholdskategoriene, mange formater, norske tekster innenfor flaten', async () => {
+    const p2 = (await loadLibrary()).filter((t) => t.id.startsWith('P2-'))
+    expect(p2.map((t) => t.id)).toEqual(Array.from({ length: 45 }, (_, i) => `P2-${String(i + 1).padStart(2, '0')}`))
+    // alle fire anledningskategoriene er i bruk, og menighetsaktivitetene står i innholdskategoriene
+    for (const k of LIB_CATS.slice(5)) expect(p2.filter((t) => t.cat === k).length, k).toBeGreaterThanOrEqual(5)
+    expect(p2.filter((t) => (LIB_CATS.slice(0, 5) as readonly string[]).includes(t.cat)).length).toBeGreaterThanOrEqual(8)
+    // innholdstypen for designforslagene står i katalogen («Innhold») for malene i anledningskategoriene
+    for (const t of p2) {
+      const inn = cat.find((x) => x.id === t.id)?.spec.Innhold
+      expect(LIB_CATS.slice(0, 5), t.id).toContain(inn)
+    }
+    // mange formater, ikke bare skalert: kvadrat, 4:5, story, 16:9, kirkeskjerm, A4, A3, A5 (invitasjon, program, flygeblad), Facebook
+    for (const k of ['sq', 'p45', 'story', 'wide', 'screen', 'a4', 'a3', 'inv-a5', 'prog-a5', 'flyer-a5', 'fbevent']) {
+      const f = FORMATS.find((x) => x.k === k)
+      expect(p2.some((t) => t.format.startsWith(`${f?.l} · `) && t.doc.w === f?.w && t.doc.h === f?.h), k).toBe(true)
+    }
+    for (const t of p2) {
+      const texts = t.doc.layers.filter((l): l is TextLayer => l.type === 'text')
+      expect(texts.length, t.id).toBeGreaterThanOrEqual(2)
+      for (const l of texts) {
+        const b = textBox(l)
+        const m = Math.abs(l.rot || 0) > 1 ? 60 : 2
+        expect(l.x, `${t.id}: ${l.text}`).toBeGreaterThan(t.doc.w * 0.05)
+        expect(l.x, `${t.id}: ${l.text}`).toBeLessThan(t.doc.w * 0.95)
+        expect(l.y - b.h / 2, `${t.id}: ${l.text}`).toBeGreaterThanOrEqual(-m)
+        expect(l.y + b.h / 2, `${t.id}: ${l.text}`).toBeLessThanOrEqual(t.doc.h + m)
+        expect(String(l.text).trim(), t.id).not.toMatch(/^$|lorem|ipsum|your text|title here/i)
+        for (const line of String(l.text).split('\n')) expect(line, t.id).not.toMatch(/^\s*\d+\.\s/)
+      }
+    }
+  })
+  it('søk på anledningen finner malene (navnet har høytiden eller handlingen)', async () => {
+    const p2 = (await loadLibrary()).filter((t) => t.id.startsWith('P2-'))
+    const find = (q: string) => p2.filter((t) => `${t.name} ${t.id} ${t.cat}`.toLowerCase().includes(q.toLowerCase())).map((t) => t.id)
+    for (const q of ['advent', 'lucia', 'julaften', 'nyttår', 'helligtrekonger', 'fastelavn', 'askeonsdag', 'fastetiden', 'palmesøndag', 'skjærtorsdag', 'langfredag', 'påskeaften', 'påskedag', 'himmelfart', 'pinse', 'treenighet', 'allehelgen', 'reformasjon', 'dåp', 'bryllup', 'gravferd', 'konfirmasjon', 'bibelgruppe', 'bønnemøte', 'lovsang', 'leir', 'konferanse', 'misjon', 'diakoni', 'påmelding', 'jubileum', 'søndagsskole']) expect(find(q).length, q).toBeGreaterThan(0)
   })
 })
