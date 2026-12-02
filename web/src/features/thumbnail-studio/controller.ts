@@ -12,6 +12,8 @@ import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
+import { extOf, type ExportType } from '../../shared/export/encode'
+import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
 import { legacyClear, thumbTextStyle } from './engine/styled'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -102,7 +104,7 @@ export interface State {
   maskEdit: { id: string; image: HTMLCanvasElement; mask: Uint8ClampedArray; busy: boolean } | null
   exp: boolean
   expRes: '1080' | '4k'
-  expFmt: 'png' | 'jpg'
+  expFmt: 'png' | 'jpg' | 'webp' | 'tiff'
   expT: boolean
   expBusy: boolean
   expSize: number | null
@@ -2360,10 +2362,38 @@ export class ThumbController {
     void this.calcSize()
   }
 
-  private expKey(): { key: string; scale: number; type: string; transparent: boolean } {
+  private expKey(): { key: string; scale: number; type: ExportType; transparent: boolean } {
     const S = this.s
-    const transparent = S.expT && S.expFmt === 'png'
-    return { key: `${S.expRes}|${S.expFmt}|${transparent ? 1 : 0}`, scale: S.expRes === '4k' ? 2 : 1, type: S.expFmt === 'jpg' ? 'image/jpeg' : 'image/png', transparent }
+    // gjennomsiktig bakgrunn: alle formater med alfa (PNG, WebP, TIFF), ikke JPG
+    const transparent = S.expT && S.expFmt !== 'jpg'
+    return { key: `${S.expRes}|${S.expFmt}|${transparent ? 1 : 0}`, scale: S.expRes === '4k' ? 2 : 1, type: S.expFmt === 'jpg' ? 'jpeg' : S.expFmt, transparent }
+  }
+
+  /**
+   * Bildelag som må forstørres mye i valgt oppløsning (kildebildet har for få bildepunkter): de gir et varsel i
+   * eksportvinduet, men eksporten stoppes ikke. Samme utsnitt og skalering som tegningen (drawFit i engine/render.ts).
+   */
+  lowRes(): LowResItem[] {
+    const doc = this.s.doc
+    if (!doc) return []
+    const scale = this.s.expRes === '4k' ? 2 : 1
+    const cl = (v: number | undefined) => Math.max(0, Math.min(0.95, +(v ?? 0) || 0))
+    const items: LowResItem[] = []
+    for (const l of doc.layers) {
+      if (l.type !== 'image' || l.hidden || !(l.op > 0) || !l.src) continue
+      if (l.x >= W || l.y >= H || l.x + l.w <= 0 || l.y + l.h <= 0) continue
+      const e = this.d.images.get(l.src)
+      const nw = e?.img.naturalWidth ?? 0
+      const nh = e?.img.naturalHeight ?? 0
+      if (!nw || !nh) continue
+      const left = cl(l.cL)
+      const top = cl(l.cT)
+      const right = Math.min(cl(l.cR), 0.95 - left)
+      const bottom = Math.min(cl(l.cB), 0.95 - top)
+      const f = upscale(nw * (1 - left - right), nh * (1 - top - bottom), l.w, l.h, scale, l.fit, l.zoom)
+      items.push({ name: l.name || (l.role === 'person' ? 'Person' : 'Bilde'), factor: f })
+    }
+    return lowResLayers(items)
   }
 
   async calcSize(): Promise<void> {
@@ -2383,18 +2413,20 @@ export class ThumbController {
   }
 
   /** Bildet i valgt oppløsning og format (gjenbruker det som ble laget for størrelsen). */
-  async exportBlob(): Promise<Blob> {
+  async exportBlob(o: { signal?: AbortSignal; onProgress?: (p: number) => void } = {}): Promise<Blob> {
     const S = this.s
     if (!S.doc) throw new Error('doc')
     const k = this.expKey()
-    const b = this.expCache && this.expCache.key === k.key && this.expCache.doc === S.doc ? this.expCache.b : await this.d.renderer.exportBlob(S.doc, k.scale, k.type, { transparent: k.transparent })
+    const b = this.expCache && this.expCache.key === k.key && this.expCache.doc === S.doc ? this.expCache.b : await this.d.renderer.exportBlob(S.doc, k.scale, k.type, { transparent: k.transparent, ...o })
     if (!b) throw new Error('blob')
     return b
   }
 
-  exportName(): string {
+  /** Filnavnet; med filen får navnet endelsen filen faktisk har (PNG når nettleseren ikke kan lage WebP). */
+  exportName(b?: Blob): string {
     const S = this.s
-    return `${slug(S.tplName || this.cat()?.name || '')}-${S.expRes === '4k' ? '4k' : '1080p'}.${S.expFmt}`
+    const ext = b ? extOf(b, S.expFmt) : S.expFmt
+    return `${slug(S.tplName || this.cat()?.name || '')}-${S.expRes === '4k' ? '4k' : '1080p'}.${ext}`
   }
 
   setExpBusy(v: boolean): void {

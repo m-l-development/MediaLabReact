@@ -77,6 +77,7 @@ export function NewDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }
 export function ExportDialog({ c, S, tx, onDownload, onCopy, onSaveMedia, sendTo = [], onSendChurch }: { c: ThumbController; S: State; tx: Tx; onDownload: () => void; onCopy: () => void; onSaveMedia: (to?: ToolId) => void; sendTo?: { id: ToolId; label: string }[]; onSendChurch?: (() => void) | undefined }) {
   const en = useLang() === 'en'
   const tooBig = S.expSize != null && S.expSize > 2 * 1024 * 1024
+  const low = c.lowRes()
   return (
     <Modal label={tx('Eksporter')} onClose={() => c.closeExport()} wide="md">
       <span className={s.modalTitle}>{tx('Eksporter thumbnail')}</span>
@@ -92,9 +93,11 @@ export function ExportDialog({ c, S, tx, onDownload, onCopy, onSaveMedia, sendTo
         <div className={s.segLg}>
           <button type="button" aria-pressed={S.expFmt === 'png'} onClick={() => c.setExport({ expFmt: 'png' })}>PNG</button>
           <button type="button" aria-pressed={S.expFmt === 'jpg'} onClick={() => c.setExport({ expFmt: 'jpg' })}>JPG</button>
+          <button type="button" aria-pressed={S.expFmt === 'webp'} data-ts-exp-fmt="webp" onClick={() => c.setExport({ expFmt: 'webp' })}>WebP</button>
+          <button type="button" aria-pressed={S.expFmt === 'tiff'} data-ts-exp-fmt="tiff" onClick={() => c.setExport({ expFmt: 'tiff' })}>TIFF</button>
         </div>
       </div>
-      {S.expFmt === 'png' && (
+      {S.expFmt !== 'jpg' && (
         <label className={s.checkTop}>
           <input type="checkbox" checked={S.expT} onChange={(e) => c.setExport({ expT: e.target.checked })} />
           <span><span>{tx('Gjennomsiktig bakgrunn')}</span><span className={s.dimSm}>{tx('Bakgrunn og vignett tas bort. Bare lagene blir med.')}</span></span>
@@ -102,29 +105,37 @@ export function ExportDialog({ c, S, tx, onDownload, onCopy, onSaveMedia, sendTo
       )}
       <div className={s.advice}>
         <span className={s.eyebrowSm}>{tx('Hva passer best?')}</span>
-        {([['YouTube', 'JPG i 1080p. Liten fil, og alltid under grensen på 2 MB.'], ['Appen og nettsiden', 'PNG i 1080p. Skarpest tekst og logoer.'], ['Gjennomsiktig bakgrunn', 'Bare PNG. Bruk det når bildet skal ligge oppå en video eller et annet bilde.'], ['Storskjerm og trykk', 'PNG i 4K. Størst fil og mest detaljer.']] as [Phrase, Phrase][]).map(([a, b]) => (
+        {([['YouTube', 'JPG i 1080p. Liten fil, og alltid under grensen på 2 MB.'], ['Appen og nettsiden', 'PNG i 1080p. Skarpest tekst og logoer.'], ['Gjennomsiktig bakgrunn', 'PNG, WebP eller TIFF (ikke JPG). Bruk det når bildet skal ligge oppå en video eller et annet bilde.'], ['Storskjerm og trykk', 'PNG i 4K. Størst fil og mest detaljer.'], ['WebP og TIFF', 'WebP gir små filer til nettsider. TIFF har full kvalitet til trykk og videre redigering, men er en stor fil.']] as [Phrase, Phrase][]).map(([a, b]) => (
           <div key={a}><b>{tx(a)}</b><span>{tx(b)}</span></div>
         ))}
       </div>
       <div className={s.ctrl}>
+        {low.length > 0 && (
+          <span className={s.note} data-ts-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: S.expRes === '4k' ? '4K' : '1080p' })}</span>
+        )}
         <span className={s.sizeText}>{S.expSize == null ? tx('Beregner filstørrelse …') : tx('Filstørrelse: {size}', { size: mb(S.expSize, en) })}</span>
         {tooBig && (
           <div className={s.warnRow}>
             <span>{tx('Filen er over 2 MB. Det er for stort for YouTube, men fungerer fint i appen.')}</span>
             {!(S.expFmt === 'jpg' && S.expRes === '1080') && (
-              <button type="button" className={s.btnOn} onClick={() => c.setExport(S.expFmt === 'png' ? { expFmt: 'jpg' } : { expRes: '1080' })}>{tx(S.expFmt === 'png' ? 'Bytt til JPG' : 'Bytt til 1080p')}</button>
+              <button type="button" className={s.btnOn} onClick={() => c.setExport(S.expFmt !== 'jpg' ? { expFmt: 'jpg' } : { expRes: '1080' })}>{tx(S.expFmt !== 'jpg' ? 'Bytt til JPG' : 'Bytt til 1080p')}</button>
             )}
           </div>
         )}
       </div>
       <div className={s.modalFootRight}>
         <button type="button" className={s.textBtn} onClick={() => c.closeExport()}>{tx('Avbryt')}</button>
-        <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={onCopy}>{tx('Kopier')}</button>
-        <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={() => onSaveMedia()}>{tx('Lagre i Dine medier')}</button>
-        {/* «Bruk i …» (SHR-02): lagres i Dine medier og åpnes i det andre verktøyet */}
-        {sendTo.map((x) => <button key={x.id} type="button" className={s.pillSm} disabled={S.expBusy} onClick={() => onSaveMedia(x.id)}>{x.label}</button>)}
-        {/* Menighetsbruker: plakaten sendes til menighetens innboks */}
-        {onSendChurch && <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={onSendChurch} data-ch-send-church="">{tx('Send til menighet')}</button>}
+        {/* TIFF kan bare lastes ned (nettleserne kan ikke vise TIFF i utklippstavlen, Dine medier eller andre verktøy) */}
+        {S.expFmt !== 'tiff' && (
+          <>
+            <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={onCopy}>{tx('Kopier')}</button>
+            <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={() => onSaveMedia()}>{tx('Lagre i Dine medier')}</button>
+            {/* «Bruk i …» (SHR-02): lagres i Dine medier og åpnes i det andre verktøyet */}
+            {sendTo.map((x) => <button key={x.id} type="button" className={s.pillSm} disabled={S.expBusy} onClick={() => onSaveMedia(x.id)}>{x.label}</button>)}
+            {/* Menighetsbruker: plakaten sendes til menighetens innboks */}
+            {onSendChurch && <button type="button" className={s.pillSm} disabled={S.expBusy} onClick={onSendChurch} data-ch-send-church="">{tx('Send til menighet')}</button>}
+          </>
+        )}
         <button type="button" className={s.pillPrimary} disabled={S.expBusy} onClick={onDownload}>
           {S.expBusy ? tx('Lager bildet …') : S.expSize != null ? `${tx('Last ned')} · ${mb(S.expSize, en)}` : tx('Last ned')}
         </button>
