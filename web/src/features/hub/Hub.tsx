@@ -15,7 +15,7 @@ import styles from './Hub.module.css'
 
 type Folder = 'some' | 'tools' | null
 /** Verktøyene i hver mappe (samme som kortene under). */
-const FOLDER_TOOLS: Record<'some' | 'tools', ToolId[]> = { some: ['motion-design', 'photo-design'], tools: ['isolate-subject', 'mockups'] }
+const FOLDER_TOOLS: Record<'some' | 'tools', ToolId[]> = { some: ['motion-design', 'photo-design', 'campaign-studio'], tools: ['isolate-subject', 'mockups'] }
 
 /** `#some` og `#tools` åpner mappene direkte, som på dagens forside (HUB-01). */
 function readFolder(): Folder {
@@ -114,7 +114,7 @@ export function Hub({ me }: { me: Me | null }) {
         <div className={styles.grid}>
           <ToolCard id="loop-studio" label={t('group.video')} />
           <ToolCard id="thumbnail-studio" label={t('group.image')} />
-          <FolderCard label={t('group.some')} title="SoMe" desc={t('folder.some.desc')} count={2} onOpen={() => openFolder('some')} />
+          <FolderCard label={t('group.some')} title="SoMe" desc={t('folder.some.desc')} count={3} onOpen={() => openFolder('some')} />
           <FolderCard label={t('hub.folderLabel')} title="Tools" desc={t('folder.tools.desc')} count={2} onOpen={() => openFolder('tools')} />
         </div>
       )}
@@ -123,6 +123,7 @@ export function Hub({ me }: { me: Me | null }) {
         <div className={styles.grid}>
           <ToolCard id="motion-design" label={t('group.video')} />
           <ToolCard id="photo-design" label={t('group.image')} />
+          <ToolCard id="campaign-studio" label={t('group.image')} />
         </div>
       )}
 

@@ -179,17 +179,30 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
   }, [c, repo, userId, assets])
 
   // innebygd: tilbake til startsiden = verten tar over; ved avmontering frigjøres alt som når verktøyet lukkes
+  // (bare etter at editoren har vært åpen: rett etter start står kontrolleren på startsiden før verten åpner en side)
   const onHome = embedded?.onHome
+  const wasEdit = useRef(false)
   useEffect(() => {
-    if (onHome && S.ready && S.view === 'home') onHome()
+    if (S.view === 'edit') wasEdit.current = true
+    else if (onHome && S.ready && wasEdit.current) {
+      wasEdit.current = false
+      onHome()
+    }
   }, [onHome, S.ready, S.view])
+  // frigjøres først når komponenten virkelig er borte (StrictMode i utvikling monterer, rydder og monterer på nytt)
+  const mounted = useRef(false)
   useEffect(() => {
     if (!embedded) return
+    mounted.current = true
     return () => {
-      c.dispose()
-      parts.cutout.dispose()
-      parts.filler.dispose()
-      clearFxCache()
+      mounted.current = false
+      setTimeout(() => {
+        if (mounted.current) return
+        c.dispose()
+        parts.cutout.dispose()
+        parts.filler.dispose()
+        clearFxCache()
+      }, 0)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c, parts])

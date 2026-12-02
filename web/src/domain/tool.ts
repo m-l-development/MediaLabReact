@@ -1,5 +1,5 @@
 /**
- * Verktøyene i Media Lab. SoMe er en mappe på dashboardet med Motion Design og Photo Design;
+ * Verktøyene i Media Lab. SoMe er en mappe på dashboardet med Motion Design, Photo Design og Campaign Studio;
  * Tools er en mappe med Isolate Subject og Mockups (som i dagens app, HUB-01).
  */
 export const TOOL_IDS = [
@@ -7,6 +7,7 @@ export const TOOL_IDS = [
   'thumbnail-studio',
   'motion-design',
   'photo-design',
+  'campaign-studio',
   'isolate-subject',
   'mockups',
 ] as const
@@ -23,6 +24,7 @@ export const TOOL_GROUP: Record<ToolId, ToolGroup> = {
   'thumbnail-studio': 'image',
   'motion-design': 'some',
   'photo-design': 'some',
+  'campaign-studio': 'some',
   'isolate-subject': 'tools',
   mockups: 'tools',
 }
@@ -33,6 +35,7 @@ export const LEGACY_PATH: Record<ToolId, string> = {
   'thumbnail-studio': '/thumbnailstudio',
   'motion-design': '/motiondesign',
   'photo-design': '/photodesign',
+  'campaign-studio': '/campaignstudio',
   'isolate-subject': '/isolate',
   mockups: '/mockup',
 }

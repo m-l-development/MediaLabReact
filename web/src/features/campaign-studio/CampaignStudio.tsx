@@ -1,0 +1,525 @@
+'use no memo'
+// Komponentene leser fra kontrollerne (c.s, photo.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ToolProps } from '../../app/tools'
+import { useWorkspace } from '../../app/workspace-factory'
+import { useStore } from '../../shared/lib/store'
+import { ZipWriter } from '../../shared/lib/zip'
+import { TemplatePicker } from '../../shared/templates/TemplatePicker'
+import { docFonts, render } from '../photo-design/engine/render'
+import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
+import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import type { PhotoController } from '../photo-design/controller'
+import PhotoWorkspace from '../photo-design/PhotoWorkspace'
+import { CampaignController, type CState } from './controller'
+import { EMPTY_EVENT, EVENT_KEYS, formatOf, type EventInfo, type EventKey, type Page } from './model'
+import { useTx, type Phrase, type Tx } from './texts'
+import s from './CampaignStudio.module.css'
+
+const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
+
+function download(b: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(b)
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href)
+    a.remove()
+  }, 4000)
+}
+
+/** Liten forhåndsvisning av et Photo-dokument (maler og sider uten skisse); bildefeltene vises som plassholdere. */
+function DocPreview({ doc, max = 180, label }: { doc: PdDoc; max?: number; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    let live = true
+    const draw = () => {
+      if (!live) return
+      const z = Math.min(max / doc.w, max / doc.h)
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      c.width = Math.max(1, Math.round(doc.w * z * dpr))
+      c.height = Math.max(1, Math.round(doc.h * z * dpr))
+      c.style.width = `${Math.round(doc.w * z)}px`
+      c.style.height = `${Math.round(doc.h * z)}px`
+      const g = c.getContext('2d')
+      if (g) render(g, doc, z * dpr, { media: new Map(), masks: new Map() }, { phText: label })
+    }
+    draw()
+    void Promise.all([document.fonts?.ready, docFonts(doc)]).then(draw, () => undefined)
+    return () => {
+      live = false
+    }
+  }, [doc, max, label])
+  return <canvas ref={ref} aria-hidden="true" />
+}
+
+function Thumb({ p, tx, max = 180 }: { p: Page; tx: Tx; max?: number }) {
+  if (p.stored.thumb) return <img src={p.stored.thumb} alt="" style={{ maxWidth: max, maxHeight: max }} />
+  return <DocPreview doc={p.stored.doc} max={max} label={tx('Bilde')} />
+}
+
+const fmtLabel = (tx: Tx, d: Pick<PdDoc, 'w' | 'h'>) => {
+  const f = formatOf(d)
+  return f ? `${tx(f.l as Phrase)} · ${d.w} × ${d.h}` : `${d.w} × ${d.h}`
+}
+
+// ---------- dialoger ----------
+
+function Modal({ label, onClose, children, wide }: { label: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+  return (
+    <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={wide ? s.modalWide : s.modal} role="dialog" aria-modal="true" aria-label={label} data-ml-popup="">
+        <div className={s.modalHead}><h2>{label}</h2><button type="button" className={s.icon} aria-label="Lukk" onClick={onClose}>×</button></div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function EventFields({ value, onChange, tx }: { value: EventInfo; onChange: (e: EventInfo) => void; tx: Tx }) {
+  const f = (k: keyof EventInfo, label: Phrase, ph: Phrase, area = false) => (
+    <label className={s.field}>
+      <span>{tx(label)}</span>
+      {area
+        ? <textarea rows={3} value={value[k]} placeholder={tx(ph)} onChange={(e) => onChange({ ...value, [k]: e.target.value })} />
+        : <input value={value[k]} placeholder={tx(ph)} onChange={(e) => onChange({ ...value, [k]: e.target.value })} />}
+    </label>
+  )
+  return (
+    <div className={s.fields} data-cs-event="">
+      {f('title', 'Arrangement', 'F.eks. Påskekonsert')}
+      <div className={s.row2}>{f('date', 'Dato', 'F.eks. Søndag 12. april')}{f('time', 'Klokkeslett', 'F.eks. 19:00')}</div>
+      {f('place', 'Sted', 'F.eks. Kirken')}
+      {f('desc', 'Beskrivelse', 'Kort om arrangementet', true)}
+      {f('contact', 'Kontakt', 'Telefon, e-post eller nettside')}
+    </div>
+  )
+}
+
+function FormatChecks({ value, onChange, tx }: { value: string[]; onChange: (v: string[]) => void; tx: Tx }) {
+  return (
+    <div className={s.formats} role="group" aria-label={tx('Formater')}>
+      {FORMATS.map((f) => (
+        <label key={f.k} className={s.check}>
+          <input type="checkbox" checked={value.includes(f.k)} onChange={(e) => onChange(e.target.checked ? [...value, f.k] : value.filter((x) => x !== f.k))} data-cs-fmt={f.k} />
+          <span>{tx(f.l as Phrase)} <small>{f.w} × {f.h}</small></span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
+type LibItem = { id: string; name: string; desc: string; cat: string; order: number; t: LibPhoto }
+
+/** Velg en ferdig Photo-mal (samme bibliotek og forhåndsvisning som i Photo Design). */
+function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => void; onClose: () => void }) {
+  const [lib, setLib] = useState<LibPhoto[] | null>(null)
+  useEffect(() => {
+    let live = true
+    loadLibrary().then((l) => live && setLib(l), () => live && setLib([]))
+    return () => {
+      live = false
+    }
+  }, [])
+  const items = useMemo<LibItem[]>(() => (lib ?? []).map((t, i) => ({ id: t.id, name: t.name, desc: t.format, cat: t.cat, order: i, t })), [lib])
+  return (
+    <TemplatePicker title={tx('Velg mal')} lead={tx('Malen blir første side. Flere formater legger du til etterpå.')} onClose={onClose}
+      libLabel={tx('Ferdige maler')} cancelLabel={tx('Avbryt')}
+      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <DocPreview doc={x.t.doc} max={160} label={tx('Bilde')} />, onPick: (x) => onPick(x.t) }} />
+  )
+}
+
+function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
+  const [mode, setMode] = useState<'tpl' | 'blank' | 'event'>('tpl')
+  const [name, setName] = useState('')
+  const [ev, setEv] = useState<EventInfo>({ ...EMPTY_EVENT })
+  const [fmts, setFmts] = useState<string[]>(['sq', 'story'])
+  const [pick, setPick] = useState(false)
+  const close = () => c.set({ dialog: null })
+  const nm = () => name.trim() || ev.title.trim() || tx('Ny kampanje')
+  const blankDocs = () => FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: { ...blankDoc(f), name: f.l }, name: tx(f.l as Phrase) }))
+  return (
+    <Modal label={tx('Ny kampanje')} onClose={close} wide>
+      <div className={s.tabs} role="tablist">
+        {([['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement']] as const).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={mode === k} className={s.tab} onClick={() => setMode(k)} data-cs-mode={k}>{tx(l)}</button>
+        ))}
+      </div>
+      <label className={s.field}><span>{tx('Navn på kampanjen')}</span><input value={name} placeholder={tx('F.eks. Påskekonsert 2027')} onChange={(e) => setName(e.target.value)} data-cs-name="" /></label>
+      {mode === 'event' && <EventFields value={ev} onChange={setEv} tx={tx} />}
+      {mode === 'blank' && <FormatChecks value={fmts} onChange={setFmts} tx={tx} />}
+      <p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
+        {mode === 'blank'
+          ? <button type="button" className={s.primary} disabled={!fmts.length} onClick={() => void c.create(nm(), ev, blankDocs())} data-cs-create="">{tx('Opprett kampanje')}</button>
+          : <button type="button" className={s.primary} onClick={() => setPick(true)} data-cs-choose-tpl="">{tx('Velg mal …')}</button>}
+        {mode === 'event' && <button type="button" className={s.ghost} onClick={() => void c.create(nm(), ev, [])} data-cs-create-empty="">{tx('Opprett uten mal')}</button>}
+      </div>
+      {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => {
+        setPick(false)
+        void c.create(nm(), ev, [{ doc: structuredClone(t.doc), name: t.name }])
+      }} />}
+    </Modal>
+  )
+}
+
+function blankDoc(f: Format): PdDoc {
+  const now = Date.now()
+  return { id: 'p' + Math.random().toString(36).slice(2, 10), name: f.l, w: f.w, h: f.h, bg: '#ffffff', layers: [], created: now, updated: now }
+}
+
+function AddPageDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
+  const [fmts, setFmts] = useState<string[]>([])
+  const [pick, setPick] = useState(false)
+  const close = () => c.set({ dialog: null })
+  return (
+    <Modal label={tx('Legg til side')} onClose={close} wide>
+      <p className={s.note}>{tx('Tomme sider i valgte formater, eller en side fra en ferdig mal.')}</p>
+      <FormatChecks value={fmts} onChange={setFmts} tx={tx} />
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
+        <button type="button" className={s.ghost} onClick={() => setPick(true)} data-cs-add-tpl="">{tx('Fra mal …')}</button>
+        <button type="button" className={s.primary} disabled={!fmts.length} onClick={() => c.addPages(FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: blankDoc(f), name: tx(f.l as Phrase) })))} data-cs-add-blank="">{tx('Legg til tomme sider')}</button>
+      </div>
+      {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => c.addPages([{ doc: structuredClone(t.doc), name: t.name }])} />}
+    </Modal>
+  )
+}
+
+function FormatDialog({ c, tx, pageId }: { c: CampaignController; tx: Tx; pageId: string }) {
+  const p = c.page(pageId)
+  if (!p) return null
+  const d = p.stored.doc
+  return (
+    <Modal label={tx('Nytt format')} onClose={() => c.set({ dialog: null })} wide>
+      <p className={s.note}>{tx('Designet tilpasses det nye formatet (plassering, tekststørrelse og marger) som en ny side. Originalsiden endres ikke, og den nye siden kan redigeres fritt.')}</p>
+      <div className={s.fmtGrid}>
+        {FORMATS.filter((f) => !(f.w === d.w && f.h === d.h)).map((f) => (
+          <button key={f.k} type="button" className={s.fmtBtn} onClick={() => c.addFormat(pageId, f)} data-cs-to={f.k}>
+            <span className={s.fmtBox} style={{ aspectRatio: `${f.w} / ${f.h}` }} />
+            <span>{tx(f.l as Phrase)}</span><small>{f.w} × {f.h}</small>
+          </button>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
+function EventDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
+  const [ev, setEv] = useState<EventInfo>(() => ({ ...(c.s.cur?.event ?? EMPTY_EVENT) }))
+  return (
+    <Modal label={tx('Arrangementsinformasjon')} onClose={() => c.set({ dialog: null })} wide>
+      <EventFields value={ev} onChange={setEv} tx={tx} />
+      <p className={s.note}>{tx('Når du lagrer, ser du hvilke sider som påvirkes og velger selv hva som oppdateres. Tekst du har endret for hånd, er merket.')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
+        <button type="button" className={s.primary} onClick={() => c.setEvent(ev)} data-cs-event-save="">{tx('Lagre')}</button>
+      </div>
+    </Modal>
+  )
+}
+
+function UpdateDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
+  const d = S.dialog
+  const items = d?.kind === 'update' ? d.items : []
+  const [pick, setPick] = useState<Set<string>>(() => new Set(items.filter((x) => !x.edited).map((x) => `${x.pageId}:${x.layerId}`)))
+  return (
+    <Modal label={tx('Oppdatere sidene?')} onClose={() => c.applyUpdate(new Set())} wide>
+      <p className={s.note}>{tx('Velg hvilke tekster som skal få den nye informasjonen. Tekster du har endret for hånd, er ikke valgt.')}</p>
+      <ul className={s.updList} data-cs-updates="">
+        {items.map((x) => {
+          const k = `${x.pageId}:${x.layerId}`
+          return (
+            <li key={k}>
+              <label className={s.check}>
+                <input type="checkbox" checked={pick.has(k)} onChange={(e) => { const n = new Set(pick); if (e.target.checked) n.add(k); else n.delete(k); setPick(n) }} data-cs-upd={x.pageName} />
+                <span><b>{x.pageName}</b> · {tx(KEY_LABEL[x.key])}{x.edited && <em className={s.edited}> · {tx('endret for hånd')}</em>}<br /><s>{x.now}</s> → {x.next}</span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.applyUpdate(new Set())} data-cs-upd-none="">{tx('Ikke oppdater')}</button>
+        <button type="button" className={s.primary} onClick={() => c.applyUpdate(pick)} data-cs-upd-apply="">{tx('Oppdater valgte ({n})', { n: pick.size })}</button>
+      </div>
+    </Modal>
+  )
+}
+
+function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
+  const [name, setName] = useState('')
+  const vs = [...(S.cur?.versions ?? [])].reverse()
+  return (
+    <Modal label={tx('Versjoner')} onClose={() => c.set({ dialog: null })} wide>
+      <div className={s.rowEnd}>
+        <input className={s.grow} value={name} placeholder={tx('Navn på versjonen (valgfritt)')} onChange={(e) => setName(e.target.value)} data-cs-ver-name="" />
+        <button type="button" className={s.primary} onClick={() => { c.saveVersion(name); setName('') }} data-cs-ver-save="">{tx('Lagre versjon nå')}</button>
+      </div>
+      <p className={s.note}>{tx('Automatiske versjoner lagres når kampanjen åpnes og jevnlig mens du arbeider. Gjenoppretting tar vare på tilstanden før, så ingenting går tapt.')}</p>
+      <ul className={s.verList} data-cs-versions="">
+        {vs.map((v) => (
+          <li key={v.id}>
+            <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: v.pages.length })}</span>
+            <button type="button" className={s.ghost} onClick={() => c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
+          </li>
+        ))}
+        {!vs.length && <li className={s.note}>{tx('Ingen versjoner ennå.')}</li>}
+      </ul>
+    </Modal>
+  )
+}
+
+function ExportDialog({ c, tx, S, run }: { c: CampaignController; tx: Tx; S: CState; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
+  const pages = S.cur?.pages ?? []
+  const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
+  const [fmt, setFmt] = useState<'png' | 'jpg' | 'pdf'>('png')
+  const [scale, setScale] = useState<1 | 2>(1)
+  const byFmt = useMemo(() => {
+    const m = new Map<string, string[]>()
+    for (const p of pages) {
+      const k = fmtLabel(tx, p.stored.doc)
+      m.set(k, [...(m.get(k) ?? []), p.id])
+    }
+    return [...m.entries()]
+  }, [pages, tx])
+  return (
+    <Modal label={tx('Eksporter kampanjen')} onClose={() => c.set({ dialog: null })} wide>
+      <div className={s.rowWrap}>
+        <button type="button" className={s.chip} onClick={() => setIds(pages.map((p) => p.id))}>{tx('Alle sider')}</button>
+        {byFmt.map(([k, v]) => <button key={k} type="button" className={s.chip} onClick={() => setIds(v)} data-cs-exp-fmt={k}>{tx('Alle i {f}', { f: k })}</button>)}
+      </div>
+      <ul className={s.updList}>
+        {pages.map((p) => (
+          <li key={p.id}><label className={s.check}><input type="checkbox" checked={ids.includes(p.id)} onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((x) => x !== p.id))} /><span>{p.name} <small>{fmtLabel(tx, p.stored.doc)}</small></span></label></li>
+        ))}
+      </ul>
+      <div className={s.rowWrap}>
+        {(['png', 'jpg', 'pdf'] as const).map((f) => <button key={f} type="button" className={s.chip} aria-pressed={fmt === f} onClick={() => setFmt(f)} data-cs-exp={f}>{f.toUpperCase()}</button>)}
+        {fmt !== 'pdf' && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
+      </div>
+      <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
+        <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => run(pages.filter((p) => ids.includes(p.id)).map((p) => p.id), fmt, scale)} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Kobling av valgt tekstlag i editoren til et felt i arrangementsinformasjonen. */
+function BindBox({ c, photo, tx, page }: { c: CampaignController; photo: PhotoController; tx: Tx; page: Page }) {
+  const P = useStore(photo.state)
+  const L = P.doc?.layers.find((x) => x.id === P.sel)
+  if (!L || L.type !== 'text') return <p className={s.note}>{tx('Velg en tekst i bildet for å koble den til arrangementsinformasjonen.')}</p>
+  const cur = page.binds[L.id] ?? ''
+  return (
+    <label className={s.field}>
+      <span>{tx('Valgt tekst henter')}</span>
+      <select value={cur} onChange={(e) => c.bind(page.id, L.id, (e.target.value || null) as EventKey | null)} data-cs-bind="">
+        <option value="">{tx('Ingenting (fri tekst)')}</option>
+        {EVENT_KEYS.map((k) => <option key={k} value={k}>{tx(KEY_LABEL[k])}</option>)}
+      </select>
+    </label>
+  )
+}
+
+// ---------- verktøyet ----------
+
+export default function CampaignStudio({ registerLifecycle }: ToolProps) {
+  const tx = useTx()
+  const { projects } = useWorkspace()
+  const [c] = useState(() => new CampaignController(projects))
+  const S = useStore(c.state)
+  const [photo, setPhoto] = useState<PhotoController | null>(null)
+  const pending = useRef<((p: PhotoController) => void) | null>(null)
+
+  useEffect(() => {
+    void c.refresh()
+  }, [c])
+  useEffect(() => {
+    registerLifecycle({ save: () => c.flush(), isBusy: () => !!c.s.busy, dispose: () => c.dispose() })
+  }, [registerLifecycle, c])
+
+  // editoren åpner siden som er valgt (og bytter side uten å montere editoren på nytt)
+  useEffect(() => {
+    if (!photo || !S.active || S.view !== 'edit') return
+    if (photo.s.projectId === S.active && photo.s.view === 'edit') return
+    void (async () => {
+      if (photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
+      await photo.open(S.active as string)
+    })()
+  }, [photo, S.active, S.view])
+
+  // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
+  async function runExport(ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) {
+    const back = S.view === 'edit' ? S.active : null
+    c.set({ dialog: null, busy: 'exp' })
+    try {
+      const p = photo && S.view === 'edit' ? photo : await new Promise<PhotoController>((res) => {
+        pending.current = res
+        c.set({ view: 'edit', active: ids[0] ?? null })
+      })
+      if (p.s.view === 'edit' && p.dirty) await p.saveNow()
+      const out: { name: string; blob: Blob }[] = []
+      for (const id of ids) {
+        const pg = c.page(id)
+        if (!pg) continue
+        await p.open(id)
+        p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
+        const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+        if (b) out.push({ name: `${pg.name}.${fmt}`, blob: b })
+      }
+      if (!out.length) c.flash('Eksporten feilet.')
+      else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
+      else {
+        const z = new ZipWriter()
+        for (const f of out) await z.add(f.name, f.blob)
+        download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
+      }
+      if (out.length) c.flash('Eksportert: {n} sider.', { n: out.length })
+      if (back) await p.open(back)
+      else c.backToPages()
+    } catch {
+      c.flash('Eksporten feilet.')
+    } finally {
+      c.set({ busy: '' })
+    }
+  }
+
+  const cur = S.cur
+  const list = S.list.filter((e) => S.folder == null || e.folder === S.folder)
+  const active = c.page(S.active)
+
+  return (
+    <div className={s.tool} data-cs-view={S.ready ? S.view : 'loading'}>
+      {S.view === 'home' && (
+        <div className={s.home}>
+          <header className={s.head}>
+            <div><h1>{tx('Campaign Studio')}</h1><p className={s.lead}>{tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}</p></div>
+            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+          </header>
+          <div className={s.rowWrap} role="group" aria-label={tx('Mapper')}>
+            <button type="button" className={s.chip} aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
+            {c.folders().map((f) => <button key={f} type="button" className={s.chip} aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
+          </div>
+          {!S.ready && <p className={s.note}>{tx('Laster …')}</p>}
+          {S.ready && !list.length && <p className={s.note}>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>}
+          <div className={s.grid}>
+            {list.map((e) => (
+              <div key={e.id} className={s.card} data-cs-campaign={e.name}>
+                <button type="button" className={s.cardThumb} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
+                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span></div>
+                <div className={s.cardActions}>
+                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Nytt navn'), e.name); if (v) void c.organize(e.id, { name: v }) }}>{tx('Gi nytt navn')}</button>
+                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
+                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Kategori (tomt = ingen)'), e.cat ?? ''); if (v != null) void c.organize(e.id, { cat: v }) }}>{tx('Kategori')}</button>
+                  <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Kopier')}</button>
+                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette «{name}»? Dette kan ikke angres.', { name: e.name }))) void c.remove(e.id) }}>{tx('Slett')}</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {S.view === 'campaign' && cur && (
+        <div className={s.home}>
+          <header className={s.head}>
+            <div>
+              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back="">← {tx('Alle kampanjer')}</button>
+              <h1 data-cs-title="">{cur.name}</h1>
+              <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
+            </div>
+            <div className={s.rowWrap}>
+              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
+              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
+              <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'addPage' } })} data-cs-add="">{tx('+ Legg til side')}</button>
+            </div>
+          </header>
+          {cur.pages.length > 0 && (
+            <div className={s.bulk} role="toolbar" aria-label={tx('Valgte sider')}>
+              <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>
+              {S.sel.length > 0 && <>
+                <span className={s.note}>{tx('{n} valgt', { n: S.sel.length })}</span>
+                <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, -1)}>↑ {tx('Flytt opp')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, 1)}>↓ {tx('Flytt ned')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.duplicatePages(S.sel)} data-cs-bulk-dup="">{tx('Kopier')}</button>
+                <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette {n} sider?', { n: S.sel.length }))) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
+              </>}
+            </div>
+          )}
+          {!cur.pages.length && <p className={s.note}>{tx('Kampanjen har ingen sider ennå. Trykk «Legg til side».')}</p>}
+          <ol className={s.pages}>
+            {cur.pages.map((p, i) => (
+              <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)}>
+                <label className={s.pageSel}><input type="checkbox" checked={S.sel.includes(p.id)} onChange={() => c.toggleSel(p.id)} aria-label={tx('Velg «{name}»', { name: p.name })} /></label>
+                <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} /></button>
+                <div className={s.cardText}><b>{i + 1}. {p.name}</b><span>{fmtLabel(tx, p.stored.doc)}{Object.keys(p.binds).length ? ` · ${tx('{n} koblet', { n: Object.keys(p.binds).length })}` : ''}</span></div>
+                <div className={s.cardActions}>
+                  <button type="button" className={s.ghost} onClick={() => c.edit(p.id)} data-cs-edit="">{tx('Rediger')}</button>
+                  <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'format', pageId: p.id } })} data-cs-format="">{tx('Nytt format …')}</button>
+                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Navn på siden'), p.name); if (v) c.renamePage(p.id, v) }}>{tx('Gi nytt navn')}</button>
+                  <button type="button" className={s.ghost} onClick={() => c.duplicatePages([p.id])}>{tx('Kopier')}</button>
+                  <button type="button" className={s.ghost} disabled={i === 0} onClick={() => c.movePages([p.id], -1)} aria-label={tx('Flytt opp')}>↑</button>
+                  <button type="button" className={s.ghost} disabled={i === cur.pages.length - 1} onClick={() => c.movePages([p.id], 1)} aria-label={tx('Flytt ned')}>↓</button>
+                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette «{name}»?', { name: p.name }))) c.removePages([p.id]) }}>{tx('Slett')}</button>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {S.view === 'edit' && cur && (
+        <div className={s.editWrap}>
+          <aside className={s.rail} aria-label={tx('Sider')}>
+            <button type="button" className={s.back} onClick={() => c.backToPages()} data-cs-pages="">← {tx('Alle sider')}</button>
+            <ol className={s.railList}>
+              {cur.pages.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => c.set({ active: p.id })} data-cs-rail={p.name}>
+                    <Thumb p={p} tx={tx} max={96} /><span>{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {photo && active && <BindBox c={c} photo={photo} tx={tx} page={active} />}
+          </aside>
+          <div className={s.editor}>
+            <PhotoWorkspace key={cur.id} repo={() => c.pageStore()} embedded={{
+              onReady: (p) => {
+                setPhoto(p)
+                const r = pending.current
+                pending.current = null
+                if (r) r(p)
+              },
+              onHome: () => c.backToPages(),
+            }} />
+          </div>
+        </div>
+      )}
+
+      {S.dialog?.kind === 'new' && <NewDialog c={c} tx={tx} />}
+      {S.dialog?.kind === 'addPage' && <AddPageDialog c={c} tx={tx} />}
+      {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} />}
+      {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
+      {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
+      {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
+      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
+      {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
+      {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
+    </div>
+  )
+}

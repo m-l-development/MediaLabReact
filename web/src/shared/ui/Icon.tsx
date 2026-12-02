@@ -10,6 +10,7 @@ const PATHS: Record<IconName, string> = {
   'thumbnail-studio': 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8.5 8.5h.01',
   'motion-design': 'M3 6h12v12H3zM15 10l6-3v10l-6-3',
   'photo-design': 'M4 4h16v16H4zM4 15l4-4 5 5M14 14l2-2 4 4M15.5 8.5h.01',
+  'campaign-studio': 'M3 5h8v6H3zM13 5h8v14h-8zM3 13h8v6H3z',
   'isolate-subject': 'M12 6a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM6 20a6 6 0 0 1 12 0M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4',
   mockups: 'M3 4h18v12H3zM8 20h8M12 16v4',
   hub: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
