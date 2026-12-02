@@ -24,7 +24,7 @@ import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBat
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
 import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
-import type { PdEntry, PdRepo, PdStored } from './repo'
+import type { PdEntry, PdStore, PdStored } from './repo'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
 import type { Phrase, Vars } from './texts'
@@ -137,7 +137,7 @@ export interface PState {
 export interface PDeps {
   /** Livets Ord-standardene bare for menigheter som fantes før (churches.legacy_defaults). Standard: ja. */
   legacyDefaults?: boolean
-  repo: PdRepo
+  repo: PdStore
   /** Bilde i Dine medier: Blob for `m:<id>`. */
   openMedia(src: string): Promise<Blob | null>
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */

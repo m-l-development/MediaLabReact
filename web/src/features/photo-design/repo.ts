@@ -56,7 +56,16 @@ export const PROJECT_SCHEMA: ProjectSchema<PdStored> = {
 }
 
 /** Prosjekter og maler i brukerens database (verktøy `photo-design`). */
-export class PdRepo {
+/** Prosjektlageret Photo-editoren bruker: Photo Designs egne prosjekter (PdRepo) eller et innebygd lager (Campaign Studio). */
+export interface PdStore {
+  list(): Promise<PdEntry[]>
+  open(id: string): Promise<PdStored>
+  save(projectId: string | null, s: PdStored, opts?: { legacy?: { source: string; id: string }; createdAt?: number }): Promise<string>
+  remove(id: string): Promise<void>
+  findLegacy(id: string): string | null
+}
+
+export class PdRepo implements PdStore {
   private projects: ProjectService
   private envs = new Map<string, ProjectEnvelope<PdStored>>()
 
