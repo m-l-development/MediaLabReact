@@ -32,6 +32,10 @@ const SQL_STATE: Record<string, string> = {
   CH031: 'logo_too_large',
   CH040: 'parish_exists',
   CH041: 'username_taken',
+  CH050: 'project_conflict',
+  CH051: 'project_too_large',
+  CH052: 'project_limit',
+  CH053: 'version_limit',
   // som media-lab/src/services/errors.js
   '22023': 'invalid',
   '23514': 'invalid',
