@@ -2518,6 +2518,19 @@ export class ThumbController {
     return this.persistTpls(tpls).then(() => undefined)
   }
 
+  /** Kategori for en mal fra en prosjektpakke (.mlproj): samme kategori hvis den finnes og har plass, ellers første med plass. */
+  packageCat(catId: string): string {
+    const room = (id: string) => this.s.cats.some((k) => k.id === id) && this.tplsOf(id).length < MAX_TPL
+    if (room(catId)) return catId
+    return this.s.cats.find((k) => room(k.id))?.id ?? this.s.cats[0]?.id ?? catId
+  }
+
+  /** Henter malene på nytt fra lageret (etter import av en prosjektpakke). */
+  async reloadTpls(): Promise<void> {
+    const tpls = await this.d.repo.listTpls().catch(() => null)
+    if (tpls && this.alive) this.set({ tpls })
+  }
+
   setBackupBusy(v: boolean): void {
     this.set({ backupBusy: v })
   }

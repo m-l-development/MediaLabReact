@@ -10,6 +10,8 @@ import { applyScheme, liveScheme, tplDoc } from './engine/palette'
 import { docFonts, render } from './engine/render'
 import type { Phrase, Tx } from './texts'
 import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
+import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { PROJECT_SCHEMA } from './repo'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -338,6 +340,8 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
         <span className={s.eyebrow}>{tx('Sikkerhetskopi')}</span>
         <button type="button" className={s.pillDark} onClick={onBackup}>{tx('Last ned sikkerhetskopi')}</button>
         <button type="button" className={s.pillDark} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
+        {/* prosjektpakke .mlproj (L10): ett prosjekt med alle medier, til flytting mellom PC-er */}
+        <ProjectPackageButtons schema={PROJECT_SCHEMA} projects={projects} buttonClassName={s.pillDark} onImported={() => void c.refresh()} />
       </section>
     </div>
   )
