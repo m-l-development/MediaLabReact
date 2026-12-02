@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { freeCanvas } from '../../shared/lib/free-canvas'
 import { useServices } from '../../app/services'
 import { TOOLS, type ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -382,6 +383,9 @@ function CropStep({ ctl }: { ctl: IsolateController }) {
     c.width = original.width
     c.height = original.height
     c.getContext('2d')?.drawImage(original, 0, 0)
+    // lerretet i originalens fulle størrelse frigjøres når steget forlates (Safari holder det ellers til søppeltømmingen);
+    // effekten setter størrelsen og tegner på nytt hvis den kjøres igjen
+    return () => freeCanvas(c)
   }, [original])
 
   const pos = (e: ReactPointerEvent, rect: DOMRect) => ({

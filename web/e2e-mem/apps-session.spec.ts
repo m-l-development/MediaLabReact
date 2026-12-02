@@ -39,6 +39,7 @@ const ALL: [string, (p: Page) => Promise<void>][] = [['photo', photo], ['isolate
 test('minne: gjentatte økter i alle bildeverktøyene', async ({ page, browserName }) => {
   test.setTimeout(3_600_000)
   await page.addInitScript(trackCanvases)
+  if (process.env.MEM_CV_DEBUG) page.on('console', (m) => { if (m.text().startsWith('CV ')) console.log('MEM ' + m.text()) })
   await page.setViewportSize({ width: 1440, height: 900 })
   if (process.env.MEM_NO_AI) await page.route(/huggingface\.co|hf\.co/, (r) => r.abort())
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
