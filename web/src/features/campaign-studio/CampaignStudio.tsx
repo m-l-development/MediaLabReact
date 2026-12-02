@@ -285,14 +285,14 @@ function ExportDialog({ c, tx, S, run }: { c: CampaignController; tx: Tx; S: CSt
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
   const [fmt, setFmt] = useState<'png' | 'jpg' | 'pdf'>('png')
   const [scale, setScale] = useState<1 | 2>(1)
-  const byFmt = useMemo(() => {
+  const byFmt = (() => {
     const m = new Map<string, string[]>()
     for (const p of pages) {
       const k = fmtLabel(tx, p.stored.doc)
       m.set(k, [...(m.get(k) ?? []), p.id])
     }
     return [...m.entries()]
-  }, [pages, tx])
+  })()
   return (
     <Modal label={tx('Eksporter kampanjen')} onClose={() => c.set({ dialog: null })} wide>
       <div className={s.rowWrap}>
