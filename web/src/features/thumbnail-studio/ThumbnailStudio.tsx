@@ -32,6 +32,8 @@ import { ThumbRepo } from './repo'
 import { tr, useTx, type Phrase, type Vars } from './texts'
 import s from './ThumbnailStudio.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
+import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
+import { exportQueue } from '../../shared/export/queue'
 import { popupOpen } from '../../shared/lib/popup'
 import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 
@@ -433,14 +435,28 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
   async function doExport() {
     c.setExpBusy(true)
     try {
-      const b = await c.exportBlob()
-      download(b, c.exportName())
+      // gjennom eksportkøen: én tung eksport om gangen, med avbryt og nytt forsøk i køpanelet
+      const name = c.exportName()
+      const b = await exportQueue.run({
+        name, format: S.expFmt.toUpperCase(),
+        task: async (ctx) => {
+          const r = await c.exportBlob({ signal: ctx.signal, onProgress: ctx.progress })
+          if (c.exportName(r) !== name) {
+            ctx.rename(c.exportName(r))
+            ctx.note(tr('no', 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.'))
+          }
+          return r
+        },
+      })
+      const fell = c.exportName(b) !== name
+      download(b, c.exportName(b))
       c.setExpBusy(false)
       c.closeExport()
-      c.flash('Lastet ned · {size}', { size: `${(b.size / 1048576).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} MB` })
-    } catch {
+      if (fell) c.flash('Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.')
+      else c.flash('Lastet ned · {size}', { size: `${(b.size / 1048576).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} MB` })
+    } catch (e) {
       c.setExpBusy(false)
-      c.flash('Eksporten feilet. Prøv 1080p eller JPG.')
+      c.flash(e instanceof DOMException && e.name === 'AbortError' ? 'Eksporten ble avbrutt.' : 'Eksporten feilet. Prøv 1080p eller JPG.')
     }
   }
 
@@ -453,7 +469,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
   async function saveExportToMedia(to?: ToolId) {
     try {
       const b = await c.exportBlob()
-      const a = await assets.register(b, { name: c.exportName(), origin: { type: 'generated', tool: 'thumbnail-studio' } })
+      const a = await assets.register(b, { name: c.exportName(b), origin: { type: 'generated', tool: 'thumbnail-studio' } })
       if (to) void router.navigate({ name: 'tool', tool: to, query: { asset: a.id } })
       else c.flash('Bildet er lagret i Dine medier.')
     } catch {
@@ -473,8 +489,12 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       {S.newOpen && <NewDialog c={c} S={S} tx={tx} />}
       {S.exp && <ExportDialog c={c} S={S} tx={tx} onDownload={() => void doExport()} onCopy={() => void copyExport()} onSaveMedia={(to) => void saveExportToMedia(to)} sendTo={sendTo}
         onSendChurch={services.parish ? () => { setSendChurch(true); c.closeExport() } : undefined} />}
-      {sendChurch && <SendToChurch files={async () => [Object.assign(await c.exportBlob(), { name: c.exportName() })]} onClose={() => setSendChurch(false)} />}
+      {sendChurch && <SendToChurch files={async () => {
+        const b = await c.exportBlob()
+        return [Object.assign(b, { name: c.exportName(b) })]
+      }} onClose={() => setSendChurch(false)} />}
       {S.save && <SaveDialog c={c} S={S} tx={tx} />}
+      <ExportQueuePanel />
       {S.cropId && <CropDialog c={c} S={S} tx={tx} images={images} />}
       {S.sendFor && <SendDialog c={c} S={S} tx={tx} />}
       {S.maskEdit && <MaskDialog c={c} S={S} tx={tx} />}

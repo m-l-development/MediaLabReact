@@ -707,6 +707,11 @@ button:disabled {
   height: 30px;
 }
 
+/* formatvalget har fem knapper (PNG, JPG, WebP, TIFF, PDF trykk): mindre luft, så de får plass i menyen */
+.expMenu .segFmt button {
+  padding: 0 6px;
+}
+
 .expNote {
   color: #c9c5bc;
   font-size: 12px;

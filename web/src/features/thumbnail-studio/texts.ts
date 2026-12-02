@@ -205,6 +205,12 @@ export const EN = {
   'Følger teksten når den flyttes': 'Follows the text when it moves',
   'Gi nytt navn': 'Rename',
   'Gjennomsiktig bakgrunn': 'Transparent background',
+  'PNG, WebP eller TIFF (ikke JPG). Bruk det når bildet skal ligge oppå en video eller et annet bilde.': 'PNG, WebP or TIFF (not JPG). Use it when the image will sit on top of a video or another image.',
+  'WebP og TIFF': 'WebP and TIFF',
+  'WebP gir små filer til nettsider. TIFF har full kvalitet til trykk og videre redigering, men er en stor fil.': 'WebP gives small files for websites. TIFF keeps full quality for print and further editing, but is a large file.',
+  'Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.': 'Low resolution: {names} must be enlarged to {pct} % in {res}. That gives softer edges, not more detail. Consider using a larger image. The export still works.',
+  'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.': 'This browser cannot create WebP. The file was saved as PNG.',
+  'Eksporten ble avbrutt.': 'The export was cancelled.',
   'Gjenopprett fra fil': 'Restore from file',
   'Gjenopprette fra filen? Kategoriene og malene i denne nettleseren blir erstattet.': 'Restore from the file? The categories and templates in this browser will be replaced.',
   'Gjenopprettet: {cats} kategorier og {tpls} maler.': 'Restored: {cats} categories and {tpls} templates.',
@@ -606,7 +612,7 @@ export const EN = {
   'Bilde i teksten': 'Image in the text',
   'Bildet fyller bokstavene og kommer med i eksporten.': 'The image fills the letters and is included in the export.',
   'Ferdige maler': 'Ready-made templates',
-  'Alle': 'All',
+  'Alle': 'All',
   'Generell video': 'General video',
   'Bibelvideo': 'Bible video',
   'Direktesending': 'Livestream',

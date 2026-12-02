@@ -7,6 +7,7 @@ import { adjustImage } from '../../photo-design/engine/render'
 import { advActive, type AdvAdj } from '../../../shared/image/AdvAdjust'
 import type { Pic } from '../../../shared/lib/blob-image'
 import { freeCanvas } from '../../../shared/lib/free-canvas'
+import { encode, type ExportType } from '../../../shared/export/encode'
 import type { ImageCache, LoadedImage } from './images'
 import { H, W, type Background, type Doc, type GlowLayer, type ImageLayer, type Layer, type ShapeLayer, type TextLayer, type Vignette } from './model'
 import { BULLETS, listItem } from './text-list'
@@ -747,10 +748,21 @@ export class Renderer {
     return c
   }
 
-  async exportBlob(doc: Doc, scale: number, type: string, opt: { transparent?: boolean } = {}): Promise<Blob | null> {
+  /**
+   * Bildet kodet i valgt format (felles eksportmodul: PNG, JPEG, WebP, TIFF). WebP blir PNG der nettleseren ikke kan lage
+   * WebP (blob.type forteller hva det ble). null = bildet ble for stort for enheten.
+   */
+  async exportBlob(doc: Doc, scale: number, type: ExportType, opt: { transparent?: boolean; signal?: AbortSignal; onProgress?: (p: number) => void } = {}): Promise<Blob | null> {
     const c = await this.toCanvas(doc, scale, opt)
-    // eksportlerretet (4K: 33 MB) frigjøres når bildet er kodet
-    return new Promise((res) => c.toBlob((b) => { freeCanvas(c); res(b) }, type, 0.95))
+    try {
+      return await encode(c, { type, quality: 0.95, transparent: !!opt.transparent, ...(opt.signal ? { signal: opt.signal } : {}), ...(opt.onProgress ? { onProgress: opt.onProgress } : {}) })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e
+      return null
+    } finally {
+      // eksportlerretet (4K: 33 MB) frigjøres når bildet er kodet
+      freeCanvas(c)
+    }
   }
 
   /** Liten JPEG-skisse (data-URL) for mallister og «Ny mal». */

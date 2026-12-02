@@ -9,6 +9,7 @@ import { formatKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
+import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { useStore } from '../../shared/lib/store'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
@@ -133,9 +134,12 @@ export function Editor(p: EditorProps) {
   if (!d) return null
   const mobile = S.narrow && !d.batch
   const L0 = c.selL()
-  const saved = S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  // bilder som må forstørres mye i eksporten (bare et varsel, stopper ikke eksporten)
+  const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
+  const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
   return (
     <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+      <ExportQueuePanel />
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
@@ -173,8 +177,8 @@ export function Editor(p: EditorProps) {
         <button type="button" className={s.exportBtn} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
         {S.expOpen && (
           <div className={s.expMenu}>
-            <div className={s.seg}>
-              {([['png', 'PNG'], ['jpg', 'JPG'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
+            <div className={`${s.seg} ${s.segFmt}`}>
+              {([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" data-pd-exp-fmt={k} aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
             </div>
             {S.exp.fmt === 'pdf' ? (
               <>
@@ -186,15 +190,17 @@ export function Editor(p: EditorProps) {
                 {([1, 2] as const).map((k) => <button key={k} type="button" aria-pressed={S.exp.scale === k} onClick={() => c.ui({ exp: { ...S.exp, scale: k } })}>{k}× · {d.w * k} × {d.h * k}</button>)}
               </div>
             )}
-            {S.exp.fmt === 'png' && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
+            {(S.exp.fmt === 'png' || S.exp.fmt === 'webp' || S.exp.fmt === 'tiff') && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
+            {S.exp.fmt === 'tiff' && <span className={s.note}>{tx('TIFF har full kvalitet til trykk og videre redigering, men er en stor fil. Den kan bare lastes ned.')}</span>}
+            {low.length > 0 && <span className={s.note} data-pd-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: `${S.exp.scale}×` })}</span>}
             <button type="button" className={s.primary} disabled={S.busy === 'exp'} onClick={() => onExport('download')}>{tx(S.busy === 'exp' ? 'Lager …' : 'Last ned')}</button>
-            {S.exp.fmt !== 'pdf' && (
+            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && (
               <div className={s.row2}>
                 <button type="button" className={s.pillDark} onClick={() => onExport('copy')}>{tx('Kopier bilde')}</button>
                 <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
               </div>
             )}
-            {S.exp.fmt !== 'pdf' && !!p.sendTo?.length && (
+            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
               <div className={s.row2}>
                 {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
               </div>
@@ -319,7 +325,7 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
       <span className={s.dimSm}>{tx('Handlingene gjelder bare de valgte bildene.')}</span>
       <span className={s.addHead}>{tx('Eksport')}</span>
       <div className={s.seg}>
-        {([['jpg', 'JPEG'], ['png', 'PNG']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
+        {([['jpg', 'JPEG'], ['png', 'PNG'], ['webp', 'WebP'], ['tiff', 'TIFF']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
       </div>
       <button type="button" className={s.primary} data-pd-batch-zip="" disabled={busy} onClick={() => void c.batchZip().then((z) => z && onZip?.(z))}>{tx(busy ? 'Eksporterer …' : 'Eksporter alle som ZIP')}</button>
       {j?.kind === 'export' && (

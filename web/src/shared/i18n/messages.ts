@@ -954,6 +954,23 @@ export const no = {
   'req.err.network': 'Fikk ikke kontakt med serveren. Sjekk nettforbindelsen og prøv igjen.',
   'req.err.failed': 'Forespørselen kunne ikke sendes. Prøv igjen.',
   'req.err.unavailable': 'Skjemaet kan ikke åpnes akkurat nå. Prøv igjen senere.',
+
+  'export.queue.title': 'Eksport',
+  'export.queue.queued': 'Venter',
+  'export.queue.running': 'Lager filen … {pct} %',
+  'export.queue.done': 'Ferdig',
+  'export.queue.canceled': 'Avbrutt',
+  'export.queue.error': 'Feilet',
+  'export.queue.attempt': 'forsøk {n}',
+  'export.queue.download': 'Last ned',
+  'export.queue.cancel': 'Avbryt',
+  'export.queue.retry': 'Prøv igjen',
+  'export.queue.remove': 'Fjern',
+  'export.queue.clear': 'Fjern ferdige',
+  'export.err.canceled': 'Eksporten ble avbrutt.',
+  'export.err.generic': 'Eksporten feilet. Prøv igjen, eller velg lavere oppløsning eller et annet format.',
+  'export.err.memory': 'Bildet ble for stort for minnet på denne enheten. Prøv lavere oppløsning eller JPG.',
+  'export.note.webpFallback': 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.',
 } as const
 
 export type MessageKey = keyof typeof no
@@ -1910,6 +1927,23 @@ export const en: Messages = {
   'req.err.network': 'Could not reach the server. Check your connection and try again.',
   'req.err.failed': 'The request could not be sent. Try again.',
   'req.err.unavailable': 'The form cannot be opened right now. Please try again later.',
+
+  'export.queue.title': 'Export',
+  'export.queue.queued': 'Waiting',
+  'export.queue.running': 'Creating the file … {pct} %',
+  'export.queue.done': 'Done',
+  'export.queue.canceled': 'Cancelled',
+  'export.queue.error': 'Failed',
+  'export.queue.attempt': 'attempt {n}',
+  'export.queue.download': 'Download',
+  'export.queue.cancel': 'Cancel',
+  'export.queue.retry': 'Try again',
+  'export.queue.remove': 'Remove',
+  'export.queue.clear': 'Remove finished',
+  'export.err.canceled': 'The export was cancelled.',
+  'export.err.generic': 'The export failed. Try again, or choose a lower resolution or another format.',
+  'export.err.memory': 'The image was too large for the memory on this device. Try a lower resolution or JPG.',
+  'export.note.webpFallback': 'This browser cannot create WebP. The file was saved as PNG.',
 }
 
 // Typede nøkler for verktøy og grupper: en manglende tekst for et nytt verktøy gir byggefeil.

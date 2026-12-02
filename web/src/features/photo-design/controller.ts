@@ -27,7 +27,10 @@ import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF
 import type { PdEntry, PdStore, PdStored } from './repo'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
-import type { Phrase, Vars } from './texts'
+import { encode, encodeResult, extOf, type ExportType } from '../../shared/export/encode'
+import { exportQueue } from '../../shared/export/queue'
+import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import { tr, type Phrase, type Vars } from './texts'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -69,7 +72,7 @@ export interface PState {
   brush: { size: number; mode: 'erase' | 'restore'; hard: number }
   fit: number
   zoom: number
-  exp: { fmt: 'png' | 'jpg' | 'pdf'; scale: 1 | 2; t: boolean }
+  exp: { fmt: 'png' | 'jpg' | 'webp' | 'tiff' | 'pdf'; scale: 1 | 2; t: boolean }
   expOpen: boolean
   busy: '' | 'load' | 'model' | 'run' | 'exp' | 'share'
   pct: number
@@ -124,7 +127,7 @@ export interface PState {
   /** Bildeserie: import/eksport som pågår eller nettopp er ferdig. */
   bx: BatchJob | null
   /** Bildeserie: filformat for «Eksporter alle som ZIP». */
-  bfmt: 'jpg' | 'png'
+  bfmt: 'jpg' | 'png' | 'webp' | 'tiff'
   /** Øker når en miniatyr i filmstripen er klar. */
   tver: number
   /** Farger og rekkefølge per mal (satt i editoren); beholdes når du bytter mellom maler. */
@@ -2787,14 +2790,19 @@ export class PhotoController {
   }
 
   /** Ett bilde i serien i full oppløsning med egne innstillinger. */
-  private async itemBlob(E: MediaEntry, it: BatchItem, fmt: 'jpg' | 'png'): Promise<Blob | null> {
+  private async itemBlob(E: MediaEntry, it: BatchItem, fmt: PState['bfmt']): Promise<Blob | null> {
     if (it.w * it.h > 64e6) return null
     const c = mk(it.w, it.h)
-    const g = c.getContext('2d')
-    if (!g) return null
-    const doc: PdDoc = { id: 'x', name: '', w: it.w, h: it.h, bg: fmt === 'jpg' ? '#ffffff' : null, layers: [batchLayer(it)], created: 0, updated: 0 }
-    render(g, doc, 1, { media: new Map([[it.src, E]]), masks: new Map() }, { full: true, noPh: true })
-    return new Promise<Blob | null>((r) => c.toBlob(r, fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.92))
+    try {
+      const g = c.getContext('2d')
+      if (!g) return null
+      const doc: PdDoc = { id: 'x', name: '', w: it.w, h: it.h, bg: fmt === 'jpg' ? '#ffffff' : null, layers: [batchLayer(it)], created: 0, updated: 0 }
+      render(g, doc, 1, { media: new Map([[it.src, E]]), masks: new Map() }, { full: true, noPh: true })
+      // felles eksportmodul (samme koding som før for JPEG/PNG; WebP blir PNG der nettleseren ikke kan lage WebP)
+      return await encode(c, { type: fmt === 'jpg' ? 'jpeg' : fmt, quality: 0.92 }).catch(() => null)
+    } finally {
+      freeCanvas(c)
+    }
   }
 
   /**
@@ -2826,7 +2834,7 @@ export class PhotoController {
           try {
             const blob = await this.itemBlob(E, it, fmt)
             if (!blob) throw new Error('render')
-            await z.add(exportName(it.name, fmt), blob)
+            await z.add(exportName(it.name, extOf(blob, fmt)), blob)
           } finally {
             if (own) URL.revokeObjectURL(E.url)
           }
@@ -2860,40 +2868,82 @@ export class PhotoController {
   fname(): string {
     const d = this.s.doc
     const base = String(d?.name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
-    return `${base}.${this.s.exp.fmt}`
+    // WebP som nettleseren ikke kunne lage, ble PNG (outBlob): filnavnet følger filen
+    const ext = this.outPng && this.s.exp.fmt === 'webp' ? 'png' : this.s.exp.fmt
+    return `${base}.${ext}`
   }
 
+  /** Siste outBlob ga PNG i stedet for WebP (eldre Safari). */
+  private outPng = false
+
+  /**
+   * Bildelag som må forstørres mye i valgt eksportskala (kildebildet har for få bildepunkter): varsel i
+   * eksportmenyen, eksporten stoppes ikke. Samme utsnitt som tegningen (cover i engine/render.ts).
+   */
+  lowRes(): LowResItem[] {
+    const d = this.s.doc
+    if (!d) return []
+    const items: LowResItem[] = []
+    for (const L of d.layers) {
+      if (L.type !== 'image' || L.hidden || !(L.op > 0) || !L.src) continue
+      const E = this.M.media.get(L.src)
+      if (!E?.w || !E.h) continue
+      const dm = dims(L)
+      items.push({ name: L.name || this.d.t('Bilde'), factor: upscale(E.w, E.h, dm.w, dm.h, this.s.exp.scale, 'cover', L.cz || 1) })
+    }
+    return lowResLayers(items)
+  }
+
+  /**
+   * Bildet i valgt format og skala, gjennom den felles eksportkøen (én tung eksport om gangen, avbryt og nytt forsøk).
+   * PNG/JPG kodes som før; WebP blir PNG der nettleseren ikke kan lage WebP (fname følger). null = ingen fil (meldt).
+   */
   async outBlob(): Promise<Blob | null> {
     const d = this.s.doc
     if (d) await docFonts(d) // eksporten tegner med fontene, ikke reservefonten
     if (!d) return null
     const x = this.s.exp
     const s = x.scale
+    this.outPng = false
     if (d.w * s * d.h * s > 64e6) {
       this.flash('For stort. Velg 1×.')
       return null
     }
-    const c = mk(d.w * s, d.h * s)
-    const g = c.getContext('2d')
-    if (!g) return null
-    await pdStyledReady(d, s, this.M)
-    render(g, d, s, this.M, { full: true, noPh: true, transparent: x.fmt === 'png' && x.t })
-    // mellomlagrene i full oppløsning trengs ikke lenger (iOS: grensen for samlet lerretsminne)
-    releaseLarge(this.M.media)
-    if (x.fmt === 'jpg') {
-      const j = mk(c.width, c.height)
-      const jg = j.getContext('2d')
-      if (!jg) return null
-      jg.fillStyle = d.bg || '#ffffff'
-      jg.fillRect(0, 0, j.width, j.height)
-      jg.drawImage(c, 0, 0)
-      const jb = await new Promise<Blob | null>((r) => j.toBlob(r, 'image/jpeg', 0.92))
-      if (!jb) this.flash('Bildet er for stort for denne enheten. Prøv PDF trykk.')
-      return jb
+    const type: ExportType = x.fmt === 'jpg' ? 'jpeg' : x.fmt === 'webp' || x.fmt === 'tiff' ? x.fmt : 'png'
+    try {
+      return await exportQueue.run({
+        name: this.fname(), format: x.fmt.toUpperCase(),
+        task: async (ctx) => {
+          const c = mk(d.w * s, d.h * s)
+          try {
+            const g = c.getContext('2d')
+            if (!g) return null
+            await pdStyledReady(d, s, this.M)
+            render(g, d, s, this.M, { full: true, noPh: true, transparent: x.fmt !== 'jpg' && x.t })
+            // mellomlagrene i full oppløsning trengs ikke lenger (iOS: grensen for samlet lerretsminne)
+            releaseLarge(this.M.media)
+            // JPG: på dokumentets bakgrunn (hvit uten bakgrunn), som før
+            const r = await encodeResult(c, { type, quality: 0.92, ...(type === 'jpeg' ? { background: d.bg || '#ffffff' } : {}), signal: ctx.signal, onProgress: ctx.progress })
+            if (r.fallback) {
+              this.outPng = true
+              ctx.rename(this.fname())
+              ctx.note(tr('no', 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.'))
+            }
+            return r.blob
+          } finally {
+            freeCanvas(c)
+          }
+        },
+      }).then((b) => {
+        if (this.outPng) this.flash('Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.')
+        return b
+      })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') this.flash('Eksporten ble avbrutt.')
+      else if (x.fmt === 'jpg') this.flash('Bildet er for stort for denne enheten. Prøv PDF trykk.')
+      else this.flash(s > 1 ? 'For stort for denne enheten. Velg 1×.' : 'Bildet er for stort for denne enheten. Prøv JPG eller PDF trykk.')
+      return null
     }
-    const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
-    if (!b) this.flash(s > 1 ? 'For stort for denne enheten. Velg 1×.' : 'Bildet er for stort for denne enheten. Prøv JPG eller PDF trykk.')
-    return b
   }
 
   async printPdf(): Promise<Blob | null> {
