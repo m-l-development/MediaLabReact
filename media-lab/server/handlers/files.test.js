@@ -203,6 +203,11 @@ test('feilkoder for skyprosjekter (CH050–CH053)', async () => {
   assert.deepEqual(['CH050', 'CH051', 'CH052', 'CH053'].map(code => dbError({ code })), [
     { status: 409, error: 'project_conflict' }, { status: 413, error: 'project_too_large' }, { status: 409, error: 'project_limit' }, { status: 409, error: 'version_limit' }]);
 });
+test('feilkoder for kvotene på skyprosjekter (CH054–CH056)', async () => {
+  const { dbError } = await import('../lib/http.js');
+  assert.deepEqual(['CH054', 'CH055', 'CH056'].map(code => dbError({ code })), [
+    { status: 413, error: 'cloud_quota_user' }, { status: 413, error: 'cloud_quota_church' }, { status: 507, error: 'cloud_quota_total' }]);
+});
 
 /* --- Opprydning av private filer fra fjernede medlemmer --- */
 const Q1 = '77777777-7777-4777-8777-777777777777', Q2 = '88888888-8888-4888-8888-888888888888';

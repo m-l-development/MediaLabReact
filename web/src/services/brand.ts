@@ -7,11 +7,10 @@ import type { ChurchSettingsService } from './shared-setup'
  * felles grunnoppsettet: optimistisk lås med versjonsnummer, og ved `settings_conflict` hentes nyeste versjon og
  * endringen kjøres på nytt (som delte maler i Photo Design, PhotoWorkspace sharedTpls.mutate).
  *
- * Tilgang: databasen lar i dag alle aktive medlemmer lagre i `church_settings` (app.settings_admin_keys gir bare
- * Loop Studio egne Admin-felt). Grensesnittet lar derfor bare Admin i menigheten redigere; at bare Admin kan lagre,
- * krever en databaseendring (se rapporten for L3).
+ * Tilgang: bare Admin og «Designer» (tillatelsen brand_profile_edit) i menigheten kan lagre profilen. Det håndheves i
+ * databasen (church_settings_save, migreringen 20261203120000); medlemmene leser den.
  */
-export interface BrandRow { profile: BrandProfile | null; version: number; canAdmin: boolean; by?: string; at?: string }
+export interface BrandRow { profile: BrandProfile | null; version: number; canAdmin: boolean; /** Admin eller Designer i menigheten (can_edit fra databasen). */ canEdit: boolean; by?: string; at?: string }
 
 export interface BrandService {
   available(): boolean
@@ -27,6 +26,7 @@ export function createBrandService(settings: ChurchSettingsService): BrandServic
       profile: r ? parseBrand(r.data) : null,
       version: r ? r.version : 0,
       canAdmin: !!r?.can_admin,
+      canEdit: !!(r?.can_edit ?? r?.can_admin),
       ...(r?.updated_by_name ? { by: r.updated_by_name } : {}),
       ...(r?.updated_at ? { at: r.updated_at } : {}),
     }

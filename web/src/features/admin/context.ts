@@ -1,6 +1,6 @@
 import { createContext, use } from 'react'
 import type { Me } from '../../domain/account'
-import type { AdminService, AppUser, Church, Invitation, Membership, RoleRow, SystemStatus } from '../../services/admin'
+import type { AdminService, AppUser, Church, ChurchPermission, Invitation, Membership, RoleRow, SystemStatus } from '../../services/admin'
 import type { CollabService } from '../../services/collab'
 import type { FilesService } from '../../services/files'
 import type { Kind, Section } from './access'
@@ -10,6 +10,8 @@ export interface AdminData {
   users: AppUser[]
   memberships: Membership[]
   roles: RoleRow[]
+  /** Tillatelser per menighet (Designer); tom før migreringen 20261203120000. */
+  perms: ChurchPermission[]
   invites: Invitation[]
   status: SystemStatus | null
   pendingSubs: number

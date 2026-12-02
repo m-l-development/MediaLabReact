@@ -1784,31 +1784,82 @@ update public.memberships set status = 'active' where user_id = '00000000-0000-4
 select ch_test.cnt('Grunnoppsett: én rad per menighet og område, versjon 4', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'loopstudio:week' and version = 4 and data ->> 'header' = 'C'$q$, 1);
 select ch_test.cnt('Grunnoppsett: hver lagring er loggført (uten innholdet)', $q$select 1 from public.audit_logs where action = 'settings.update' and church_id = '61616161-0000-4000-8000-000000000061' and not (meta ? 'data')$q$, 5);
 
--- ---------- Merkevareprofil bare for Admin (church_settings «brand:profile», 20261203120000) ----------
--- G1 (61 Admin, 62 medlem), G2 (63 Admin). Logoen er null her, så filene over ikke blir «i bruk».
+-- ---------- Merkevareprofil: bare Admin og Designer per menighet (church_settings «brand:profile», 20261203120000) ----------
+-- G1: 61 Admin, 62 medlem (blir Designer), 68 vanlig medlem. G2: 63 Admin, 64 medlem (blir Designer i G2). Logo er null.
+set local role postgres;
+insert into public.app_users (id, email, full_name, status) values ('00000000-0000-4000-8000-000000000068', 'g68@test.invalid', 'G 68', 'active');
+insert into public.user_identities (provider, subject, user_id) values ('https://test.invalid/auth/v1', 'sub-g68', '00000000-0000-4000-8000-000000000068');
+insert into public.memberships (user_id, church_id) values ('00000000-0000-4000-8000-000000000068', '61616161-0000-4000-8000-000000000061');
+select ch_test.cnt('Merkevare: tillatelsestabellen har RLS og ingen klientrettigheter', $q$select 1 from pg_class where oid = 'public.church_permissions'::regclass and relrowsecurity and not exists (select 1 from information_schema.role_table_grants g where g.table_schema = 'public' and g.table_name = 'church_permissions' and g.grantee in ('anon', 'authenticated'))$q$, 1);
 set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Merkevare: medlem kan ikke opprette profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":""}', 0)$q$, '42501');
-select ch_test.err('Merkevare: medlem kan ikke lagre bare én profilnøkkel (guide)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"guide":"Medlemmets tekst"}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke opprette en tom profil ({})', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke lagre andre nøkler i området', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"annet":"x"}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke gi seg selv Designer', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true)$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
 select ch_test.ok('Merkevare: Admin oppretter profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 0)$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
-select ch_test.cnt('Merkevare: medlem kan lese profilen (og ser Admin-feltene)', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"version":1,"data":{"guide":"Bruk blått"},"can_admin":false,"admin_keys":["v","logo","colors","fonts","guide"]}'$q$, 1);
-select ch_test.err('Merkevare: medlem kan ikke endre farger', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#ff0000"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 1)$q$, '42501');
-select ch_test.err('Merkevare: medlem kan ikke endre guiden', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Annet"}', 1)$q$, '42501');
-select ch_test.err('Merkevare: medlem kan ikke tømme profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 1)$q$, '42501');
-select ch_test.ok('Merkevare: andre områder er uendret (medlem lagrer Thumbnail Studio)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'thumbstudio:cats', '{"cats":[]}', 1)$q$);
-select ch_test.ok('Merkevare: bare det eksakte området er Admin-styrt (brand:other)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:other', '{"guide":"x"}', 0)$q$);
-select ch_test.err('Merkevare: medlem kan fortsatt ikke endre Faste bilder', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[{"id":"r9"}]}', 4)$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
-select ch_test.ok('Merkevare: Admin endrer profilen på riktig versjon', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 1)$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
-select ch_test.err('Merkevare: Admin i annen menighet kan ikke lese', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
-select ch_test.err('Merkevare: Admin i annen menighet kan ikke lagre', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{},"fonts":{},"guide":""}', 2)$q$, '42501');
-set local role anon;
-select ch_test.err('Merkevare: ikke innlogget kan ikke lese', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
+select ch_test.ok('Merkevare: Admin endrer profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1e40af"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 1)$q$);
+select ch_test.err('Merkevare: Admin kan ikke gi Designer til en som ikke er medlem', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000064', 'brand_profile_edit', true)$q$, '22023');
+select ch_test.err('Merkevare: ukjent tillatelse avvises', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'admin', true)$q$, '22023');
+select ch_test.cnt('Merkevare: Admin gir Designer', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true) @> '{"changed":true,"granted":true}'$q$, 1);
+select ch_test.cnt('Merkevare: å gi på nytt endrer ingenting (ingen ny logg)', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true) @> '{"changed":false}'$q$, 1);
+select ch_test.cnt('Merkevare: Admin ser Designer i listen', $q$select 1 from jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061')) x where x ->> 'user_id' = '00000000-0000-4000-8000-000000000062' and x ->> 'permission' = 'brand_profile_edit' and x ->> 'granted_by_name' = 'G 61'$q$, 1);
 set local role postgres;
-select ch_test.cnt('Merkevare: profilen har Admins siste versjon', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'brand:profile' and version = 2 and data ->> 'guide' = 'Bruk grønt' and updated_by = '00000000-0000-4000-8000-000000000061'$q$, 1);
+select ch_test.cnt('Merkevare: tildelingen er loggført (utfører, bruker, menighet, handling)', $q$select 1 from public.audit_logs where action = 'church_permission.grant' and actor_user_id = '00000000-0000-4000-8000-000000000061' and target_type = 'app_users' and target_id = '00000000-0000-4000-8000-000000000062' and church_id = '61616161-0000-4000-8000-000000000061' and meta ->> 'permission' = 'brand_profile_edit'$q$, 1);
+set local role authenticated;
+-- Designer (62) i G1
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.cnt('Merkevare: Designer ser can_edit, men ikke Admin', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"can_edit":true,"can_admin":false}'$q$, 1);
+select ch_test.ok('Merkevare: Designer endrer profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 2)$q$);
+select ch_test.cnt('Merkevare: Designer ser bare sin egen tillatelse', $q$select jsonb_array_elements(public.church_permissions_list(null))$q$, 1);
+select ch_test.err('Merkevare: Designer kan ikke gi Designer videre', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000068', 'brand_profile_edit', true)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke fjerne sin egen eller andres tillatelse', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', false)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke endre Faste bilder (Admin-felt)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[{"id":"r9"}]}', 4)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke tildele roller', $q$select public.assign_role('00000000-0000-4000-8000-000000000068', 'church_admin', '61616161-0000-4000-8000-000000000061', null)$q$, '42501');
+select ch_test.err('Merkevare: Designer i G1 kan ikke lagre profilen til G2', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1}', 0)$q$, '42501');
+-- vanlig medlem (68) i G1
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g68","aal":"aal1"}';
+select ch_test.cnt('Merkevare: medlem kan lese profilen (uten can_edit)', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"version":3,"data":{"guide":"Bruk grønt"},"can_edit":false,"can_admin":false}'$q$, 1);
+select ch_test.err('Merkevare: medlem kan ikke endre profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#ff0000"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 3)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke tømme profilen ({})', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 3)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke legge til andre nøkler', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt","x":1}', 3)$q$, '42501');
+select ch_test.cnt('Merkevare: medlem ser ingen tillatelser', $q$select jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061'))$q$, 0);
+select ch_test.ok('Merkevare: andre områder er uendret (medlem lagrer Thumbnail Studio)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'thumbstudio:cats', '{"cats":[]}', 1)$q$);
+select ch_test.ok('Merkevare: bare det eksakte området er begrenset (brand:other)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:other', '{"guide":"x"}', 0)$q$);
+-- G2: Admin 63 gir 64 Designer i G2; per menighet
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+select ch_test.err('Merkevare: Admin i G2 kan ikke gi Designer i G1', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000068', 'brand_profile_edit', true)$q$, '42501');
+select ch_test.err('Merkevare: Admin i G2 kan ikke lese G1 sin profil', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
+select ch_test.cnt('Merkevare: Admin i G2 ser ikke G1 sine tillatelser', $q$select jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061'))$q$, 0);
+select ch_test.ok('Merkevare: Admin i G2 gir Designer i G2', $q$select public.church_permission_set('62626262-0000-4000-8000-000000000062', '00000000-0000-4000-8000-000000000064', 'brand_profile_edit', true)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g64","aal":"aal1"}';
+select ch_test.ok('Merkevare: Designer i G2 oppretter G2 sin profil', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1,"logo":null,"colors":{},"fonts":{},"guide":"G2"}', 0)$q$);
+select ch_test.err('Merkevare: Designer i G2 kan ikke lagre G1 sin profil', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1}', 3)$q$, '42501');
+set local role anon;
+select ch_test.err('Merkevare: ikke innlogget kan ikke lese eller endre tillatelser', $q$select public.church_permissions_list(null)$q$, '42501');
+-- fjerne: Admin trekker tilbake, Designer mister skrivetilgang med en gang
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+select ch_test.cnt('Merkevare: Admin fjerner Designer', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', false) @> '{"changed":true,"granted":false}'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.err('Merkevare: tidligere Designer kan ikke lenger endre profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 3)$q$, '42501');
+select ch_test.cnt('Merkevare: tidligere Designer kan fortsatt lese profilen', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"can_edit":false}'$q$, 1);
+set local role postgres;
+select ch_test.cnt('Merkevare: fjerningen er loggført (utfører, bruker, menighet, handling)', $q$select 1 from public.audit_logs where action = 'church_permission.revoke' and actor_user_id = '00000000-0000-4000-8000-000000000061' and target_id = '00000000-0000-4000-8000-000000000062' and church_id = '61616161-0000-4000-8000-000000000061'$q$, 1);
+-- deaktivert Designer har ingen skrivetilgang; fjernet medlemskap sletter tillatelsen (loggført)
+update public.memberships set status = 'disabled' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g64","aal":"aal1"}';
+select ch_test.err('Merkevare: deaktivert Designer kan ikke lagre', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1}', 1)$q$, '42501');
+set local role postgres;
+select ch_test.cnt('Merkevare: deaktivering beholder tillatelsen', $q$select 1 from public.church_permissions where user_id = '00000000-0000-4000-8000-000000000064'$q$, 1);
+update public.memberships set status = 'removed' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+select ch_test.cnt('Merkevare: fjernet medlemskap sletter tillatelsen', $q$select 1 from public.church_permissions where user_id = '00000000-0000-4000-8000-000000000064'$q$, 0);
+select ch_test.cnt('Merkevare: automatisk fjerning er loggført', $q$select 1 from public.audit_logs where action = 'church_permission.revoke' and target_id = '00000000-0000-4000-8000-000000000064' and meta ->> 'auto' = 'membership_removed'$q$, 1);
+update public.memberships set status = 'active' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+select ch_test.cnt('Merkevare: profilen har Designerens siste versjon', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'brand:profile' and version = 3 and updated_by = '00000000-0000-4000-8000-000000000062'$q$, 1);
+delete from public.memberships where user_id = '00000000-0000-4000-8000-000000000068';
 
 -- ---------- Filer i bruk kan ikke slettes (grunnoppsett og menighetens logo) ----------
 -- G1 sitt grunnoppsett «loopstudio:week» refererer g1-delt.png (blokken over). G2 får g2-delt.png som logo.
@@ -2611,6 +2662,51 @@ select ch_test.ok('Sky: eier trekker delingen tilbake', $q$select public.cloud_p
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
 select ch_test.err('Sky: etter tilbaketrekking har Menighetsbrukeren ikke tilgang', $q$select public.cloud_project_get((select id from tcp where k = 'p5'))$q$, '42501');
 set local role postgres;
+-- ---------- Skyprosjekter: kvoter (CH054 bruker, CH055 menighet, CH056 totalt) ----------
+-- Grensene settes lavt i testen (app.cloud_limits() erstattes i transaksjonen, som rulles tilbake). Q1 og Q2 er medlemmer i E.
+set local role postgres;
+select ch_test.cnt('Sky-kvote: standardgrensene er 25 MB per bruker, 100 MB per menighet og 200 MB totalt', $q$select 1 where app.cloud_limits() = '{"user_bytes":26214400,"church_bytes":104857600,"total_bytes":209715200}'::jsonb$q$, 1);
+select ch_test.cnt('Sky-kvote: forbruket regnes som octet_length(doc::text)', $q$select 1 where octet_length(jsonb_build_object('x', repeat('a', 391))::text) = 400$q$, 1);
+insert into public.app_users (id, email, full_name, status) values
+  ('00000000-0000-4000-8000-0000000000b7', 'kvote1@test.invalid', 'Kvote 1', 'active'), ('00000000-0000-4000-8000-0000000000b8', 'kvote2@test.invalid', 'Kvote 2', 'active');
+insert into public.user_identities (provider, subject, user_id) values
+  ('https://test.invalid/auth/v1', 'sub-q1', '00000000-0000-4000-8000-0000000000b7'), ('https://test.invalid/auth/v1', 'sub-q2', '00000000-0000-4000-8000-0000000000b8');
+insert into public.memberships (user_id, church_id) values
+  ('00000000-0000-4000-8000-0000000000b7', 'e1e1e1e1-0000-4000-8000-0000000000e1'), ('00000000-0000-4000-8000-0000000000b8', 'e1e1e1e1-0000-4000-8000-0000000000e1');
+do $$ begin execute format($f$create or replace function app.cloud_limits() returns jsonb language sql immutable set search_path = '' as 'select jsonb_build_object(''user_bytes'', 1000, ''church_bytes'', %s, ''total_bytes'', %s)'$f$,
+  app.cloud_bytes_church('e1e1e1e1-0000-4000-8000-0000000000e1') + 900, app.cloud_bytes_total() + 100000); end $$;
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-q1","aal":"aal1"}';
+select ch_test.ok('Sky-kvote: første prosjekt (400 byte) under grensen', $q$insert into tcp select 'q1', (public.cloud_project_save(null, 'photo-design', 'Q1', null, jsonb_build_object('x', repeat('a', 391)), null, 'e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'id')::uuid$q$);
+select ch_test.ok('Sky-kvote: andre prosjekt (800 byte totalt)', $q$insert into tcp select 'q2', (public.cloud_project_save(null, 'photo-design', 'Q2', null, jsonb_build_object('x', repeat('b', 391)), null, null) ->> 'id')::uuid$q$);
+select ch_test.err('Sky-kvote: tredje prosjekt over brukerens grense (CH054)', $q$select public.cloud_project_save(null, 'photo-design', 'Q3', null, jsonb_build_object('x', repeat('c', 391)), null, null)$q$, 'CH054');
+select ch_test.err('Sky-kvote: navngitt versjon teller og avvises over grensen (CH054)', $q$select public.cloud_project_version_save((select id from tcp where k = 'q1'), 'manual', 'V')$q$, 'CH054');
+select ch_test.cnt('Sky-kvote: automatisk versjon over grensen hoppes over uten feil', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'q1'), 'auto', null) @> '{"created":false,"quota":true}'$q$, 1);
+select ch_test.cnt('Sky-kvote: forbruk og grense vises for brukeren og menigheten', $q$select 1 where public.cloud_project_usage('e1e1e1e1-0000-4000-8000-0000000000e1') @> '{"user_bytes":800,"user_limit":1000}' and public.cloud_project_usage(null) ->> 'church_limit' is null$q$, 1);
+select ch_test.err('Sky-kvote: forbruk for en annen menighet avvises', $q$select public.cloud_project_usage('f1f1f1f1-0000-4000-8000-0000000000f1')$q$, '42501');
+select ch_test.err('Sky-kvote: endring som øker over grensen avvises (CH054)', $q$select public.cloud_project_save((select id from tcp where k = 'q1'), 'photo-design', 'Q1', null, jsonb_build_object('x', repeat('a', 691)), 1, null)$q$, 'CH054');
+select ch_test.ok('Sky-kvote: endring som minsker prosjektet går alltid', $q$select public.cloud_project_save((select id from tcp where k = 'q1'), 'photo-design', 'Q1', null, jsonb_build_object('x', repeat('a', 291)), 1, null)$q$);
+select ch_test.ok('Sky-kvote: eier sletter et prosjekt (myk sletting)', $q$select public.cloud_project_delete((select id from tcp where k = 'q2'))$q$);
+select ch_test.cnt('Sky-kvote: myk-slettet prosjekt teller til det er ryddet', $q$select 1 where (public.cloud_project_usage(null) ->> 'user_bytes')::int = 700$q$, 1);
+select ch_test.ok('Sky-kvote: ved grensen ryddes egne slettede prosjekter, så nytt prosjekt får plass', $q$insert into tcp select 'q3', (public.cloud_project_save(null, 'photo-design', 'Q3', null, jsonb_build_object('x', repeat('c', 391)), null, null) ->> 'id')::uuid$q$);
+set local role postgres;
+select ch_test.cnt('Sky-kvote: det slettede prosjektet er fjernet for godt', $q$select 1 from public.cloud_projects where id = (select id from tcp where k = 'q2')$q$, 0);
+set local role authenticated;
+-- menigheten: grensen er (forbruk før testen + 900 byte) for delte prosjekter
+select ch_test.ok('Sky-kvote: deling flytter prosjektet inn i menighetens kvote (300 byte)', $q$select public.cloud_project_share((select id from tcp where k = 'q1'), true)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-q2","aal":"aal1"}';
+select ch_test.ok('Sky-kvote: annet medlem lager og deler et prosjekt (400 byte)', $q$insert into tcp select 'q4', (public.cloud_project_save(null, 'campaign-studio', 'Q4', null, jsonb_build_object('x', repeat('d', 391)), null, 'e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'id')::uuid; select public.cloud_project_share((select id from tcp where k = 'q4'), true)$q$);
+select ch_test.err('Sky-kvote: endring av delt prosjekt over menighetens grense avvises (CH055)', $q$select public.cloud_project_save((select id from tcp where k = 'q4'), 'campaign-studio', 'Q4', null, jsonb_build_object('x', repeat('d', 691)), 1, null)$q$, 'CH055');
+select ch_test.err('Sky-kvote: deling over menighetens grense avvises (CH055)', $q$insert into tcp select 'q5', (public.cloud_project_save(null, 'campaign-studio', 'Q5', null, jsonb_build_object('x', repeat('e', 391)), null, 'e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'id')::uuid; select public.cloud_project_share((select id from tcp where k = 'q5'), true)$q$, 'CH055');
+select ch_test.cnt('Sky-kvote: menighetens forbruk vises', $q$select 1 where (public.cloud_project_usage('e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'church_limit')::bigint - (public.cloud_project_usage('e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'church_bytes')::bigint = 200$q$, 1);
+-- totalt: grensen settes til dagens forbruk + 100 byte
+set local role postgres;
+do $$ begin execute format($f$create or replace function app.cloud_limits() returns jsonb language sql immutable set search_path = '' as 'select jsonb_build_object(''user_bytes'', 1000, ''church_bytes'', 104857600, ''total_bytes'', %s)'$f$, app.cloud_bytes_total() + 100); end $$;
+set local role authenticated;
+select ch_test.err('Sky-kvote: totalgrensen for alle skyprosjekter (CH056)', $q$select public.cloud_project_save(null, 'photo-design', 'Q6', null, jsonb_build_object('x', repeat('f', 391)), null, null)$q$, 'CH056');
+set local role postgres;
+create or replace function app.cloud_limits() returns jsonb language sql immutable set search_path = '' as $$
+  select jsonb_build_object('user_bytes', 26214400, 'church_bytes', 104857600, 'total_bytes', 209715200) $$;
 -- ---------- Dropbox (L9): kryptert token bare for serveren, status uten hemmeligheter ----------
 set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';

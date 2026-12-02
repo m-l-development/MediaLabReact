@@ -2,7 +2,7 @@
    (Vitest i web plukker bare opp *.test.ts/tsx, derfor node:test her.) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refusalReasons, percentile, summarize, verdict, pickAction, configFromEnv, buildActions, main, CONFIRM } from './run.mjs';
+import { refusalReasons, percentile, summarize, verdict, pickAction, configFromEnv, buildActions, main, CONFIRM, DEFAULT_DENY, denylist, supabaseUrlOf, envFromArgs } from './run.mjs';
 
 const ok = { base: 'https://medialab-loadtest.vercel.app', users: 500, confirm: CONFIRM };
 
@@ -12,7 +12,7 @@ test('vakt: et eget testmiljø med bekreftelse godtas', () => {
 });
 
 test('vakt: produksjon nektes (vertsnavn og prosjekt-ID)', () => {
-  assert.ok(refusalReasons({ ...ok, base: 'https://media-lab-react-vyef.vercel.app' }).some((r) => r.includes('produksjon')));
+  assert.ok(refusalReasons({ ...ok, base: 'https://media-lab-react-vyef.vercel.app' }).some((r) => r.includes('sperrelisten')));
   assert.ok(refusalReasons({ ...ok, base: 'https://MEDIA-LAB-REACT-VYEF.vercel.app/' }).length > 0);
   assert.ok(refusalReasons({ ...ok, supabaseUrl: 'https://cmuienhheklcgtfmpvbe.supabase.co' }).some((r) => r.includes('cmuienhheklcgtfmpvbe')));
   assert.ok(refusalReasons({ ...ok, base: 'https://x.example/?ref=cmuienhheklcgtfmpvbe' }).length > 0);
@@ -22,7 +22,45 @@ test('vakt: delte miljøer (Dev-adressen, preview i samme prosjekt, utviklingsda
   assert.ok(refusalReasons({ ...ok, base: 'https://media-lab-react-vyef-git-connecthub-media-lab3.vercel.app' }).length > 0);
   assert.ok(refusalReasons({ ...ok, base: 'https://media-lab-react-vyef-abc123def-media-lab3.vercel.app' }).length > 0);
   assert.ok(refusalReasons({ ...ok, supabaseUrl: 'https://uatpdmhnwwjgzlxaucsx.supabase.co' }).length > 0);
-  assert.ok(refusalReasons({ ...ok, forbiddenHosts: 'medialab-loadtest.vercel.app' }).length > 0);
+  assert.ok(refusalReasons({ ...ok, denyHosts: 'medialab-loadtest.vercel.app' }).length > 0);
+});
+
+test('sperreliste: standardlisten inneholder produksjonens prosjekt-ID og vertsnavn, og kan bare utvides', () => {
+  assert.ok(DEFAULT_DENY.refs.includes('cmuienhheklcgtfmpvbe'));
+  assert.ok(DEFAULT_DENY.hosts.includes('media-lab-react-vyef.vercel.app'));
+  assert.ok(DEFAULT_DENY.hosts.includes('cmuienhheklcgtfmpvbe.supabase.co'));
+  assert.ok(Object.isFrozen(DEFAULT_DENY) && Object.isFrozen(DEFAULT_DENY.refs));
+  const d = denylist({ denyRefs: 'zzzzzzzzzzzzzzzzzzzz', denyHosts: 'medialab.no, *.kirke.no' });
+  for (const r of DEFAULT_DENY.refs) assert.ok(d.refs.includes(r));
+  assert.ok(d.refs.includes('zzzzzzzzzzzzzzzzzzzz') && d.hosts.includes('medialab.no') && d.suffixes.includes('.kirke.no'));
+  // tomme eller «tilbakestillende» verdier fjerner ingenting
+  assert.deepEqual(denylist({ denyRefs: '', denyHosts: '' }).refs, [...DEFAULT_DENY.refs]);
+});
+
+test('sperreliste: egne vertsnavn, jokertegn og prosjekt-ID-er nektes', () => {
+  assert.ok(refusalReasons({ ...ok, base: 'https://medialab.no', denyHosts: 'medialab.no' }).length > 0);
+  assert.ok(refusalReasons({ ...ok, base: 'https://app.kirke.no', denyHosts: '*.kirke.no' }).length > 0);
+  assert.deepEqual(refusalReasons({ ...ok, base: 'https://kirke.no.example', denyHosts: '*.kirke.no' }), []);
+  assert.ok(refusalReasons({ ...ok, targetRef: 'zzzzzzzzzzzzzzzzzzzz', denyRefs: 'zzzzzzzzzzzzzzzzzzzz' }).length > 0);
+});
+
+test('mål fra miljøet: LT_TARGET_REF bygger Supabase-adressen; sperrede og ugyldige ID-er nektes', () => {
+  assert.equal(supabaseUrlOf({ targetRef: 'abcdefghijklmnopqrst' }), 'https://abcdefghijklmnopqrst.supabase.co');
+  assert.equal(supabaseUrlOf({ supabaseUrl: 'https://x.example/', targetRef: 'abcdefghijklmnopqrst' }), 'https://x.example');
+  assert.equal(supabaseUrlOf({}), '');
+  assert.deepEqual(refusalReasons({ ...ok, targetRef: 'abcdefghijklmnopqrst' }), []);
+  assert.ok(refusalReasons({ ...ok, targetRef: 'cmuienhheklcgtfmpvbe' }).some((r) => r.includes('sperrelisten')));
+  assert.ok(refusalReasons({ ...ok, targetRef: 'uatpdmhnwwjgzlxaucsx' }).length > 0);
+  assert.ok(refusalReasons({ ...ok, targetRef: 'for-kort' }).some((r) => r.includes('gyldig')));
+  assert.equal(configFromEnv({ LT_TARGET_REF: 'abcdefghijklmnopqrst' }).targetRef, 'abcdefghijklmnopqrst');
+});
+
+test('argumenter --navn=verdi overstyrer miljøet', () => {
+  const e = envFromArgs(['--base=https://a.example', '--target-ref=abcdefghijklmnopqrst', '--users=10', 'løst'], { LT_USERS: '500' });
+  assert.equal(e.LT_BASE, 'https://a.example');
+  assert.equal(e.LT_TARGET_REF, 'abcdefghijklmnopqrst');
+  assert.equal(e.LT_USERS, '10');
+  assert.equal(configFromEnv(e).users, 10);
 });
 
 test('vakt: krever bekreftelse, https, gyldig adresse og rimelig antall brukere', () => {
@@ -43,6 +81,7 @@ test('main nekter produksjon uten å sende noe', async () => {
   const err = console.error; console.error = () => {};
   try {
     assert.equal(await main({ LT_BASE: 'https://media-lab-react-vyef.vercel.app', LT_CONFIRM: CONFIRM }), 2);
+    assert.equal(await main({ LT_CONFIRM: CONFIRM }, ['--base=https://medialab-loadtest.vercel.app', '--target-ref=cmuienhheklcgtfmpvbe']), 2);
   } finally { globalThis.fetch = orig; console.error = err; }
   assert.equal(called, false);
 });

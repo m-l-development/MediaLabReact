@@ -32,6 +32,13 @@ function fake(row: SettingsRow | null) {
 beforeEach(() => brandCache.clear())
 
 describe('BrandService (church_settings «brand:profile»)', () => {
+  it('canEdit: can_edit fra databasen (Admin eller Designer), ellers can_admin', async () => {
+    expect((await createBrandService(fake({ data: defaultBrand(), version: 1, can_admin: false, can_edit: true }).svc).get('c1')).canEdit).toBe(true)
+    expect((await createBrandService(fake({ data: defaultBrand(), version: 1, can_admin: false, can_edit: false }).svc).get('c1')).canEdit).toBe(false)
+    expect((await createBrandService(fake({ data: defaultBrand(), version: 1, can_admin: true }).svc).get('c1')).canEdit).toBe(true)
+    expect((await createBrandService(fake(null).svc).get('c1')).canEdit).toBe(false)
+  })
+
   it('ingen profil: null og versjon 0; første lagring med versjon 0', async () => {
     const { svc, st } = fake(null)
     const b = createBrandService(svc)

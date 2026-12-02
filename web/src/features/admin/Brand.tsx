@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useServices } from '../../app/services'
 import { BRAND_COLOR_KEYS, BRAND_GUIDE_MAX, brandLogoId, brandTrio, defaultBrand, type BrandColorKey, type BrandProfile } from '../../domain/brand'
-import type { Church } from '../../services/admin'
+import { isDesigner, type Church } from '../../services/admin'
 import { brandCache, createBrandService } from '../../services/brand'
 import { FONT_CATALOG, FONT_STYLES, type FontStyle } from '../../shared/fonts/catalog'
 import { loadFont } from '../../shared/fonts/loader'
@@ -65,17 +65,18 @@ function FontSelect({ label, value, disabled, onChange, testId }: { label: strin
 }
 
 /**
- * Merkevareprofil (L3): én profil per menighet i `church_settings` (scope `brand:profile`). Admin i menigheten
- * redigerer; medlemmene ser profilen. Verktøyene (Photo Design, Campaign Studio) bruker den som forslag.
- * NB: databasen lar i dag alle medlemmer lagre grunnoppsett; at bare Admin kan lagre, håndheves foreløpig bare her.
+ * Merkevareprofil (L3): én profil per menighet i `church_settings` (scope `brand:profile`). Admin og «Designer» i
+ * menigheten redigerer; medlemmene ser profilen. Verktøyene (Photo Design, Campaign Studio) bruker den som forslag.
+ * Databasen håndhever det samme (church_settings_save, migreringen 20261203120000); her skjules bare knappene.
  */
 export function BrandCard({ church }: { church: Church }) {
-  const { t, say, adminOf, files } = useAdmin()
+  const { t, say, adminOf, files, d: adm, me } = useAdmin()
   const { churchSettings } = useServices()
   const svc = useMemo(() => createBrandService(churchSettings), [churchSettings])
   const isAdmin = adminOf.includes(church.id)
+  const designer = isDesigner(adm.perms, church.id, me.id)
   // uten backend finnes ingen profil å hente
-  const [row, setRow] = useState<{ saved: BrandProfile | null; by?: string; at?: string } | undefined>(() => (churchSettings.available() ? undefined : { saved: null }))
+  const [row, setRow] = useState<{ saved: BrandProfile | null; canEdit?: boolean; by?: string; at?: string } | undefined>(() => (churchSettings.available() ? undefined : { saved: null }))
   const [draft, setDraft] = useState<BrandProfile>(defaultBrand)
   const [err, setErr] = useState<string | null>(null)
   const [rev, setRev] = useState(0)
@@ -86,7 +87,7 @@ export function BrandCard({ church }: { church: Church }) {
     let live = true
     svc.get(church.id).then((r) => {
       if (!live) return
-      setRow({ saved: r.profile, ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) })
+      setRow({ saved: r.profile, canEdit: r.canEdit, ...(r.by ? { by: r.by } : {}), ...(r.at ? { at: r.at } : {}) })
       setDraft(r.profile ?? defaultBrand())
       brandCache.put(church.id, r.profile)
     }, (e: unknown) => { if (live) { setRow({ saved: null }); setErr(errText(e, t)) } })
@@ -97,7 +98,8 @@ export function BrandCard({ church }: { church: Church }) {
   const logos = useLogos(files, [logoId])
   const set = (p: Partial<BrandProfile>) => setDraft((d) => ({ ...d, ...p }))
   const dirty = !!row && JSON.stringify(draft) !== JSON.stringify(row.saved ?? null)
-  const canEdit = isAdmin && svc.available()
+  // Admin eller Designer i menigheten (fra listen over tillatelser, eller can_edit fra databasen når profilen finnes)
+  const canEdit = (isAdmin || designer || !!row?.canEdit) && svc.available()
 
   const save = async () => {
     setErr(null)
@@ -125,7 +127,8 @@ export function BrandCard({ church }: { church: Church }) {
     <Card title="Merkevareprofil" sub={row.saved ? null : t('ikke satt opp')}>
       <div data-ch-brand-card={church.id} className="ch-form" style={{ gridTemplateColumns: 'minmax(0,1fr)', alignItems: 'start' }}>
         <p className="ch-muted">{t('Farger, fonter, logo og en kort profilguide for menigheten. Verktøyene foreslår profilen for nye design (f.eks. «Menighetens profil» i fargevalget i Photo Design). Eksisterende design endres aldri, og alt kan overstyres.')}</p>
-        {!isAdmin && <p className="ch-note" data-ch-brand-readonly="">{t('Merkevareprofilen redigeres av menighetens Admin.')}</p>}
+        {!canEdit && <p className="ch-note" data-ch-brand-readonly="">{t('Merkevareprofilen redigeres av menighetens Admin og Designer.')}</p>}
+        {canEdit && !isAdmin && <p className="ch-muted" data-ch-brand-designer="">{t('Du er Designer i menigheten og kan redigere merkevareprofilen.')}</p>}
 
         <div className="ch-logo-preview">
           <ChurchLogo url={logoId ? logos[logoId] : null} name={church.name} size={72} />

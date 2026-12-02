@@ -13,7 +13,7 @@ import { ServiceError } from './errors'
  * - Felt bare Admin kan endre (`admin_keys`), sendes aldri endret fra andre roller.
  * - Nyere versjoner hentes når fanen blir synlig og hvert 30. sekund.
  */
-export interface SettingsRow { data: unknown; version: number; updated_at?: string; updated_by_name?: string; can_admin?: boolean; admin_keys?: string[] }
+export interface SettingsRow { data: unknown; version: number; updated_at?: string; updated_by_name?: string; can_admin?: boolean; admin_keys?: string[]; /** Kan innlogget bruker lagre området (brand:profile: Admin eller Designer). Mangler før 20261203120000. */ can_edit?: boolean }
 
 export interface ChurchSettingsService {
   available(): boolean

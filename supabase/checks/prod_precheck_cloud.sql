@@ -7,7 +7,7 @@ select jsonb_build_object(
     'already_applied', (select count(*) from supabase_migrations.schema_migrations where version = '20261203100000'),
     'tables_exist', (select count(*) from pg_tables where schemaname = 'public' and tablename in ('cloud_projects', 'cloud_project_versions')),
     'functions_exist', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where (n.nspname = 'public' and p.proname like 'cloud\_project%') or (n.nspname = 'app' and p.proname in ('cloud_can_read', 'cloud_meta'))),
+      where (n.nspname = 'public' and p.proname like 'cloud\_project%') or (n.nspname = 'app' and p.proname in ('cloud_can_read', 'cloud_meta', 'cloud_limits', 'cloud_bytes_user', 'cloud_bytes_church', 'cloud_bytes_total', 'cloud_quota_check'))),
     'helpers_missing', (select count(*) from (values ('current_user_id'), ('is_member'), ('is_church_admin'), ('member_label')) h(f)
       where not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.proname = h.f))
   ),

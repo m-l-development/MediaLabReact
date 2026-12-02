@@ -36,6 +36,9 @@ const SQL_STATE: Record<string, string> = {
   CH051: 'project_too_large',
   CH052: 'project_limit',
   CH053: 'version_limit',
+  CH054: 'cloud_quota_user',
+  CH055: 'cloud_quota_church',
+  CH056: 'cloud_quota_total',
   // som media-lab/src/services/errors.js
   '22023': 'invalid',
   '23514': 'invalid',
