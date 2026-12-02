@@ -51,7 +51,8 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
   const fmt = fmtByKey(fmtK)
   const defaults = defaultsFor(tpl, total, fmt)
   const layouts = defaults.map((d, i) => picks[i] ?? d)
-  const ids = useMemo(() => [...(ownFits(tpl, fmt) ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)], [tpl, fmt])
+  const fitsOwn = ownFits(tpl, fmt)
+  const ids = useMemo(() => [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)], [fitsOwn])
   // én forhåndsvisning per layout i malens identitet (samme byggefunksjon som sidene som opprettes)
   const docs = useMemo(() => {
     void tick
