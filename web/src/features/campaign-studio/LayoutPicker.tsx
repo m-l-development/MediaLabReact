@@ -1,27 +1,22 @@
 'use no memo'
 // Leser fra kontrolleren (c.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useWorkspace } from '../../app/workspace-factory'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
-import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
-import { PdRepo } from '../photo-design/repo'
-import { choiceKey, fmtByKey, type Choice } from './compose'
+import { choiceFor, choiceKey, fmtByKey, groupFor, pickKey, pickOfGroup, type Choice, type TplPick } from './compose'
 import type { CampaignController } from './controller'
-import { capacity, LAYOUT_KINDS, LAYOUTS, layoutById, themeFonts, type LayoutKind } from './layouts'
-import { formatOf, groupOf, type Page } from './model'
+import { builtinTheme } from './derive-theme'
+import { capacity, FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
+import { formatOf, groupOf, themeIn, themeOfPage, type Group, type Page } from './model'
+import { FN_LABEL, hasFn, layoutName } from './NewPages'
 import { remapInto, remapLayout, templateBuilt, type RemapResult } from './remap'
+import { TemplateGallery } from './TemplateGallery'
 import type { Phrase, Tx } from './texts'
-import { THEMES, themeById } from './themes'
 import { DocPreview, Modal, type MediaCache } from './ui'
 import s from './CampaignStudio.module.css'
 
-type Tab = 'campaign' | 'all' | 'tpl' | 'same' | 'blank'
-interface Opt { key: string; choice: Choice; name: string; theme: string; desc: string; fit: string; warn: boolean; doc: PdDoc; page?: Page; result?: RemapResult }
-
-const KIND_LABEL: Record<LayoutKind, Phrase> = {
-  hovedside: 'Hovedside', 'bilde-tekst': 'Bilde og tekst', tekstside: 'Tekstside', program: 'Program', info: 'Info', galleri: 'Galleri', sitat: 'Sitat', avslutning: 'Avslutning',
-}
+type Tab = 'group' | 'campaign' | 'other' | 'same' | 'blank'
+interface Opt { key: string; choice: Choice; name: string; theme: string; desc: string; fit: string; warn: boolean; doc: PdDoc; page?: Page; result?: RemapResult; group?: Group | null }
 
 /** Oppsummering av det som må sees på etter et layoutbytte. */
 export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
@@ -43,106 +38,95 @@ export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
 }
 
 /**
- * Layoutvelgeren (felles for «Legg til side» og «Endre layout»): kampanjens temaer, alle temaer, andre maler, samme som
- * en annen side og blank. Hvert valg vises som en ekte forhåndsvisning – laget av samme funksjon som lager siden, i
- * målformatet og med sidens eget innhold ved layoutbytte. Ingenting lages før du bekrefter.
+ * Layoutvelgeren (felles for «Legg til side» og «Endre layout»). Standard er gruppens mal: malens egen komposisjon og
+ * alle layoutene i malens identitet. Andre maler i kampanjen, «Annen mal» (velg mal i galleriet – siden får den malens
+ * identitet og egen gruppe), samme som en annen side og blank. Hvert valg er en ekte forhåndsvisning laget av samme
+ * funksjon som lager siden, i målformatet og med sidens eget innhold ved layoutbytte. Ingenting lages før du bekrefter.
  */
 export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx: Tx; media: MediaCache; dlg: { mode: 'add'; groupId: string } | { mode: 'change'; pageId: string } }) {
-  const { projects } = useWorkspace()
   const cur = c.s.cur
   const page = dlg.mode === 'change' ? c.page(dlg.pageId) : null
   const group = dlg.mode === 'add' ? c.group(dlg.groupId) : page && cur ? groupOf(cur, page) : null
-  const used = useMemo(() => [...new Set([group?.themeId, ...(cur?.groups ?? []).map((g) => g.themeId), ...(cur?.pages ?? []).map((p) => p.layout?.themeId)].filter((x): x is string => !!x && !!themeById(x)))], [cur, group])
-  const [tab, setTab] = useState<Tab>(used.length ? 'campaign' : 'all')
-  const [kind, setKind] = useState<LayoutKind | null>(null)
-  const [themeSel, setThemeSel] = useState<string>(group?.themeId ?? page?.layout?.themeId ?? (THEMES[0]?.id as string))
+  // sidens/gruppens identitet (en side kan ha fått en annen mal enn gruppen)
+  const home = useMemo<TplPick | null>(() => {
+    if (page?.layout?.theme) return { ref: { kind: 'builtin', id: page.layout.theme.id, name: page.layout.theme.name }, theme: page.layout.theme, doc: null }
+    return pickOfGroup(group, builtinTheme)
+  }, [page, group])
+  const others = useMemo(() => (cur?.groups ?? []).filter((g) => g.id !== group?.id).map((g) => ({ g, p: pickOfGroup(g, builtinTheme) })).filter((x): x is { g: Group; p: TplPick } => !!x.p && x.p.theme.id !== home?.theme.id), [cur, group, home])
+  const [tab, setTab] = useState<Tab>(home ? 'group' : 'other')
+  const [fn, setFn] = useState<Fn | null>(null)
   const [fmtK, setFmtK] = useState<string>(() => (dlg.mode === 'add' ? c.groupFormat(dlg.groupId).k : ''))
   const [sel, setSel] = useState<string | null>(null)
   const [cmp, setCmp] = useState<string[]>([])
   const [showCmp, setShowCmp] = useState(false)
   const [big, setBig] = useState<string | null>(null)
   const [withContent, setWithContent] = useState(true)
-  const [lib, setLib] = useState<LibPhoto[] | null>(null)
-  const [own, setOwn] = useState<{ id: string; name: string; doc: PdDoc }[] | null>(null)
-  const [tplCat, setTplCat] = useState<string>(LIB_CATS[0])
+  const [other, setOther] = useState<TplPick | null>(null)
   const [tick, setTick] = useState(0)
   const pool = useRef(new Map<string, Opt>())
   const close = () => c.set({ dialog: null })
 
-  // temafontene lastes først, så tekstene måles med riktig font (forhåndsvisning = resultat)
+  // fontene lastes først, så tekstene måles med riktig font (forhåndsvisning = resultat)
   useEffect(() => {
     let live = true
-    void loadFonts(THEMES.flatMap(themeFonts)).then(() => live && setTick((x) => x + 1), () => undefined)
+    const ts = [home?.theme, other?.theme, ...others.map((x) => x.p.theme)].filter((t): t is TplPick['theme'] => !!t)
+    void loadFonts(ts.flatMap(themeFonts)).then(() => live && setTick((x) => x + 1), () => undefined)
     return () => {
       live = false
     }
-  }, [])
-  useEffect(() => {
-    if (tab !== 'tpl' || lib) return
-    let live = true
-    loadLibrary().then((l) => live && setLib(l), () => live && setLib([]))
-    const repo = new PdRepo(projects)
-    void repo.list().then(async (rows) => {
-      const out: { id: string; name: string; doc: PdDoc }[] = []
-      for (const r of rows.filter((x) => x.tpl).slice(0, 60)) {
-        try {
-          out.push({ id: r.id, name: r.name, doc: (await repo.open(r.id)).doc })
-        } catch {
-          // en mal som ikke kan leses, hoppes over
-        }
-      }
-      if (live) setOwn(out)
-    }, () => live && setOwn([]))
-    return () => {
-      live = false
-    }
-  }, [tab, lib, projects])
+  }, [home, other, others])
 
   const fmt: Format | null = dlg.mode === 'add' ? fmtByKey(fmtK) : page ? { ...(formatOf(page.stored.doc) ?? { k: 'cur', l: '' }), w: page.stored.doc.w, h: page.stored.doc.h } : null
 
   const opts = useMemo<Opt[]>(() => {
     if (!cur || !fmt || (dlg.mode === 'change' && !page)) return []
     void tick
-    const make = (choice: Choice, name: string, theme: string, desc: string, cap?: { texts: number; images: number }): Opt | null => {
-      const key = choiceKey(choice)
+    const make = (choice: Choice, name: string, theme: string, desc: string, g: Group | null, own: TplPick['theme'] | null, cap?: { texts: number; images: number }): Opt | null => {
+      const key = `${g?.id ?? ''}|${choiceKey(choice)}`
       if (dlg.mode === 'add') {
-        const p = c.makePage(choice, dlg.groupId, fmt)
+        const p = c.makePage(choice, g?.id ?? dlg.groupId, fmt)
         if (!p) return null
         const fit = cap ? tx('Plass til {t} tekster og {i} bilder', { t: cap.texts, i: cap.images }) : ''
-        return { key, choice, name, theme, desc, fit, warn: false, doc: p.stored.doc, page: p }
+        return { key, choice, name, theme, desc, fit, warn: false, doc: p.stored.doc, page: p, group: g }
       }
       const pg = page as Page
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, themeById(choice.themeId), choice.layoutId, fmt)
-      else if (choice.kind === 'template') r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name))
-      else if (choice.kind === 'copy') {
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt)
+      else if (choice.kind === 'template') {
+        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name))
+        r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }
+      } else if (choice.kind === 'copy') {
         const o = cur.pages.find((x) => x.id === choice.pageId)
         if (!o) return null
         const ol = o.layout
         r = ol?.layoutId && layoutById(ol.layoutId) && ol.source !== 'template'
-          ? remapLayout({ stored: pg.stored, layout: pg.layout ?? null }, themeById(ol.themeId), ol.layoutId, fmt)
+          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt)
           : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name))
       }
       if (!r) return null
+      // en annen mal enn kampanjens: identiteten lagres på siden
+      if (own && !themeIn(cur, own.id)) r = { ...r, info: { ...r.info, theme: own } }
       const fit = r.unplaced.length ? tx('{n} må justeres', { n: r.unplaced.length }) : tx('Alt får plass')
       return { key, choice, name, theme, desc, fit, warn: r.unplaced.length > 0, doc: r.doc, result: r }
     }
-    const lays = LAYOUTS.filter((l) => !kind || l.kind === kind)
-    const themed = (tid: string) => lays.map((l) => make({ kind: 'theme', themeId: tid, layoutId: l.id }, l.name, themeById(tid)?.name ?? '', l.desc, capacity(l, fmt)))
+    /** Alle layoutene i en mals identitet (malens egen komposisjon først), filtrert på funksjon. */
+    const forPick = (p: TplPick, g: Group | null) => [...(p.doc ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
+      .filter((id) => !fn || hasFn(id, fn))
+      .map((id) => make(choiceFor(p, id), layoutName(tx, id), p.ref.name, id === TPL_LAYOUT ? tx('Malens egen komposisjon, tilpasset formatet.') : (layoutById(id)?.desc ?? ''), g, p.theme, id === TPL_LAYOUT ? undefined : capacity(layoutById(id) as NonNullable<ReturnType<typeof layoutById>>, fmt)))
     let out: (Opt | null)[] = []
-    if (tab === 'campaign') out = used.flatMap(themed)
-    else if (tab === 'all') out = themed(themeSel)
-    else if (tab === 'tpl') {
-      if (tplCat === 'own') out = (own ?? []).map((t) => make({ kind: 'template', key: `own:${t.id}`, name: t.name, doc: t.doc }, t.name, tx('Egen mal'), `${t.doc.w} × ${t.doc.h}`))
-      else out = (lib ?? []).filter((t) => t.cat === tplCat).map((t) => make({ kind: 'template', key: `lib:${t.id}`, name: t.name, doc: t.doc }, t.name, tx('Photo-mal'), t.format))
+    if (tab === 'group' && home) out = forPick(home, null)
+    else if (tab === 'campaign') out = others.flatMap((x) => forPick(x.p, dlg.mode === 'add' ? x.g : null))
+    else if (tab === 'other' && other) {
+      const existing = cur.groups.find((g) => g.tpl && pickKey({ ref: g.tpl }) === pickKey(other)) ?? null
+      out = forPick(other, dlg.mode === 'add' ? (existing ?? groupFor(other, other.ref.name, fmt.k)) : null)
     } else if (tab === 'same') {
-      out = cur.pages.filter((p) => p.id !== page?.id).map((p) => make({ kind: 'copy', pageId: p.id, content: dlg.mode === 'add' && withContent }, tx('Som «{name}»', { name: p.name }), themeById(p.layout?.themeId)?.name ?? tx('Uten tema'), dlg.mode === 'add' ? tx(withContent ? 'Kopi med innhold' : 'Samme layout, tomt innhold') : tx('Samme layout som siden')))
-    } else if (tab === 'blank' && dlg.mode === 'add') out = [make({ kind: 'blank' }, tx('Blank side'), tx('Uten tema'), tx('Tom side du fyller selv.'))]
+      out = cur.pages.filter((p) => p.id !== page?.id).map((p) => make({ kind: 'copy', pageId: p.id, content: dlg.mode === 'add' && withContent }, tx('Som «{name}»', { name: p.name }), themeOfPage(cur, p)?.name ?? tx('Uten mal'), dlg.mode === 'add' ? tx(withContent ? 'Kopi med innhold' : 'Samme layout, tomt innhold') : tx('Samme layout som siden'), null, null))
+    } else if (tab === 'blank' && dlg.mode === 'add') out = [make({ kind: 'blank' }, tx('Blank side'), tx('Uten mal'), tx('Tom side du fyller selv.'), null, null)]
     const list = out.filter((x): x is Opt => !!x)
     for (const o of list) pool.current.set(o.key, o)
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, kind, themeSel, fmtK, lib, own, tplCat, withContent, tick, page, cur, used])
+  }, [tab, fn, fmtK, withContent, tick, page, cur, home, others, other])
 
   if (!cur || !fmt || (dlg.mode === 'change' && !page)) return null
   const chosen = sel ? (pool.current.get(sel) ?? null) : null
@@ -150,10 +134,13 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
   const cmpOpts = cmp.map((k) => pool.current.get(k)).filter((x): x is Opt => !!x)
   const confirm = () => {
     if (!chosen) return
-    if (dlg.mode === 'add' && chosen.page) c.addPage(chosen.page)
+    if (dlg.mode === 'add' && chosen.page) c.addPage(chosen.page, chosen.group ?? null)
     else if (dlg.mode === 'change' && chosen.result) c.changeLayout(dlg.pageId, chosen.result)
   }
-  const tabs: [Tab, Phrase][] = [['campaign', 'Kampanjens temaer'], ['all', 'Alle temaer'], ['tpl', 'Andre maler'], ['same', 'Samme som side …'], ...(dlg.mode === 'add' ? [['blank', 'Blank']] as [Tab, Phrase][] : [])]
+  const tabs: [Tab, Phrase, boolean][] = [
+    ['group', 'Gruppens mal', !!home], ['campaign', 'Kampanjens andre maler', others.length > 0], ['other', 'Annen mal', true],
+    ['same', 'Samme som side …', true], ['blank', 'Blank', dlg.mode === 'add'],
+  ]
   const label = dlg.mode === 'add' ? tx('Legg til side') : tx('Endre layout')
   const phLabel = tx('Bilde')
 
@@ -163,7 +150,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
         ? tx('Velg layout for den nye siden i «{g}». Forhåndsvisningene er de virkelige sidene i formatet de får. Ingenting lages før du trykker «Legg til side».', { g: group?.name ?? '' })
         : tx('Velg ny layout for «{p}». Tekster, bilder og egne endringer flyttes med. Du ser resultatet før du bekrefter, og kan angre etterpå.', { p: page?.name ?? '' })}</p>
       <div className={s.tabs} role="tablist" aria-label={tx('Kilde')}>
-        {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={s.tab} onClick={() => setTab(k)} data-cs-tab={k} {...(k === 'tpl' ? { 'data-cs-add-tpl': '' } : {})}>{tx(l)}</button>)}
+        {tabs.filter((t) => t[2]).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={s.tab} onClick={() => setTab(k)} data-cs-tab={k} {...(k === 'other' ? { 'data-cs-add-tpl': '' } : {})}>{tx(l)}{k === 'group' && home ? ` · ${home.ref.name}` : ''}</button>)}
       </div>
       <div className={s.rowWrap}>
         {dlg.mode === 'add' && (
@@ -173,27 +160,18 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
             </select>
           </label>
         )}
-        {(tab === 'campaign' || tab === 'all') && (
+        {(tab === 'group' || tab === 'campaign' || (tab === 'other' && other)) && (
           <div className={s.rowWrap} role="group" aria-label={tx('Type side')}>
-            <button type="button" className={s.chip} aria-pressed={kind == null} onClick={() => setKind(null)}>{tx('Alle typer')}</button>
-            {LAYOUT_KINDS.map((k) => <button key={k} type="button" className={s.chip} aria-pressed={kind === k} onClick={() => setKind(k)} data-cs-kind={k}>{tx(KIND_LABEL[k])}</button>)}
+            <button type="button" className={s.chip} aria-pressed={fn == null} onClick={() => setFn(null)}>{tx('Alle typer')}</button>
+            {FNS.map((k) => <button key={k} type="button" className={s.chip} aria-pressed={fn === k} onClick={() => setFn(k)} data-cs-fn={k}>{tx(FN_LABEL[k])}</button>)}
           </div>
         )}
       </div>
-      {tab === 'all' && (
-        <div className={s.rowWrap} role="group" aria-label={tx('Tema')}>
-          {THEMES.map((t) => (
-            <button key={t.id} type="button" className={s.chip} aria-pressed={themeSel === t.id} onClick={() => setThemeSel(t.id)} data-cs-theme-chip={t.id}>
-              <span className={s.swatch} style={{ background: `linear-gradient(90deg, ${t.colors[0]} 0 50%, ${t.colors[2]} 50% 100%)`, borderColor: t.colors[1] }} />{t.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {tab === 'tpl' && (
-        <div className={s.rowWrap} role="group" aria-label={tx('Kategori')}>
-          {LIB_CATS.map((k) => <button key={k} type="button" className={s.chip} aria-pressed={tplCat === k} onClick={() => setTplCat(k)}>{tx(k as Phrase)}</button>)}
-          <button type="button" className={s.chip} aria-pressed={tplCat === 'own'} onClick={() => setTplCat('own')} data-cs-own="">{tx('Egne maler')}</button>
-        </div>
+      {tab === 'other' && (
+        <details className={s.eventBox} open={!other} data-cs-other-gallery="">
+          <summary>{other ? tx('Mal: {name} (bytt …)', { name: other.ref.name }) : tx('Velg mal')}</summary>
+          <TemplateGallery tx={tx} selected={pickKey(other)} onPick={(p) => { setOther(p); setSel(null) }} />
+        </details>
       )}
       {tab === 'same' && dlg.mode === 'add' && (
         <div className={s.rowWrap} role="group">
@@ -201,16 +179,13 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
           <button type="button" className={s.chip} aria-pressed={!withContent} onClick={() => setWithContent(false)} data-cs-copy-content="0">{tx('Uten innhold')}</button>
         </div>
       )}
-      {tab === 'campaign' && !used.length && <p className={s.note}>{tx('Kampanjen bruker ingen temaer ennå. Se «Alle temaer».')}</p>}
-      {tab === 'tpl' && ((tplCat === 'own' && own == null) || (tplCat !== 'own' && lib == null)) && <p className={s.note}>{tx('Laster …')}</p>}
-      {tab === 'tpl' && tplCat === 'own' && own?.length === 0 && <p className={s.note}>{tx('Du har ingen egne maler i Photo Design ennå.')}</p>}
 
       <div className={s.pickBody}>
         <div className={s.optGrid} data-cs-options="">
           {opts.map((o) => (
-            <div key={o.key} className={s.opt} data-cs-opt={o.key} aria-selected={sel === o.key}>
-              <button type="button" className={s.optPick} aria-pressed={sel === o.key} onClick={() => setSel(o.key)} data-cs-opt-pick="" {...(o.choice.kind === 'template' ? { 'data-cs-tpl': '' } : {})}>
-                <span className={s.optThumb}><DocPreview doc={o.doc} max={150} label={phLabel} media={media} /></span>
+            <div key={o.key} className={s.opt} data-cs-opt={o.choice.kind === 'theme' ? o.choice.layoutId : o.choice.kind === 'template' ? TPL_LAYOUT : choiceKey(o.choice)} aria-selected={sel === o.key}>
+              <button type="button" className={s.optPick} aria-pressed={sel === o.key} onClick={() => setSel(o.key)} data-cs-opt-pick="">
+                <span className={s.optThumb}><DocPreview doc={o.doc} max={150} label={phLabel} media={media} lazy /></span>
                 <b>{o.name}</b>
                 <small>{o.theme}</small>
                 <small className={s.optDesc}>{o.desc}</small>

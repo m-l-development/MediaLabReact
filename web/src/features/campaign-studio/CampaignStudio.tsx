@@ -14,10 +14,10 @@ import { CampaignController, type CState } from './controller'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, type EventInfo, type EventKey, type Page } from './model'
+import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, themeOfPage, type Campaign, type EventInfo, type EventKey, type Page } from './model'
 import { NewPages } from './NewPages'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
-import { themeById } from './themes'
+import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import s from './CampaignStudio.module.css'
 
@@ -41,10 +41,10 @@ function Thumb({ p, tx, max = 180, media }: { p: Page; tx: Tx; max?: number; med
 }
 
 /** Hva siden er laget av: tema og layout, annen mal, blank eller kopi. */
-function pageKind(tx: Tx, p: Page): string {
+function pageKind(tx: Tx, c: Campaign, p: Page): string {
   const l = p.layout
-  const t = themeById(l?.themeId)?.name ?? tx('Uten tema')
-  const lay = layoutById(l?.layoutId)?.name ?? (l?.source === 'template' ? tx('Annen mal') : l?.source === 'copy' ? tx('Kopi') : tx('Fri layout'))
+  const t = themeOfPage(c, p)?.name ?? tx('Uten mal')
+  const lay = layoutById(l?.layoutId)?.name ?? (l?.source === 'template' ? tx('Malens egen komposisjon') : l?.source === 'copy' ? tx('Kopi') : tx('Fri layout'))
   return `${t} · ${lay}`
 }
 
@@ -110,7 +110,6 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
 
 function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
   const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event'>('pages')
-  const [rowTpl, setRowTpl] = useState<((t: { key: string; name: string; doc: PdDoc }) => void) | null>(null)
   const [name, setName] = useState('')
   const [ev, setEv] = useState<EventInfo>({ ...EMPTY_EVENT })
   const [fmts, setFmts] = useState<string[]>(['sq', 'story'])
@@ -133,7 +132,7 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
           <summary>{tx('Arrangementsinformasjon (valgfritt) – fylles inn i sidene')}</summary>
           <EventFields value={ev} onChange={setEv} tx={tx} />
         </details>
-        <NewPages c={c} tx={tx} name={nm} event={ev} onPickTemplate={(done) => setRowTpl(() => done)} />
+        <NewPages c={c} tx={tx} name={nm} event={ev} />
       </>}
       {mode !== 'pages' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
       <div className={s.modalFoot}>
@@ -143,10 +142,6 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
           : <button type="button" className={s.primary} onClick={() => setPick(true)} data-cs-choose-tpl="">{tx('Velg mal …')}</button>}
         {mode === 'event' && <button type="button" className={s.ghost} onClick={() => void c.create(nm(), ev, [])} data-cs-create-empty="">{tx('Opprett uten mal')}</button>}
       </div></>}
-      {rowTpl && <TplPick tx={tx} onClose={() => setRowTpl(null)} onPick={(t) => {
-        rowTpl({ key: `lib:${t.id}`, name: t.name, doc: structuredClone(t.doc) })
-        setRowTpl(null)
-      }} />}
       {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => {
         setPick(false)
         void c.create(nm(), ev, [{ doc: structuredClone(t.doc), name: t.name }])
@@ -463,7 +458,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, -1)}>↑ {tx('Flytt opp')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, 1)}>↓ {tx('Flytt ned')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.duplicatePages(S.sel)} data-cs-bulk-dup="">{tx('Kopier')}</button>
-                <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: S.sel, groupId: null } })} data-cs-bulk-theme="">{tx('Endre tema …')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: S.sel, groupId: null } })} data-cs-bulk-theme="">{tx('Bytt mal …')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'moveGroup', pageIds: S.sel } })} data-cs-bulk-move="">{tx('Flytt til gruppe …')}</button>
                 <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette {n} sider?', { n: S.sel.length }))) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
               </>}
@@ -476,10 +471,10 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
               <section key={g.id} className={s.group} data-cs-group={g.name} aria-label={g.name}>
                 <header className={s.groupHead}>
                   <h2>{g.name}</h2>
-                  <span className={s.note} data-cs-group-info="">{themeById(g.themeId)?.name ?? tx('Uten tema')} · {tx('{n} sider', { n: gp.length })}</span>
+                  <span className={s.note} data-cs-group-info="">{groupTplName(tx, g)} · {tx('{n} sider', { n: gp.length })}</span>
                   <span className={s.groupTools}>
                     <button type="button" className={s.mini} onClick={() => { const v = window.prompt(tx('Navn på gruppen'), g.name); if (v) c.renameGroup(g.id, v) }} data-cs-group-rename="">{tx('Gi nytt navn')}</button>
-                    <button type="button" className={s.mini} disabled={!gp.length} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: [], groupId: g.id } })} data-cs-group-theme-open="">{tx('Endre tema …')}</button>
+                    <button type="button" className={s.mini} disabled={!gp.length} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: [], groupId: g.id } })} data-cs-group-theme-open="">{tx('Bytt mal …')}</button>
                     {cur.groups.length > 1 && <>
                       <button type="button" className={s.mini} disabled={gi === 0} onClick={() => c.moveGroup(g.id, -1)} aria-label={tx('Flytt gruppen opp')}>↑</button>
                       <button type="button" className={s.mini} disabled={gi === cur.groups.length - 1} onClick={() => c.moveGroup(g.id, 1)} aria-label={tx('Flytt gruppen ned')}>↓</button>
@@ -497,7 +492,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                         <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} media={media} /></button>
                         <div className={s.cardText}>
                           <b title={p.name}>{i + 1}. {p.name}</b>
-                          <span data-cs-page-kind="" title={pageKind(tx, p)}>{pageKind(tx, p)}</span>
+                          <span data-cs-page-kind="" title={pageKind(tx, cur, p)}>{pageKind(tx, cur, p)}</span>
                           <span>{fmtLabel(tx, p.stored.doc)}{Object.keys(p.binds).length ? ` · ${tx('{n} koblet', { n: Object.keys(p.binds).length })}` : ''}</span>
                         </div>
                         <div className={s.cardActions}>
@@ -507,7 +502,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                           <details className={s.more}>
                             <summary className={s.ghost} data-cs-more="">{tx('Mer')}</summary>
                             <div className={s.menu} role="menu">
-                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'theme', pageIds: [p.id], groupId: null } }) }} data-cs-theme="">{tx('Endre tema …')}</button>
+                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'theme', pageIds: [p.id], groupId: null } }) }} data-cs-theme="">{tx('Bytt mal …')}</button>
                               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'moveGroup', pageIds: [p.id] } }) }} data-cs-movegroup="">{tx('Flytt til gruppe …')}</button>
                               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); const v = window.prompt(tx('Navn på siden'), p.name); if (v) c.renamePage(p.id, v) }}>{tx('Gi nytt navn')}</button>
                               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.duplicatePages([p.id]) }} data-cs-dup1="">{tx('Kopier')}</button>

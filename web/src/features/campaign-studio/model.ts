@@ -2,7 +2,8 @@ import type { AssetId } from '../../domain/ids'
 import type { ProjectSchema } from '../../services/projects/project-service'
 import type { Validation } from '../../domain/validation'
 import { FORMATS, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
-import { assetIdsOf, PROJECT_SCHEMA as PD_SCHEMA, type PdStored } from '../photo-design/repo'
+import { assetIdsOf, PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
+import { THEMES, type Deco, type Theme, type TplDeco, type TplRef } from './themes'
 
 /**
  * Campaign Studio: en kampanje er felles arrangementsinformasjon og en rekke sider. Hver side er et vanlig Photo-dokument
@@ -31,6 +32,8 @@ export interface PageLayout {
   source: 'theme' | 'template' | 'blank' | 'copy'
   slots: Record<string, string>
   base: Record<string, SlotBase>
+  /** Identitet brukt bare på denne siden (en annen mal enn gruppens); ellers hentes temaet fra gruppen. */
+  theme?: Theme | null
 }
 
 export interface Page {
@@ -47,7 +50,29 @@ export interface Page {
 }
 
 /** En gruppe sider med felles tema (eller uten tema). Rekkefølgen på gruppene er rekkefølgen i oversikten. */
-export interface Group { id: string; name: string; themeId: string | null; format?: string | null }
+/**
+ * En gruppe sider med felles identitet. Identiteten kommer fra malen brukeren valgte (tpl): temaet utledes av malen og
+ * lagres som et øyeblikksbilde (theme), og malens eget dokument (tplDoc) gir valget «malens egen komposisjon». Begge
+ * overlever om malen senere slettes. Rekkefølgen på gruppene er rekkefølgen i oversikten.
+ */
+export interface Group {
+  id: string
+  name: string
+  themeId: string | null
+  format?: string | null
+  tpl?: TplRef | null
+  theme?: Theme | null
+  tplDoc?: PdDoc | null
+}
+
+/** Temaet med denne ID-en: en innebygd kampanjemal, en gruppes mal, eller sidens egen (extra). */
+export function themeIn(c: Pick<Campaign, 'groups'> | null | undefined, id: string | null | undefined, extra?: Theme | null): Theme | null {
+  if (!id) return null
+  return THEMES.find((t) => t.id === id) ?? c?.groups.find((g) => g.theme?.id === id)?.theme ?? (extra?.id === id ? extra : null)
+}
+
+/** Temaet en side har (sidens egen identitet, ellers gruppens). */
+export const themeOfPage = (c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'layout'>): Theme | null => themeIn(c, p.layout?.themeId, p.layout?.theme)
 
 export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[] }
 
@@ -262,7 +287,42 @@ function cleanLayout(x: unknown): PageLayout | null {
       base[k.slice(0, 40)] = b
     }
   }
-  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base }
+  const theme = cleanTheme(x.theme)
+  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base, ...(theme ? { theme } : {}) }
+}
+
+const HEX = /^#[0-9a-f]{6}$/i
+const DECOS: readonly Deco[] = ['frame', 'corners', 'band', 'circle', 'glow']
+
+function cleanRef(x: unknown): TplRef | null {
+  if (!isRec(x) || typeof x.id !== 'string' || !x.id) return null
+  const kind = (['library', 'own', 'shared', 'builtin'] as const).find((k) => k === x.kind)
+  return kind ? { kind, id: x.id.slice(0, 80), name: str(x.name, 120) || 'Mal' } : null
+}
+
+/** Et lagret tema (øyeblikksbilde av malens identitet). Ugyldige felt får trygge verdier; uten farger = ikke et tema. */
+export function cleanTheme(x: unknown): Theme | null {
+  if (!isRec(x) || typeof x.id !== 'string' || !Array.isArray(x.colors) || x.colors.length !== 3 || !x.colors.every((c) => typeof c === 'string' && HEX.test(c))) return null
+  const f = isRec(x.fonts) ? x.fonts : {}
+  const fs = (v: unknown, d: string) => (typeof v === 'string' && v ? v.slice(0, 80) : d)
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+  const deco = Array.isArray(x.deco) ? x.deco.filter((d): d is Deco => (DECOS as readonly string[]).includes(String(d))) : []
+  const tplDeco: TplDeco[] = Array.isArray(x.tplDeco)
+    ? x.tplDeco.flatMap((d): TplDeco[] => (isRec(d) && isRec(d.layer) && typeof d.layer.id === 'string' && typeof d.layer.type === 'string' && Array.isArray(d.box) && d.box.length === 4 && d.box.every((v) => typeof v === 'number')
+      ? [{ layer: d.layer as unknown as TplDeco['layer'], box: d.box as TplDeco['box'], top: !!d.top, span: !!d.span }] : [])).slice(0, 8)
+    : []
+  return {
+    id: x.id.slice(0, 80), name: str(x.name, 120) || 'Mal', desc: str(x.desc, 300),
+    colors: [x.colors[0] as string, x.colors[1] as string, x.colors[2] as string],
+    fonts: { heading: fs(f.heading, 'Archivo'), body: fs(f.body, 'Archivo'), headW: n(f.headW, 700), bodyW: n(f.bodyW, 400), upper: !!f.upper, ls: n(f.ls, 0) },
+    bg: x.bg === 'gradient' || x.bg === 'vignette' ? x.bg : 'solid',
+    deco, rhythm: Math.max(0.6, Math.min(1.6, n(x.rhythm, 1))), tone: x.tone === 'mørk' ? 'mørk' : 'lys',
+    ...(typeof x.bg2 === 'string' && HEX.test(x.bg2) ? { bg2: x.bg2 } : {}),
+    ...(typeof x.bgAng === 'number' ? { bgAng: x.bgAng } : {}),
+    ...(isRec(x.vig) ? { vig: { on: true, amt: n(x.vig.amt, 0.55), size: n(x.vig.size, 0.5), color: typeof x.vig.color === 'string' ? x.vig.color : '#000000', top: !!x.vig.top } } : {}),
+    ...(isRec(x.fill) ? { fill: x.fill as unknown as NonNullable<Theme['fill']> } : {}),
+    ...(tplDeco.length ? { tplDeco } : {}),
+  }
 }
 
 function cleanGroups(x: unknown): Group[] {
@@ -272,7 +332,17 @@ function cleanGroups(x: unknown): Group[] {
     if (!isRec(g) || typeof g.id !== 'string' || !g.id || seen.has(g.id)) return []
     seen.add(g.id)
     const fmt = typeof g.format === 'string' && FORMATS.some((f) => f.k === g.format) ? g.format : null
-    return [{ id: g.id.slice(0, 40), name: str(g.name, 80) || 'Gruppe', themeId: typeof g.themeId === 'string' && g.themeId ? g.themeId.slice(0, 60) : null, ...(fmt ? { format: fmt } : {}) }]
+    const themeId = typeof g.themeId === 'string' && g.themeId ? g.themeId.slice(0, 60) : null
+    let theme = cleanTheme(g.theme)
+    let tpl = cleanRef(g.tpl)
+    // grupper fra før malene bestemte temaet: et innebygd tema blir den innebygde kampanjemalen
+    const builtin = THEMES.find((t) => t.id === themeId)
+    if (!tpl && builtin) {
+      tpl = { kind: 'builtin', id: builtin.id, name: builtin.name }
+      theme = null
+    }
+    const tplDoc = validDoc(g.tplDoc) ? (g.tplDoc as PdDoc) : null
+    return [{ id: g.id.slice(0, 40), name: str(g.name, 80) || 'Gruppe', themeId, ...(fmt ? { format: fmt } : {}), ...(tpl ? { tpl } : {}), ...(theme ? { theme } : {}), ...(tplDoc ? { tplDoc } : {}) }]
   }).slice(0, 30)
 }
 

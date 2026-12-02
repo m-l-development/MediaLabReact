@@ -5,14 +5,13 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { FORMATS, newDoc, uid, type Format, type PdDoc } from '../photo-design/engine/model'
 import type { PdEntry, PdStore, PdStored } from '../photo-design/repo'
 import { adaptFormat } from './adapt'
-import { fmtByKey, makePage, type Choice } from './compose'
+import { fmtByKey, groupFor, makePage, type Choice, type TplPick } from './compose'
 import { History, type Snap } from './history'
 import {
-  addVersion, applyEventUpdate, CAMPAIGN_SCHEMA, copyCampaign, copyPage, eventValue, fillPage, formatOf, groupOf, MAX_PAGES, newCampaign, newPage, normalizeOrder, planEventUpdate, restoreVersion,
+  addVersion, applyEventUpdate, CAMPAIGN_SCHEMA, copyCampaign, copyPage, eventValue, fillPage, formatOf, groupOf, MAX_PAGES, themeIn, themeOfPage, newCampaign, newPage, normalizeOrder, planEventUpdate, restoreVersion,
   type Campaign, type EventInfo, type EventKey, type Group, type Page, type UpdateItem,
 } from './model'
 import { applyTheme, type Kept, type RemapResult } from './remap'
-import { themeById } from './themes'
 import type { Phrase, Vars } from './texts'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
@@ -321,14 +320,16 @@ export class CampaignController {
   }
 
   /** Ny side fra layoutvelgeren (tema + layout, annen mal, kopi eller blank) – nøyaktig den som ble forhåndsvist. */
-  addPage(p: Page): void {
+  addPage(p: Page, group?: Group | null): void {
     const cur = this.s.cur
     if (!cur) return
     if (cur.pages.length + 1 > MAX_PAGES) {
       this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
       return
     }
-    this.commit('ny side', [p.id], (c) => ({ ...c, pages: [...c.pages, p] }))
+    // en annen mal: siden kommer i en (ny) gruppe med malens identitet
+    const add = group && !cur.groups.some((g) => g.id === group.id) ? [group] : []
+    this.commit('ny side', [p.id], (c) => ({ ...c, groups: [...c.groups, ...add], pages: [...c.pages, p] }))
     this.set({ dialog: null })
     this.flash('Lagt til: {name}', { name: p.name })
   }
@@ -337,7 +338,7 @@ export class CampaignController {
   makePage(choice: Choice, groupId: string, f: Format): Page | null {
     const cur = this.s.cur
     if (!cur) return null
-    return makePage(choice, f, { groupId, event: cur.event, pages: cur.pages })
+    return makePage(choice, f, { groupId, event: cur.event, pages: cur.pages, groups: cur.groups })
   }
 
   /**
@@ -380,25 +381,35 @@ export class CampaignController {
   }
 
   /**
-   * Nytt tema for en side, valgte sider, en gruppe eller hele kampanjen. Andre sider endres aldri. Gruppen får temaet
-   * (gruppe/kampanje), så nye sider i gruppen også får det. Egne endringer på sidene beholdes og telles opp.
+   * Ny mal (identitet) for en side, valgte sider, en gruppe eller hele kampanjen: temaet malen gir, brukes på sidene.
+   * Andre sider endres aldri. Gruppen får malen (gruppe/kampanje), så nye sider i gruppen også får den; sider alene får
+   * identiteten lagret på siden. Egne endringer på sidene beholdes og telles opp.
    */
-  changeTheme(themeId: string, scope: ThemeScope): { pages: number; kept: Kept[] } {
-    const t = themeById(themeId)
+  changeIdentity(pick: TplPick, scope: ThemeScope): { pages: number; kept: Kept[] } {
+    const t = pick.theme
     const cur = this.s.cur
-    if (!t || !cur) return { pages: 0, kept: [] }
+    if (!cur) return { pages: 0, kept: [] }
     const ids = new Set(this.scopeIds(scope))
     const kept: Kept[] = []
-    this.commit('nytt tema', [...ids], (c) => ({
-      ...c,
-      groups: c.groups.map((g) => (scope.kind === 'campaign' || (scope.kind === 'group' && g.id === scope.groupId) ? { ...g, themeId } : g)),
-      pages: c.pages.map((p) => {
-        if (!ids.has(p.id)) return p
-        const r = applyTheme(p.stored.doc, p.layout, t)
-        kept.push(...r.kept)
-        return { ...p, stored: { ...p.stored, doc: r.doc, thumb: '' }, layout: { ...r.layout, source: r.layout.source } }
-      }),
-    }))
+    const whole = (g: Group) => scope.kind === 'campaign' || (scope.kind === 'group' && g.id === scope.groupId)
+    this.commit('nytt tema', [...ids], (c) => {
+      const groups = c.groups.map((g) => {
+        if (!whole(g)) return g
+        const n = groupFor(pick, g.name, g.format ?? null)
+        return { ...n, id: g.id, name: g.name }
+      })
+      const next = { ...c, groups }
+      return {
+        ...next,
+        pages: c.pages.map((p) => {
+          if (!ids.has(p.id)) return p
+          const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
+          kept.push(...r.kept)
+          const own = themeIn(next, t.id) ? null : t
+          return { ...p, stored: { ...p.stored, doc: r.doc, thumb: '' }, layout: { ...r.layout, ...(own ? { theme: own } : {}) } }
+        }),
+      }
+    })
     this.set({ dialog: null })
     this.flash(kept.length ? 'Nytt tema på {n} sider. {k} egne endringer er beholdt.' : 'Nytt tema på {n} sider.', { n: ids.size, k: kept.length })
     return { pages: ids.size, kept }
@@ -408,12 +419,12 @@ export class CampaignController {
   movePagesToGroup(ids: readonly string[], groupId: string, adopt: boolean): void {
     const g = this.group(groupId)
     if (!g) return
-    const t = adopt ? themeById(g.themeId) : null
+    const t = adopt ? themeIn(this.s.cur, g.themeId) : null
     this.commit('flyttet til gruppe', ids, (c) => {
       const moving = c.pages.filter((p) => ids.includes(p.id)).map((p) => {
         const q: Page = { ...p, groupId }
         if (!t || p.layout?.themeId === t.id) return q
-        const r = applyTheme(p.stored.doc, p.layout, t)
+        const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
         return { ...q, stored: { ...q.stored, doc: r.doc, thumb: '' }, layout: r.layout }
       })
       return { ...c, pages: [...c.pages.filter((p) => !ids.includes(p.id)), ...moving] }
@@ -422,9 +433,9 @@ export class CampaignController {
     this.flash('Flyttet til «{name}».', { name: g.name })
   }
 
-  addGroup(name: string, themeId: string | null, format?: string | null): string {
-    const id = uid('g')
-    const g: Group = { id, name: name.trim().slice(0, 80) || 'Ny gruppe', themeId, ...(format ? { format } : {}) }
+  addGroup(name: string, pick: TplPick | null, format?: string | null): string {
+    const g: Group = groupFor(pick, name.trim().slice(0, 80) || 'Ny gruppe', format ?? null)
+    const id = g.id
     this.commit('ny gruppe', [], (c) => ({ ...c, groups: [...c.groups, g] }))
     this.set({ dialog: null })
     return id

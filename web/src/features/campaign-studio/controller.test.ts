@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectService } from '../../services/projects/project-service'
 import { FORMATS, type TextLayer } from '../photo-design/engine/model'
-import { newRow, planPages } from './compose'
+import { defaultsFor, planPages, type TplPick } from './compose'
+import { builtinRef } from './derive-theme'
+import { themeById } from './themes'
 import { CampaignController } from './controller'
 import { History } from './history'
 import { CAMPAIGN_SCHEMA, EMPTY_EVENT, newPage, type Campaign } from './model'
@@ -32,10 +34,14 @@ function memProjects(): ProjectService {
   return svc as unknown as ProjectService
 }
 
-async function withCampaign(rowsSpec = [newRow('klassisk', 3), newRow('natt', 2, 'same')]) {
+/** Innebygd kampanjemal som valg. */
+const B = (id: string): TplPick => ({ ref: builtinRef(themeById(id)!), theme: themeById(id)!, doc: null })
+
+async function withCampaign() {
   const c = new CampaignController(memProjects())
-  const plan = planPages(rowsSpec, SQ, EMPTY_EVENT, { blank: 'Blanke sider', template: 'Annen mal' })
-  await c.create('Test', EMPTY_EVENT, [], plan)
+  const a = planPages(B('klassisk'), defaultsFor(null, 3), SQ, EMPTY_EVENT)
+  const b = planPages(B('natt'), ['forside-bilde', 'forside-bilde'], SQ, EMPTY_EVENT)
+  await c.create('Test', EMPTY_EVENT, [], { groups: [...a.groups, ...b.groups], pages: [...a.pages, ...b.pages] })
   return c
 }
 
@@ -47,14 +53,14 @@ describe('Campaign Studio: grupper, tema og angre', () => {
     expect(cur.pages).toHaveLength(5)
     expect(cur.pages.map((p) => p.groupId)).toEqual([cur.groups[0]!.id, cur.groups[0]!.id, cur.groups[0]!.id, cur.groups[1]!.id, cur.groups[1]!.id])
     expect(cur.pages.slice(3).every((p) => p.layout?.layoutId === 'forside-bilde')).toBe(true)
-    expect(cur.pages.slice(0, 3).map((p) => p.layout?.layoutId)).toEqual(['forside-bilde', 'bilde-over', 'avslutning'])
+    expect(cur.pages.slice(0, 3).map((p) => p.layout?.layoutId)).toEqual(['forside-bilde', 'dato-program', 'kontakt'])
   })
 
   it('tema på én side endrer bare den siden; angre og gjør om', async () => {
     const c = await withCampaign()
     const before = structuredClone(c.s.cur!.pages)
     const id = before[1]!.id
-    c.changeTheme('ungdom', { kind: 'pages', ids: [id] })
+    c.changeIdentity(B('ungdom'), { kind: 'pages', ids: [id] })
     const after = c.s.cur!.pages
     expect(after[1]!.layout?.themeId).toBe('ungdom')
     for (const i of [0, 2, 3, 4]) expect(after[i]).toEqual(before[i])
@@ -70,7 +76,7 @@ describe('Campaign Studio: grupper, tema og angre', () => {
     const c = await withCampaign()
     const g = c.s.cur!.groups[1]!
     const first = structuredClone(c.s.cur!.pages[0]!)
-    c.changeTheme('sommer', { kind: 'group', groupId: g.id })
+    c.changeIdentity(B('sommer'), { kind: 'group', groupId: g.id })
     expect(c.s.cur!.groups[1]!.themeId).toBe('sommer')
     expect(c.s.cur!.pages.filter((p) => p.groupId === g.id).every((p) => p.layout?.themeId === 'sommer')).toBe(true)
     expect(c.s.cur!.pages[0]).toEqual(first)
@@ -103,7 +109,7 @@ describe('Campaign Studio: grupper, tema og angre', () => {
     const c = await withCampaign()
     const a = c.s.cur!.pages[0]!.id
     const b = c.s.cur!.pages[1]!.id
-    c.changeTheme('ungdom', { kind: 'pages', ids: [a] })
+    c.changeIdentity(B('ungdom'), { kind: 'pages', ids: [a] })
     // editoren lagrer side b etterpå
     const st = structuredClone(c.page(b)!.stored)
     ;(st.doc.layers.find((L) => L.type === 'text') as TextLayer).text = 'Redigert i editoren'

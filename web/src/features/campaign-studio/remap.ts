@@ -101,7 +101,7 @@ export function templateBuilt(src: PdDoc, f: Pick<Format, 'w' | 'h'>, key: strin
     const x0 = L.align === 'left' ? L.x - tb.w / 2 : L.align === 'right' ? L.x + tb.w / 2 - bw : L.x - bw / 2
     boxes[L.id] = { x0: Math.max(m, x0), y0: L.y - tb.h * 0.65, x1: Math.min(f.w - m, x0 + bw), y1: L.y + tb.h * 0.65, align: L.align, valign: 0.5, size0: L.size }
   }
-  return { doc, info, boxes, binds: {} }
+  return { doc, info, boxes, binds: {}, theme: null }
 }
 
 const FALLBACK: Record<string, Role[]> = {
@@ -135,7 +135,7 @@ function clampIn(L: PdLayer, w: number, h: number): PdLayer | null {
 export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, built: Built): RemapResult {
   const info = layoutOf(old, oldLayout)
   const { w, h } = built.doc
-  const m = marginOf(built.doc, themeById(built.info.themeId))
+  const m = marginOf(built.doc, built.theme)
   const unplaced: Unplaced[] = []
   const moved: string[] = []
   const replaced: RemapResult['replaced'] = []
@@ -294,9 +294,9 @@ export function remapLayout(page: { stored: { doc: PdDoc }; layout?: PageLayout 
  * Lag brukeren har lagt til, er urørt. Er siden laget fra en layout, får tekstene ny størrelse/plassering etter den nye
  * fonten (bare der brukeren ikke har flyttet eller skalert dem).
  */
-export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, theme: Theme): { doc: PdDoc; layout: PageLayout; kept: Kept[] } {
+export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, theme: Theme, old?: Theme | null): { doc: PdDoc; layout: PageLayout; kept: Kept[] } {
   const info = layoutOf(doc, layout)
-  const oldTheme = themeById(info.themeId)
+  const oldTheme = old !== undefined ? old : themeById(info.themeId)
   const kept: Kept[] = []
   const lay = layoutById(info.layoutId)
   // den nye layouten bygget med samme tekster (riktig størrelse og plass for den nye fonten)
@@ -387,7 +387,8 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
   }
   const vigOld = oldTheme?.bg === 'vignette'
   if (!!doc.vig?.on === vigOld) next.vig = theme.bg === 'vignette' ? { on: true, amt: 0.55, size: 0.5, color: '#000000', top: false } : { ...(doc.vig ?? { amt: 0.55, size: 0.5, color: '#000000', top: false }), on: false }
-  return { doc: next, layout: { ...info, themeId: theme.id, slots, base }, kept }
+  const { theme: _drop, ...rest } = info
+  return { doc: next, layout: { ...rest, themeId: theme.id, slots, base }, kept }
 }
 
 /** Egne endringer på lagene fra layouten (vises før temabytte). */
