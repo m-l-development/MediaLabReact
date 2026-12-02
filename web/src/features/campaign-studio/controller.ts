@@ -5,10 +5,14 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { FORMATS, newDoc, uid, type Format, type PdDoc } from '../photo-design/engine/model'
 import type { PdEntry, PdStore, PdStored } from '../photo-design/repo'
 import { adaptFormat } from './adapt'
+import { fmtByKey, makePage, type Choice } from './compose'
+import { History, type Snap } from './history'
 import {
-  addVersion, applyEventUpdate, CAMPAIGN_SCHEMA, copyCampaign, copyPage, fillPage, MAX_PAGES, newCampaign, newPage, planEventUpdate, restoreVersion,
-  type Campaign, type EventInfo, type EventKey, type Page, type UpdateItem,
+  addVersion, applyEventUpdate, CAMPAIGN_SCHEMA, copyCampaign, copyPage, eventValue, fillPage, formatOf, groupOf, MAX_PAGES, newCampaign, newPage, normalizeOrder, planEventUpdate, restoreVersion,
+  type Campaign, type EventInfo, type EventKey, type Group, type Page, type UpdateItem,
 } from './model'
+import { applyTheme, type Kept, type RemapResult } from './remap'
+import { themeById } from './themes'
 import type { Phrase, Vars } from './texts'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
@@ -21,6 +25,15 @@ export type Dialog =
   | { kind: 'addPage' }
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
+  /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
+  | { kind: 'picker'; mode: 'add'; groupId: string }
+  | { kind: 'picker'; mode: 'change'; pageId: string }
+  | { kind: 'theme'; pageIds: string[]; groupId: string | null }
+  | { kind: 'moveGroup'; pageIds: string[] }
+  | { kind: 'group'; groupId: string | null }
+
+/** Hvilke sider et temabytte gjelder. */
+export type ThemeScope = { kind: 'pages'; ids: readonly string[] } | { kind: 'group'; groupId: string } | { kind: 'campaign' }
 
 export interface CState {
   ready: boolean
@@ -35,6 +48,8 @@ export interface CState {
   busy: string
   toast: { p: Phrase; v?: Vars } | null
   dialog: Dialog | null
+  /** Antall steg som kan angres / gjøres om. */
+  hist: { undo: number; redo: number }
 }
 
 /** Automatisk versjon høyst så ofte (ms) mens man arbeider. */
@@ -48,10 +63,11 @@ export class CampaignController {
   private lastAuto = 0
   private toastT: ReturnType<typeof setTimeout> | undefined
   private alive = true
+  readonly history = new History()
 
   constructor(projects: ProjectService) {
     this.projects = projects
-    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null })
+    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 } })
   }
 
   get s(): CState {
@@ -101,10 +117,18 @@ export class CampaignController {
   }
 
   /** Ny kampanje: tom, eller med første side fra en mal/blank og arrangementsinformasjonen fylt inn. */
-  async create(name: string, event: EventInfo, first: { doc: PdDoc; name?: string }[] = []): Promise<void> {
+  async create(name: string, event: EventInfo, first: { doc: PdDoc; name?: string }[] = [], planned?: { groups: Group[]; pages: Page[] }): Promise<void> {
     const c = newCampaign(name)
     c.event = { ...event }
-    c.pages = first.map((x) => fillPage(newPage(x.doc, x.name), event))
+    const gid = (c.groups[0] as Group).id
+    c.pages = first.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), event))
+    // forhåndsviste sider (ny kampanje med grupper og temaer): akkurat de sidene som ble vist
+    if (planned?.groups.length) {
+      c.groups = planned.groups
+      c.pages = planned.pages.slice(0, MAX_PAGES)
+    }
+    this.history.clear()
+    this.syncHist()
     const env = await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
     this.envs.set(env.id, env)
     this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, dialog: null })
@@ -119,7 +143,8 @@ export class CampaignController {
       // ny økt: automatisk versjon av tilstanden ved åpning (gjenoppretting kan alltid gå tilbake hit)
       this.lastAuto = Date.now()
       const cur = env.doc.pages.length ? addVersion(env.doc, 'auto', null) : env.doc
-      this.set({ cur, view: 'campaign', sel: [], active: null, busy: '' })
+      this.history.clear()
+      this.set({ cur, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 } })
       if (cur !== env.doc) this.queueSave()
     } catch {
       this.set({ busy: '' })
@@ -129,7 +154,8 @@ export class CampaignController {
 
   async close(): Promise<void> {
     await this.flush()
-    this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null })
+    this.history.clear()
+    this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     void this.refresh()
   }
 
@@ -167,7 +193,7 @@ export class CampaignController {
   update(fn: (c: Campaign) => Campaign): void {
     const cur = this.s.cur
     if (!cur) return
-    const next = fn(cur)
+    const next = normalizeOrder(fn(cur))
     this.set({ cur: { ...next, rev: cur.rev + 1, updated: Date.now() } })
     this.queueSave()
   }
@@ -200,22 +226,92 @@ export class CampaignController {
     }
   }
 
+  // ---------- angre/gjør om ----------
+
+  private snap(): Snap {
+    const c = this.s.cur
+    return { pages: c?.pages ?? [], groups: c?.groups ?? [] }
+  }
+
+  private syncHist(): void {
+    this.set({ hist: { undo: this.history.undo.length, redo: this.history.redo.length } })
+  }
+
+  /**
+   * En endring som kan angres: tilstanden før lagres sammen med sidene som endres (`touched`: ID-er; nye sider tas med
+   * automatisk). Brukes av alle strukturelle endringer (sider, grupper, rekkefølge, layout, tema).
+   */
+  commit(label: Phrase, touched: readonly string[] | 'all', fn: (c: Campaign) => Campaign): void {
+    const cur = this.s.cur
+    if (!cur) return
+    const before = this.snap()
+    const next = normalizeOrder(fn(cur))
+    let t: readonly string[] | 'all' = touched
+    if (t !== 'all') {
+      const had = new Set(cur.pages.map((p) => p.id))
+      t = [...new Set([...t, ...next.pages.filter((p) => !had.has(p.id)).map((p) => p.id)])]
+    }
+    this.history.push({ snap: before, touched: t, label })
+    this.update(() => next)
+    this.syncHist()
+  }
+
+  private restoreTo(snap: Snap): void {
+    this.update((c) => ({ ...c, groups: snap.groups, pages: snap.pages }))
+    const ids = new Set(snap.pages.map((p) => p.id))
+    this.set({ sel: this.s.sel.filter((x) => ids.has(x)), active: this.s.active && ids.has(this.s.active) ? this.s.active : null })
+    this.syncHist()
+  }
+
+  undo(): void {
+    const r = this.history.back(this.snap())
+    if (!r) return
+    this.restoreTo(r.snap)
+    this.flash('Angret: {what}', { what: r.label })
+  }
+
+  redo(): void {
+    const r = this.history.forward(this.snap())
+    if (!r) return
+    this.restoreTo(r.snap)
+    this.flash('Gjort om: {what}', { what: r.label })
+  }
+
   // ---------- sider ----------
 
   page(id: string | null): Page | null {
     return this.s.cur?.pages.find((p) => p.id === id) ?? null
   }
 
+  group(id: string | null | undefined): Group | null {
+    return this.s.cur?.groups.find((g) => g.id === id) ?? null
+  }
+
+  /** Formatet nye sider i en gruppe får: gruppens format, ellers formatet til første side i gruppen, ellers 1:1. */
+  groupFormat(groupId: string): Format {
+    const c = this.s.cur
+    const g = this.group(groupId)
+    if (g?.format) return fmtByKey(g.format)
+    const first = (c?.pages ?? []).find((p) => c && groupOf(c, p).id === groupId) ?? c?.pages[0]
+    return (first && formatOf(first.stored.doc)) || fmtByKey('sq')
+  }
+
+  private lastGroup(): string {
+    const gs = this.s.cur?.groups ?? []
+    return (gs[gs.length - 1] as Group | undefined)?.id ?? 'g0'
+  }
+
   /** Legger til sider (fra mal eller blanke dokumenter); arrangementsinformasjonen fylles inn i de nye sidene. */
-  addPages(docs: { doc: PdDoc; name?: string }[]): void {
+  addPages(docs: { doc: PdDoc; name?: string }[], groupId?: string): void {
     const cur = this.s.cur
     if (!cur) return
     if (cur.pages.length + docs.length > MAX_PAGES) {
       this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
       return
     }
-    const add = docs.map((x) => fillPage(newPage(x.doc, x.name), cur.event))
-    this.update((c) => ({ ...c, pages: [...c.pages, ...add] }))
+    const gid = groupId ?? this.lastGroup()
+    const add = docs.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), cur.event))
+    this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
     this.set({ dialog: null })
   }
 
@@ -224,13 +320,148 @@ export class CampaignController {
     this.addPages([{ doc: { ...d, name: f.l }, name: f.l }])
   }
 
+  /** Ny side fra layoutvelgeren (tema + layout, annen mal, kopi eller blank) – nøyaktig den som ble forhåndsvist. */
+  addPage(p: Page): void {
+    const cur = this.s.cur
+    if (!cur) return
+    if (cur.pages.length + 1 > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return
+    }
+    this.commit('ny side', [p.id], (c) => ({ ...c, pages: [...c.pages, p] }))
+    this.set({ dialog: null })
+    this.flash('Lagt til: {name}', { name: p.name })
+  }
+
+  /** Lager en side fra et valg i velgeren (samme funksjon som forhåndsvisningen bruker). */
+  makePage(choice: Choice, groupId: string, f: Format): Page | null {
+    const cur = this.s.cur
+    if (!cur) return null
+    return makePage(choice, f, { groupId, event: cur.event, pages: cur.pages })
+  }
+
+  /**
+   * Ny layout på en side: resultatet er det som ble forhåndsvist (remapLayout/remapInto). Innhold og koblinger beholdes;
+   * nye plassholdertekster får arrangementsinformasjonen.
+   */
+  changeLayout(pageId: string, r: RemapResult): void {
+    const p = this.page(pageId)
+    if (!p) return
+    const ev = this.s.cur?.event
+    const ids = new Set(r.doc.layers.map((L) => L.id))
+    const binds: Record<string, EventKey> = {}
+    for (const [k, v] of Object.entries(p.binds)) if (ids.has(k)) binds[k] = v
+    const applied: Record<string, string> = {}
+    for (const [k, v] of Object.entries(p.applied)) if (ids.has(k)) applied[k] = v
+    let doc = r.doc
+    for (const [id, k] of Object.entries(r.newBinds)) {
+      binds[id] = k
+      const v = ev ? eventValue(ev, k) : ''
+      if (v) {
+        applied[id] = v
+        doc = { ...doc, layers: doc.layers.map((L) => (L.id === id && L.type === 'text' ? { ...L, text: v } : L)) }
+      }
+    }
+    this.commit('ny layout', [pageId], (c) => ({
+      ...c,
+      pages: c.pages.map((x) => (x.id === pageId ? { ...x, binds, applied, stored: { ...x.stored, doc, thumb: '' }, layout: { ...r.info, source: r.info.source === 'blank' ? 'theme' : r.info.source } } : x)),
+    }))
+    this.set({ dialog: null })
+    this.flash(r.unplaced.length ? 'Ny layout. {n} elementer bør justeres for hånd.' : 'Ny layout på siden.', r.unplaced.length ? { n: r.unplaced.length } : undefined)
+  }
+
+  /** Sidene et temabytte gjelder. */
+  scopeIds(scope: ThemeScope): string[] {
+    const c = this.s.cur
+    if (!c) return []
+    if (scope.kind === 'pages') return c.pages.filter((p) => scope.ids.includes(p.id)).map((p) => p.id)
+    if (scope.kind === 'group') return c.pages.filter((p) => groupOf(c, p).id === scope.groupId).map((p) => p.id)
+    return c.pages.map((p) => p.id)
+  }
+
+  /**
+   * Nytt tema for en side, valgte sider, en gruppe eller hele kampanjen. Andre sider endres aldri. Gruppen får temaet
+   * (gruppe/kampanje), så nye sider i gruppen også får det. Egne endringer på sidene beholdes og telles opp.
+   */
+  changeTheme(themeId: string, scope: ThemeScope): { pages: number; kept: Kept[] } {
+    const t = themeById(themeId)
+    const cur = this.s.cur
+    if (!t || !cur) return { pages: 0, kept: [] }
+    const ids = new Set(this.scopeIds(scope))
+    const kept: Kept[] = []
+    this.commit('nytt tema', [...ids], (c) => ({
+      ...c,
+      groups: c.groups.map((g) => (scope.kind === 'campaign' || (scope.kind === 'group' && g.id === scope.groupId) ? { ...g, themeId } : g)),
+      pages: c.pages.map((p) => {
+        if (!ids.has(p.id)) return p
+        const r = applyTheme(p.stored.doc, p.layout, t)
+        kept.push(...r.kept)
+        return { ...p, stored: { ...p.stored, doc: r.doc, thumb: '' }, layout: { ...r.layout, source: r.layout.source } }
+      }),
+    }))
+    this.set({ dialog: null })
+    this.flash(kept.length ? 'Nytt tema på {n} sider. {k} egne endringer er beholdt.' : 'Nytt tema på {n} sider.', { n: ids.size, k: kept.length })
+    return { pages: ids.size, kept }
+  }
+
+  /** Flytter sider til en annen gruppe (sist i gruppen); `adopt` = sidene får gruppens tema. */
+  movePagesToGroup(ids: readonly string[], groupId: string, adopt: boolean): void {
+    const g = this.group(groupId)
+    if (!g) return
+    const t = adopt ? themeById(g.themeId) : null
+    this.commit('flyttet til gruppe', ids, (c) => {
+      const moving = c.pages.filter((p) => ids.includes(p.id)).map((p) => {
+        const q: Page = { ...p, groupId }
+        if (!t || p.layout?.themeId === t.id) return q
+        const r = applyTheme(p.stored.doc, p.layout, t)
+        return { ...q, stored: { ...q.stored, doc: r.doc, thumb: '' }, layout: r.layout }
+      })
+      return { ...c, pages: [...c.pages.filter((p) => !ids.includes(p.id)), ...moving] }
+    })
+    this.set({ dialog: null, sel: [] })
+    this.flash('Flyttet til «{name}».', { name: g.name })
+  }
+
+  addGroup(name: string, themeId: string | null, format?: string | null): string {
+    const id = uid('g')
+    const g: Group = { id, name: name.trim().slice(0, 80) || 'Ny gruppe', themeId, ...(format ? { format } : {}) }
+    this.commit('ny gruppe', [], (c) => ({ ...c, groups: [...c.groups, g] }))
+    this.set({ dialog: null })
+    return id
+  }
+
+  renameGroup(id: string, name: string): void {
+    const n = name.trim().slice(0, 80)
+    if (!n) return
+    this.commit('nytt gruppenavn', [], (c) => ({ ...c, groups: c.groups.map((g) => (g.id === id ? { ...g, name: n } : g)) }))
+  }
+
+  /** Bare tomme grupper kan slettes (sidene må flyttes eller slettes først), og den siste gruppen blir alltid stående. */
+  removeGroup(id: string): void {
+    const c = this.s.cur
+    if (!c || c.groups.length < 2 || c.pages.some((p) => groupOf(c, p).id === id)) return
+    this.commit('slettet gruppe', [], (x) => ({ ...x, groups: x.groups.filter((g) => g.id !== id) }))
+  }
+
+  /** Flytter en gruppe opp (−1) eller ned (+1) i oversikten. */
+  moveGroup(id: string, dir: -1 | 1): void {
+    this.commit('flyttet gruppe', [], (c) => {
+      const gs = [...c.groups]
+      const i = gs.findIndex((g) => g.id === id)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= gs.length) return c
+      ;[gs[i], gs[j]] = [gs[j] as Group, gs[i] as Group]
+      return { ...c, groups: gs }
+    })
+  }
+
   /** Samme design i et annet format: kopi av siden, tilpasset formatet (originalen er urørt). */
   addFormat(pageId: string, f: Format): void {
     const p = this.page(pageId)
     if (!p) return
     const doc = adaptFormat(p.stored.doc, f)
     const np: Page = { ...copyPage(p, `${p.name.replace(/\s+–\s+[^–]+$/, '')} – ${f.l}`), stored: { ...structuredClone(p.stored), doc: { ...doc, id: uid('p') }, thumb: '' } }
-    this.update((c) => {
+    this.commit('nytt format', [np.id], (c) => {
       const i = c.pages.findIndex((x) => x.id === pageId)
       const pages = [...c.pages]
       pages.splice(i + 1, 0, np)
@@ -241,7 +472,7 @@ export class CampaignController {
   }
 
   duplicatePages(ids: readonly string[]): void {
-    this.update((c) => {
+    this.commit('kopi', [], (c) => {
       const pages: Page[] = []
       for (const p of c.pages) {
         pages.push(p)
@@ -252,20 +483,21 @@ export class CampaignController {
   }
 
   removePages(ids: readonly string[]): void {
-    this.update((c) => ({ ...c, pages: c.pages.filter((p) => !ids.includes(p.id)) }))
+    this.commit('slettet', ids, (c) => ({ ...c, pages: c.pages.filter((p) => !ids.includes(p.id)) }))
     this.set({ sel: this.s.sel.filter((x) => !ids.includes(x)), active: ids.includes(this.s.active ?? '') ? null : this.s.active })
   }
 
-  /** Flytter en side opp (−1) eller ned (+1); flere valgte sider flyttes samlet. */
+  /** Flytter en side opp (−1) eller ned (+1) innen gruppen; flere valgte sider flyttes samlet. */
   movePages(ids: readonly string[], dir: -1 | 1): void {
-    this.update((c) => {
+    this.commit('ny rekkefølge', [], (c) => {
       const pages = [...c.pages]
       const order = dir < 0 ? pages.map((_, i) => i) : pages.map((_, i) => pages.length - 1 - i)
       for (const i of order) {
         const p = pages[i]
         const j = i + dir
-        if (!p || !ids.includes(p.id) || j < 0 || j >= pages.length || ids.includes(pages[j]?.id ?? '')) continue
-        pages[i] = pages[j] as Page
+        const q = pages[j]
+        if (!p || !q || !ids.includes(p.id) || ids.includes(q.id) || groupOf(c, p).id !== groupOf(c, q).id) continue
+        pages[i] = q
         pages[j] = p
       }
       return { ...c, pages }
@@ -331,7 +563,7 @@ export class CampaignController {
   }
 
   restore(id: string): void {
-    this.update((c) => restoreVersion(c, id))
+    this.commit('gjenopprettet versjon', 'all', (c) => restoreVersion(c, id))
     this.set({ dialog: null, active: null })
     this.flash('Versjonen er gjenopprettet. Tilstanden før er lagret som egen versjon.')
   }

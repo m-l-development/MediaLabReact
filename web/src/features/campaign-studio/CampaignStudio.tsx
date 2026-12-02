@@ -6,14 +6,19 @@ import { useWorkspace } from '../../app/workspace-factory'
 import { useStore } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
-import { docFonts, render } from '../photo-design/engine/render'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
 import { CampaignController, type CState } from './controller'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, type EventInfo, type EventKey, type Page } from './model'
-import { useTx, type Phrase, type Tx } from './texts'
+import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
+import { LayoutPicker } from './LayoutPicker'
+import { layoutById } from './layouts'
+import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, type EventInfo, type EventKey, type Page } from './model'
+import { NewPages } from './NewPages'
+import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
+import { themeById } from './themes'
+import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -30,36 +35,17 @@ function download(b: Blob, name: string) {
   }, 4000)
 }
 
-/** Liten forhåndsvisning av et Photo-dokument (maler og sider uten skisse); bildefeltene vises som plassholdere. */
-function DocPreview({ doc, max = 180, label }: { doc: PdDoc; max?: number; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const c = ref.current
-    if (!c) return
-    let live = true
-    const draw = () => {
-      if (!live) return
-      const z = Math.min(max / doc.w, max / doc.h)
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
-      c.width = Math.max(1, Math.round(doc.w * z * dpr))
-      c.height = Math.max(1, Math.round(doc.h * z * dpr))
-      c.style.width = `${Math.round(doc.w * z)}px`
-      c.style.height = `${Math.round(doc.h * z)}px`
-      const g = c.getContext('2d')
-      if (g) render(g, doc, z * dpr, { media: new Map(), masks: new Map() }, { phText: label })
-    }
-    draw()
-    void Promise.all([document.fonts?.ready, docFonts(doc)]).then(draw, () => undefined)
-    return () => {
-      live = false
-    }
-  }, [doc, max, label])
-  return <canvas ref={ref} aria-hidden="true" />
+function Thumb({ p, tx, max = 180, media }: { p: Page; tx: Tx; max?: number; media?: MediaCache | null }) {
+  if (p.stored.thumb) return <img src={p.stored.thumb} alt="" style={{ maxWidth: max, maxHeight: max }} />
+  return <DocPreview doc={p.stored.doc} max={max} label={tx('Bilde')} media={media ?? null} />
 }
 
-function Thumb({ p, tx, max = 180 }: { p: Page; tx: Tx; max?: number }) {
-  if (p.stored.thumb) return <img src={p.stored.thumb} alt="" style={{ maxWidth: max, maxHeight: max }} />
-  return <DocPreview doc={p.stored.doc} max={max} label={tx('Bilde')} />
+/** Hva siden er laget av: tema og layout, annen mal, blank eller kopi. */
+function pageKind(tx: Tx, p: Page): string {
+  const l = p.layout
+  const t = themeById(l?.themeId)?.name ?? tx('Uten tema')
+  const lay = layoutById(l?.layoutId)?.name ?? (l?.source === 'template' ? tx('Annen mal') : l?.source === 'copy' ? tx('Kopi') : tx('Fri layout'))
+  return `${t} · ${lay}`
 }
 
 const fmtLabel = (tx: Tx, d: Pick<PdDoc, 'w' | 'h'>) => {
@@ -68,22 +54,6 @@ const fmtLabel = (tx: Tx, d: Pick<PdDoc, 'w' | 'h'>) => {
 }
 
 // ---------- dialoger ----------
-
-function Modal({ label, onClose, children, wide }: { label: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
-  return (
-    <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={wide ? s.modalWide : s.modal} role="dialog" aria-modal="true" aria-label={label} data-ml-popup="">
-        <div className={s.modalHead}><h2>{label}</h2><button type="button" className={s.icon} aria-label="Lukk" onClick={onClose}>×</button></div>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 function EventFields({ value, onChange, tx }: { value: EventInfo; onChange: (e: EventInfo) => void; tx: Tx }) {
   const f = (k: keyof EventInfo, label: Phrase, ph: Phrase, area = false) => (
@@ -139,7 +109,8 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
 }
 
 function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
-  const [mode, setMode] = useState<'tpl' | 'blank' | 'event'>('tpl')
+  const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event'>('pages')
+  const [rowTpl, setRowTpl] = useState<((t: { key: string; name: string; doc: PdDoc }) => void) | null>(null)
   const [name, setName] = useState('')
   const [ev, setEv] = useState<EventInfo>({ ...EMPTY_EVENT })
   const [fmts, setFmts] = useState<string[]>(['sq', 'story'])
@@ -148,23 +119,34 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
   const nm = () => name.trim() || ev.title.trim() || tx('Ny kampanje')
   const blankDocs = () => FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: { ...blankDoc(f), name: f.l }, name: tx(f.l as Phrase) }))
   return (
-    <Modal label={tx('Ny kampanje')} onClose={close} wide>
+    <Modal label={tx('Ny kampanje')} onClose={close} wide={mode !== 'pages'} xl={mode === 'pages'}>
       <div className={s.tabs} role="tablist">
-        {([['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement']] as const).map(([k, l]) => (
+        {([['pages', 'Sider og temaer'], ['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={mode === k} className={s.tab} onClick={() => setMode(k)} data-cs-mode={k}>{tx(l)}</button>
         ))}
       </div>
       <label className={s.field}><span>{tx('Navn på kampanjen')}</span><input value={name} placeholder={tx('F.eks. Påskekonsert 2027')} onChange={(e) => setName(e.target.value)} data-cs-name="" /></label>
       {mode === 'event' && <EventFields value={ev} onChange={setEv} tx={tx} />}
       {mode === 'blank' && <FormatChecks value={fmts} onChange={setFmts} tx={tx} />}
-      <p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
+      {mode === 'pages' && <>
+        <details className={s.eventBox} data-cs-event-box="">
+          <summary>{tx('Arrangementsinformasjon (valgfritt) – fylles inn i sidene')}</summary>
+          <EventFields value={ev} onChange={setEv} tx={tx} />
+        </details>
+        <NewPages c={c} tx={tx} name={nm} event={ev} onPickTemplate={(done) => setRowTpl(() => done)} />
+      </>}
+      {mode !== 'pages' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
         {mode === 'blank'
           ? <button type="button" className={s.primary} disabled={!fmts.length} onClick={() => void c.create(nm(), ev, blankDocs())} data-cs-create="">{tx('Opprett kampanje')}</button>
           : <button type="button" className={s.primary} onClick={() => setPick(true)} data-cs-choose-tpl="">{tx('Velg mal …')}</button>}
         {mode === 'event' && <button type="button" className={s.ghost} onClick={() => void c.create(nm(), ev, [])} data-cs-create-empty="">{tx('Opprett uten mal')}</button>}
-      </div>
+      </div></>}
+      {rowTpl && <TplPick tx={tx} onClose={() => setRowTpl(null)} onPick={(t) => {
+        rowTpl({ key: `lib:${t.id}`, name: t.name, doc: structuredClone(t.doc) })
+        setRowTpl(null)
+      }} />}
       {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => {
         setPick(false)
         void c.create(nm(), ev, [{ doc: structuredClone(t.doc), name: t.name }])
@@ -176,24 +158,6 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
 function blankDoc(f: Format): PdDoc {
   const now = Date.now()
   return { id: 'p' + Math.random().toString(36).slice(2, 10), name: f.l, w: f.w, h: f.h, bg: '#ffffff', layers: [], created: now, updated: now }
-}
-
-function AddPageDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
-  const [fmts, setFmts] = useState<string[]>([])
-  const [pick, setPick] = useState(false)
-  const close = () => c.set({ dialog: null })
-  return (
-    <Modal label={tx('Legg til side')} onClose={close} wide>
-      <p className={s.note}>{tx('Tomme sider i valgte formater, eller en side fra en ferdig mal.')}</p>
-      <FormatChecks value={fmts} onChange={setFmts} tx={tx} />
-      <div className={s.modalFoot}>
-        <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
-        <button type="button" className={s.ghost} onClick={() => setPick(true)} data-cs-add-tpl="">{tx('Fra mal …')}</button>
-        <button type="button" className={s.primary} disabled={!fmts.length} onClick={() => c.addPages(FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: blankDoc(f), name: tx(f.l as Phrase) })))} data-cs-add-blank="">{tx('Legg til tomme sider')}</button>
-      </div>
-      {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => c.addPages([{ doc: structuredClone(t.doc), name: t.name }])} />}
-    </Modal>
-  )
 }
 
 function FormatDialog({ c, tx, pageId }: { c: CampaignController; tx: Tx; pageId: string }) {
@@ -334,13 +298,47 @@ function BindBox({ c, photo, tx, page }: { c: CampaignController; photo: PhotoCo
   )
 }
 
+/** Lukker «Mer»-menyen på kortet (details) etter et valg. */
+function closeMenu(e: React.MouseEvent): void {
+  const d = (e.currentTarget as HTMLElement).closest('details')
+  if (d) d.open = false
+}
+
+/** Tekstverdier i en melding som selv er faste tekster (f.eks. hva som ble angret), oversettes også. */
+function trVars(tx: Tx, v: Vars | undefined): Vars | undefined {
+  if (!v) return v
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && x in EN ? tx(x as Phrase) : x]))
+}
+
 // ---------- verktøyet ----------
 
 export default function CampaignStudio({ registerLifecycle }: ToolProps) {
   const tx = useTx()
-  const { projects } = useWorkspace()
+  const { projects, assets } = useWorkspace()
   const [c] = useState(() => new CampaignController(projects))
   const S = useStore(c.state)
+  // bildene i forhåndsvisningene: ett lager per åpen kampanje, frigjøres når kampanjen lukkes
+  const cid = S.cur?.id ?? null
+  const media = useMediaCache(assets, cid)
+
+  // angre/gjør om på kampanjenivå (editoren har sin egen)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (c.s.view !== 'campaign' || c.s.dialog || !(e.ctrlKey || e.metaKey)) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        c.undo()
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        c.redo()
+      }
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [c])
   const [photo, setPhoto] = useState<PhotoController | null>(null)
   const pending = useRef<((p: PhotoController) => void) | null>(null)
 
@@ -397,6 +395,12 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     }
   }
 
+  /** Tilbake til sideoversikten: endringer i editoren lagres først (oversikten og layoutvelgeren viser dem straks). */
+  async function leaveEditor() {
+    if (photo && photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
+    c.backToPages()
+  }
+
   const cur = S.cur
   const list = S.list.filter((e) => S.folder == null || e.folder === S.folder)
   const active = c.page(S.active)
@@ -442,10 +446,13 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
               <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
             </div>
             <div className={s.rowWrap}>
+              <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={tx('Angre (Ctrl+Z)')} data-cs-undo="">↶ {tx('Angre')}</button>
+              <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-redo="">↷ {tx('Gjør om')}</button>
               <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
               <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
               <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
-              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'addPage' } })} data-cs-add="">{tx('+ Legg til side')}</button>
+              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
+              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: (cur.groups[cur.groups.length - 1] ?? cur.groups[0])?.id ?? 'g0' } })} data-cs-add="">{tx('+ Legg til side')}</button>
             </div>
           </header>
           {cur.pages.length > 0 && (
@@ -456,41 +463,85 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, -1)}>↑ {tx('Flytt opp')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, 1)}>↓ {tx('Flytt ned')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.duplicatePages(S.sel)} data-cs-bulk-dup="">{tx('Kopier')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: S.sel, groupId: null } })} data-cs-bulk-theme="">{tx('Endre tema …')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'moveGroup', pageIds: S.sel } })} data-cs-bulk-move="">{tx('Flytt til gruppe …')}</button>
                 <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette {n} sider?', { n: S.sel.length }))) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
               </>}
             </div>
           )}
           {!cur.pages.length && <p className={s.note}>{tx('Kampanjen har ingen sider ennå. Trykk «Legg til side».')}</p>}
-          <ol className={s.pages}>
-            {cur.pages.map((p, i) => (
-              <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)}>
-                <label className={s.pageSel}><input type="checkbox" checked={S.sel.includes(p.id)} onChange={() => c.toggleSel(p.id)} aria-label={tx('Velg «{name}»', { name: p.name })} /></label>
-                <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} /></button>
-                <div className={s.cardText}><b>{i + 1}. {p.name}</b><span>{fmtLabel(tx, p.stored.doc)}{Object.keys(p.binds).length ? ` · ${tx('{n} koblet', { n: Object.keys(p.binds).length })}` : ''}</span></div>
-                <div className={s.cardActions}>
-                  <button type="button" className={s.ghost} onClick={() => c.edit(p.id)} data-cs-edit="">{tx('Rediger')}</button>
-                  <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'format', pageId: p.id } })} data-cs-format="">{tx('Nytt format …')}</button>
-                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Navn på siden'), p.name); if (v) c.renamePage(p.id, v) }}>{tx('Gi nytt navn')}</button>
-                  <button type="button" className={s.ghost} onClick={() => c.duplicatePages([p.id])}>{tx('Kopier')}</button>
-                  <button type="button" className={s.ghost} disabled={i === 0} onClick={() => c.movePages([p.id], -1)} aria-label={tx('Flytt opp')}>↑</button>
-                  <button type="button" className={s.ghost} disabled={i === cur.pages.length - 1} onClick={() => c.movePages([p.id], 1)} aria-label={tx('Flytt ned')}>↓</button>
-                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette «{name}»?', { name: p.name }))) c.removePages([p.id]) }}>{tx('Slett')}</button>
-                </div>
-              </li>
-            ))}
-          </ol>
+          {cur.groups.map((g, gi) => {
+            const gp = cur.pages.filter((p) => groupOf(cur, p).id === g.id)
+            return (
+              <section key={g.id} className={s.group} data-cs-group={g.name} aria-label={g.name}>
+                <header className={s.groupHead}>
+                  <h2>{g.name}</h2>
+                  <span className={s.note} data-cs-group-info="">{themeById(g.themeId)?.name ?? tx('Uten tema')} · {tx('{n} sider', { n: gp.length })}</span>
+                  <span className={s.groupTools}>
+                    <button type="button" className={s.mini} onClick={() => { const v = window.prompt(tx('Navn på gruppen'), g.name); if (v) c.renameGroup(g.id, v) }} data-cs-group-rename="">{tx('Gi nytt navn')}</button>
+                    <button type="button" className={s.mini} disabled={!gp.length} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: [], groupId: g.id } })} data-cs-group-theme-open="">{tx('Endre tema …')}</button>
+                    {cur.groups.length > 1 && <>
+                      <button type="button" className={s.mini} disabled={gi === 0} onClick={() => c.moveGroup(g.id, -1)} aria-label={tx('Flytt gruppen opp')}>↑</button>
+                      <button type="button" className={s.mini} disabled={gi === cur.groups.length - 1} onClick={() => c.moveGroup(g.id, 1)} aria-label={tx('Flytt gruppen ned')}>↓</button>
+                      {!gp.length && <button type="button" className={s.mini} onClick={() => c.removeGroup(g.id)} data-cs-group-del="">{tx('Slett gruppe')}</button>}
+                    </>}
+                  </span>
+                </header>
+                <ol className={s.pages}>
+                  {gp.map((p) => {
+                    const i = cur.pages.indexOf(p)
+                    const sibs = gp.indexOf(p)
+                    return (
+                      <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)}>
+                        <label className={s.pageSel}><input type="checkbox" checked={S.sel.includes(p.id)} onChange={() => c.toggleSel(p.id)} aria-label={tx('Velg «{name}»', { name: p.name })} /></label>
+                        <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} media={media} /></button>
+                        <div className={s.cardText}>
+                          <b title={p.name}>{i + 1}. {p.name}</b>
+                          <span data-cs-page-kind="" title={pageKind(tx, p)}>{pageKind(tx, p)}</span>
+                          <span>{fmtLabel(tx, p.stored.doc)}{Object.keys(p.binds).length ? ` · ${tx('{n} koblet', { n: Object.keys(p.binds).length })}` : ''}</span>
+                        </div>
+                        <div className={s.cardActions}>
+                          <button type="button" className={s.ghost} onClick={() => c.edit(p.id)} data-cs-edit="">{tx('Rediger')}</button>
+                          <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'change', pageId: p.id } })} data-cs-layout="">{tx('Endre layout …')}</button>
+                          <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'format', pageId: p.id } })} data-cs-format="">{tx('Nytt format …')}</button>
+                          <details className={s.more}>
+                            <summary className={s.ghost} data-cs-more="">{tx('Mer')}</summary>
+                            <div className={s.menu} role="menu">
+                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'theme', pageIds: [p.id], groupId: null } }) }} data-cs-theme="">{tx('Endre tema …')}</button>
+                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'moveGroup', pageIds: [p.id] } }) }} data-cs-movegroup="">{tx('Flytt til gruppe …')}</button>
+                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); const v = window.prompt(tx('Navn på siden'), p.name); if (v) c.renamePage(p.id, v) }}>{tx('Gi nytt navn')}</button>
+                              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.duplicatePages([p.id]) }} data-cs-dup1="">{tx('Kopier')}</button>
+                              <button type="button" role="menuitem" disabled={sibs === 0} onClick={(e) => { closeMenu(e); c.movePages([p.id], -1) }}>↑ {tx('Flytt opp')}</button>
+                              <button type="button" role="menuitem" disabled={sibs === gp.length - 1} onClick={(e) => { closeMenu(e); c.movePages([p.id], 1) }}>↓ {tx('Flytt ned')}</button>
+                              <button type="button" role="menuitem" className={s.menuDanger} onClick={(e) => { closeMenu(e); if (window.confirm(tx('Slette «{name}»?', { name: p.name }))) c.removePages([p.id]) }} data-cs-del="">{tx('Slett')}</button>
+                            </div>
+                          </details>
+                        </div>
+                      </li>
+                    )
+                  })}
+                  <li className={`${s.page} ${s.plus}`} data-cs-plus={g.name}>
+                    <button type="button" className={s.plusBtn} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: g.id } })} aria-label={tx('Legg til side i «{g}»', { g: g.name })}>
+                      <span className={s.plusIcon} aria-hidden="true">+</span>
+                      <span>{tx('Legg til side')}</span>
+                    </button>
+                  </li>
+                </ol>
+              </section>
+            )
+          })}
         </div>
       )}
 
       {S.view === 'edit' && cur && (
         <div className={s.editWrap}>
           <aside className={s.rail} aria-label={tx('Sider')}>
-            <button type="button" className={s.back} onClick={() => c.backToPages()} data-cs-pages="">← {tx('Alle sider')}</button>
+            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages="">← {tx('Alle sider')}</button>
             <ol className={s.railList}>
               {cur.pages.map((p) => (
                 <li key={p.id}>
                   <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => c.set({ active: p.id })} data-cs-rail={p.name}>
-                    <Thumb p={p} tx={tx} max={96} /><span>{p.name}</span>
+                    <Thumb p={p} tx={tx} max={96} media={media} /><span>{p.name}</span>
                   </button>
                 </li>
               ))}
@@ -505,21 +556,24 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 pending.current = null
                 if (r) r(p)
               },
-              onHome: () => c.backToPages(),
+              onHome: () => void leaveEditor(),
             }} />
           </div>
         </div>
       )}
 
       {S.dialog?.kind === 'new' && <NewDialog c={c} tx={tx} />}
-      {S.dialog?.kind === 'addPage' && <AddPageDialog c={c} tx={tx} />}
+      {S.dialog?.kind === 'picker' && <LayoutPicker key={S.dialog.mode === 'add' ? `a${S.dialog.groupId}` : `c${S.dialog.pageId}`} c={c} tx={tx} media={media} dlg={S.dialog.mode === 'add' ? { mode: 'add', groupId: S.dialog.groupId } : { mode: 'change', pageId: S.dialog.pageId }} />}
+      {S.dialog?.kind === 'theme' && <ThemeDialog c={c} tx={tx} media={media} pageIds={S.dialog.pageIds} groupId={S.dialog.groupId} />}
+      {S.dialog?.kind === 'moveGroup' && <MoveGroupDialog c={c} tx={tx} pageIds={S.dialog.pageIds} />}
+      {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} />}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
-      {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
+      {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>
   )
 }

@@ -1,0 +1,384 @@
+import { applyScheme } from '../photo-design/engine/palette'
+import { glowLayer, imageLayer, shapeLayer, textBox, textLayer, uid, type Format, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import type { EventKey, PageLayout, SlotBase } from './model'
+import { schemeOf, type Theme } from './themes'
+
+/**
+ * Layoutvarianter: komposisjon, ikke utseende. En layout er en liste med plasser (slots) i andeler av det sikre området
+ * (eller hele flaten for `bleed`), med egne andeler for liggende formater (`l`). `buildPage` lager vanlige, redigerbare
+ * Photo-lag (tekst, bildefelt, former) for hvilket som helst format, i temaets fonter og farger. Hvert lag fra layouten
+ * har en stabil plassnøkkel (`rolle:nummer`) i sidens `layout.slots`, så innholdet kan flyttes til en annen layout.
+ * En ny layout er bare en ny rad i LAYOUTS.
+ */
+export type Role = 'heading' | 'sub' | 'body' | 'meta' | 'quote' | 'label' | 'image' | 'panel' | 'rule' | 'scrim' | 'glyph' | 'deco'
+export const TEXT_ROLES: readonly Role[] = ['heading', 'sub', 'body', 'meta', 'quote', 'label']
+/** Innhold (flyttes ved layoutbytte); resten er layoutens egen pynt og lages på nytt. */
+export const CONTENT_ROLES: readonly Role[] = ['heading', 'sub', 'body', 'meta', 'quote', 'label', 'image']
+
+export type LayoutKind = 'hovedside' | 'bilde-tekst' | 'tekstside' | 'program' | 'info' | 'galleri' | 'sitat' | 'avslutning'
+export const LAYOUT_KINDS: readonly LayoutKind[] = ['hovedside', 'bilde-tekst', 'tekstside', 'program', 'info', 'galleri', 'sitat', 'avslutning']
+
+export interface Box { x: number; y: number; w: number; h: number }
+type Tone = 'text' | 'mid' | 'accent' | 'inv' | 'onimg'
+type Fill = 'tint' | 'accent' | 'dark' | 'scrim'
+
+export interface SlotDef {
+  role: Role
+  /** Stående og kvadratiske formater. */
+  p: Box
+  /** Liggende formater (bredere enn 1,15 : 1); null = plassen brukes ikke liggende. Mangler = som p. */
+  l?: Box | null
+  bleed?: boolean
+  align?: 'left' | 'center' | 'right'
+  /** Justering i liggende formater (mangler = som align). */
+  lAlign?: 'left' | 'center' | 'right'
+  /** 0 = øverst, 0,5 = midt, 1 = nederst i boksen. */
+  valign?: number
+  text?: string
+  bind?: EventKey
+  /** Ganges med rollens standardstørrelse. */
+  size?: number
+  tone?: Tone
+  fill?: Fill
+  radius?: number
+  name?: string
+}
+
+export interface LayoutVariant { id: string; name: string; desc: string; kind: LayoutKind; slots: SlotDef[] }
+
+const R = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h })
+
+export const LAYOUTS: readonly LayoutVariant[] = [
+  {
+    id: 'forside-bilde', name: 'Forside med bilde', desc: 'Stort bilde over hele flaten med tittel nederst.', kind: 'hovedside',
+    slots: [
+      { role: 'image', p: R(0, 0, 1, 1), bleed: true, name: 'Hovedbilde' },
+      { role: 'scrim', p: R(0, 0.4, 1, 0.6), bleed: true, name: 'Toning' },
+      { role: 'heading', p: R(0, 0.6, 1, 0.22), l: R(0, 0.5, 0.72, 0.26), align: 'center', valign: 1, text: 'Tittel på arrangementet', bind: 'title', tone: 'onimg' },
+      { role: 'sub', p: R(0, 0.84, 1, 0.07), l: R(0, 0.78, 0.72, 0.09), align: 'center', text: 'Søndag 12. april · kl. 19:00', bind: 'when', tone: 'onimg' },
+      { role: 'meta', p: R(0, 0.92, 1, 0.06), l: R(0, 0.88, 0.72, 0.08), align: 'center', text: 'Kirken', bind: 'place', tone: 'onimg' },
+    ],
+  },
+  {
+    id: 'forside-typo', name: 'Typografisk forside', desc: 'Stor tittel uten bilde, med dato og sted under.', kind: 'hovedside',
+    slots: [
+      { role: 'label', p: R(0, 0.06, 1, 0.05), align: 'center', text: 'Velkommen til', tone: 'accent' },
+      { role: 'heading', p: R(0.04, 0.16, 0.92, 0.38), align: 'center', text: 'Tittel på\narrangementet', bind: 'title', size: 1.25 },
+      { role: 'rule', p: R(0.42, 0.6, 0.16, 0.012), align: 'center' },
+      { role: 'sub', p: R(0, 0.66, 1, 0.08), align: 'center', text: 'Søndag 12. april · kl. 19:00', bind: 'when' },
+      { role: 'meta', p: R(0, 0.76, 1, 0.06), align: 'center', text: 'Kirken', bind: 'place' },
+      { role: 'body', p: R(0.1, 0.86, 0.8, 0.1), align: 'center', text: 'Alle er hjertelig velkommen', bind: 'desc', tone: 'mid' },
+    ],
+  },
+  {
+    id: 'dato', name: 'Stor dato', desc: 'Datoen som blikkfang, tittel og tid under.', kind: 'hovedside',
+    slots: [
+      { role: 'sub', p: R(0, 0.06, 1, 0.3), l: R(0, 0.1, 0.44, 0.8), align: 'center', text: '12. april', bind: 'date', size: 2.8, tone: 'accent', name: 'Dato' },
+      { role: 'rule', p: R(0.42, 0.42, 0.16, 0.012), l: R(0.5, 0.48, 0.08, 0.016), align: 'center' },
+      { role: 'heading', p: R(0, 0.48, 1, 0.24), l: R(0.5, 0.12, 0.5, 0.32), align: 'center', text: 'Tittel på arrangementet', bind: 'title' },
+      { role: 'meta', p: R(0, 0.76, 1, 0.07), l: R(0.5, 0.58, 0.5, 0.1), align: 'center', text: 'kl. 19:00', bind: 'time' },
+      { role: 'body', p: R(0, 0.86, 1, 0.08), l: R(0.5, 0.72, 0.5, 0.12), align: 'center', text: 'Kirken', bind: 'place', tone: 'mid' },
+    ],
+  },
+  {
+    id: 'bilde-over', name: 'Bilde og tekst', desc: 'Bilde øverst (til venstre liggende) og tekst under.', kind: 'bilde-tekst',
+    slots: [
+      { role: 'image', p: R(0, 0, 1, 0.54), l: R(0, 0, 0.5, 1), bleed: true, name: 'Bilde' },
+      { role: 'heading', p: R(0, 0.6, 1, 0.14), l: R(0.56, 0.08, 0.44, 0.3), align: 'left', valign: 0, text: 'Overskrift her' },
+      { role: 'rule', p: R(0, 0.76, 0.14, 0.01), l: R(0.56, 0.42, 0.08, 0.014), align: 'left' },
+      { role: 'body', p: R(0, 0.8, 1, 0.18), l: R(0.56, 0.48, 0.44, 0.44), align: 'left', valign: 0, text: 'Skriv noen linjer om\narrangementet her.', bind: 'desc' },
+    ],
+  },
+  {
+    id: 'delt', name: 'Delt flate', desc: 'Bilde på den ene halvdelen, farget flate med tekst på den andre.', kind: 'bilde-tekst',
+    slots: [
+      { role: 'image', p: R(0, 0, 1, 0.5), l: R(0, 0, 0.5, 1), bleed: true, name: 'Bilde' },
+      { role: 'panel', p: R(0, 0.5, 1, 0.5), l: R(0.5, 0, 0.5, 1), bleed: true, fill: 'dark', name: 'Fargeflate' },
+      { role: 'heading', p: R(0.02, 0.58, 0.96, 0.18), l: R(0.56, 0.18, 0.42, 0.34), align: 'center', text: 'Overskrift her', bind: 'title', tone: 'inv' },
+      { role: 'sub', p: R(0, 0.78, 1, 0.07), l: R(0.56, 0.58, 0.42, 0.1), align: 'center', text: 'Søndag 12. april · kl. 19:00', bind: 'when', tone: 'inv' },
+      { role: 'meta', p: R(0, 0.87, 1, 0.06), l: R(0.56, 0.7, 0.42, 0.08), align: 'center', text: 'Kirken', bind: 'place', tone: 'inv' },
+    ],
+  },
+  {
+    id: 'ramme', name: 'Innrammet bilde', desc: 'Bilde med luft rundt, tittel over og bildetekst under.', kind: 'bilde-tekst',
+    slots: [
+      { role: 'heading', p: R(0, 0, 1, 0.13), l: R(0.6, 0.12, 0.4, 0.32), align: 'center', text: 'Overskrift her', lAlign: 'left' },
+      { role: 'image', p: R(0.06, 0.17, 0.88, 0.6), l: R(0, 0, 0.55, 1), name: 'Bilde' },
+      { role: 'body', p: R(0, 0.81, 1, 0.08), l: R(0.6, 0.5, 0.4, 0.24), align: 'center', text: 'Bildetekst eller kort beskrivelse' },
+      { role: 'meta', p: R(0, 0.91, 1, 0.07), l: R(0.6, 0.8, 0.4, 0.1), align: 'center', text: 'Søndag 12. april', bind: 'when', tone: 'mid' },
+    ],
+  },
+  {
+    id: 'tekstside', name: 'Tekstside', desc: 'Overskrift og lengre tekst, uten bilde.', kind: 'tekstside',
+    slots: [
+      { role: 'label', p: R(0, 0.02, 1, 0.04), l: R(0, 0.04, 0.42, 0.06), align: 'left', text: 'Informasjon', tone: 'accent' },
+      { role: 'heading', p: R(0, 0.08, 1, 0.17), l: R(0, 0.13, 0.42, 0.42), align: 'left', valign: 0, text: 'Overskrift her' },
+      { role: 'rule', p: R(0, 0.28, 0.12, 0.01), l: R(0, 0.6, 0.08, 0.014), align: 'left' },
+      { role: 'body', p: R(0, 0.33, 1, 0.6), l: R(0.5, 0.04, 0.5, 0.9), align: 'left', valign: 0, text: 'Her er plass til en lengre tekst.\nSkriv om innholdet, hvem det passer for\nog hva som skjer.\n\nAlle er hjertelig velkommen!', bind: 'desc' },
+    ],
+  },
+  {
+    id: 'program', name: 'Program', desc: 'Tittel og en programliste med klokkeslett.', kind: 'program',
+    slots: [
+      { role: 'heading', p: R(0, 0, 1, 0.13), l: R(0, 0.06, 0.4, 0.3), align: 'center', text: 'Program', lAlign: 'left' },
+      { role: 'sub', p: R(0, 0.14, 1, 0.07), l: R(0, 0.4, 0.4, 0.1), align: 'center', text: 'Søndag 12. april', bind: 'date', tone: 'accent' },
+      { role: 'panel', p: R(0, 0.25, 1, 0.73), l: R(0.45, 0, 0.55, 1), fill: 'tint', radius: 0.03, name: 'Programflate' },
+      { role: 'body', p: R(0.07, 0.3, 0.86, 0.63), l: R(0.5, 0.08, 0.45, 0.84), align: 'left', text: '18:00   Dørene åpner\n18:30   Velkommen\n19:00   Konsert\n20:15   Kirkekaffe\n21:00   Avslutning', size: 1.5 },
+    ],
+  },
+  {
+    id: 'info', name: 'Praktisk info', desc: 'Når, hvor og kontakt i tre tydelige felt.', kind: 'info',
+    slots: [
+      { role: 'heading', p: R(0, 0, 1, 0.15), l: R(0, 0, 1, 0.2), align: 'center', text: 'Praktisk info', bind: 'title' },
+      { role: 'label', p: R(0, 0.22, 1, 0.05), l: R(0, 0.34, 0.31, 0.08), align: 'center', text: 'Når', tone: 'accent' },
+      { role: 'body', p: R(0, 0.28, 1, 0.13), l: R(0, 0.44, 0.31, 0.3), align: 'center', text: 'Søndag 12. april\nkl. 19:00', bind: 'when', size: 1.3 },
+      { role: 'label', p: R(0, 0.47, 1, 0.05), l: R(0.345, 0.34, 0.31, 0.08), align: 'center', text: 'Hvor', tone: 'accent' },
+      { role: 'body', p: R(0, 0.53, 1, 0.13), l: R(0.345, 0.44, 0.31, 0.3), align: 'center', text: 'Kirken', bind: 'place', size: 1.3 },
+      { role: 'label', p: R(0, 0.72, 1, 0.05), l: R(0.69, 0.34, 0.31, 0.08), align: 'center', text: 'Kontakt', tone: 'accent' },
+      { role: 'body', p: R(0, 0.78, 1, 0.13), l: R(0.69, 0.44, 0.31, 0.3), align: 'center', text: 'post@menigheten.no', bind: 'contact', size: 1.3 },
+    ],
+  },
+  {
+    id: 'galleri', name: 'Galleri', desc: 'Tre bilder med tittel – fra forrige gang eller fra stedet.', kind: 'galleri',
+    slots: [
+      { role: 'heading', p: R(0, 0, 1, 0.11), l: R(0, 0, 1, 0.14), align: 'center', text: 'Glimt fra fellesskapet' },
+      { role: 'image', p: R(0, 0.14, 1, 0.46), l: R(0, 0.19, 0.5, 0.81), name: 'Bilde 1' },
+      { role: 'image', p: R(0, 0.62, 0.49, 0.3), l: R(0.52, 0.19, 0.48, 0.395), name: 'Bilde 2' },
+      { role: 'image', p: R(0.51, 0.62, 0.49, 0.3), l: R(0.52, 0.605, 0.48, 0.395), name: 'Bilde 3' },
+      { role: 'meta', p: R(0, 0.94, 1, 0.06), l: null, align: 'center', text: 'Velkommen til oss', tone: 'mid' },
+    ],
+  },
+  {
+    id: 'sitat', name: 'Sitat eller bibelvers', desc: 'Stort sitat med kilde under.', kind: 'sitat',
+    slots: [
+      { role: 'glyph', p: R(0, 0.04, 1, 0.2), l: R(0, 0, 1, 0.22), align: 'center', text: '“', tone: 'accent' },
+      { role: 'quote', p: R(0.04, 0.26, 0.92, 0.44), l: R(0.08, 0.24, 0.84, 0.48), align: 'center', text: 'Herren er min hyrde,\nmeg skal intet fattes.' },
+      { role: 'rule', p: R(0.44, 0.74, 0.12, 0.01), l: R(0.46, 0.76, 0.08, 0.014), align: 'center' },
+      { role: 'meta', p: R(0, 0.79, 1, 0.07), l: R(0, 0.82, 1, 0.1), align: 'center', text: 'Salme 23,1', tone: 'mid' },
+    ],
+  },
+  {
+    id: 'avslutning', name: 'Velkommen og oppfordring', desc: 'Avslutningsside med oppfordring og kontaktinfo.', kind: 'avslutning',
+    slots: [
+      { role: 'heading', p: R(0, 0.14, 1, 0.26), l: R(0, 0.06, 1, 0.3), align: 'center', text: 'Velkommen!' },
+      { role: 'body', p: R(0.06, 0.44, 0.88, 0.16), l: R(0.15, 0.38, 0.7, 0.16), align: 'center', text: 'Ta med familie og venner.\nDet er plass til alle.' },
+      { role: 'panel', p: R(0.2, 0.65, 0.6, 0.1), l: R(0.33, 0.6, 0.34, 0.14), fill: 'accent', radius: 0.5, name: 'Knapp' },
+      { role: 'sub', p: R(0.23, 0.66, 0.54, 0.08), l: R(0.35, 0.61, 0.3, 0.12), align: 'center', text: 'Meld deg på', tone: 'inv' },
+      { role: 'meta', p: R(0, 0.82, 1, 0.07), l: R(0, 0.82, 1, 0.1), align: 'center', text: 'www.menigheten.no', bind: 'contact', tone: 'mid' },
+    ],
+  },
+]
+
+export const layoutById = (id: string | null | undefined): LayoutVariant | null => LAYOUTS.find((l) => l.id === id) ?? null
+
+/** God rekkefølge for «varierte layouter»: forside først, avslutning sist, de andre imellom. */
+const MIDDLE = ['bilde-over', 'program', 'info', 'tekstside', 'galleri', 'sitat', 'delt', 'ramme', 'dato', 'forside-typo']
+export function variedSequence(n: number): string[] {
+  if (n <= 0) return []
+  if (n === 1) return ['forside-bilde']
+  const out = ['forside-bilde']
+  for (let i = 0; i < n - 2; i++) out.push(MIDDLE[i % MIDDLE.length] as string)
+  out.push('avslutning')
+  return out
+}
+
+// ---------- bygging ----------
+
+/** Nøytrale grunnfarger: Photos fargevalg (applyScheme) gjør dem om til temaets farger og husker dem i `tc`. */
+const C = { bg: '#ffffff', text: '#111111', mid: '#7a7a7a', acc: '#e0a020', inv: '#ffffff' }
+const BASE: Record<string, number> = { heading: 0.1, sub: 0.048, body: 0.042, meta: 0.036, quote: 0.066, label: 0.03, glyph: 0.3 }
+
+export const isLandscape = (f: Pick<Format, 'w' | 'h'>): boolean => f.w > f.h * 1.15
+export const marginOf = (f: Pick<Format, 'w' | 'h'>, t: Theme | null): number => Math.round(Math.min(f.w, f.h) * 0.06 * (t?.rhythm ?? 1))
+
+export interface TextBoxSpec { x0: number; y0: number; x1: number; y1: number; align: 'left' | 'center' | 'right'; valign: number; /** størrelsen før tilpasning */ size0: number }
+export interface Built { doc: PdDoc; info: PageLayout; boxes: Record<string, TextBoxSpec>; binds: Record<string, EventKey> }
+
+/** Plasserer teksten i boksen: krympes til den får plass (bredde og høyde), justeres etter align/valign. */
+export function fitText(L: TextLayer, b: Omit<TextBoxSpec, 'size0'>): TextLayer {
+  const o = { ...L }
+  const bw = Math.max(10, b.x1 - b.x0)
+  const bh = Math.max(10, b.y1 - b.y0)
+  let tb = textBox(o)
+  if (tb.w > bw || tb.h > bh) {
+    const k = Math.min(bw / tb.w, bh / tb.h)
+    o.size = Math.max(8, Math.floor(o.size * k * 0.98))
+    tb = textBox(o)
+    for (let i = 0; i < 8 && (tb.w > bw || tb.h > bh) && o.size > 8; i++) {
+      o.size = Math.max(8, Math.floor(o.size * 0.92))
+      tb = textBox(o)
+    }
+  }
+  o.align = b.align
+  o.x = b.align === 'left' ? b.x0 + tb.w / 2 : b.align === 'right' ? b.x1 - tb.w / 2 : (b.x0 + b.x1) / 2
+  o.y = b.y0 + tb.h / 2 + (bh - tb.h) * b.valign
+  return o
+}
+
+function textOf(role: Role, def: SlotDef, t: Theme | null, minSide: number, canonOnImg: string): TextLayer {
+  const heading = role === 'heading' || role === 'quote' || role === 'glyph'
+  const font = t ? (heading ? t.fonts.heading : t.fonts.body) : 'Archivo'
+  const weight = t ? (heading ? t.fonts.headW : role === 'sub' ? Math.max(600, t.fonts.bodyW) : role === 'label' ? 700 : role === 'meta' ? 500 : t.fonts.bodyW) : role === 'heading' ? 800 : 400
+  const size = Math.round(minSide * (BASE[role] ?? 0.04) * (def.size ?? 1))
+  const tone = def.tone ?? (role === 'meta' ? 'mid' : 'text')
+  const color = tone === 'onimg' ? canonOnImg : tone === 'mid' ? C.mid : tone === 'accent' ? C.acc : tone === 'inv' ? C.inv : C.text
+  const upper = role === 'label' || (role === 'heading' && !!t?.fonts.upper)
+  const ls = role === 'label' ? size * 0.18 : role === 'heading' ? size * (t?.fonts.ls ?? 0) : 0
+  return textLayer({
+    id: uid('t'), name: def.name ?? NAMES[role] ?? 'Tekst', text: def.text ?? 'Tekst', font, weight, size, color, upper, ls,
+    lh: role === 'body' ? 1.35 : role === 'heading' || role === 'quote' ? 1.08 : 1.2, strokeC: C.text, strokeW: 0,
+    op: role === 'glyph' ? 0.9 : 1,
+  })
+}
+
+const NAMES: Partial<Record<Role, string>> = { heading: 'Overskrift', sub: 'Undertittel', body: 'Brødtekst', meta: 'Detaljer', quote: 'Sitat', label: 'Etikett', glyph: 'Sitattegn', rule: 'Strek', scrim: 'Toning', panel: 'Flate', image: 'Bilde' }
+
+/** Temaets pynt (uavhengig av layouten): ramme, hjørner, bånd, sirkel og lys. Ligger nederst, bak innholdet. */
+export function themeDeco(t: Theme | null, f: Pick<Format, 'w' | 'h'>): { key: string; layer: PdLayer; top: boolean }[] {
+  if (!t) return []
+  const { w, h } = f
+  const mn = Math.min(w, h)
+  const m = marginOf(f, t)
+  const out: { key: string; layer: PdLayer; top: boolean }[] = []
+  for (const d of t.deco) {
+    if (d === 'frame') {
+      const ins = m * 0.45
+      out.push({ key: 'deco:frame', top: true, layer: shapeLayer({ id: uid('s'), name: 'Ramme', x: w / 2, y: h / 2, w: w - 2 * ins, h: h - 2 * ins, fill: 'rgba(0,0,0,0)', strokeC: C.acc, strokeW: Math.max(2, Math.round(mn * 0.004)) }) })
+    } else if (d === 'corners') {
+      const s = Math.max(10, m * 0.28)
+      const ins = m * 0.45
+      ;[[ins, ins], [w - ins, ins], [ins, h - ins], [w - ins, h - ins]].forEach(([x, y], i) => {
+        out.push({ key: `deco:corner${i}`, top: true, layer: shapeLayer({ id: uid('s'), name: 'Hjørne', kind: 'diamond', x: x as number, y: y as number, w: s, h: s, fill: C.acc }) })
+      })
+    } else if (d === 'band') {
+      const bh = Math.max(6, Math.round(m * 0.22))
+      out.push({ key: 'deco:band', top: true, layer: shapeLayer({ id: uid('s'), name: 'Bånd', x: w / 2, y: bh / 2, w, h: bh, fill: C.acc }) })
+    } else if (d === 'circle') {
+      const r = mn * 0.36
+      out.push({ key: 'deco:circle', top: false, layer: shapeLayer({ id: uid('s'), name: 'Sirkel', kind: 'ellipse', x: w - r * 0.55, y: h - r * 0.55, w: r * 2, h: r * 2, fill: C.acc, op: 0.14 }) })
+    } else if (d === 'glow') {
+      out.push({ key: 'deco:glow', top: false, layer: glowLayer({ id: uid('g'), name: 'Lys', x: w / 2, y: h * 0.18, w: mn * 1.1, h: mn * 1.1, color: C.acc, op: 0.32 }) })
+    }
+  }
+  return out
+}
+
+/** Bakgrunnen etter temaets stil (gradient og vignett) i nøytrale grunnfarger. */
+function themeBackground(d: PdDoc, t: Theme | null): void {
+  d.bg = C.bg
+  if (t?.bg === 'gradient') {
+    d.bg2 = '#bfbfbf'
+    d.bgAng = 160
+  }
+  if (t?.bg === 'vignette') d.vig = { on: true, amt: 0.55, size: 0.5, color: '#000000', top: false }
+}
+
+const textRoles = new Set<Role>(TEXT_ROLES)
+
+/** Verdiene temaet satte på et lag (grunnlag for å se hva brukeren har endret selv). */
+export function baseOf(L: PdLayer, text?: boolean): SlotBase {
+  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text } : {}) }
+  if (L.type === 'shape') return { font: null, color: L.fill, size: L.w, weight: 0, x: L.x, y: L.y }
+  if (L.type === 'glow') return { font: null, color: L.color, size: L.w, weight: 0, x: L.x, y: L.y }
+  return { font: null, color: null, size: 'w' in L ? L.w : 0, weight: 0, x: L.x, y: L.y }
+}
+
+/**
+ * Bygger en side fra tema + layout i formatet `f`. `content.texts` (plassnøkkel → tekst) erstatter plassholdertekstene.
+ * Rent: samme inndata gir samme oppsett (bare ID-ene er nye).
+ */
+export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }): Built {
+  const { w, h } = f
+  const now = Date.now()
+  const land = isLandscape(f)
+  const m = marginOf(f, t)
+  const mn = Math.min(w, h)
+  // tekststørrelsen følger flaten litt også i høye/brede formater (ellers blir teksten liten på Story og plakat)
+  const basis = Math.max(mn, Math.sqrt(w * h) * 0.9)
+  const S = { x0: m, y0: m, w: w - 2 * m, h: h - 2 * m }
+  const doc: PdDoc = { id: uid('p'), name: layout.name, w, h, bg: C.bg, layers: [], created: now, updated: now }
+  themeBackground(doc, t)
+  const slots: Record<string, string> = {}
+  const boxes: Built['boxes'] = {}
+  const binds: Record<string, EventKey> = {}
+  const count: Record<string, number> = {}
+  const deco = themeDeco(t, f)
+  for (const d of deco.filter((x) => !x.top)) {
+    doc.layers.push(d.layer)
+    slots[d.layer.id] = d.key
+  }
+  const onImg = t?.tone === 'mørk' ? C.text : C.inv
+  for (const def of layout.slots) {
+    const box = land && def.l !== undefined ? def.l : def.p
+    if (!box) continue
+    const align = (land && def.lAlign) || def.align || 'center'
+    const n = count[def.role] ?? 0
+    count[def.role] = n + 1
+    const key = `${def.role}:${n}`
+    const bx = def.bleed
+      ? { x0: box.x * w, y0: box.y * h, x1: (box.x + box.w) * w, y1: (box.y + box.h) * h }
+      : { x0: S.x0 + box.x * S.w, y0: S.y0 + box.y * S.h, x1: S.x0 + (box.x + box.w) * S.w, y1: S.y0 + (box.y + box.h) * S.h }
+    const cx = (bx.x0 + bx.x1) / 2
+    const cy = (bx.y0 + bx.y1) / 2
+    const bw = bx.x1 - bx.x0
+    const bh = bx.y1 - bx.y0
+    let L: PdLayer
+    if (def.role === 'image') {
+      L = imageLayer({ id: uid('i'), name: def.name ?? 'Bilde', x: cx, y: cy, w: bw, h: bh })
+    } else if (def.role === 'scrim') {
+      L = shapeLayer({ id: uid('s'), name: def.name ?? 'Toning', x: cx, y: cy, w: bw, h: bh, fill: 'rgba(0,0,0,0)', fill2: '#000000', gAng: 180, op: 0.8 })
+    } else if (def.role === 'panel') {
+      const fill = def.fill === 'accent' ? C.acc : C.text
+      L = shapeLayer({ id: uid('s'), name: def.name ?? 'Flate', x: cx, y: cy, w: bw, h: bh, fill, op: def.fill === 'tint' ? 0.06 : 1, radius: Math.round(Math.min(bw, bh) * (def.radius ?? 0)) })
+    } else if (def.role === 'rule') {
+      const rw = Math.min(bw, mn * 0.14)
+      const rh = Math.max(3, Math.round(mn * 0.006))
+      const rx = align === 'left' ? bx.x0 + rw / 2 : align === 'right' ? bx.x1 - rw / 2 : cx
+      L = shapeLayer({ id: uid('s'), name: 'Strek', x: rx, y: cy, w: rw, h: rh, fill: C.acc })
+    } else {
+      const T0 = textOf(def.role, def, t, basis, onImg)
+      const txt = content?.texts?.[key]
+      const T1 = txt != null && txt.trim() ? { ...T0, text: txt } : T0
+      const b: TextBoxSpec = { ...bx, align, valign: def.valign ?? 0.5, size0: T0.size }
+      L = fitText(T1, b)
+      boxes[L.id] = b
+      if (def.bind) binds[L.id] = def.bind
+    }
+    doc.layers.push(L)
+    slots[L.id] = key
+  }
+  for (const d of deco.filter((x) => x.top)) {
+    doc.layers.push(d.layer)
+    slots[d.layer.id] = d.key
+  }
+  const out = t ? applyScheme(doc, schemeOf(t)) : doc
+  const base: Record<string, SlotBase> = {}
+  for (const L of out.layers) {
+    const k = slots[L.id]
+    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
+  }
+  return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds }
+}
+
+export const buildPage = (t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }): PdDoc => buildPageFull(t, layout, f, content).doc
+
+export const roleOf = (slotKey: string | undefined): Role | null => (slotKey ? (slotKey.split(':')[0] as Role) : null)
+export const isTextRole = (r: Role | null): boolean => !!r && textRoles.has(r)
+
+/** Hva layouten har plass til (vises som «innhold» i velgeren). */
+export function capacity(l: LayoutVariant, f: Pick<Format, 'w' | 'h'>): { texts: number; images: number } {
+  const land = isLandscape(f)
+  const on = l.slots.filter((s) => (land && s.l !== undefined ? s.l : s.p))
+  return { texts: on.filter((s) => s.role !== 'label' && textRoles.has(s.role)).length, images: on.filter((s) => s.role === 'image').length }
+}
+
+/** Fontene et tema bruker (lastes før bygging, så tekstene måles med riktig font). */
+export function themeFonts(t: Theme): { font: string; weight: number }[] {
+  return [
+    { font: t.fonts.heading, weight: t.fonts.headW },
+    { font: t.fonts.body, weight: t.fonts.bodyW },
+    { font: t.fonts.body, weight: Math.max(600, t.fonts.bodyW) },
+    { font: t.fonts.body, weight: 700 },
+    { font: t.fonts.body, weight: 500 },
+  ]
+}
