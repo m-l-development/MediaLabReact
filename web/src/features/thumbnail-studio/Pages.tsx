@@ -3,6 +3,8 @@
 import type { ThumbController, State } from './controller'
 import { BASE_LABELS } from './engine/layouts'
 import { MAX_TPL } from './engine/model'
+import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { TEMPLATE_SCHEMA } from './repo'
 import type { Phrase, Tx } from './texts'
 import s from './ThumbnailStudio.module.css'
 
@@ -95,6 +97,9 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
         <div>
           <button type="button" className={s.pillSm} onClick={onBackup} disabled={S.backupBusy}>{tx(S.backupBusy ? 'Lager fil …' : 'Last ned sikkerhetskopi')}</button>
           <button type="button" className={s.pillSm} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
+          {/* prosjektpakke .mlproj (L10): én mal med bildene, til flytting mellom PC-er */}
+          <ProjectPackageButtons schema={TEMPLATE_SCHEMA} projects={S.tpls} buttonClassName={s.pillSm}
+            adjust={(d) => ({ ...d, catId: c.packageCat(d.catId) })} onImported={() => void c.reloadTpls()} />
         </div>
       </div>
     </div>
