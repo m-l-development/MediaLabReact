@@ -2,11 +2,12 @@ import type { AssetId, ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { Validation } from '../../domain/validation'
 import type { ProjectSchema, ProjectService } from '../../services/projects/project-service'
+import { cleanOrigin, type Origin } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, type Category, type Template } from './engine/backup'
 import type { Doc } from './engine/model'
 
 /** Dokumentet i en mal-prosjektkonvolutt. */
-export interface TplDoc { catId: string; order: number; thumb: string; doc: Doc }
+export interface TplDoc { catId: string; order: number; thumb: string; doc: Doc; /** Kopi av en delt mal (L6). */ from?: Origin | null }
 
 const M_REF = /^m:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
@@ -39,7 +40,8 @@ export const TEMPLATE_SCHEMA: ProjectSchema<TplDoc> = {
     if (!r || typeof r !== 'object' || typeof r.catId !== 'string') return { ok: false, errors: ['mal: mangler kategori'] }
     const doc = cleanDoc(r.doc, keepLocal)
     if (!doc) return { ok: false, errors: ['mal: ugyldig dokument'] }
-    return { ok: true, value: { catId: r.catId, order: typeof r.order === 'number' && Number.isFinite(r.order) ? r.order : 0, thumb: typeof r.thumb === 'string' ? r.thumb : '', doc } }
+    const from = cleanOrigin(r.from)
+    return { ok: true, value: { catId: r.catId, order: typeof r.order === 'number' && Number.isFinite(r.order) ? r.order : 0, thumb: typeof r.thumb === 'string' ? r.thumb : '', doc, ...(from ? { from } : {}) } }
   },
   assetsOf: (d) => assetIdsOf(d.doc) as AssetId[],
 }
@@ -78,7 +80,7 @@ export class ThumbRepo {
       try {
         const env = await this.projects.open(TEMPLATE_SCHEMA, p.id)
         this.envs.set(env.id, env)
-        out.push({ t: { id: env.id, catId: env.doc.catId, name: env.name, doc: env.doc.doc, thumb: env.doc.thumb, updated: env.updatedAt }, order: env.doc.order })
+        out.push({ t: { id: env.id, catId: env.doc.catId, name: env.name, doc: env.doc.doc, thumb: env.doc.thumb, updated: env.updatedAt, ...(env.doc.from ? { from: env.doc.from } : {}) }, order: env.doc.order })
       } catch {
         // et prosjekt som ikke kan leses, hoppes over (originalen blir liggende)
       }
@@ -92,10 +94,10 @@ export class ThumbRepo {
     const out: Template[] = []
     for (let i = 0; i < next.length; i++) {
       const t = next[i] as Template
-      const doc: TplDoc = { catId: t.catId, order: i, thumb: t.thumb, doc: t.doc }
+      const doc: TplDoc = { catId: t.catId, order: i, thumb: t.thumb, doc: t.doc, ...(t.from ? { from: t.from } : {}) }
       const env = this.envs.get(t.id)
       if (env) {
-        const same = env.name === t.name && env.doc.order === i && env.doc.thumb === t.thumb && env.doc.catId === t.catId && JSON.stringify(env.doc.doc) === JSON.stringify(t.doc)
+        const same = env.name === t.name && env.doc.order === i && env.doc.thumb === t.thumb && env.doc.catId === t.catId && JSON.stringify(env.doc.from ?? null) === JSON.stringify(t.from ?? null) && JSON.stringify(env.doc.doc) === JSON.stringify(t.doc)
         const saved = same ? env : await this.projects.save(TEMPLATE_SCHEMA, { ...env, name: t.name, doc })
         this.envs.set(saved.id, saved)
         keep.add(saved.id)

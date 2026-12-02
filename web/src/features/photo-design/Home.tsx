@@ -11,7 +11,7 @@ import { docFonts, render } from './engine/render'
 import type { Phrase, Tx } from './texts'
 import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
-import { PROJECT_SCHEMA } from './repo'
+import { PROJECT_SCHEMA, type PdEntry } from './repo'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -168,6 +168,19 @@ function LibPreview({ t, scheme, tx }: { t: LibPhoto; scheme: Scheme | null; tx:
   return <canvas ref={ref} />
 }
 
+/** «Ny versjon finnes» (L6): kopien av en delt mal har en nyere versjon. Ingenting overskrives automatisk. */
+function NewVer({ c, p, tx }: { c: PhotoController; p: PdEntry; tx: Tx }) {
+  const e = c.newerOf(p)
+  if (!e) return null
+  return (
+    <div className={s.newVer} data-pd-newver={e.ver ?? 1}>
+      <b>{tx('Ny versjon finnes (v{n})', { n: e.ver ?? 1 })}</b>
+      <button type="button" className={s.chip} data-pd-newver-update="" title={tx('Lager en ny kopi fra den nye versjonen. Denne kopien beholdes.')} onClick={() => void c.updateCopy(p)}>{tx('Oppdater')}</button>
+      <button type="button" className={s.chip} data-pd-newver-keep="" title={tx('Behold kopien som den er og skjul meldingen for denne versjonen.')} onClick={() => c.keepVersion(p)}>{tx('Behold')}</button>
+    </div>
+  )
+}
+
 export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
   const [w, h] = c.fmtWH()
   const [libOpen, setLibOpen] = useState(false)
@@ -284,6 +297,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
               <button type="button" className={s.projThumb} style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
               <div className={s.projText}><span>{p.name}</span><span>{p.w} × {p.h}</span></div>
               <button type="button" className={s.projDel} title={tx('Slett mal')} aria-label={tx('Slett mal')} onClick={() => void c.delProject(p)}>×</button>
+              <NewVer c={c} p={p} tx={tx} />
               {c.sharedOn() && <button type="button" className={s.chip} data-pd-publish="" disabled={S.busy === 'share'} title={tx('Del en kopi med menigheten. Din mal forblir privat.')} onClick={() => void c.publishTpl(p)}>{tx('Del med menigheten')}</button>}
             </div>
           ))}
@@ -297,7 +311,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             {(S.sharedTpls ?? []).map((e) => (
               <div key={e.id} className={s.projCard} data-pd-shared-tpl={e.name}>
                 <button type="button" className={s.projThumb} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} aria-label={tx('Bruk «{name}»', { name: e.name })} onClick={() => void c.useSharedTpl(e)} />
-                <div className={s.projText}><span>{e.name}</span><span>{e.w} × {e.h}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span></div>
+                <div className={s.projText}><span>{e.name}</span><span>{e.w} × {e.h}{(e.ver ?? 1) > 1 ? ` · v${e.ver}` : ''}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span></div>
                 <button type="button" className={s.projDel} title={tx('Slett for menigheten')} aria-label={tx('Slett for menigheten')} onClick={() => void c.delSharedTpl(e)}>×</button>
               </div>
             ))}
@@ -331,6 +345,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
                   {S.cats.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
                 </select>
                 <button type="button" className={s.projDel} title={tx('Slett prosjekt')} aria-label={tx('Slett prosjekt')} onClick={() => void c.delProject(p)}>×</button>
+                <NewVer c={c} p={p} tx={tx} />
               </div>
             ))}
           </div>

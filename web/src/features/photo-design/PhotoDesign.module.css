@@ -3061,3 +3061,22 @@ button:disabled {
 :root[data-theme='light'] .schemeBrand[aria-pressed='true'] {
   border-color: rgba(20, 20, 20, 0.6);
 }
+
+/* «Ny versjon finnes» på en kopi av en delt mal (L6) */
+.newVer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(245, 184, 44, 0.5);
+  border-radius: 10px;
+  background: rgba(245, 184, 44, 0.12);
+  color: var(--color-text-strong);
+  font-size: 11px;
+}
+
+.newVer b {
+  flex: 1 1 100%;
+  font-weight: 600;
+}

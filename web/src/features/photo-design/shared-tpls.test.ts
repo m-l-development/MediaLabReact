@@ -45,7 +45,9 @@ describe('Photo Design: maler delt med menigheten', () => {
     // samme mal en gang til: ingen nye opplastinger (samme bilder i økten)
     await k.c.publishTpl({ id: 'p1', name: 'Plakat', w: 1080, h: 1080, updated: 1, thumb: '', tpl: true, cat: 'Plakater', batch: null })
     expect(k.uploads.length).toBe(2)
-    expect(k.list.length).toBe(2)
+    // L6: samme kilde (src) gir en ny versjon av den delte malen, ikke en kopi til
+    expect(k.list.length).toBe(1)
+    expect(k.list[0]).toMatchObject({ id: e.id, ver: 2, src: 'p1' })
   })
   it('bruk: bildene hentes inn i Dine medier, og prosjektet husker den delte malen', async () => {
     const k = kit()
@@ -61,5 +63,90 @@ describe('Photo Design: maler delt med menigheten', () => {
     expect(o.d.layers[0]?.src).toBe('m:ny')
     expect(o.m.k1).toMatch(/^data:image\/png;base64,/)
     expect(k.c.s.sharedFrom).toEqual({ id: (k.list[0] as SharedPd).id, name: 'Plakat' })
+  })
+})
+
+describe('Photo Design: versjoner av delte maler (L6)', () => {
+  const entry = { id: 'p1', name: 'Plakat', w: 1080, h: 1080, updated: 1, thumb: '', tpl: true, cat: 'Plakater', batch: null }
+  function stubOpen(k: ReturnType<typeof kit>) {
+    const opened: { from?: unknown; id: string }[] = []
+    const C = k.c as unknown as { loadMedia: () => Promise<void>; openDoc: (d: { from?: unknown; id: string }) => void; queueSave: () => void }
+    C.loadMedia = async () => undefined
+    C.openDoc = (d) => { opened.push(d) }
+    C.queueSave = () => undefined
+    return opened
+  }
+
+  it('første deling: ver 1, src = egen mal; den delte malen bærer ikke opprinnelse', async () => {
+    const k = kit()
+    await k.c.publishTpl(entry)
+    expect(k.list[0]).toMatchObject({ ver: 1, src: 'p1' })
+    expect(k.list[0]?.doc.from).toBeUndefined()
+  })
+
+  it('bruk: kopien husker { from, ver }; «Ny versjon finnes» bare når den delte malen er nyere', async () => {
+    const k = kit()
+    await k.c.publishTpl(entry)
+    const opened = stubOpen(k)
+    await k.c.useSharedTpl(k.list[0] as SharedPd)
+    const sid = (k.list[0] as SharedPd).id
+    expect(opened[0]?.from).toEqual({ id: sid, ver: 1 })
+    await k.c.loadSharedTpls()
+    const copy = { id: 'kopi', from: { id: sid, ver: 1 } }
+    expect(k.c.newerOf(copy)).toBeNull()
+    await k.c.publishTpl(entry)
+    await k.c.loadSharedTpls()
+    expect(k.c.newerOf(copy)?.ver).toBe(2)
+    expect(k.c.newerOf({ id: 'uten' })).toBeNull()
+  })
+
+  it('Oppdater lager en ny kopi fra den nye versjonen; Behold skjuler meldingen; ingenting overskrives', async () => {
+    const k = kit()
+    await k.c.publishTpl(entry)
+    await k.c.publishTpl(entry)
+    await k.c.loadSharedTpls()
+    const sid = (k.list[0] as SharedPd).id
+    const opened = stubOpen(k)
+    const saves = vi.fn()
+    ;(k.deps.repo as unknown as { save: unknown }).save = saves
+    const copy = { id: 'kopi', from: { id: sid, ver: 1 } }
+    await k.c.updateCopy(copy)
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.from).toEqual({ id: sid, ver: 2 })
+    expect(opened[0]?.id).not.toBe('kopi')
+    expect(saves).not.toHaveBeenCalled()
+    expect(k.c.newerOf(copy)).toBeNull()
+    expect(k.c.s.keptVer).toEqual({ kopi: 2 })
+    // Behold på en annen kopi
+    const other = { id: 'annen', from: { id: sid, ver: 1 } }
+    expect(k.c.newerOf(other)?.ver).toBe(2)
+    k.c.keepVersion(other)
+    expect(k.c.newerOf(other)).toBeNull()
+    expect(opened).toHaveLength(1)
+  })
+
+  it('«Oppdater delt mal» øker versjonen', async () => {
+    const k = kit()
+    await k.c.publishTpl(entry)
+    stubOpen(k)
+    await k.c.useSharedTpl(k.list[0] as SharedPd)
+    const C = k.c as unknown as { set: (p: object) => void; masksOf: () => Promise<Record<string, string>>; thumbOf: () => string }
+    C.set({ doc: { ...doc, id: 'px' } })
+    C.masksOf = async () => ({})
+    C.thumbOf = () => 'data:image/jpeg;base64,yy'
+    await k.c.updateSharedTpl()
+    expect(k.list[0]?.ver).toBe(2)
+  })
+})
+
+describe('Photo Design: opprinnelsen lagres (L6)', () => {
+  it('PROJECT_SCHEMA beholder gyldig doc.from og fjerner ugyldig', async () => {
+    const { PROJECT_SCHEMA } = await import('./repo')
+    const ok = PROJECT_SCHEMA.validate({ doc: { ...doc, from: { id: 's1', ver: 2 } }, masks: {}, thumb: '' })
+    expect(ok.ok && ok.value.doc.from).toEqual({ id: 's1', ver: 2 })
+    const bad = PROJECT_SCHEMA.validate({ doc: { ...doc, from: 'x' }, masks: {}, thumb: '' })
+    expect(bad.ok && 'from' in bad.value.doc).toBe(false)
+    const old = PROJECT_SCHEMA.validate({ doc, masks: {}, thumb: '' })
+    expect(old.ok && 'from' in old.value.doc).toBe(false)
   })
 })

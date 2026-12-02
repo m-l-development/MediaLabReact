@@ -2,6 +2,7 @@ import type { AssetId, ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { Validation } from '../../domain/validation'
 import type { ProjectSchema, ProjectService } from '../../services/projects/project-service'
+import { cleanOrigin, type Origin } from '../../services/shared-versions'
 import { cleanBatch } from './engine/batch'
 import type { PdDoc } from './engine/model'
 
@@ -9,7 +10,7 @@ import type { PdDoc } from './engine/model'
 export interface PdStored { doc: PdDoc; masks: Record<string, string>; thumb: string; tpl?: { cat: string } | null }
 
 /** Et prosjekt eller en mal i oversikten. */
-export interface PdEntry { id: string; name: string; w: number; h: number; updated: number; thumb: string; tpl: boolean; cat: string | null; /** Bildeserie: antall bilder (null = vanlig prosjekt). */ batch: number | null }
+export interface PdEntry { id: string; name: string; w: number; h: number; updated: number; thumb: string; tpl: boolean; cat: string | null; /** Bildeserie: antall bilder (null = vanlig prosjekt). */ batch: number | null; /** Kopi av en delt mal (L6). */ from?: Origin | null }
 
 const M_REF = /^m:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 const DATA_PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/
@@ -45,6 +46,10 @@ export const PROJECT_SCHEMA: ProjectSchema<PdStored> = {
     const doc: PdDoc = { ...input.doc }
     if (typeof doc.cat === 'string' && doc.cat.trim()) doc.cat = doc.cat.trim().slice(0, 40)
     else delete doc.cat
+    // kopi av en delt mal (L6): beholdes når den er gyldig
+    const from = cleanOrigin(doc.from)
+    if (from) doc.from = from
+    else delete doc.from
     if (doc.batch != null) {
       const b = cleanBatch(doc.batch)
       if (b) doc.batch = b
@@ -80,7 +85,7 @@ export class PdRepo implements PdStore {
       try {
         const env = await this.projects.open(PROJECT_SCHEMA, p.id)
         this.envs.set(env.id, env)
-        out.push({ id: env.id, name: env.name, w: env.doc.doc.w, h: env.doc.doc.h, updated: env.updatedAt, thumb: env.doc.thumb, tpl: !!env.doc.tpl, cat: env.doc.tpl?.cat ?? env.doc.doc.cat ?? null, batch: env.doc.doc.batch ? env.doc.doc.batch.items.length : null })
+        out.push({ id: env.id, name: env.name, w: env.doc.doc.w, h: env.doc.doc.h, updated: env.updatedAt, thumb: env.doc.thumb, tpl: !!env.doc.tpl, cat: env.doc.tpl?.cat ?? env.doc.doc.cat ?? null, batch: env.doc.doc.batch ? env.doc.doc.batch.items.length : null, from: env.doc.doc.from ?? null })
       } catch {
         // et prosjekt som ikke kan leses, hoppes over (originalen blir liggende)
       }

@@ -19,7 +19,7 @@ import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
 import { ThumbController, type AddTarget, type SharedTpl } from './controller'
 import { displayName } from '../../domain/account'
-import { ServiceError } from '../../services/errors'
+import { listParted, mutateParted } from '../../services/shared-parts'
 import { ContextMenu, CropDialog, ExportDialog, LayoutDialog, MaskDialog, NewDialog, SaveDialog } from './Dialogs'
 import { Editor } from './Editor'
 import { backup, restore } from './engine/backup'
@@ -169,25 +169,14 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         async list() {
           const ch = shared?.church
           if (!ch) return []
-          const r = await churchSettings.get(ch.id, 'thumbstudio:tpls')
-          const l = (r?.data as { tpls?: unknown } | null)?.tpls
-          return Array.isArray(l) ? (l as SharedTpl[]).filter((x) => x && typeof x.id === 'string' && x.doc) : []
+          // L6: listen kan fortsette i «thumbstudio:tpls-2», «-3» … når ett oppsett blir fullt (se services/shared-parts)
+          const l = await listParted<SharedTpl>(churchSettings, ch.id, 'thumbstudio:tpls')
+          return l.filter((x) => x && typeof x.id === 'string' && x.doc)
         },
         async mutate(fn) {
           const ch = shared?.church
           if (!ch) throw new Error('church')
-          for (let i = 0; i < 4; i++) {
-            const r = await churchSettings.get(ch.id, 'thumbstudio:tpls')
-            const l = (r?.data as { tpls?: unknown } | null)?.tpls
-            const next = fn(Array.isArray(l) ? (l as SharedTpl[]) : [])
-            try {
-              await churchSettings.save(ch.id, 'thumbstudio:tpls', { tpls: next }, r ? r.version : 0)
-              return next
-            } catch (e) {
-              if (!(e instanceof ServiceError) || e.code !== 'settings_conflict') throw e
-            }
-          }
-          throw new Error('conflict')
+          return mutateParted<SharedTpl>(churchSettings, ch.id, 'thumbstudio:tpls', fn)
         },
         by: () => (me ? displayName(me) : ''),
       },

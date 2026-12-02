@@ -266,6 +266,8 @@ export interface PdDoc {
   batch?: Batch | null
   /** Kategorien prosjektet ligger i på startsiden (TB-8E2793). Mangler/null = uten kategori. Maler bruker `tpl.cat`. */
   cat?: string | null
+  /** Kopi av en mal delt med menigheten: den delte malens id og versjonen kopien ble laget fra (L6, «Ny versjon finnes»). */
+  from?: { id: string; ver: number } | null
   created: number
   updated: number
 }
