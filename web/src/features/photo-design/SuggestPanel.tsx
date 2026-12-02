@@ -38,7 +38,7 @@ export const OCC_L: Record<Occasion, Phrase> = {
   advent: 'Advent', jul: 'Jul', nyttar: 'Nyttår', epifani: 'Epifani', faste: 'Fastetid', paske: 'Påske', pinse: 'Pinse', '17mai': '17. mai', konfirmasjon: 'Konfirmasjon',
   sankthans: 'Sankthans', sommer: 'Sommer', hosttakk: 'Høsttakkefest', allehelgen: 'Allehelgen', gudstjeneste: 'Gudstjeneste', dap: 'Dåp', konsert: 'Konsert', kor: 'Kor',
   barn: 'Barn', ungdom: 'Ungdom', familie: 'Familie', kurs: 'Kurs', bonn: 'Bønn', dugnad: 'Dugnad', innsamling: 'Innsamling', kafe: 'Kafé', nyhetsbrev: 'Nyhetsbrev',
-  diplom: 'Diplom', jubileum: 'Jubileum',
+  diplom: 'Diplom', jubileum: 'Jubileum', bryllup: 'Bryllup', gravferd: 'Gravferd og minne', misjon: 'Misjon og diakoni',
 }
 const STYLE_L: Record<Style, Phrase> = { tradisjonell: 'Tradisjonell', minimalistisk: 'Minimalistisk', moderne: 'Moderne', elegant: 'Elegant', typografisk: 'Typografisk', illustrativ: 'Illustrativ', fotografisk: 'Fotografisk', leken: 'Leken' }
 const WHY_L: Partial<Record<ReasonKey, Phrase>> = {

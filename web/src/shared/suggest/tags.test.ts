@@ -8,7 +8,7 @@ const entry = (o: Partial<CatalogEntry>): CatalogEntry => ({ id: 'x', name: '', 
 describe('designforslag: merker for malene', () => {
   it('utdraget av katalogen er à jour (node tools/maler/suggest-catalog.mjs)', () => {
     type K = { id: string; name: string; cat: string; format: string; spec?: Record<string, string> }
-    const want = (katalog.photo as K[]).map((e) => ({ id: e.id, name: e.name, cat: e.cat, format: e.format, stil: e.spec?.Stil ?? '', ref: e.spec?.Referanse ?? '', bruk: e.spec?.Bruk ?? '', fonter: e.spec?.Fonter ?? '', farger: e.spec?.Farger ?? '' }))
+    const want = (katalog.photo as K[]).map((e) => ({ id: e.id, name: e.name, cat: e.cat, format: e.format, stil: e.spec?.Stil ?? '', ref: e.spec?.Referanse ?? '', bruk: e.spec?.Bruk ?? '', fonter: e.spec?.Fonter ?? '', farger: e.spec?.Farger ?? '', ...(e.spec?.Innhold ? { innhold: e.spec.Innhold } : {}) }))
     expect(catalog).toEqual(want)
   })
 
@@ -58,11 +58,15 @@ describe('designforslag: merker for malene', () => {
     }
     const has = (o: string) => a.filter((t) => (t.occasions as string[]).includes(o)).map((t) => t.id)
     expect(has('jul')).toContain('053')
-    expect(has('paske')).toEqual(['P1-01'])
+    expect(has('paske')).toEqual(['P1-01', 'P2-14', 'P2-15', 'P2-16', 'P2-17', 'P2-18', 'P2-19', 'P2-20', 'P2-21', 'P2-22'])
     expect(has('pinse')).toContain('P1-12')
     expect(has('hosttakk')).toContain('P1-13')
     expect(has('allehelgen')).toContain('P1-14')
     expect(has('17mai')).toEqual(['P1-10'])
+    // malbølge 2: høytidene og de kirkelige handlingene
+    for (const o of ['advent', 'jul', 'nyttar', 'epifani', 'faste', 'pinse', 'allehelgen', 'dap', 'konfirmasjon', 'bryllup', 'gravferd', 'misjon']) expect(has(o).filter((id) => id.startsWith('P2-')).length, o).toBeGreaterThan(0)
+    expect(has('gravferd')).toEqual(['P2-33', 'P2-34'])
+    expect(has('allehelgen').filter((id) => id.startsWith('P2-'))).toEqual(['P2-27'])
     expect(has('konfirmasjon')).toContain('P1-02')
     expect(has('diplom')).toEqual(['P1-15'])
     // malfamilier: samme forbilde i flere formater

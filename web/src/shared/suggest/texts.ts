@@ -78,6 +78,9 @@ export const EN = {
   'Nyhetsbrev': 'Newsletter',
   'Diplom': 'Diploma',
   'Jubileum': 'Anniversary',
+  'Bryllup': 'Wedding',
+  'Gravferd og minne': 'Funeral and memorial',
+  'Misjon og diakoni': 'Mission and diaconal work',
   // stiler
   'Tradisjonell': 'Traditional',
   'Minimalistisk': 'Minimalist',

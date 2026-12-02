@@ -24,6 +24,8 @@ const entry = (e) => ({
   bruk: e.spec?.Bruk ?? '',
   fonter: e.spec?.Fonter ?? '',
   farger: e.spec?.Farger ?? '',
+  // innholdstypen for maler i anledningskategoriene (malbølge 2); utelates ellers
+  ...(e.spec?.Innhold ? { innhold: e.spec.Innhold } : {}),
 })
 
 fs.writeFileSync(OUT, JSON.stringify(catalog.map(entry), null, 0).replace(/\},\{/g, '},\n{') + '\n')

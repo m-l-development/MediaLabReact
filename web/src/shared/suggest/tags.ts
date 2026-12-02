@@ -18,12 +18,18 @@ export interface CatalogEntry {
   bruk: string
   fonter: string
   farger: string
+  /**
+   * Innholdstypen (en av KIND_CAT-kategoriene) for maler i en anledningskategori («Advent og jul», «Kirkelige handlinger» …,
+   * malbølge 2), der kategorien ikke selv er en innholdstype. Tom ellers.
+   */
+  innhold?: string
 }
 
 /** Anledninger: høytidene/sesongene i kirkeåret (church-year.ts) og vanlige aktiviteter. */
 export const OCCASIONS = [
   'advent', 'jul', 'nyttar', 'epifani', 'faste', 'paske', 'pinse', '17mai', 'konfirmasjon', 'sankthans', 'sommer', 'hosttakk', 'allehelgen',
   'gudstjeneste', 'dap', 'konsert', 'kor', 'barn', 'ungdom', 'familie', 'kurs', 'bonn', 'dugnad', 'innsamling', 'kafe', 'nyhetsbrev', 'diplom', 'jubileum',
+  'bryllup', 'gravferd', 'misjon',
 ] as const satisfies readonly (Season | string)[]
 export type Occasion = (typeof OCCASIONS)[number]
 
@@ -34,7 +40,7 @@ export const HOLIDAYS: ReadonlySet<Occasion> = new Set<Occasion>(['advent', 'jul
 export const RELATED: Readonly<Partial<Record<Occasion, readonly Occasion[]>>> = {
   advent: ['jul'], jul: ['advent', 'nyttar'], nyttar: ['jul'], epifani: ['jul'], faste: ['paske', 'bonn'], paske: ['faste'],
   konsert: ['kor'], kor: ['konsert'], barn: ['familie'], familie: ['barn'], konfirmasjon: ['ungdom', 'gudstjeneste'], dap: ['familie', 'gudstjeneste'],
-  allehelgen: ['bonn'], bonn: ['gudstjeneste'], dugnad: ['innsamling'], innsamling: ['dugnad'], sommer: ['familie'], sankthans: ['sommer', 'familie'],
+  allehelgen: ['bonn', 'gravferd'], gravferd: ['allehelgen', 'bonn'], bryllup: ['gudstjeneste'], misjon: ['innsamling', 'dugnad'], bonn: ['gudstjeneste'], dugnad: ['innsamling'], innsamling: ['dugnad'], sommer: ['familie'], sankthans: ['sommer', 'familie'],
 }
 
 export const STYLES = ['tradisjonell', 'minimalistisk', 'moderne', 'elegant', 'typografisk', 'illustrativ', 'fotografisk', 'leken'] as const
@@ -99,6 +105,9 @@ const OCC_RULES: readonly [Occasion, RegExp][] = [
   ['nyhetsbrev', /nyhetsbrev|nyhet|menighetsblad|kunngjøring/],
   ['diplom', /diplom/],
   ['jubileum', /jubileum|bursdag|årsfest/],
+  ['bryllup', /bryllup|vielse|vigsel/],
+  ['gravferd', /gravferd|begravelse|bisettelse|minnesamvær/],
+  ['misjon', /misjon|diakoni|besøksvenn/],
 ]
 
 /** Stil → mønster (søkes i «Stil», «Referanse», «Fonter» og navn). Uttrykkelig «Stil» i katalogen teller alltid. */
@@ -160,7 +169,9 @@ export function deriveTags(e: CatalogEntry, look?: Look): TemplateTags {
   // lys/mørk: katalogens uttrykkelige «Stil» (… / mørk), ellers malens synlige bakgrunn, ellers katalogens bakgrunnsfarge
   const bg = look?.bg && HEX.test(look.bg) ? look.bg : catalogColors(e.farger)?.[0] ?? null
   const tone: Tone = /mørk/.test(stil) ? 'mork' : /lys/.test(stil) ? 'lys' : bg ? toneOf(bg) : 'lys'
-  const kind = (Object.keys(KIND_CAT) as Kind[]).find((k) => KIND_CAT[k] === e.cat) ?? null
+  const kindOf = (c: string | undefined) => (Object.keys(KIND_CAT) as Kind[]).find((k) => KIND_CAT[k] === c) ?? null
+  // anledningskategoriene (malbølge 2) har innholdstypen i «Innhold»
+  const kind = kindOf(e.cat) ?? kindOf(e.innhold)
   const [w, h] = formatSize(e.format)
   // malfamilien: forbildet i anførselstegn (eller de to uten), ellers malen selv
   const family = (/«([^»]+)»/.exec(e.ref)?.[1] ?? /^(Malibu|Postrock)/.exec(e.ref)?.[1] ?? e.id).toLowerCase()
