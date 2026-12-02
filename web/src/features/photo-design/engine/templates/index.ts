@@ -4,9 +4,10 @@ import type { PdDoc } from '../model'
  * Ferdige maler fra «Designmalsamling for fotoverktøy – Alle maler 001–100» (docs/maler-og-fonter.md, fase 5).
  * Generert av web/tools/maler/convert-photos.mjs fra originalene (tools/maler/photo-originaler.html) – ikke rediger
  * photos.json for hånd. Alt er vanlige lag, og fargevalget virker på dem som på de andre malene.
+ * Malbølge 1 (P1-01–20, de nye formatene): tools/maler/bolge1-maler.mjs → convert-photos.mjs --src=p1 --merge.
  */
 export interface LibPhoto {
-  /** Nummer i materialet (001–100). */
+  /** Nummer i materialet (001–100), eller kode i en malbølge (P1-01 …). */
   id: string
   name: string
   cat: string

@@ -1399,6 +1399,306 @@
     "Bildefelt": "ingen",
     "Effekter": "kraftig korn · to-kolonne: referanse venstre, vers høyre"
    }
+  },
+  {
+   "id": "P1-01",
+   "name": "Påskemorgen",
+   "cat": "Arrangement og plakater",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Soloppgang bak et kors på en høyde – påskemorgen",
+    "Bruk": "påskedag, høytidsgudstjeneste, påskefrokost",
+    "Fonter": "Cinzel 600 · Cormorant Garamond 600 (136px) · Montserrat 500",
+    "Farger": "Bakgrunn #F8EBD6 · Tekst #FBEEDB · Støttefarge #F2AE55 · Grønn #3F5A3A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Solstråler, sol med glød, høyder og kors i silhuett"
+   }
+  },
+  {
+   "id": "P1-02",
+   "name": "Konfirmasjon – invitasjon",
+   "cat": "Arrangement og plakater",
+   "format": "Invitasjon A5 · 1748×2480",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Invitasjonskort med portrett i bue og tynn gullramme",
+    "Bruk": "konfirmasjon, dåp, jubileum, bryllup",
+    "Fonter": "Great Vibes (120px) · Cinzel 600 (118px) · Cormorant Garamond 600 kursiv · Montserrat 500/400",
+    "Farger": "Bakgrunn #F4F1EA · Tekst #2D2A26 · Støttefarge #B8955A",
+    "Bildefelt": "1 felt, portrett med bue-topp (1000×1180)",
+    "Effekter": "Tynn gullbue rundt bildet, kvister i hjørnene"
+   }
+  },
+  {
+   "id": "P1-03",
+   "name": "Dugnad i kirken",
+   "cat": "Arrangement og plakater",
+   "format": "Flygeblad A5 · 1748×2480",
+   "spec": {
+    "Stil": "Illustrativ / leken",
+    "Referanse": "Lyst flygeblad med blader, blomster og en sjekkliste",
+    "Bruk": "dugnad, vårrengjøring, frivillighet",
+    "Fonter": "Bricolage Grotesque 800 (330px) · Caveat 700 (190px) · Bricolage Grotesque 700/500",
+    "Farger": "Bakgrunn #FFF4D6 · Tekst #1F4D3A · Støttefarge #E0662F",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Blader og blomster i hjørnene, sjekkpunkter, avrundet datoblokk"
+   }
+  },
+  {
+   "id": "P1-04",
+   "name": "Kurskveld – Tro og tvil",
+   "cat": "Arrangement og plakater",
+   "format": "Facebook-arrangement · 1920×1005",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Arrangementsbilde med tekst til venstre og foto som tones inn fra høyre",
+    "Bruk": "kurs, seminar, samtalekveld, Alpha",
+    "Fonter": "Fraunces 700 (168px) · Inter 400/600/700",
+    "Farger": "Bakgrunn #10213A · Tekst #FFFFFF · Støttefarge #FFCF5A",
+    "Bildefelt": "1 felt, høyre del (900×1005), tones mot venstre",
+    "Effekter": "Toning fra bakgrunnen over bildet, gul strek og pille"
+   }
+  },
+  {
+   "id": "P1-05",
+   "name": "Gudstjenesteprogram",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Gudstjenesteprogram A5 · 1748×2480",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Program med dobbel ramme, kors og liturgiens ledd i to kolonner",
+    "Bruk": "høymesse, familiegudstjeneste, konfirmasjon",
+    "Fonter": "Cormorant Garamond 600 (180px) og 500 · Montserrat 500/600",
+    "Farger": "Bakgrunn #FBF8F2 · Tekst #2B2420 · Støttefarge #6B1F2A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Dobbel ramme, lite kors, ornamentstrek"
+   }
+  },
+  {
+   "id": "P1-06",
+   "name": "Velkommen – kirkeskjerm",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Kirkeskjerm · 1920×1080",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Referanse": "Velkomstbilde på skjermen før gudstjenesten, dagens informasjon til høyre",
+    "Bruk": "kirkeskjerm, storskjerm, venteskjerm",
+    "Fonter": "DM Serif Display (230px / 120px) · Inter 400/600",
+    "Farger": "Bakgrunn #0E1116 · Tekst #F4EFE6 · Støttefarge #C9A96E",
+    "Bildefelt": "Ingen",
+    "Effekter": "Svak gyllen glød, tynn loddrett strek"
+   }
+  },
+  {
+   "id": "P1-07",
+   "name": "Kunngjøringer – presentasjon",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Presentasjon 16:9 · 1920×1080",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Lysbilde med tittel og tre kort for ukens aktiviteter",
+    "Bruk": "kunngjøringer, presentasjon, kirkeskjerm, menighetsmøte",
+    "Fonter": "Space Grotesk 700 (120px / 56px) · Inter 400/600",
+    "Farger": "Bakgrunn #F3F1EC · Tekst #151515 · Støttefarge #FF6A3D · #2F6FDB · #1E9E6A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Hvite kort med myk skygge og fargestripe øverst"
+   }
+  },
+  {
+   "id": "P1-08",
+   "name": "Nyhetsbrev – toppbilde",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Nyhetsbrev · 1200×628",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Toppbilde i nyhetsbrevet: tittel til venstre, foto til høyre",
+    "Bruk": "nyhetsbrev, e-post, menighetsblad, nettside",
+    "Fonter": "Fraunces 600 (72px) · Inter 700/400",
+    "Farger": "Bakgrunn #FDFBF7 · Tekst #1D1A17 · Støttefarge #8B2E3C",
+    "Bildefelt": "1 felt, høyre halvdel (560×628)",
+    "Effekter": "Knapp i støttefarge"
+   }
+  },
+  {
+   "id": "P1-09",
+   "name": "Vårkonsert med koret",
+   "cat": "Festival og konsert",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Konsertplakat for Story: korfoto øverst som tones ned i mørk fiolett, noter i gull",
+    "Bruk": "konsert, kor, musikkgudstjeneste",
+    "Fonter": "Playfair Display 700 kursiv (176px) · Montserrat 500/600",
+    "Farger": "Bakgrunn #1B1430 · Tekst #FFFFFF · Støttefarge #F2D48A",
+    "Bildefelt": "1 felt, øverste del (1080×1120), tones nedover",
+    "Effekter": "Toning over bildet, notelinjer med noter"
+   }
+  },
+  {
+   "id": "P1-10",
+   "name": "Gratulerer med dagen – 17. mai",
+   "cat": "Festival og konsert",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Festlig nasjonaldagsplakat med vimpler og to flagg",
+    "Bruk": "17. mai, nasjonaldag, familiegudstjeneste, folkefest",
+    "Fonter": "DM Serif Display (150px) · Montserrat 700/500",
+    "Farger": "Bakgrunn #FFFFFF · Rød #C8102E · Blå #00205B",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Vimpelrekke i rødt, hvitt og blått, flagg på stang"
+   }
+  },
+  {
+   "id": "P1-11",
+   "name": "Ungdomskveld",
+   "cat": "Festival og konsert",
+   "format": "TikTok · 1080×1920",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Energisk ungdomsplakat med skrått foto, neonflekker og stor tittel",
+    "Bruk": "ungdomsklubb, tensing, ungdomsgudstjeneste, leir",
+    "Fonter": "Anton (220px) · Space Grotesk 700/500",
+    "Farger": "Bakgrunn #0D0D12 · Tekst #FFFFFF · Støttefarge #C8FF3D · #FF3DA8",
+    "Bildefelt": "1 felt, skrått kort (800×900)",
+    "Effekter": "Uskarpe neonflekker, merkelapp"
+   }
+  },
+  {
+   "id": "P1-12",
+   "name": "Pinse – Ånden er gitt",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Referanse": "Stor tittel over flammer, bibelsitat i kursiv",
+    "Bruk": "pinse, pinsegudstjeneste, bibelvers",
+    "Fonter": "Big Shoulders Display 900 (380px) · Fraunces kursiv 400 (66px) · Inter 600/500",
+    "Farger": "Bakgrunn #C8321F · Tekst #FFFFFF · Støttefarge #FFD8A8",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Tre flammer i gult og oransje, glød"
+   }
+  },
+  {
+   "id": "P1-13",
+   "name": "Høsttakkefest",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Referanse": "Kornaks, blader og epler over en varm tittel",
+    "Bruk": "høsttakkefest, takkegudstjeneste, innhøsting",
+    "Fonter": "Fraunces 800 (130px) · Caveat 700 (72px) · Montserrat 500",
+    "Farger": "Bakgrunn #F3E3C3 · Tekst #5A3418 · Støttefarge #C58B2B · Rød #B3402A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Kornaks i vifte, epler og blader"
+   }
+  },
+  {
+   "id": "P1-14",
+   "name": "Allehelgensdag – vi minnes",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Stille minneplakat med ett levende lys og varm glød",
+    "Bruk": "allehelgen, minnegudstjeneste, sorggruppe",
+    "Fonter": "Cormorant Garamond 600 (136px) og kursiv 500 · Montserrat 400",
+    "Farger": "Bakgrunn #0F1418 · Tekst #F3ECE0 · Støttefarge #C7B48A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Glød rundt flammen, stearinlys"
+   }
+  },
+  {
+   "id": "P1-15",
+   "name": "Diplom – søndagsskolen",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Diplom A4 liggende · 3508×2480",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Klassisk diplom med dobbel ramme, navnelinje, segl og to underskriftslinjer",
+    "Bruk": "diplom, søndagsskole, kor, konfirmasjon, frivillig",
+    "Fonter": "Cinzel 700 (300px) · Great Vibes (150px) · Cormorant Garamond 600 og kursiv · Montserrat 500",
+    "Farger": "Bakgrunn #FBF6EA · Tekst #1F3B5C · Støttefarge #B8955A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Dobbel ramme med hjørnestjerner, segl med stjerne"
+   }
+  },
+  {
+   "id": "P1-16",
+   "name": "Kirkekaffe",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Stor kaffekopp med damp, varm tittel og hva som serveres",
+    "Bruk": "kirkekaffe, kafé, åpent hus, fellesskap",
+    "Fonter": "Fraunces 800 (150px) · Caveat 700 (70px) · Montserrat 500",
+    "Farger": "Bakgrunn #EFE4D6 · Tekst #3B2A20 · Støttefarge #C0573E",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Kopp og skål, damp, hjerte på koppen"
+   }
+  },
+  {
+   "id": "P1-17",
+   "name": "Innsamling – karusell 1/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Første bilde i en karusell: aksjonen presenteres, med foto",
+    "Bruk": "innsamling, aksjon, byggeprosjekt (bilde 1 av 3)",
+    "Fonter": "Fraunces 800 (150px) · Inter 700/600/500",
+    "Farger": "Bakgrunn #0F3D3E · Tekst #F6EFE5 · Støttefarge #F2A541",
+    "Bildefelt": "1 felt, nederste del (920×420), avrundet",
+    "Effekter": "Sidetall og «Sveip»-pil"
+   }
+  },
+  {
+   "id": "P1-18",
+   "name": "Innsamling – karusell 2/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Andre bilde i karusellen: slik kan du gi, tre rader med ikon",
+    "Bruk": "innsamling, givertjeneste, Vipps (bilde 2 av 3)",
+    "Fonter": "Fraunces 800 (120px) · Inter 700/400",
+    "Farger": "Bakgrunn #F6EFE5 · Tekst #0F3D3E · Støttefarge #F2A541",
+    "Bildefelt": "Ingen",
+    "Effekter": "Runde ikoner, skillelinjer, sidetall og «Sveip»-pil"
+   }
+  },
+  {
+   "id": "P1-19",
+   "name": "Innsamling – karusell 3/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Siste bilde i karusellen: målet, hvor langt vi har kommet og takk",
+    "Bruk": "innsamling, status, takk (bilde 3 av 3)",
+    "Fonter": "Fraunces 800 (170px) · Inter 700/500 · Caveat 700 (96px)",
+    "Farger": "Bakgrunn #0F3D3E · Tekst #F6EFE5 · Støttefarge #F2A541",
+    "Bildefelt": "Ingen",
+    "Effekter": "Fremdriftslinje, sidetall"
+   }
+  },
+  {
+   "id": "P1-20",
+   "name": "YouTube kanalbanner",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "YouTube kanalbanner · 2560×1440",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Kanalbanner med foto over hele flaten; navn og sendetid innenfor det trygge området midt på",
+    "Bruk": "YouTube-kanal, strømming, nettside",
+    "Fonter": "Fraunces 700 (170px) · Inter 600/500",
+    "Farger": "Bakgrunn #12202B · Tekst #FFFFFF · Støttefarge #F2C66D",
+    "Bildefelt": "1 felt, hele flaten (kirkerom)",
+    "Effekter": "Mørk toning over bildet, gul strek og sirkler utenfor det trygge området"
+   }
   }
  ],
  "thumbs": [
@@ -4338,6 +4638,166 @@
     "Bilde": "Person, utklipt (PNG), 520×660, bue-topp",
     "Overlay": "Person: ingen",
     "Effekter": "Rutenett 64px, 6 % svart · markør rotert −2°, ujevne hjørner · stjerner"
+   }
+  },
+  {
+   "id": "b1-01",
+   "code": "B1-01",
+   "part": 5,
+   "cat": "Tale og gudstjeneste",
+   "name": "Påskedag – Graven er tom",
+   "desc": "Prekenbilde til påskedag: taler i bue og varm soloppgang",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cinzel 600 · DM Serif Display (124px) · Montserrat 500",
+    "Farger": "#1c1a2e bakgrunn · #f4b860 gull · #fbf3e6 tekst",
+    "Bilde": "Taler, bue-ramme til høyre (440×600)",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Soloppgang med glød bak bildet"
+   }
+  },
+  {
+   "id": "b1-02",
+   "code": "B1-02",
+   "part": 5,
+   "cat": "Direktesending",
+   "name": "Pinsegudstjeneste direkte",
+   "desc": "Direktesending fra pinsegudstjenesten med rød toning og stor tittel",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Anton (250px) · Inter 800 · Inter 600",
+    "Farger": "#2a0b0b bakgrunn · #ff3b30 direkte · #ffffff tekst · #ffd166",
+    "Bilde": "Kirkerom eller lovsang, hele flaten",
+    "Overlay": "Foto: F04 Fargelag #c8321f, multiply 55 %",
+    "Effekter": "Mørk toning nederst, DIREKTE-merke med prikk"
+   }
+  },
+  {
+   "id": "b1-03",
+   "code": "B1-03",
+   "part": 5,
+   "cat": "Arrangement",
+   "name": "Hipp hurra for 17. mai",
+   "desc": "Festlig nasjonaldag med vimpler, flagg og rundt foto av barnetoget",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Fonter": "DM Serif Display (112px) · Montserrat 800 · Montserrat 600",
+    "Farger": "#ffffff bakgrunn · #c8102e rød · #00205b blå",
+    "Bilde": "Barnetog, rund ramme",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Vimpelrekke, flagg, rød ring rundt bildet"
+   }
+  },
+  {
+   "id": "b1-04",
+   "code": "B1-04",
+   "part": 5,
+   "cat": "Tale og gudstjeneste",
+   "name": "Konfirmasjonsgudstjeneste",
+   "desc": "Elegant opptak fra konfirmasjonen med bredt gruppebilde",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "Cormorant Garamond 600 (92px) · Great Vibes (64px) · Montserrat 500",
+    "Farger": "#f4f1ea bakgrunn · #2d2a26 tekst · #b8955a gull",
+    "Bilde": "Gruppebilde av konfirmantene, bredt felt øverst",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Tynn gullramme rundt bildet"
+   }
+  },
+  {
+   "id": "b1-05",
+   "code": "B1-05",
+   "part": 5,
+   "cat": "Arrangement",
+   "name": "Høsttakkefest for hele familien",
+   "desc": "Varm høstplakat med kornaks, blader og stor tittel",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Fonter": "Fraunces 800 (130px) · Caveat 700 (60px) · Montserrat 600",
+    "Farger": "#c8642a bakgrunn · #fff1dc tekst · #5a2a12 brun · #f2c14e gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Kornaks i vifte, fallende blader"
+   }
+  },
+  {
+   "id": "b1-06",
+   "code": "B1-06",
+   "part": 5,
+   "cat": "Direktesending",
+   "name": "Bønnekveld direkte",
+   "desc": "Stille direktesending fra bønnekvelden, mørk blå med levende lys",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Fonter": "Instrument Serif (150px) · Inter 700 · Inter 500",
+    "Farger": "#0c1424 bakgrunn · #f3ead8 tekst · #e8b25c lys",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Tre lys med glød, DIREKTE-merke"
+   }
+  },
+  {
+   "id": "b1-07",
+   "code": "B1-07",
+   "part": 5,
+   "cat": "Musikk",
+   "name": "Korkonsert med ungdomskoret",
+   "desc": "Konsertopptak: korfoto til venstre, tittel i gull på svart, noter",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Fonter": "Bodoni Moda 800 (120px) · Montserrat 600 · Montserrat 500",
+    "Farger": "#111111 bakgrunn · #e8c27a gull · #ffffff tekst",
+    "Bilde": "Korfoto, venstre halvdel",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Toning mot høyre, noter i gull"
+   }
+  },
+  {
+   "id": "b1-08",
+   "code": "B1-08",
+   "part": 5,
+   "cat": "Promo",
+   "name": "Søndagsskolen",
+   "desc": "Leken promo for søndagsskolen med fargerike former og rundt foto",
+   "spec": {
+    "Stil": "Leken / lys",
+    "Fonter": "Fredoka 700 (110px) · Nunito 800 · Nunito 700",
+    "Farger": "#fff7e8 bakgrunn · #2b59c3 blå · #ff7a59 korall · #ffc93c gul · #2bb673 grønn",
+    "Bilde": "Barn i aktivitet, rund ramme",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Fargerike sirkler, stjerner og hjerte"
+   }
+  },
+  {
+   "id": "b1-09",
+   "code": "B1-09",
+   "part": 5,
+   "cat": "Bibelvideo",
+   "name": "Bibelkurs – Hvordan lese Bibelen?",
+   "desc": "Minimalistisk forside til en kursvideo med åpen bok og stor tittel",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Fonter": "Space Grotesk 700 (104px) · Space Grotesk 500 · Inter 600",
+    "Farger": "#eef0eb bakgrunn · #16201b tekst · #3b7d5a grønn",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Åpen bok med linjer, rutenett"
+   }
+  },
+  {
+   "id": "b1-10",
+   "code": "B1-10",
+   "part": 5,
+   "cat": "Promo",
+   "name": "Bli frivillig!",
+   "desc": "Vervevideo for frivillige: gul bakgrunn, avrundet foto og oppgaver som merkelapper",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Fonter": "Bricolage Grotesque 800 (130px) · Bricolage Grotesque 600 · 500",
+    "Farger": "#ffd84d bakgrunn · #1a1a1a tekst · #e2462f rød · #ffffff",
+    "Bilde": "Frivillige i arbeid, avrundet felt til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Hjerter, merkelapper med oppgaver"
    }
   }
  ]
