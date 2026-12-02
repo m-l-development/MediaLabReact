@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { assignRole, liveScheme, lowContrast, ORDERS, paletteOf, ROLES, rolesOf, schemeOfTheme, STARTER, themeOf, type Role } from './engine/palette'
 import type { Scheme } from './engine/model'
 import { ThemePicker } from '../../shared/templates/ThemePicker'
+import { brandTrio } from '../../domain/brand'
+import { useBrandProfile } from '../brand/useBrandProfile'
 import type { Phrase, Tx } from './texts'
 import s from './PhotoDesign.module.css'
 
@@ -116,6 +118,11 @@ export function ColorBar({ value, onChange, tx, scope }: { value: Scheme | null;
   useDismiss(pop, ref, () => setPop(false))
   const cur = value ?? null
   const edit = cur ?? STARTER
+  // «Menighetens profil» (L3): fargene fra merkevareprofilen som et vanlig fargevalg (egne farger). Vises bare når
+  // menigheten har en profil, og brukes bare når du velger den.
+  const { profile } = useBrandProfile()
+  const brand: Scheme | null = profile ? { k: 'custom', c: brandTrio(profile), r: [0, 1, 2] } : null
+  const brandOn = !!brand && cur?.k === 'custom' && ROLES.every((r) => rolesOf(cur)[r] === rolesOf(brand)[r])
   const withColor = (i: number, v: string): Scheme => {
     const c = [...edit.c] as Scheme['c']
     c[i] = v
@@ -144,6 +151,12 @@ export function ColorBar({ value, onChange, tx, scope }: { value: Scheme | null;
       <ThemePicker value={themeOf(cur)} std={paletteOf('default').sw as [string, string, string]} stdLabel={tx('Standard (malens farger)')}
         onChange={(v) => onChange(schemeOfTheme(v, cur))}
         onLive={(v) => liveScheme.set(scope, v === undefined ? undefined : schemeOfTheme(v, cur))} />
+      {brand && (
+        <button type="button" className={s.schemeBrand} aria-pressed={brandOn} data-pd-brand-scheme="" title={tx('Bruk fargene fra menighetens merkevareprofil')} onClick={() => onChange(brand)}>
+          {brand.c.map((col, i) => <i key={i} style={{ background: col }} />)}
+          <span>{tx('Menighetens profil')}</span>
+        </button>
+      )}
       <button type="button" className={s.schemeTrio} aria-expanded={pop} aria-haspopup="dialog" data-pd-roles-btn="" title={tx('Velg farger og rekkefølge')} onClick={() => { if (!cur) onChange(STARTER); setPop((v) => !v) }}>
         {ROLES.map((r) => (
           <span key={r} className={s.schemeChip}>

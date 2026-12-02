@@ -980,6 +980,12 @@ export const EN = {
   'Start fra': 'Start from',
   'Helt tom side i valgt format': 'Completely blank page in the chosen format',
   'Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger. Fargene øverst gjelder alle malene; en mal du har gitt egne farger i editoren, beholder dem.': 'All ready-made templates in one place. Everything is ordinary layers: change text, images and colours. The colours at the top apply to all templates; a template you gave its own colours in the editor keeps them.',
+  // merkevareprofil (L3)
+  'Menighetens profil': 'Church profile',
+  'Bruk fargene fra menighetens merkevareprofil': 'Use the colours from the church’s brand profile',
+  'Sett inn logo': 'Insert logo',
+  'Setter inn logoen fra menighetens merkevareprofil': 'Inserts the logo from the church’s brand profile',
+  'Logoen kunne ikke hentes.': 'The logo could not be fetched.',
 } as const satisfies Record<string, string>
 
 export type Phrase = keyof typeof EN
