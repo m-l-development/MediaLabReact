@@ -12,6 +12,7 @@ import type { Phrase, Tx } from './texts'
 import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { PROJECT_SCHEMA } from './repo'
+import { SuggestDialog } from './SuggestPanel'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -171,6 +172,8 @@ function LibPreview({ t, scheme, tx }: { t: LibPhoto; scheme: Scheme | null; tx:
 export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
   const [w, h] = c.fmtWH()
   const [libOpen, setLibOpen] = useState(false)
+  // designforslag (L8): 3–5 maler ut fra anledning, format og stil
+  const [sugOpen, setSugOpen] = useState(false)
   useEffect(() => {
     void c.loadLib()
   }, [c])
@@ -227,7 +230,10 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
         <div className={s.rowBetween}>
           <span className={s.eyebrow}>{tx('2 · Mal')}</span>
           {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
-          <button type="button" className={s.pillDark} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
+          <span className={s.chips}>
+            <button type="button" className={s.pillDark} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
+            <button type="button" className={s.pillDark} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
+          </span>
         </div>
         <span className={s.note}>{tx('Velg en ferdig mal i «Ny mal …» (alle maler, kategorier, søk og farger), eller start med en tom side.')}</span>
         {/* «Ny mal»: tom side (egne maler står under «Mine maler») */}
@@ -254,6 +260,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
           </div>
         )}
       </section>
+      {sugOpen && <SuggestDialog mode="new" format={{ w, h }} onClose={() => setSugOpen(false)} onUse={(d) => { setSugOpen(false); c.createSuggested(d) }} />}
       {libOpen && (
         <TemplatePicker title={tx('Ny mal')} lead={tx('Velg hvordan den nye malen skal starte.')} onClose={() => setLibOpen(false)}
           head={<ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />}

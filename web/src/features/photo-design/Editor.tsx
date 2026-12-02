@@ -16,6 +16,7 @@ import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import * as FX from '../../shared/fx/fx'
 import { ColorBar } from './Colors'
+import { SuggestDialog } from './SuggestPanel'
 import { useServices } from '../../app/services'
 import { brandLogoId, brandTextFont } from '../../domain/brand'
 import { useBrandProfile } from '../brand/useBrandProfile'
@@ -468,6 +469,22 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
   )
 }
 
+/** «Forslag …» (L8): designforslag for det åpne prosjektet – hele forslaget, bare farger eller bare fonter (kan angres). */
+function SuggestButton({ c, d, tx }: { c: EditorProps['c']; d: PdDoc; tx: EditorProps['tx'] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className={s.pillDark} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setOpen(true)}>{tx('Forslag …')}</button>
+      {open && (
+        <SuggestDialog mode="doc" format={{ w: d.w, h: d.h }} onClose={() => setOpen(false)}
+          onUse={(n) => { setOpen(false); c.applySuggestion(n) }}
+          onColors={(sc) => c.setDocScheme(sc)}
+          onFonts={(f) => c.applySuggestedFonts(f)} />
+      )}
+    </>
+  )
+}
+
 function StylePanel({ c, S, tx }: EditorProps) {
   const d = S.doc
   if (!d) return null
@@ -477,6 +494,7 @@ function StylePanel({ c, S, tx }: EditorProps) {
     <div className={s.stack}>
       <span className={s.eyebrowSm}>{tx('Malfarger')}</span>
       <ColorBar value={d.scheme ?? null} onChange={(sc) => c.setDocScheme(sc)} tx={tx} scope="doc" />
+      <SuggestButton c={c} d={d} tx={tx} />
       <div className={s.hr} />
       <span className={s.eyebrowSm}>{tx('Farge på nye elementer')}</span>
       <div className={s.swatches}>
