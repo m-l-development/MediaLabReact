@@ -94,3 +94,15 @@ test('scanText finner kjente hemmelighetsmønstre', () => {
   assert.ok(scanText('ref ' + REFS.preview, { target: 'production' }).length === 1);
   assert.deepEqual(scanText('ref ' + REFS.preview, { target: 'preview' }), []);
 });
+
+test('Dropbox (L9): app-hemmeligheten og token-nøkkelen er serverhemmeligheter – navn og verdier stopper bygget', async () => {
+  const { SERVER_SECRETS, serverSecrets } = await import('./env-guard.js');
+  assert.ok(SERVER_SECRETS.includes('DROPBOX_APP_SECRET') && SERVER_SECRETS.includes('DROPBOX_TOKEN_KEY'));
+  assert.ok(!SERVER_SECRETS.includes('DROPBOX_APP_KEY'), 'appnøkkelen er offentlig (står i innloggingsadressen)');
+  assert.ok(scanText('x="DROPBOX_APP_SECRET"').includes('variabelnavn DROPBOX_APP_SECRET'));
+  assert.ok(scanText('x="DROPBOX_TOKEN_KEY"').includes('variabelnavn DROPBOX_TOKEN_KEY'));
+  const env = { DROPBOX_APP_SECRET: 'hemmeligappsecret123', DROPBOX_TOKEN_KEY: 'A'.repeat(43) };
+  const hit = scanText('a="hemmeligappsecret123" b="' + 'A'.repeat(43) + '"', { secrets: serverSecrets(env) });
+  assert.deepEqual(hit, ['verdien av DROPBOX_APP_SECRET', 'verdien av DROPBOX_TOKEN_KEY']);
+  assert.ok(!hit.join().includes('hemmelig'), 'verdien vises aldri i funnet');
+});

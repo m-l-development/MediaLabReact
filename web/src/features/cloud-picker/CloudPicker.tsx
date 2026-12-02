@@ -7,6 +7,8 @@ import { useT } from '../../shared/i18n/i18n'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { useStore } from '../../shared/lib/store'
 import { Button } from '../../shared/ui/Button'
+import { useDropboxStatus } from '../dropbox/useDropbox'
+import { DropboxSource } from './DropboxSource'
 import styles from './CloudPicker.module.css'
 
 export type CloudArea = 'faste' | 'ressurser' | 'felles'
@@ -29,6 +31,11 @@ interface Props {
   start?: CloudArea
   onPick: (pick: CloudPick) => void
   onClose: () => void
+  /**
+   * Vis også kilden «Dropbox» (L9) når serveren er satt opp: brukerens egen app-mappe, referanse `dbx:<sti>`.
+   * Bare der mottakeren bruker Blob-en eller tåler `dbx:`-referanser (ellers velger den bare fra menighetens filer).
+   */
+  dropbox?: boolean
 }
 
 /**
@@ -36,14 +43,16 @@ interface Props {
  * Fellesmappe i brukerens aktive menighet. Valg gir en referanse `ch:<fil-id>` til originalen (ingen kopi).
  * «Last opp» legger nye bilder i Fellesmappe. Tilgangen avgjøres av serveren og databasen.
  */
-export function CloudPicker({ title, start = 'faste', onPick, onClose }: Props) {
+export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox = false }: Props) {
   const t = useT()
   const { files, auth } = useServices()
   const state = useStore(auth.state)
   const me = state.status === 'ready' ? state.me : null
   const church = activeChurch(me)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [area, setArea] = useState<CloudArea>(start)
+  const [area, setArea] = useState<CloudArea | 'dropbox'>(start)
+  const dbx = useDropboxStatus().status
+  const showDbx = dropbox && !!dbx?.configured && dbx.allowed
   const [list, setList] = useState<{ file: CloudFile; url: string }[] | null>(null)
   const [msg, setMsg] = useState<MessageKey | null>('app.loading')
   const [busy, setBusy] = useState(false)
@@ -54,7 +63,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose }: Props) 
 
   const churchId = church?.id ?? null
   useEffect(() => {
-    if (!churchId || !files.available()) return
+    if (area === 'dropbox' || !churchId || !files.available()) return
     let live = true
     const urls: string[] = []
     const folders = AREAS.find((a) => a[0] === area)?.[2] ?? []
@@ -124,7 +133,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose }: Props) 
         <h2 id="cloud-title">{t(title)}</h2>
         <Button size="small" onClick={() => dialog.current?.close()}>{t('picker.cancel')}</Button>
       </header>
-      {noChurch ? (
+      {noChurch && !showDbx ? (
         <p className={styles.msg} role="status">{t(files.available() ? 'cloud.noChurch' : 'cloud.offline')}</p>
       ) : (
         <>
@@ -137,7 +146,18 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose }: Props) 
                 setArea(k)
               }}>{t(label)}</button>
             ))}
+            {showDbx && (
+              <button type="button" role="tab" aria-selected={area === 'dropbox'} className={styles.tab} data-dbx-tab="" onClick={() => setArea('dropbox')}>{t('dbx.name')}</button>
+            )}
           </div>
+          {area === 'dropbox' && showDbx ? (
+            <DropboxSource connected={!!dbx?.connected} onPick={(p) => {
+              onPick(p)
+              dialog.current?.close()
+            }} />
+          ) : noChurch ? (
+            <p className={styles.msg} role="status">{t(files.available() ? 'cloud.noChurch' : 'cloud.offline')}</p>
+          ) : (<>
           <div className={styles.bar}>
             <p className={styles.msg} role="status" data-ch-picker-msg="1">
               {msg ? t(msg) : t('cloud.count', { n: list?.length ?? 0 })}
@@ -161,6 +181,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose }: Props) 
               </li>
             ))}
           </ul>
+          </>)}
         </>
       )}
     </dialog>

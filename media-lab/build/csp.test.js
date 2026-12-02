@@ -39,3 +39,14 @@ test('CSP: begge variantene har samme strenge regler', () => {
   }
   assert.doesNotMatch(localCsp(c.other), /upgrade-insecure-requests/);
 });
+
+test('Dropbox (L9): nettleseren når bare Dropbox sine kortlivede fil-lenker (ikke API-et, som går via serveren)', () => {
+  const c = cspByHost(vercel);
+  for (const v of [c.production, c.other]) {
+    const d = dir(v, 'connect-src');
+    assert.match(d, /https:\/\/content\.dropboxapi\.com(\s|$)/);
+    assert.match(d, /https:\/\/\*\.dl\.dropboxusercontent\.com(\s|$)/);
+    assert.doesNotMatch(d, /api\.dropboxapi\.com/, 'API-kall (tokener) går bare fra serveren');
+    assert.doesNotMatch(v, /form-action [^;]*dropbox/, 'innloggingen hos Dropbox er vanlig navigering, ikke skjema');
+  }
+});

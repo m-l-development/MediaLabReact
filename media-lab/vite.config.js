@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { resolveSupabaseEnv, scanText, SCAN_EXT, REFS, DEV_SITE } from './build/env-guard.js';
+import { resolveSupabaseEnv, scanText, serverSecrets, SCAN_EXT, REFS, DEV_SITE } from './build/env-guard.js';
 import { readVercel, cspByHost, localCsp } from './build/csp.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -32,7 +32,7 @@ const connecthubEnv = () => {
       const dir = path.resolve(ROOT, outDir); if (!building || !fs.existsSync(dir)) return;
       const hits = [], walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => {
         const p = path.join(d, e.name);
-        if (e.isDirectory()) walk(p); else if (SCAN_EXT.test(e.name)) scanText(fs.readFileSync(p, 'utf8'), { target, secrets: [['CONNECTHUB_SMTP_PASSWORD', process.env.CONNECTHUB_SMTP_PASSWORD]] }).forEach(f => hits.push(path.relative(dir, p) + ': ' + f));
+        if (e.isDirectory()) walk(p); else if (SCAN_EXT.test(e.name)) scanText(fs.readFileSync(p, 'utf8'), { target, secrets: serverSecrets(process.env) }).forEach(f => hits.push(path.relative(dir, p) + ': ' + f));
       });
       walk(dir);
       if (hits.length) throw new Error('ConnectHub: mulige hemmeligheter i bygget – bygget stoppes:\n' + hits.join('\n'));

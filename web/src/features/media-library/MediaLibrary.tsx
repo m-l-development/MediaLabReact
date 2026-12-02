@@ -12,6 +12,8 @@ import type { ToolId } from '../../domain/tool'
 import { subscribeSettled } from '../../shared/lib/store'
 import { useAssetUrl } from '../../shared/media/useAssetUrl'
 import { SendToChurch, type SendFile } from '../parish/SendToChurch'
+import { dropboxErrorKey, useDropboxStatus } from '../dropbox/useDropbox'
+import { withExtension } from '../../services/dropbox'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
@@ -28,7 +30,8 @@ const KIND_KEY: Record<Filter, MessageKey> = { all: 'media.kind.all', image: 'me
  */
 export function MediaLibrary() {
   const t = useT()
-  const { router } = useServices()
+  const { router, dropbox } = useServices()
+  const dbx = useDropboxStatus().status
   const { assets, shareImport } = useWorkspace()
   const [filter, setFilter] = useState<Filter>('all')
   const [text, setText] = useState('')
@@ -106,6 +109,20 @@ export function MediaLibrary() {
     const r: ImportResult = await shareImport.run()
     setBusy(false)
     setMessage(t('media.import.done', { imported: r.imported, failed: r.failed.length }))
+  }
+
+  /** Lagrer en kopi i brukerens Dropbox (app-mappen /Eksport). Originalen i «Dine medier» røres ikke. */
+  async function saveToDropbox(a: Asset) {
+    if (!dropbox) return
+    setMessage(t('dbx.saving'))
+    try {
+      const blob = await assets.open(a.id)
+      const r = await dropbox.upload(blob, withExtension(a.name, blob.type), '/Eksport')
+      setMessage(t('dbx.saved', { path: r.path }))
+    } catch (e) {
+      const k = dropboxErrorKey(e)
+      setMessage(k.key === 'dbx.error.load' ? t('dbx.error.save') : t(k.key, k.vars))
+    }
   }
 
   async function remove(a: Asset) {
@@ -199,6 +216,7 @@ export function MediaLibrary() {
               }}
               onRemove={() => void remove(a)}
               onSend={() => setSendIt(a)}
+              {...(dropbox && dbx?.connected && a.kind === 'image' ? { onDropbox: () => void saveToDropbox(a) } : {})}
             />
           ))}
         </ul>
@@ -209,12 +227,14 @@ export function MediaLibrary() {
   )
 }
 
-function AssetCard({ asset, targets, onOpenIn, onRemove, onSend }: {
+function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox }: {
   asset: Asset
   targets: readonly ToolId[]
   onOpenIn: (tool: ToolId) => void
   onRemove: () => void
   onSend?: () => void
+  /** «Lagre i Dropbox» (L9): bare bilder, bare når brukeren er koblet til. */
+  onDropbox?: () => void
 }) {
   const t = useT()
   const { assets } = useWorkspace()
@@ -231,6 +251,7 @@ function AssetCard({ asset, targets, onOpenIn, onRemove, onSend }: {
       a.click()
     } },
     ...(onSend ? [{ label: t('send.menu'), onSelect: onSend }] : []),
+    ...(onDropbox ? [{ label: t('dbx.save'), onSelect: onDropbox }] : []),
     { label: t('media.delete') + ' …', keys: 'Delete', separator: true, onSelect: onRemove },
   ]
   return (

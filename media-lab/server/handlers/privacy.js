@@ -1,6 +1,7 @@
 /* Personvern og menighetens livsløp (P10). Rettigheter sjekkes alltid først i databasen med brukerens token; deretter
    gjør serveren det som krever servernøkkel (filer i lagringen, innloggingskontoen) og fullfører i databasen. */
 import { json, fail, UUID } from '../lib/http.js';
+import { revokeOnAccountDelete } from './dropbox.js';
 
 const chunks = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 
@@ -13,6 +14,7 @@ export const routes = {
     if (parish && typeof parish === 'object' && !Array.isArray(parish) && parish.church_id) return fail('forbidden', 403);
     const keys = await ctx.backend.rpcAsUser(ctx.token, 'prepare_account_deletion', {});
     for (const part of chunks(keys || [], 100)) await ctx.backend.storageDelete(part);
+    await revokeOnAccountDelete(ctx);   // egen Dropbox-kobling trekkes tilbake hos Dropbox (raden slettes med kontoen)
     await ctx.backend.rpcAsServer('delete_account', { p_issuer: ctx.claims.iss, p_subject: ctx.claims.sub });
     await ctx.backend.deleteAuthUser(ctx.claims.sub);
     return json({ ok: true });

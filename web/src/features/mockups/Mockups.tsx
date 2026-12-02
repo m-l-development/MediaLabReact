@@ -348,8 +348,8 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
       {iso.popup}
       {toast && <div className={styles.toast} role="status">{toast}</div>}
       {pickingLogo && (
-        <CloudPicker title="cloud.pickLogo" start="ressurser" onClose={() => setPickingLogo(false)}
-          onPick={(p) => { setPickingLogo(false); applyLogo(p.blob, p.name, p.ref) }} />
+        <CloudPicker title="cloud.pickLogo" start="ressurser" dropbox onClose={() => setPickingLogo(false)}
+          onPick={(p) => { setPickingLogo(false); applyLogo(p.blob, p.name, p.ref.startsWith('ch:') ? p.ref : null) }} />
       )}
       {picking && <AssetPicker kinds={['image']} onPick={(a: Asset) => void assets.open(a.id).then((b) => applyDesign(b, a.name, a.id))} onClose={() => setPicking(false)} />}
     </div>

@@ -11,6 +11,7 @@ export type Route =
   | { name: 'admin' }
   | { name: 'inbox' }
   | { name: 'tool'; tool: ToolId; query: Readonly<Record<string, string>> }
+  | { name: 'dropbox'; query: Readonly<Record<string, string>> }
   | { name: 'not-found'; path: string }
 
 export const DEFAULT_BASE = '/app/'
@@ -20,6 +21,8 @@ export const LIBRARY_PATH = 'medier'
 export const ADMIN_PATH = 'admin'
 /** Menighetens innboks (Menighetsbrukeren) og «Send til menighet». */
 export const INBOX_PATH = 'innboks'
+/** Retur fra Dropbox sin innlogging (L9). Må stå som «redirect URI» i Dropbox-appen: <adresse>/app/dropbox. */
+export const DROPBOX_PATH = 'dropbox'
 
 function normalizeBase(base: string): string {
   return `/${base.replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/')
@@ -34,6 +37,11 @@ export function parseLocation(pathname: string, search: string, base = DEFAULT_B
   if (rest === LIBRARY_PATH) return { name: 'library' }
   if (rest === ADMIN_PATH) return { name: 'admin' }
   if (rest === INBOX_PATH) return { name: 'inbox' }
+  if (rest === DROPBOX_PATH) {
+    const query: Record<string, string> = {}
+    for (const [k, v] of new URLSearchParams(search)) query[k] = v
+    return { name: 'dropbox', query }
+  }
   if (isToolId(rest)) {
     const query: Record<string, string> = {}
     for (const [k, v] of new URLSearchParams(search)) query[k] = v
@@ -53,6 +61,8 @@ export function hrefFor(route: Route, base = DEFAULT_BASE): string {
       return `${b}${ADMIN_PATH}`
     case 'inbox':
       return `${b}${INBOX_PATH}`
+    case 'dropbox':
+      return `${b}${DROPBOX_PATH}`
     case 'tool': {
       const qs = new URLSearchParams(route.query).toString()
       return `${b}${route.tool}${qs ? `?${qs}` : ''}`

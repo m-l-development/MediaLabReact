@@ -10,6 +10,7 @@ import type { MessageKey } from '../shared/i18n/messages'
 import { WipeLocalData } from './LocalData'
 import { useServices } from './services'
 import { TestRoleBox } from './TestRole'
+import { dropboxErrorKey, useDropboxStatus } from '../features/dropbox/useDropbox'
 import s from './AccountMenu.module.css'
 
 /**
@@ -316,12 +317,63 @@ function Security({ back, go, parish = false }: { back: ReactNode; go: (v: View)
       <p className={`${s.note} ${s.small}`}>{t('acc.exportHint')}</p>
       <button type="button" className={`${s.btn} ${s.light}`} data-ch-wipe="" onClick={() => go('wipe')}>{t('local.wipe')}</button>
       <p className={`${s.note} ${s.small}`}>{t('local.wipeHint')}</p>
+      {!parish && <DropboxBlock />}
       {!parish && <div className={s.zone}>
         <span className={s.zoneHead}>{t('acc.danger')}</span>
         <p className={`${s.note} ${s.small}`}>{t('acc.del.irreversible')}</p>
         <button type="button" className={`${s.btn} ${s.dangerLine}`} data-ch-delete="" onClick={() => go('delete')}>{t('acc.del.open')}</button>
       </div>}
     </>
+  )
+}
+
+/** Dropbox (L9): koble til eller fra brukerens egen Dropbox. Vises bare når serveren er satt opp. */
+function DropboxBlock() {
+  const t = useT()
+  const { dropbox } = useServices()
+  const { status, refresh } = useDropboxStatus()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ text: string; err?: boolean } | null>(null)
+  if (!dropbox || !status?.configured || !status.allowed) return null
+  const connect = async () => {
+    setBusy(true)
+    setNote(null)
+    try {
+      await dropbox.connect()
+    } catch {
+      setNote({ text: t('dbx.callback.failed'), err: true })
+      setBusy(false)
+    }
+  }
+  const disconnect = async () => {
+    if (!window.confirm(t('dbx.confirmDisconnect'))) return
+    setBusy(true)
+    try {
+      const r = await dropbox.disconnect()
+      setNote({ text: t(r.revoked ? 'dbx.disconnected' : 'dbx.disconnectedLocal') })
+      refresh()
+    } catch (e) {
+      const k = dropboxErrorKey(e)
+      setNote({ text: t(k.key, k.vars), err: true })
+    }
+    setBusy(false)
+  }
+  return (
+    <div data-dbx-settings={status.connected ? 'connected' : 'off'}>
+      {status.connected ? (
+        <>
+          <p className={`${s.note} ${s.small}`}>{status.accountName ? t('dbx.connectedAs', { name: status.accountName }) : t('dbx.connected')}</p>
+          <button type="button" className={`${s.btn} ${s.light}`} disabled={busy} onClick={() => void disconnect()}>{t('dbx.disconnect')}</button>
+          <p className={`${s.note} ${s.small}`}>{t('dbx.disconnectHint')}</p>
+        </>
+      ) : (
+        <>
+          <button type="button" className={`${s.btn} ${s.light}`} disabled={busy} onClick={() => void connect()}>{t('dbx.connect')}</button>
+          <p className={`${s.note} ${s.small}`}>{t('dbx.hint')}</p>
+        </>
+      )}
+      {note && <span className={note.err ? s.err : `${s.note} ${s.small}`} role={note.err ? 'alert' : 'status'}>{note.text}</span>}
+    </div>
   )
 }
 

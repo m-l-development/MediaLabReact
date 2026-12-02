@@ -20,8 +20,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WEB = path.resolve(HERE, '../..')
 
 // ---------- hjelpere ----------
-let seed = 7
-const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 const f1 = (n) => Math.round(n * 10) / 10
 const circ = (cx, cy, r) => `M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0Z`
 const ell = (cx, cy, rx, ry) => `M${f1(cx - rx)} ${f1(cy)}a${f1(rx)} ${f1(ry)} 0 1 0 ${f1(2 * rx)} 0a${f1(rx)} ${f1(ry)} 0 1 0 ${f1(-2 * rx)} 0Z`
@@ -69,7 +67,6 @@ const ph = (style, label) => `<div class="ph" data-l="LEGG TIL BILDE · ${label.
 // Thumbnail: bildefelt som i julemalene (var(--ph) / var(--phd) og etiketten «Legg til bilde · …»)
 const field = (style, label, bg = '#2a2420') => `<div style="position:absolute;${style};background:var(--ph),${bg};display:flex;align-items:center;justify-content:center"><span style="font:500 13px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.32)">Legg til bilde · ${label}</span></div>`
 const fieldL = (style, label, bg) => `<div style="position:absolute;${style};background:var(--phd),${bg};display:flex;align-items:center;justify-content:center"><span style="font:500 13px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:rgba(0,0,0,.3)">Legg til bilde · ${label}</span></div>`
-const grain = (op = 0.3, blend = 'overlay') => `<div style="position:absolute;inset:0;background-image:var(--grain);mix-blend-mode:${blend};opacity:${op};pointer-events:none"></div>`
 
 // ======================================================================================================
 // Photo Design (P1)
@@ -80,7 +77,6 @@ const addP = (id, name, cat, fmt, [w, h], spec, c, html, gr = false) => P.push({
 const ARR = 'Arrangement og plakater', PRG = 'Program, ukeplan og kalender', FEST = 'Festival og konsert', BIB = 'Bibelvers, sitat og typografi', HV = 'Hverdag, kafé, info og sosiale medier'
 
 // P1-01 Påskemorgen – lys og elegant: soloppgang bak et kors på en høyde
-seed = 101
 {
   let rays = ''
   for (let i = 0; i < 18; i++) {
@@ -126,7 +122,6 @@ addP('P1-02', 'Konfirmasjon – invitasjon', ARR, 'Invitasjon A5', [1748, 2480],
 ])
 
 // P1-03 Dugnad – flygeblad A5, illustrativt og lekent
-seed = 103
 addP('P1-03', 'Dugnad i kirken', ARR, 'Flygeblad A5', [1748, 2480], {
   Stil: 'Illustrativ / leken', Referanse: 'Lyst flygeblad med blader, blomster og en sjekkliste', Bruk: 'dugnad, vårrengjøring, frivillighet',
   Fonter: 'Bricolage Grotesque 800 (330px) · Caveat 700 (190px) · Bricolage Grotesque 700/500', Farger: 'Bakgrunn #FFF4D6 · Tekst #1F4D3A · Støttefarge #E0662F',
@@ -240,7 +235,6 @@ addP('P1-08', 'Nyhetsbrev – toppbilde', PRG, 'Nyhetsbrev', [1200, 628], {
 ])
 
 // P1-09 Vårkonsert – Story, elegant og mørk med foto øverst
-seed = 109
 addP('P1-09', 'Vårkonsert med koret', FEST, 'Story 9:16', [1080, 1920], {
   Stil: 'Elegant / mørk', Referanse: 'Konsertplakat for Story: korfoto øverst som tones ned i mørk fiolett, noter i gull', Bruk: 'konsert, kor, musikkgudstjeneste',
   Fonter: 'Playfair Display 700 kursiv (176px) · Montserrat 500/600', Farger: 'Bakgrunn #1B1430 · Tekst #FFFFFF · Støttefarge #F2D48A',
@@ -316,7 +310,6 @@ addP('P1-12', 'Pinse – Ånden er gitt', BIB, 'Instagram 4:5', [1080, 1350], {
 ])
 
 // P1-13 Høsttakkefest – illustrativ og varm, kornaks og epler
-seed = 113
 addP('P1-13', 'Høsttakkefest', BIB, 'Instagram 1:1', [1080, 1080], {
   Stil: 'Illustrativ / varm', Referanse: 'Kornaks, blader og epler over en varm tittel', Bruk: 'høsttakkefest, takkegudstjeneste, innhøsting',
   Fonter: 'Fraunces 800 (130px) · Caveat 700 (72px) · Montserrat 500', Farger: 'Bakgrunn #F3E3C3 · Tekst #5A3418 · Støttefarge #C58B2B · Rød #B3402A',
@@ -525,7 +518,6 @@ addT('B1-04', 'Konfirmasjonsgudstjeneste', 'Tale og gudstjeneste', 'Elegant oppt
 ])
 
 // B1-05 Høsttakkefest – arrangement, varm og illustrativ
-seed = 205
 addT('B1-05', 'Høsttakkefest for hele familien', 'Arrangement', 'Varm høstplakat med kornaks, blader og stor tittel', {
   Stil: 'Illustrativ / varm', Fonter: 'Fraunces 800 (130px) · Caveat 700 (60px) · Montserrat 600', Farger: '#c8642a bakgrunn · #fff1dc tekst · #5a2a12 brun · #f2c14e gull',
   Bilde: 'Ingen (illustrasjon)', Overlay: 'Ingen', Effekter: 'Kornaks i vifte, fallende blader',
@@ -558,7 +550,6 @@ addT('B1-06', 'Bønnekveld direkte', 'Direktesending', 'Stille direktesending fr
 ])
 
 // B1-07 Korkonsert – musikk, foto til venstre og typografi til høyre
-seed = 207
 addT('B1-07', 'Korkonsert med ungdomskoret', 'Musikk', 'Konsertopptak: korfoto til venstre, tittel i gull på svart, noter', {
   Stil: 'Typografisk / mørk', Fonter: 'Bodoni Moda 800 (120px) · Montserrat 600 · Montserrat 500', Farger: '#111111 bakgrunn · #e8c27a gull · #ffffff tekst',
   Bilde: 'Korfoto, venstre halvdel', Overlay: 'Foto: ingen', Effekter: 'Toning mot høyre, noter i gull',

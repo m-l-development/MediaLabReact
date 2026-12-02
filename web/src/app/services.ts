@@ -17,6 +17,7 @@ import { createCollabService, type CollabService } from '../services/collab'
 import { createLoopDiskService, type LoopDiskService } from '../services/loop-disk'
 import { createParishService, type ParishService } from '../services/parish'
 import { createCloudProjectsService, type CloudProjectsService } from '../services/cloud-projects'
+import { createDropboxService, type DropboxService } from '../services/dropbox'
 import type { Router } from './router'
 import { presentTestRole } from './test-role'
 
@@ -52,6 +53,8 @@ export interface Services {
   parish?: ParishService
   /** Skyprosjekter og versjonshistorikk (cloud_projects, L7). Valgfri, så testoppsett uten den virker som før. */
   cloudProjects?: CloudProjectsService
+  /** Dropbox per bruker (L9). Valgfri, så testoppsett uten den virker som før; skjules når serveren ikke er satt opp. */
+  dropbox?: DropboxService
   router: Router
 }
 
@@ -66,6 +69,7 @@ export function createServices(router: Router): Services {
     present: (me) => presentTestRole(me),
   })
   return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), cloudProjects: createCloudProjectsService(data), router }
+  return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), ...(client ? { dropbox: createDropboxService(() => auth.accessToken()) } : {}), router }
 }
 
 export const ServicesContext = createContext<Services | null>(null)
