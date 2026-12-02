@@ -94,8 +94,21 @@ const zero = () => 0
  * Forhåndsvisning av et Photo-dokument, tegnet av Photos egen `render` (samme motor som editoren og eksporten) i riktig
  * sideforhold. Med `media` vises sidens egne bilder; ellers plassholdere.
  */
-export function DocPreview({ doc, max = 180, maxH, label, media }: { doc: PdDoc; max?: number; maxH?: number; label: string; media?: MediaCache | null }) {
+export function DocPreview({ doc, max = 180, maxH, label, media, lazy }: { doc: PdDoc; max?: number; maxH?: number; label: string; media?: MediaCache | null; /** tegnes først når den er synlig (lange lister) */ lazy?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [seen, setSeen] = useState(() => !lazy || typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const c = ref.current
+    if (seen || !c) return
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) {
+        setSeen(true)
+        io.disconnect()
+      }
+    }, { rootMargin: '200px' })
+    io.observe(c)
+    return () => io.disconnect()
+  }, [seen])
   const v = useSyncExternalStore(media?.subscribe ?? noSub, media?.version ?? zero)
   useEffect(() => {
     media?.need([doc])
@@ -103,6 +116,12 @@ export function DocPreview({ doc, max = 180, maxH, label, media }: { doc: PdDoc;
   useEffect(() => {
     const c = ref.current
     if (!c) return
+    if (!seen) {
+      const z0 = Math.min(max / doc.w, (maxH ?? max) / doc.h)
+      c.style.width = `${Math.round(doc.w * z0)}px`
+      c.style.height = `${Math.round(doc.h * z0)}px`
+      return
+    }
     let live = true
     const draw = () => {
       if (!live) return
@@ -120,7 +139,7 @@ export function DocPreview({ doc, max = 180, maxH, label, media }: { doc: PdDoc;
     return () => {
       live = false
     }
-  }, [doc, max, maxH, label, media, v])
+  }, [doc, max, maxH, label, media, v, seen])
   useEffect(() => {
     const c = ref.current
     return () => freeCanvas(c)

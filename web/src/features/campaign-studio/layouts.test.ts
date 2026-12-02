@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, type PdLayer } from '../photo-design/engine/model'
-import { buildPage, buildPageFull, capacity, CONTENT_ROLES, LAYOUTS, roleOf, variedSequence } from './layouts'
+import { buildPage, buildPageFull, capacity, CONTENT_ROLES, defaultSequence, LAYOUTS, roleOf, TPL_LAYOUT } from './layouts'
 import { THEMES, themeById } from './themes'
 
 const FMT = ['sq', 'p45', 'story', 'wide', 'a4', 'inv-a5', 'ytbanner', 'newsletter', 'card'].map((k) => FORMATS.find((f) => f.k === k)!)
@@ -11,7 +11,7 @@ describe('Campaign Studio: temaer og layouter', () => {
     expect(THEMES.length).toBeGreaterThanOrEqual(8)
     expect(new Set(THEMES.map((t) => t.id)).size).toBe(THEMES.length)
     expect(THEMES.some((t) => t.tone === 'lys') && THEMES.some((t) => t.tone === 'mørk')).toBe(true)
-    expect(LAYOUTS.length).toBeGreaterThanOrEqual(10)
+    expect(LAYOUTS.length).toBeGreaterThanOrEqual(20)
     expect(new Set(LAYOUTS.map((l) => l.id)).size).toBe(LAYOUTS.length)
   })
 
@@ -55,12 +55,15 @@ describe('Campaign Studio: temaer og layouter', () => {
     expect(d.layers.some((L) => L.type === 'text' && L.text === 'Påskekonsert')).toBe(true)
   })
 
-  it('varierte layouter: forside først og avslutning sist', () => {
-    const s = variedSequence(5)
-    expect(s).toHaveLength(5)
-    expect(s[0]).toBe('forside-bilde')
-    expect(s[4]).toBe('avslutning')
-    expect(new Set(s).size).toBe(5)
-    for (const id of variedSequence(12)) expect(LAYOUTS.some((l) => l.id === id)).toBe(true)
+  it('standardvalg per side: ulike komposisjoner med riktig funksjon (forside, program, info, praktisk, påmelding)', () => {
+    expect(defaultSequence(3)).toEqual(['forside-bilde', 'dato-program', 'kontakt'])
+    expect(defaultSequence(5)).toEqual(['forside-bilde', 'dato-program', 'info', 'kontakt', 'pamelding'])
+    expect(defaultSequence(3, true)[0]).toBe(TPL_LAYOUT)
+    for (const n of [2, 3, 4, 5, 8, 12]) {
+      const s = defaultSequence(n)
+      expect(s).toHaveLength(n)
+      expect(new Set(s).size).toBe(n)
+      for (const id of s) expect(LAYOUTS.some((l) => l.id === id)).toBe(true)
+    }
   })
 })

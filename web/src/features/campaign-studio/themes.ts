@@ -1,4 +1,5 @@
-import type { Scheme } from '../photo-design/engine/model'
+import type { Fill } from '../../shared/fill/fill'
+import type { PdLayer, Scheme, Vig } from '../photo-design/engine/model'
 
 /**
  * Temaer i Campaign Studio: visuell identitet (farger, fonter, bakgrunn, dekor og luft), ikke komposisjon. Ett tema har
@@ -12,6 +13,12 @@ import type { Scheme } from '../photo-design/engine/model'
 export type Deco = 'frame' | 'corners' | 'band' | 'circle' | 'glow'
 export type BgStyle = 'solid' | 'gradient' | 'vignette'
 
+/** Pynt hentet fra en mal: laget i malens grunnfarger og plassen i andeler av malens flate (x, y, b, h). */
+export interface TplDeco { layer: PdLayer; box: [number, number, number, number]; top: boolean; /** strekkes i bredden (bånd fra kant til kant) */ span: boolean }
+
+/** Malen en identitet kommer fra (Photo-biblioteket, egne maler, menighetens delte maler eller en innebygd kampanjemal). */
+export interface TplRef { kind: 'library' | 'own' | 'shared' | 'builtin'; id: string; name: string }
+
 export interface Theme {
   id: string
   name: string
@@ -24,6 +31,14 @@ export interface Theme {
   /** Luft: ganges med margene (1 = normal). */
   rhythm: number
   tone: 'lys' | 'mørk'
+  /** Malens egen andre bakgrunnsfarge (gradient) og vinkel; mangler = utledet av bakgrunnen. */
+  bg2?: string | null
+  bgAng?: number
+  vig?: Vig | null
+  /** Malens fyll (mønster/gradient), brukt som bakgrunn. */
+  fill?: Fill | null
+  /** Malens egen pynt (bånd, rammer, små former), plassert relativt i hvert format. */
+  tplDeco?: TplDeco[]
 }
 
 export const THEMES: readonly Theme[] = [
@@ -96,4 +111,4 @@ export function mixHex(a: string, b: string, t: number): string {
 }
 
 /** Den andre bakgrunnsfargen for temaer med gradient (null = ensfarget). */
-export const themeBg2 = (t: Theme | null): string | null => (t?.bg === 'gradient' ? mixHex(t.colors[0], '#000000', 0.3) : null)
+export const themeBg2 = (t: Theme | null): string | null => (t?.bg === 'gradient' ? (t.bg2 ?? mixHex(t.colors[0], '#000000', 0.3)) : null)
