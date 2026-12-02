@@ -52,18 +52,18 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
   const defaults = defaultsFor(tpl, total, fmt)
   const layouts = defaults.map((d, i) => picks[i] ?? d)
   const fitsOwn = ownFits(tpl, fmt)
-  const ids = useMemo(() => [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)], [fitsOwn])
+  const ids = [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
   // én forhåndsvisning per layout i malens identitet (samme byggefunksjon som sidene som opprettes)
   const docs = useMemo(() => {
     void tick
     const m = new Map<string, PdDoc>()
     if (!tpl) return m
-    for (const id of ids) {
+    for (const id of [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]) {
       const p = makePage(choiceFor(tpl, id), fmt, { groupId: 'plan', event })
       if (p) m.set(id, p.stored.doc)
     }
     return m
-  }, [tpl, ids, fmt, event, tick])
+  }, [tpl, fitsOwn, fmt, event, tick])
 
   const setCount = (n: number) => {
     setTotal(Math.max(1, Math.min(MAX_PAGES, Math.round(n) || 1)))
