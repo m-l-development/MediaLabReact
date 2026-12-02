@@ -2440,6 +2440,152 @@ select ch_test.cnt('Innboks: organisere (Tidligere mottatt)', $q$select 1 where 
 select ch_test.cnt('Innboks: slette gir nøkkelen til serveren', $q$select unnest(public.inbox_delete(array(select (x ->> 'id')::uuid from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x)))$q$, 1);
 set local role postgres;
 
+-- ---------- Skyprosjekter og versjonshistorikk (L7, cloud_projects) ----------
+set local role postgres;
+insert into public.churches (id, name) values ('e1e1e1e1-0000-4000-8000-0000000000e1', 'Testmenighet E'), ('f1f1f1f1-0000-4000-8000-0000000000f1', 'Testmenighet F');
+insert into public.app_users (id, email, full_name, status) values
+  ('00000000-0000-4000-8000-0000000000e1', 'eiere@test.invalid', 'Eier E', 'active'),
+  ('00000000-0000-4000-8000-0000000000e2', 'medleme@test.invalid', 'Medlem E', 'active'),
+  ('00000000-0000-4000-8000-0000000000e3', 'admine@test.invalid', 'Admin E', 'active'),
+  ('00000000-0000-4000-8000-0000000000e4', 'utenforsky@test.invalid', 'Utenfor Sky', 'active'),
+  ('00000000-0000-4000-8000-0000000000f1', 'medlemf@test.invalid', 'Medlem F', 'active');
+insert into public.user_identities (provider, subject, user_id) values
+  ('https://test.invalid/auth/v1', 'sub-e1', '00000000-0000-4000-8000-0000000000e1'),
+  ('https://test.invalid/auth/v1', 'sub-e2', '00000000-0000-4000-8000-0000000000e2'),
+  ('https://test.invalid/auth/v1', 'sub-e3', '00000000-0000-4000-8000-0000000000e3'),
+  ('https://test.invalid/auth/v1', 'sub-e4', '00000000-0000-4000-8000-0000000000e4'),
+  ('https://test.invalid/auth/v1', 'sub-f1', '00000000-0000-4000-8000-0000000000f1');
+insert into public.memberships (user_id, church_id) values
+  ('00000000-0000-4000-8000-0000000000e1', 'e1e1e1e1-0000-4000-8000-0000000000e1'), ('00000000-0000-4000-8000-0000000000e2', 'e1e1e1e1-0000-4000-8000-0000000000e1'),
+  ('00000000-0000-4000-8000-0000000000e3', 'e1e1e1e1-0000-4000-8000-0000000000e1'), ('00000000-0000-4000-8000-0000000000f1', 'f1f1f1f1-0000-4000-8000-0000000000f1');
+insert into public.user_roles (user_id, role, church_id) values ('00000000-0000-4000-8000-0000000000e3', 'church_admin', 'e1e1e1e1-0000-4000-8000-0000000000e1');
+create temp table tcp (k text, id uuid);
+grant select, insert on tcp to authenticated;
+select ch_test.cnt('Sky: tabellene har RLS og ingen klientrettigheter', $q$select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname in ('cloud_projects', 'cloud_project_versions') and c.relrowsecurity and not exists (select 1 from information_schema.role_table_grants g where g.table_schema = 'public' and g.table_name = c.relname and g.grantee in ('anon', 'authenticated'))$q$, 2);
+set local role anon;
+select ch_test.err('Sky: anonym kan ikke liste', $q$select public.cloud_project_list(null)$q$, '42501');
+set local role authenticated;
+-- eier
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
+select ch_test.ok('Sky: eier lagrer nytt prosjekt i menigheten', $q$insert into tcp select 'p1', (public.cloud_project_save(null, 'photo-design', ' Plakat ', 'Påske', '{"pages":[{"id":"s1","layers":[]}]}'::jsonb, null, 'e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'id')::uuid$q$);
+select ch_test.ok('Sky: eier lagrer personlig prosjekt (uten menighet)', $q$insert into tcp select 'p2', (public.cloud_project_save(null, 'thumbnail-studio', 'Mitt', null, '{"a":1}'::jsonb, null, null) ->> 'id')::uuid$q$);
+select ch_test.cnt('Sky: eier ser prosjektet i listen (uten innhold)', $q$select 1 from jsonb_array_elements(public.cloud_project_list('photo-design')) x where (x ->> 'id')::uuid = (select id from tcp where k = 'p1') and x ->> 'mine' = 'true' and x ->> 'name' = 'Plakat' and x ->> 'folder' = 'Påske' and not x ? 'doc'$q$, 1);
+select ch_test.cnt('Sky: listen filtrerer på verktøy', $q$select jsonb_array_elements(public.cloud_project_list('thumbnail-studio'))$q$, 1);
+select ch_test.cnt('Sky: alle verktøy (null)', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 2);
+select ch_test.cnt('Sky: eier henter innholdet', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p1')) #>> '{doc,pages,0,id}' = 's1' and (public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'version')::int = 1 and (public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'doc_bytes')::int > 0$q$, 1);
+select ch_test.cnt('Sky: lagring med riktig versjon gir ny versjon', $q$select 1 where (public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', 'Påske', '{"pages":[{"id":"s1","layers":[{"id":"l1"}]}]}'::jsonb, 1, null) ->> 'version')::int = 2$q$, 1);
+select ch_test.err('Sky: lagring mot eldre versjon avvises (CH050)', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', null, '{"x":1}'::jsonb, 1, null)$q$, 'CH050');
+select ch_test.err('Sky: lagring uten versjon mot eksisterende avvises (CH050)', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', null, '{"x":1}'::jsonb, null, null)$q$, 'CH050');
+select ch_test.cnt('Sky: avvist lagring endret ingenting', $q$select 1 where (public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'version')::int = 2 and public.cloud_project_get((select id from tcp where k = 'p1')) #>> '{doc,pages,0,layers,0,id}' = 'l1'$q$, 1);
+select ch_test.err('Sky: over 2 MB avvises (CH051)', $q$select public.cloud_project_save(null, 'photo-design', 'Stor', null, jsonb_build_object('mask', repeat('a', 2097152)), null, null)$q$, 'CH051');
+select ch_test.err('Sky: menighet der du ikke er medlem avvises', $q$select public.cloud_project_save(null, 'photo-design', 'X', null, '{}'::jsonb, null, 'f1f1f1f1-0000-4000-8000-0000000000f1')$q$, '42501');
+select ch_test.err('Sky: ukjent verktøy avvises', $q$select public.cloud_project_save(null, 'loop-studio', 'X', null, '{}'::jsonb, null, null)$q$, '22023');
+select ch_test.err('Sky: tomt navn avvises', $q$select public.cloud_project_save(null, 'photo-design', '  ', null, '{}'::jsonb, null, null)$q$, '22023');
+select ch_test.err('Sky: innhold må være et objekt', $q$select public.cloud_project_save(null, 'photo-design', 'X', null, '[1]'::jsonb, null, null)$q$, '22023');
+select ch_test.err('Sky: annet verktøy på samme prosjekt avvises', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'campaign-studio', 'Plakat', null, '{}'::jsonb, 2, null)$q$, '22023');
+select ch_test.err('Sky: personlig prosjekt kan ikke deles (ingen menighet)', $q$select public.cloud_project_share((select id from tcp where k = 'p2'), true)$q$, '22023');
+select ch_test.ok('Sky: eier lagrer privat prosjekt i menigheten', $q$insert into tcp select 'p3', (public.cloud_project_save(null, 'campaign-studio', 'Privat', null, '{}'::jsonb, null, 'e1e1e1e1-0000-4000-8000-0000000000e1') ->> 'id')::uuid$q$);
+-- annet medlem, privat
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: annet medlem ser ikke private prosjekter', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 0);
+select ch_test.err('Sky: annet medlem kan ikke hente privat', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annet medlem kan ikke lagre privat', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Kapret', null, '{}'::jsonb, 2, null)$q$, '42501');
+select ch_test.err('Sky: annet medlem kan ikke dele', $q$select public.cloud_project_share((select id from tcp where k = 'p1'), true)$q$, '42501');
+select ch_test.err('Sky: annet medlem ser ikke versjonene', $q$select public.cloud_project_versions((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annet medlem kan ikke lage versjon', $q$select public.cloud_project_version_save((select id from tcp where k = 'p1'), 'manual', 'x')$q$, '42501');
+select ch_test.err('Sky: tabellen kan ikke leses direkte', $q$select id from public.cloud_projects$q$, '42501');
+select ch_test.err('Sky: versjonstabellen kan ikke leses direkte', $q$select id from public.cloud_project_versions$q$, '42501');
+-- deling
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
+select ch_test.cnt('Sky: eier deler med menigheten', $q$select 1 where public.cloud_project_share((select id from tcp where k = 'p1'), true) ->> 'shared' = 'true'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: medlem ser delt prosjekt med eierens navn', $q$select 1 from jsonb_array_elements(public.cloud_project_list('photo-design')) x where (x ->> 'id')::uuid = (select id from tcp where k = 'p1') and x ->> 'mine' = 'false' and x ->> 'owner_name' = 'Eier E'$q$, 1);
+select ch_test.cnt('Sky: medlem ser fortsatt ikke de private', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 1);
+select ch_test.cnt('Sky: medlem henter delt prosjekt', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p1')) #>> '{doc,pages,0,id}' = 's1'$q$, 1);
+select ch_test.cnt('Sky: medlem kan lagre delt prosjekt', $q$select 1 where (public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', 'Påske', '{"pages":[{"id":"s1"},{"id":"s2"}]}'::jsonb, 2, null) ->> 'version')::int = 3$q$, 1);
+select ch_test.err('Sky: medlem kan ikke flytte prosjektet til en annen menighet', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', null, '{}'::jsonb, 3, 'f1f1f1f1-0000-4000-8000-0000000000f1')$q$, '42501');
+select ch_test.err('Sky: medlem (ikke Admin) kan ikke slette delt prosjekt', $q$select public.cloud_project_delete((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.ok('Sky: navngitt versjon', $q$insert into tcp select 'v1', (public.cloud_project_version_save((select id from tcp where k = 'p1'), 'manual', 'Før påske') ->> 'id')::uuid$q$);
+select ch_test.cnt('Sky: automatisk versjon uten endring siden forrige lages ikke', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'p1'), 'auto', null) ->> 'created' = 'false'$q$, 1);
+select ch_test.err('Sky: ugyldig versjonstype avvises', $q$select public.cloud_project_version_save((select id from tcp where k = 'p1'), 'other', null)$q$, '22023');
+-- annen menighet og utenforstående
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-f1","aal":"aal1"}';
+select ch_test.cnt('Sky: annen menighet ser ikke delt prosjekt', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 0);
+select ch_test.err('Sky: annen menighet kan ikke hente delt prosjekt', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke lagre delt prosjekt', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'X', null, '{}'::jsonb, 3, null)$q$, '42501');
+select ch_test.err('Sky: annen menighet ser ikke versjonene', $q$select public.cloud_project_versions((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke hente en versjon', $q$select public.cloud_project_version_get((select id from tcp where k = 'v1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke slette', $q$select public.cloud_project_delete((select id from tcp where k = 'p1'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e4","aal":"aal1"}';
+select ch_test.cnt('Sky: bruker uten menighet ser ingenting', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 0);
+select ch_test.err('Sky: bruker uten menighet kan ikke hente', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
+-- versjoner: struping, rydding og grense
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
+select ch_test.ok('Sky: eier lagrer igjen', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', 'Påske', '{"pages":[{"id":"s1"},{"id":"s2"},{"id":"s3"}]}'::jsonb, 3, null)$q$);
+select ch_test.cnt('Sky: automatisk versjon etter endring', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'p1'), 'auto', null) ->> 'created' = 'true'$q$, 1);
+select ch_test.ok('Sky: eier lagrer enda en gang', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', 'Påske', '{"pages":[]}'::jsonb, 4, null)$q$);
+select ch_test.cnt('Sky: høyst én automatisk versjon per 10 minutter', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'p1'), 'auto', null) ->> 'created' = 'false'$q$, 1);
+set local role postgres;
+update public.cloud_project_versions set created_at = now() - interval '11 minutes' where project_id = (select id from tcp where k = 'p1') and kind = 'auto';
+insert into public.cloud_project_versions (project_id, version, kind, doc, created_at)
+select (select id from tcp where k = 'p1'), 100 + g, 'auto', '{}'::jsonb, now() - interval '1 day' - g * interval '1 minute' from generate_series(1, 25) g;
+insert into public.cloud_project_versions (project_id, version, kind, name, doc, created_at)
+select (select id from tcp where k = 'p1'), g, 'manual', 'Gammel ' || g, '{}'::jsonb, now() - interval '2 days' - g * interval '1 minute' from generate_series(1, 48) g;
+set local role authenticated;
+select ch_test.cnt('Sky: ny automatisk versjon etter 10 minutter', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'p1'), 'auto', null) ->> 'created' = 'true'$q$, 1);
+select ch_test.cnt('Sky: de 20 nyeste automatiske versjonene beholdes', $q$select x from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'kind' = 'auto'$q$, 20);
+select ch_test.cnt('Sky: den nyeste automatiske versjonen er beholdt', $q$select 1 from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'kind' = 'auto' and (x ->> 'version')::int = 5$q$, 1);
+select ch_test.cnt('Sky: rydding rører ikke navngitte versjoner', $q$select x from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'kind' = 'manual'$q$, 49);
+select ch_test.cnt('Sky: navngitt versjon uten navn får standardnavn', $q$select 1 where public.cloud_project_version_save((select id from tcp where k = 'p1'), 'manual', '  ') ->> 'created' = 'true'$q$, 1);
+select ch_test.err('Sky: høyst 50 navngitte versjoner (CH053)', $q$select public.cloud_project_version_save((select id from tcp where k = 'p1'), 'manual', 'En til')$q$, 'CH053');
+select ch_test.cnt('Sky: versjonslisten har ikke innholdet', $q$select 1 from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ? 'doc'$q$, 0);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: medlem henter navngitt versjon med innhold (gjenoppretting)', $q$select 1 where public.cloud_project_version_get((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før påske')) #>> '{doc,pages,1,id}' = 's2'$q$, 1);
+select ch_test.cnt('Sky: versjonen viser hvem som lagret den', $q$select 1 from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før påske' and x ->> 'created_by_name' = 'Medlem E'$q$, 1);
+-- grense per bruker
+set local role postgres;
+insert into public.cloud_projects (owner, tool, name, doc) select '00000000-0000-4000-8000-0000000000e4', 'photo-design', 'Fyll ' || g, '{}'::jsonb from generate_series(1, 199) g;
+insert into public.cloud_projects (owner, tool, name, doc, deleted_at) values ('00000000-0000-4000-8000-0000000000e4', 'photo-design', 'Slettet', '{}'::jsonb, now() - interval '31 days');
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e4","aal":"aal1"}';
+select ch_test.ok('Sky: prosjekt nummer 200 godtas (slettede teller ikke)', $q$select public.cloud_project_save(null, 'photo-design', 'Nr 200', null, '{}'::jsonb, null, null)$q$);
+select ch_test.err('Sky: høyst 200 prosjekter per bruker (CH052)', $q$select public.cloud_project_save(null, 'photo-design', 'Nr 201', null, '{}'::jsonb, null, null)$q$, 'CH052');
+set local role postgres;
+select ch_test.cnt('Sky: slettede prosjekter eldre enn 30 dager ryddes ved ny lagring', $q$select 1 from public.cloud_projects where owner = '00000000-0000-4000-8000-0000000000e4' and name = 'Slettet'$q$, 0);
+set local role authenticated;
+-- sletting (myk)
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+select ch_test.err('Sky: Admin kan ikke slette et privat prosjekt', $q$select public.cloud_project_delete((select id from tcp where k = 'p3'))$q$, '42501');
+select ch_test.ok('Sky: Admin i menigheten sletter delt prosjekt', $q$select public.cloud_project_delete((select id from tcp where k = 'p1'))$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: slettet prosjekt forsvinner fra listen', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 0);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
+select ch_test.err('Sky: slettet prosjekt kan ikke hentes', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: slettet prosjekt kan ikke lagres', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', null, '{}'::jsonb, 5, null)$q$, '42501');
+select ch_test.ok('Sky: eier sletter eget prosjekt', $q$select public.cloud_project_delete((select id from tcp where k = 'p2'))$q$);
+select ch_test.cnt('Sky: eier ser bare det som er igjen', $q$select jsonb_array_elements(public.cloud_project_list(null))$q$, 1);
+set local role postgres;
+select ch_test.cnt('Sky: sletting er myk (raden og versjonene finnes)', $q$select 1 from public.cloud_projects p where p.id = (select id from tcp where k = 'p1') and p.deleted_at is not null and exists (select 1 from public.cloud_project_versions v where v.project_id = p.id)$q$, 1);
+select ch_test.atleast('Sky: deling og sletting loggføres', $q$select 1 from public.audit_logs where action in ('cloud.share', 'cloud.delete') and target_id = (select id::text from tcp where k = 'p1')$q$, 2);
+-- Menighetsbrukeren (felleskonto) behandles som et vanlig aktivt medlem
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.ok('Sky: medlem i C lagrer og deler', $q$insert into tcp select 'p5', (public.cloud_project_save(null, 'campaign-studio', 'Basar', null, '{"pages":[]}'::jsonb, null, 'a1a1a1a1-0000-4000-8000-0000000000f1') ->> 'id')::uuid$q$);
+select ch_test.ok('Sky: medlem i C deler', $q$select public.cloud_project_share((select id from tcp where k = 'p5'), true)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
+select ch_test.cnt('Sky: Menighetsbrukeren ser menighetens delte prosjekt', $q$select 1 from jsonb_array_elements(public.cloud_project_list('campaign-studio')) x where (x ->> 'id')::uuid = (select id from tcp where k = 'p5')$q$, 1);
+select ch_test.cnt('Sky: Menighetsbrukeren kan lagre delt prosjekt', $q$select 1 where (public.cloud_project_save((select id from tcp where k = 'p5'), 'campaign-studio', 'Basar', null, '{"pages":[{"id":"s1"}]}'::jsonb, 1, null) ->> 'version')::int = 2$q$, 1);
+select ch_test.ok('Sky: Menighetsbrukeren lagrer eget prosjekt i menigheten', $q$select public.cloud_project_save(null, 'photo-design', 'Kontor', null, '{}'::jsonb, null, 'a1a1a1a1-0000-4000-8000-0000000000f1')$q$);
+select ch_test.err('Sky: Menighetsbrukeren kan ikke slette andres delte prosjekt', $q$select public.cloud_project_delete((select id from tcp where k = 'p5'))$q$, '42501');
+select ch_test.err('Sky: Menighetsbrukeren kan ikke bruke en annen menighet', $q$select public.cloud_project_save(null, 'photo-design', 'X', null, '{}'::jsonb, null, 'a2a2a2a2-0000-4000-8000-0000000000f2')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-d1","aal":"aal1"}';
+select ch_test.err('Sky: medlem i D kan ikke hente C sitt delte prosjekt', $q$select public.cloud_project_get((select id from tcp where k = 'p5'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.ok('Sky: eier trekker delingen tilbake', $q$select public.cloud_project_share((select id from tcp where k = 'p5'), false)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
+select ch_test.err('Sky: etter tilbaketrekking har Menighetsbrukeren ikke tilgang', $q$select public.cloud_project_get((select id from tcp where k = 'p5'))$q$, '42501');
+set local role postgres;
+
 -- ---------- Logging ----------
 select ch_test.atleast('Logg: rolletildeling er loggført med utfører', $q$select 1 from public.audit_logs where action = 'user_roles.insert' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);
 select ch_test.atleast('Logg: tilbakekalling er loggført', $q$select 1 from public.audit_logs where action = 'user_roles.update' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);
