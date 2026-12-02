@@ -303,7 +303,7 @@
   padding: 20px;
   border-radius: 16px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   box-shadow: var(--shadow-md);
   grid-template-columns: minmax(0, 1fr);
 }
@@ -654,7 +654,7 @@
   padding: 6px;
   border-radius: 12px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   box-shadow: var(--shadow-md);
 }
 
@@ -695,7 +695,7 @@
   padding: 20px;
   border-radius: 16px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   box-shadow: var(--shadow-md);
   grid-template-columns: minmax(0, 1fr);
   position: relative;
