@@ -21,6 +21,7 @@ import { toolById, type ToolLifecycle } from './tools'
 import { WorkspaceProvider } from './workspace'
 import { MediaLibrary } from '../features/media-library/MediaLibrary'
 import { InboxPage } from '../features/parish/InboxPage'
+import { DropboxCallback } from '../features/dropbox/DropboxCallback'
 
 /** ConnectHub Admin lastes som egen del (bare for dem som åpner den). */
 const AdminRoute = lazy(() => import('../features/admin/AdminRoute'))
@@ -75,6 +76,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
         {route.name === 'hub' && <Hub me={me} />}
         {route.name === 'library' && <MediaLibrary />}
         {route.name === 'inbox' && <InboxPage me={me} />}
+        {route.name === 'dropbox' && <DropboxCallback query={route.query} />}
         {route.name === 'admin' && me && (
           <Suspense fallback={<Spinner label={t('app.loading')} />}>
             <AdminRoute me={me} testRole={ready?.testRole ?? null} />

@@ -2440,6 +2440,42 @@ select ch_test.cnt('Innboks: organisere (Tidligere mottatt)', $q$select 1 where 
 select ch_test.cnt('Innboks: slette gir nøkkelen til serveren', $q$select unnest(public.inbox_delete(array(select (x ->> 'id')::uuid from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x)))$q$, 1);
 set local role postgres;
 
+-- ---------- Dropbox (L9): kryptert token bare for serveren, status uten hemmeligheter ----------
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.cnt('Dropbox: nettleseren kan ikke lese tabellen', $q$select 1 from public.dropbox_links$q$, 0);
+select ch_test.err('Dropbox: nettleseren kan ikke lagre token', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: nettleseren kan ikke hente token', $q$select public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2')$q$, '42501');
+select ch_test.err('Dropbox: nettleseren kan ikke slette via serverfunksjonen', $q$select public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-c2')$q$, '42501');
+select ch_test.cnt('Dropbox: status før tilkobling', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean = false and (public.dropbox_status() ->> 'allowed')::boolean$q$, 1);
+set local role anon;
+select ch_test.err('Dropbox: anonym får ikke status', $q$select public.dropbox_status()$q$, '42501');
+set local role postgres;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.ok('Dropbox: serveren lagrer koblingen for brukeren', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'Sender C', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$);
+select ch_test.ok('Dropbox: ny tilkobling erstatter den gamle', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:CCCCCCCCCCCCCCCCCCCCCCCC', 'Sender C', 'v1.AAAAAAAAAAAAAAAA.' || repeat('C', 60))$q$);
+select ch_test.err('Dropbox: ukjent bruker avvises', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-finnes-ikke', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: Menighetsbrukeren kan ikke kobles til', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', '0a0a0a0a-0000-4000-8000-0000000000aa', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: klartekst-token avvises (bare kryptert format)', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-d1', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'sl.klartekst-token-som-ikke-er-kryptert')$q$, '23514');
+select ch_test.cnt('Dropbox: serveren henter brukerens egen kobling', $q$select 1 where public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2') ->> 'refresh_enc' = 'v1.AAAAAAAAAAAAAAAA.' || repeat('C', 60) and public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2') ->> 'account_id' = 'dbid:CCCCCCCCCCCCCCCCCCCCCCCC'$q$, 1);
+select ch_test.cnt('Dropbox: annen bruker får ingen kobling', $q$select 1 where public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-d1') is null$q$, 1);
+set local role postgres;
+select ch_test.cnt('Dropbox: én rad per bruker', $q$select 1 from public.dropbox_links where user_id = '00000000-0000-4000-8000-0000000000c2'$q$, 1);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.cnt('Dropbox: status viser tilkobling uten token', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean and public.dropbox_status() ->> 'account_name' = 'Sender C' and not public.dropbox_status() ? 'refresh_enc' and not public.dropbox_status() ? 'account_id'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-d1","aal":"aal1"}';
+select ch_test.cnt('Dropbox: annen bruker ser ikke koblingen', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean = false$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
+select ch_test.cnt('Dropbox: Menighetsbrukeren får ikke koble til', $q$select 1 where (public.dropbox_status() ->> 'allowed')::boolean = false$q$, 1);
+set local role postgres;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.cnt('Dropbox: sletting for annen bruker rører ikke koblingen', $q$select 1 where public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-d1') = false$q$, 1);
+select ch_test.cnt('Dropbox: serveren sletter koblingen', $q$select 1 where public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-c2')$q$, 1);
+set local role postgres;
+select ch_test.cnt('Dropbox: koblingen er borte', $q$select 1 from public.dropbox_links$q$, 0);
+select ch_test.atleast('Dropbox: tilkobling og frakobling er loggført', $q$select 1 from public.audit_logs where action in ('dropbox.connect', 'dropbox.disconnect') and actor_user_id = '00000000-0000-4000-8000-0000000000c2'$q$, 2);
+
 -- ---------- Logging ----------
 select ch_test.atleast('Logg: rolletildeling er loggført med utfører', $q$select 1 from public.audit_logs where action = 'user_roles.insert' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);
 select ch_test.atleast('Logg: tilbakekalling er loggført', $q$select 1 from public.audit_logs where action = 'user_roles.update' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);

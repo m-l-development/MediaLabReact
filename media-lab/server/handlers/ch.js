@@ -11,6 +11,7 @@ import { routes as privacyRoutes } from './privacy.js';
 import { routes as mailRoutes } from './mail.js';
 import { routes as requestRoutes } from './requests.js';
 import { routes as parishRoutes } from './parish.js';
+import { routes as dropboxRoutes } from './dropbox.js';
 import { mailer, sendTemplated, inviteLink } from '../lib/mail.js';
 
 const enc = new TextEncoder();
@@ -87,6 +88,7 @@ const routes = {
   ...mailRoutes,
   ...requestRoutes,
   ...parishRoutes,
+  ...dropboxRoutes,
 };
 
 export async function handle(request, env, deps = {}) {
