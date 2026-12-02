@@ -1784,6 +1784,32 @@ update public.memberships set status = 'active' where user_id = '00000000-0000-4
 select ch_test.cnt('Grunnoppsett: én rad per menighet og område, versjon 4', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'loopstudio:week' and version = 4 and data ->> 'header' = 'C'$q$, 1);
 select ch_test.cnt('Grunnoppsett: hver lagring er loggført (uten innholdet)', $q$select 1 from public.audit_logs where action = 'settings.update' and church_id = '61616161-0000-4000-8000-000000000061' and not (meta ? 'data')$q$, 5);
 
+-- ---------- Merkevareprofil bare for Admin (church_settings «brand:profile», 20261203120000) ----------
+-- G1 (61 Admin, 62 medlem), G2 (63 Admin). Logoen er null her, så filene over ikke blir «i bruk».
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.err('Merkevare: medlem kan ikke opprette profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":""}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke lagre bare én profilnøkkel (guide)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"guide":"Medlemmets tekst"}', 0)$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+select ch_test.ok('Merkevare: Admin oppretter profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 0)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.cnt('Merkevare: medlem kan lese profilen (og ser Admin-feltene)', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"version":1,"data":{"guide":"Bruk blått"},"can_admin":false,"admin_keys":["v","logo","colors","fonts","guide"]}'$q$, 1);
+select ch_test.err('Merkevare: medlem kan ikke endre farger', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#ff0000"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 1)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke endre guiden', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Annet"}', 1)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke tømme profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 1)$q$, '42501');
+select ch_test.ok('Merkevare: andre områder er uendret (medlem lagrer Thumbnail Studio)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'thumbstudio:cats', '{"cats":[]}', 1)$q$);
+select ch_test.ok('Merkevare: bare det eksakte området er Admin-styrt (brand:other)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:other', '{"guide":"x"}', 0)$q$);
+select ch_test.err('Merkevare: medlem kan fortsatt ikke endre Faste bilder', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[{"id":"r9"}]}', 4)$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+select ch_test.ok('Merkevare: Admin endrer profilen på riktig versjon', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 1)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+select ch_test.err('Merkevare: Admin i annen menighet kan ikke lese', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
+select ch_test.err('Merkevare: Admin i annen menighet kan ikke lagre', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{},"fonts":{},"guide":""}', 2)$q$, '42501');
+set local role anon;
+select ch_test.err('Merkevare: ikke innlogget kan ikke lese', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
+set local role postgres;
+select ch_test.cnt('Merkevare: profilen har Admins siste versjon', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'brand:profile' and version = 2 and data ->> 'guide' = 'Bruk grønt' and updated_by = '00000000-0000-4000-8000-000000000061'$q$, 1);
+
 -- ---------- Filer i bruk kan ikke slettes (grunnoppsett og menighetens logo) ----------
 -- G1 sitt grunnoppsett «loopstudio:week» refererer g1-delt.png (blokken over). G2 får g2-delt.png som logo.
 set local role postgres;
