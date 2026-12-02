@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
 import { useServices } from '../../app/services'
 import { activeChurch, legacyDefaults } from '../../services/shared-setup'
-import { ServiceError } from '../../services/errors'
+import { listParted, mutateParted } from '../../services/shared-parts'
 import { displayName } from '../../domain/account'
 import { fitUpload } from '../../shared/media/upload-fit'
 import type { ToolProps } from '../../app/tools'
@@ -109,25 +109,14 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         async list() {
           const ch = activeChurch(me())?.id
           if (!ch) return []
-          const r = await churchSettings.get(ch, 'photodesign:tpls')
-          const l = (r?.data as { tpls?: unknown } | null)?.tpls
-          return Array.isArray(l) ? (l as SharedPd[]).filter((x) => x && typeof x.id === 'string' && x.doc) : []
+          // L6: listen kan fortsette i «photodesign:tpls-2», «-3» … når ett oppsett blir fullt (se services/shared-parts)
+          const l = await listParted<SharedPd>(churchSettings, ch, 'photodesign:tpls')
+          return l.filter((x) => x && typeof x.id === 'string' && x.doc)
         },
         async mutate(fn) {
           const ch = activeChurch(me())?.id
           if (!ch) throw new Error('church')
-          for (let i = 0; i < 4; i++) {
-            const r = await churchSettings.get(ch, 'photodesign:tpls')
-            const l = (r?.data as { tpls?: unknown } | null)?.tpls
-            const next = fn(Array.isArray(l) ? (l as SharedPd[]) : [])
-            try {
-              await churchSettings.save(ch, 'photodesign:tpls', { tpls: next }, r ? r.version : 0)
-              return next
-            } catch (e) {
-              if (!(e instanceof ServiceError) || e.code !== 'settings_conflict') throw e
-            }
-          }
-          throw new Error('conflict')
+          return mutateParted<SharedPd>(churchSettings, ch, 'photodesign:tpls', fn)
         },
         async upload(blob, name) {
           const ch = activeChurch(me())?.id

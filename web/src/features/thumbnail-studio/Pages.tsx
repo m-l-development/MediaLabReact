@@ -3,6 +3,7 @@
 import type { ThumbController, State } from './controller'
 import { BASE_LABELS } from './engine/layouts'
 import { MAX_TPL } from './engine/model'
+import type { Template } from './engine/backup'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { TEMPLATE_SCHEMA } from './repo'
 import type { Phrase, Tx } from './texts'
@@ -106,6 +107,19 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
   )
 }
 
+/** «Ny versjon finnes» (L6): malen er hentet fra menigheten, og den delte malen har en nyere versjon. Overskriver aldri. */
+function NewVer({ c, t, full, tx }: { c: ThumbController; t: Template; full: boolean; tx: Tx }) {
+  const e = c.newerOf(t)
+  if (!e) return null
+  return (
+    <div className={s.newVer} data-ts-newver={e.ver ?? 1}>
+      <b>{tx('Ny versjon finnes (v{n})', { n: e.ver ?? 1 })}</b>
+      <button type="button" className={s.btnSmall} data-ts-newver-update="" disabled={full} title={tx('Henter den nye versjonen som en ny mal. Denne malen beholdes.')} onClick={() => c.updateCopy(t)}>{tx('Oppdater')}</button>
+      <button type="button" className={s.textBtn} data-ts-newver-keep="" title={tx('Behold malen som den er og skjul meldingen for denne versjonen.')} onClick={() => c.keepVersion(t)}>{tx('Behold')}</button>
+    </div>
+  )
+}
+
 /** En kategori: grunnoppsettene, fremgangsmåten og malene (maks 5). */
 export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
   const cat = c.cat()
@@ -173,6 +187,7 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
                 {shared && <button type="button" className={s.btnSmall} data-ts-publish="" title={tx('Del en kopi med menigheten. Din mal forblir privat.')} onClick={() => void c.publishTpl(t)}>{tx('Del med menigheten')}</button>}
                 <button type="button" className={s.btnDangerPush} onClick={() => c.delTpl(t)}>{tx('Slett')}</button>
               </div>
+              <NewVer c={c} t={t} full={full} tx={tx} />
             </div>
           </div>
         ))}
@@ -185,7 +200,7 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
           {sharedList.map((e) => (
             <div key={e.id} className={s.layoutRow} data-ts-shared-tpl={e.name}>
               {e.thumb && <img src={e.thumb} alt="" style={{ width: 64, height: 36, objectFit: 'cover', borderRadius: 4 }} />}
-              <b>{e.name}<span className={s.dimSm}> · {e.by ? tx('delt av {name}', { name: e.by }) + ' · ' : ''}{new Date(e.updated).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</span></b>
+              <b>{e.name}<span className={s.dimSm}> · {(e.ver ?? 1) > 1 ? `v${e.ver} · ` : ''}{e.by ?tx('delt av {name}', { name: e.by }) + ' · ' : ''}{new Date(e.updated).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</span></b>
               <button type="button" className={s.btnSmall} onClick={() => c.openSharedTpl(e)}>{tx('Rediger')}</button>
               <button type="button" className={s.textBtn} disabled={full} onClick={() => c.fetchSharedTpl(e)}>{tx('Hent som egen mal')}</button>
               <button type="button" className={s.textBtnDanger} onClick={() => void c.delSharedTpl(e)}>{tx('Slett')}</button>

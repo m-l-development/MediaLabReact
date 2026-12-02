@@ -3,6 +3,7 @@ import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
 import { idle } from '../../shared/lib/idle'
 import type { SharedSetup } from '../../services/shared-setup'
+import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
@@ -64,7 +65,7 @@ export type LayerPatch = { x?: number; y?: number; w?: number; h?: number } & Re
 export type Picker = { kind: 'media' | 'cloud'; target: AddTarget } | null
 
 /** En mal som er delt med menigheten (TB-A43E52): alle medlemmer kan hente, redigere og oppdatere den. */
-export interface SharedTpl { id: string; catId: string; name: string; doc: Doc; thumb: string; by: string; updated: number }
+export interface SharedTpl { id: string; catId: string; name: string; doc: Doc; thumb: string; by: string; updated: number; /** Versjon (mangler = 1) og malen den ble delt fra (L6). */ ver?: number; src?: string }
 
 /** Send mal til et medlem (TB-09177E). */
 export interface Peer { id: string; name: string }
@@ -79,6 +80,8 @@ export interface State {
   sharedTpls: SharedTpl[] | null
   /** Malen fra menigheten som er åpnet i editoren («Oppdater for menigheten» lagrer tilbake). */
   sharedEdit: { id: string; name: string } | null
+  /** «Behold»: egne maler der en nyere versjon av den delte malen er skjult (mal-id → versjon). */
+  keptVer: Kept
   ready: boolean
   view: View
   cats: Category[]
@@ -333,7 +336,7 @@ export class ThumbController {
       }
     })()
     this.state = createStore<State>({
-      sharedTpls: null, sharedEdit: null, inbox: [], sendFor: null,
+      sharedTpls: null, sharedEdit: null, keptVer: parseKept(st.get('thumbstudio.keptver')), inbox: [], sendFor: null,
       ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false,
       baseEdit: false, layoutId: 'main', sel: null, multi: [], barSel: null, hist: [], fut: [], gx: [], gy: [], msg: null, ai: null, maskEdit: null,
       exp: false, expRes: '1080', expFmt: 'png', expT: false, expBusy: false, expSize: null, save: false, logoOpen: false, shapeOpen: false,
@@ -637,13 +640,16 @@ export class ThumbController {
     try {
       const doc = await this.churchDoc(t.doc)
       const thumb = await this.d.renderer.snapshot(doc, 240, false).catch(() => '')
-      const e: SharedTpl = { id: 's' + uid(), catId: t.catId, name: t.name, doc, thumb, by: S.by(), updated: this.now() }
+      // L6: `src` = din mal; deles den igjen, blir det en ny versjon av den delte malen i stedet for en kopi til
+      const e: SharedTpl = { id: 's' + uid(), catId: t.catId, name: t.name, doc, thumb, by: S.by(), updated: this.now(), ver: 1, src: t.id }
+      let again = false
       const l = await S.mutate((list) => {
-        if (list.length >= 40) throw new Error('full')
-        return [...list, e]
+        const r = publishInto(list, e, this.now(), 40)
+        again = r.again
+        return r.list
       })
       if (this.alive) this.set({ sharedTpls: l })
-      this.flash('Malen er delt med menigheten. Alle medlemmer kan hente og redigere den.')
+      this.flash(again ? 'Malen var delt fra før. Menigheten har fått en ny versjon av den.' : 'Malen er delt med menigheten. Alle medlemmer kan hente og redigere den.')
     } catch (x) {
       this.flash((x as Error)?.message === 'full' ? 'Menigheten har 40 delte maler, som er maks. Slett en først.' : 'Malen kunne ikke deles. Prøv igjen.')
     }
@@ -666,7 +672,7 @@ export class ThumbController {
       const name = String(this.s.tplName || '').trim().slice(0, 60) || se.name
       const l = await S.mutate((list) => {
         if (!list.some((x) => x.id === se.id)) throw new Error('missing')
-        return list.map((x) => (x.id === se.id ? { ...x, name, doc, thumb, by: S.by() || x.by, updated: this.now() } : x))
+        return list.map((x) => (x.id === se.id ? bump(x, { name, doc, thumb, by: S.by() || x.by }, this.now()) : x))
       })
       if (this.alive) this.set({ sharedTpls: l, sharedEdit: { id: se.id, name }, dirty: false })
       this.flash('Malen er oppdatert for menigheten.')
@@ -676,14 +682,37 @@ export class ThumbController {
   }
 
   /** «Hent som egen mal»: kopi blant dine personlige maler i kategorien. */
-  fetchSharedTpl(e: SharedTpl): void {
+  fetchSharedTpl(e: SharedTpl): boolean {
     if (this.tplsOf(e.catId).length >= MAX_TPL) {
       this.flash('Maks 5 maler per kategori. Slett en mal for å lage en ny.')
-      return
+      return false
     }
-    const n: Template = { id: 'new-' + uid(), catId: e.catId, name: e.name, doc: clone(e.doc), thumb: e.thumb, updated: this.now() }
+    // kopien husker den delte malen og versjonen (L6: «Ny versjon finnes»)
+    const n: Template = { id: 'new-' + uid(), catId: e.catId, name: e.name, doc: clone(e.doc), thumb: e.thumb, updated: this.now(), from: originOf(e) }
     void this.persistTpls([...this.s.tpls, n])
     this.flash('Malen er hentet som din egen mal.')
+    return true
+  }
+
+  /** «Ny versjon finnes» (L6): den delte malen en egen mal er hentet fra, når den har en nyere versjon som ikke er skjult. */
+  newerOf(t: Pick<Template, 'id' | 'from'>): SharedTpl | null {
+    return newerFor(t.from, this.s.sharedTpls, this.s.keptVer[t.id])
+  }
+
+  /** «Behold»: malen beholdes som den er, og meldingen skjules for denne versjonen. */
+  keepVersion(t: Pick<Template, 'id' | 'from'>): void {
+    const e = this.newerOf(t)
+    if (!e) return
+    const keptVer = { ...this.s.keptVer, [t.id]: e.ver ?? 1 }
+    this.d.storage.set('thumbstudio.keptver', JSON.stringify(keptVer))
+    this.set({ keptVer })
+  }
+
+  /** «Oppdater»: henter den nye versjonen som en ny egen mal. Den gamle beholdes uendret (meldingen skjules på den). */
+  updateCopy(t: Pick<Template, 'id' | 'from'>): void {
+    const e = this.newerOf(t)
+    if (!e) return
+    if (this.fetchSharedTpl(e)) this.keepVersion(t)
   }
 
   async delSharedTpl(e: SharedTpl): Promise<void> {

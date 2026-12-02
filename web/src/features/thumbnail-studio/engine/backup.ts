@@ -5,6 +5,7 @@ import { cleanQr } from '../../../shared/qr/qr'
 import { ASSETS, emptyDoc, L, MAX_IMG, MAX_SLOTS, MAX_TPL, refsOf, uid, type Doc, type Layer, type LayerType } from './model'
 import type { AdvAdj, AdvKey } from '../../../shared/image/AdvAdjust'
 import { cleanTextStyle, imageRefOf } from '../../../components/fontpicker/images'
+import { cleanOrigin, type Origin } from '../../../services/shared-versions'
 
 /** Kategori (felles for menigheten når ConnectHub er tilgjengelig): navn, standardoppsett og grunnoppsett. */
 export interface Category {
@@ -26,6 +27,8 @@ export interface Template {
   doc: Doc
   thumb: string
   updated: number
+  /** Kopi av en mal delt med menigheten: den delte malens id og versjonen (L6, «Ny versjon finnes»). */
+  from?: Origin | null
 }
 
 export const DEFAULT_CATS: readonly Category[] = [
@@ -308,6 +311,7 @@ export async function restore(file: File, putImage: (blob: Blob, key: string) =>
       id: t.id.slice(0, 40), catId: t.catId, name: String(t.name ?? 'Uten navn').slice(0, 60), doc,
       thumb: typeof t.thumb === 'string' && /^data:image\/(jpeg|png);base64,/.test(t.thumb) ? t.thumb : '',
       updated: typeof t.updated === 'number' && Number.isFinite(t.updated) ? t.updated : Date.now(),
+      ...((o) => (o ? { from: o } : {}))(cleanOrigin(t.from)),
     })
   }
   return { cats, tpls }

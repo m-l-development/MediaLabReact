@@ -25,6 +25,7 @@ import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palet
 import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdStore, PdStored } from './repo'
+import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
 import { encode, encodeResult, extOf, type ExportType } from '../../shared/export/encode'
@@ -48,13 +49,15 @@ export interface BatchJob { kind: 'import' | 'export'; done: number; total: numb
  * En mal delt med menigheten (TB-A43E52). Bilder og masker ligger i menighetens filer («ch:»-referanser), så listen i
  * felles oppsett (church_settings «photodesign:tpls») bare har referanser og en liten miniatyr.
  */
-export interface SharedPd { id: string; name: string; cat: string; w: number; h: number; thumb: string; doc: PdDoc; masks: Record<string, string>; by: string; updated: number }
+export interface SharedPd { id: string; name: string; cat: string; w: number; h: number; thumb: string; doc: PdDoc; masks: Record<string, string>; by: string; updated: number; /** Versjon (mangler = 1) og malen den ble delt fra (L6). */ ver?: number; src?: string }
 
 export interface PState {
   /** Menighetens delte maler (null = ikke hentet / ikke tilgjengelig). */
   sharedTpls: SharedPd[] | null
   /** Prosjektet er åpnet fra en delt mal: «Oppdater delt mal» lagrer endringene tilbake for menigheten. */
   sharedFrom: { id: string; name: string } | null
+  /** «Behold»: kopier der en nyere versjon av den delte malen er skjult (kopi-id → versjon). */
+  keptVer: Kept
   /** Høyreklikkmenyen (lerretet eller lagpanelet): posisjon og laget den gjelder (null = tom flate). */
   ctx: { x: number; y: number; id: string | null } | null
   ready: boolean
@@ -232,7 +235,7 @@ export class PhotoController {
     const cats = parse<unknown>(st.get('photodesign.cats'), null)
     const tc = st.get('photodesign.tplcat')
     this.state = createStore<PState>({
-      sharedTpls: null, sharedFrom: null,
+      sharedTpls: null, sharedFrom: null, keptVer: parseKept(st.get('photodesign.keptver')),
       ready: false, view: 'home', entries: [], fmt: 'sq', cw: '1200', ch: '800', doc: null, projectId: null, sel: null, multi: [], tool: 'move', tab: 'layer',
       brush: { size: 80, mode: 'erase', hard: 0.6 }, fit: 0.5, zoom: 1, exp: { fmt: 'png', scale: 1, t: false }, expOpen: false, busy: '', pct: 0, toast: null,
       saved: null, autosave: st.get('photodesign.autosave') === '1', guides: null, ltab: 'lag', fillOpen: true, linkCol: false,
@@ -655,6 +658,8 @@ export class PhotoController {
       return ref
     }
     const d: PdDoc = structuredClone(doc)
+    // den delte malen er ikke selv en kopi (opprinnelsen gjelder bare egne kopier)
+    delete d.from
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
       if (L.type !== 'image' || !L.src || L.src.startsWith('ch:')) continue
       const src = L.src
@@ -668,7 +673,10 @@ export class PhotoController {
     return { doc: d, masks: mo }
   }
 
-  /** «Del med menigheten»: kopi av en egen mal. Din mal forblir privat. */
+  /**
+   * «Del med menigheten»: kopi av en egen mal. Din mal forblir privat. Er malen delt før (samme `src`), blir det en ny
+   * versjon av den delte malen i stedet for en kopi til (L6).
+   */
   async publishTpl(p: PdEntry): Promise<void> {
     const S = this.d.sharedTpls
     if (!S?.available()) return
@@ -676,13 +684,15 @@ export class PhotoController {
     try {
       const st = await this.d.repo.open(p.id)
       const { doc, masks } = await this.forChurch(st.doc, st.masks)
-      const e: SharedPd = { id: uid('s'), name: p.name, cat: p.cat ?? '', w: st.doc.w, h: st.doc.h, thumb: st.thumb.length < 60000 ? st.thumb : '', doc, masks, by: S.by(), updated: this.now() }
+      const e: SharedPd = { id: uid('s'), name: p.name, cat: p.cat ?? '', w: st.doc.w, h: st.doc.h, thumb: st.thumb.length < 60000 ? st.thumb : '', doc, masks, by: S.by(), updated: this.now(), ver: 1, src: p.id }
+      let again = false
       const l = await S.mutate((list) => {
-        if (list.length >= 40) throw new Error('full')
-        return [...list, e]
+        const r = publishInto(list, e, this.now(), 40)
+        again = r.again
+        return r.list
       })
       if (this.alive) this.set({ sharedTpls: l })
-      this.flash('Malen er delt med menigheten. Alle medlemmer kan bruke og oppdatere den.')
+      this.flash(again ? 'Malen var delt fra før. Menigheten har fått en ny versjon av den.' : 'Malen er delt med menigheten. Alle medlemmer kan bruke og oppdatere den.')
     } catch (x) {
       this.flash((x as Error)?.message === 'full' ? 'Menigheten har 40 delte maler, som er maks. Slett en først.' : 'Malen kunne ikke deles. Prøv igjen.')
     }
@@ -716,7 +726,8 @@ export class PhotoController {
       await this.loadMedia(d, masks)
       if (!this.alive) return
       this.set({ busy: '' })
-      this.openDoc({ ...d, id: uid('p'), updated: this.now() }, null, false)
+      // kopien husker den delte malen og versjonen (L6: «Ny versjon finnes»)
+      this.openDoc({ ...d, id: uid('p'), updated: this.now(), from: originOf(e) }, null, false)
       this.set({ sharedFrom: { id: e.id, name: e.name } })
       this.queueSave()
     } catch {
@@ -739,9 +750,17 @@ export class PhotoController {
       const thumb = this.thumbOf(cur)
       const l = await S.mutate((list) => {
         if (!list.some((x) => x.id === sf.id)) throw new Error('missing')
-        return list.map((x) => (x.id === sf.id ? { ...x, doc, masks, w: cur.w, h: cur.h, thumb: thumb.length < 60000 ? thumb : x.thumb, by: S.by() || x.by, updated: this.now() } : x))
+        return list.map((x) => (x.id === sf.id ? bump(x, { doc, masks, w: cur.w, h: cur.h, thumb: thumb.length < 60000 ? thumb : x.thumb, by: S.by() || x.by }, this.now()) : x))
       })
-      if (this.alive) this.set({ sharedTpls: l })
+      if (this.alive) {
+        this.set({ sharedTpls: l })
+        // prosjektet er nå selve den nye versjonen
+        const ne = l.find((x) => x.id === sf.id)
+        if (ne && this.s.doc && this.s.doc.id === cur.id) {
+          this.set({ doc: { ...this.s.doc, from: originOf(ne) } })
+          this.queueSave()
+        }
+      }
       this.flash('Malen er oppdatert for menigheten.')
     } catch (x) {
       this.flash((x as Error)?.message === 'missing' ? 'Malen finnes ikke lenger hos menigheten (den kan være slettet).' : 'Malen kunne ikke oppdateres. Prøv igjen.')
@@ -758,6 +777,28 @@ export class PhotoController {
     } catch {
       this.flash('Malen kunne ikke slettes. Prøv igjen.')
     }
+  }
+
+  /** «Ny versjon finnes» (L6): den delte malen kopien kom fra, når den har en nyere versjon som ikke er skjult. */
+  newerOf(p: Pick<PdEntry, 'id' | 'from'>): SharedPd | null {
+    return newerFor(p.from, this.s.sharedTpls, this.s.keptVer[p.id])
+  }
+
+  /** «Behold»: kopien beholdes som den er, og meldingen skjules for denne versjonen. */
+  keepVersion(p: Pick<PdEntry, 'id' | 'from'>): void {
+    const e = this.newerOf(p)
+    if (!e) return
+    const keptVer = { ...this.s.keptVer, [p.id]: e.ver ?? 1 }
+    this.d.storage.set('photodesign.keptver', JSON.stringify(keptVer))
+    this.set({ keptVer })
+  }
+
+  /** «Oppdater»: ny kopi fra den nye versjonen. Den gamle kopien beholdes uendret (meldingen skjules på den). */
+  async updateCopy(p: Pick<PdEntry, 'id' | 'from'>): Promise<void> {
+    const e = this.newerOf(p)
+    if (!e) return
+    this.keepVersion(p)
+    await this.useSharedTpl(e)
   }
 
   async saveTpl(): Promise<void> {
