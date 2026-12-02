@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { dock } from './dock'
 
 /**
  * Malbølge 2 (tools/maler/bolge2-maler.mjs): høytider, kirkeåret, kirkelige handlinger og menighetsliv. De nye
@@ -22,7 +23,9 @@ test('Photo: anledningskategoriene er faner, og søk på høytiden finner malene
   await lib.locator('[data-tpl-search]').fill('Langfredag')
   await lib.locator('[data-tpl-item="P2-17"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
-  await expect(page.getByText('Langfredag').first()).toBeVisible()
+  // laglisten (på mobil i en egen fane i dokken)
+  await dock(page, 'layers')
+  await expect(page.locator('[data-layer]').filter({ hasText: /Langfredag/i }).first()).toBeVisible()
 })
 
 test('Thumbnail: anledningskategoriene er faner, og søk på høytiden finner malene', async ({ page }, info) => {
