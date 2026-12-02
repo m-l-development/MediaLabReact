@@ -1,7 +1,10 @@
 // Gjør de 100 Photo Design-malene i originalmaterialet om til maler i appen (docs/maler-og-fonter.md, fase 5).
 //
 //   1. Start utviklingsserveren uten backend:  ML_TEST_NO_BACKEND=1 npx vite --port 5181 --strictPort   (i web/)
-//   2. node tools/maler/convert-photos.mjs [--cmp <mappe>] [NUMMER …]                                  (i web/)
+//   2. node tools/maler/convert-photos.mjs [--cmp <mappe>] [--src=<navn>] [--merge] [NUMMER …]        (i web/)
+//
+// --src=p1: leser tools/maler/p1-originaler.html (en malbølge, se bolge1-maler.mjs) i stedet for originalmaterialet.
+// --merge: malene som konverteres, flettes inn i photos.json (samme nummer erstattes); de andre malene står urørt.
 //
 // Leser tools/maler/photo-originaler.html og docs/maler-katalog.json, skriver
 // src/features/photo-design/engine/templates/photos.json. Med --cmp sammenlignes hver mal piksel for piksel med
@@ -21,6 +24,8 @@ const args = process.argv.slice(2)
 const ci = args.indexOf('--cmp')
 const cmpDir = ci >= 0 ? args[ci + 1] : null
 const only = args.filter((a, i) => !a.startsWith('--') && (ci < 0 || i !== ci + 1))
+const SRC = (args.find((a) => a.startsWith('--src=')) ?? '--src=photo').slice(6)
+const MERGE = args.includes('--merge')
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
@@ -28,7 +33,7 @@ const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) })
 for (let i = 0; ; i++) {
-  await page.goto(`${BASE}/app/tools/maler/photo-originaler.html`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE}/app/tools/maler/${SRC}-originaler.html`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(1500)
   if (await page.evaluate(() => !!document.querySelector('.tpl')).catch(() => false)) break
   if (i > 4) throw new Error('originalene kunne ikke lastes')
@@ -118,9 +123,17 @@ for (const num of nums) {
   }
 }
 await browser.close()
-if (!only.length) {
+const round = (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
+if (MERGE) {
+  // de andre malene skrives ut igjen uendret (tallene er allerede avrundet, og avrundingen endrer dem ikke)
+  const have = JSON.parse(fs.readFileSync(OUT, 'utf8'))
+  const ids = new Set(out.map((t) => t.id))
+  const all = [...have.filter((t) => !ids.has(t.id)), ...out]
+  fs.writeFileSync(OUT, JSON.stringify(all, round) + '\n')
+  console.log(`${out.length} maler flettet inn → ${all.length} i ${path.relative(WEB, OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`)
+} else if (!only.length) {
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
-  fs.writeFileSync(OUT, JSON.stringify(out, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) + '\n')
+  fs.writeFileSync(OUT, JSON.stringify(out, round) + '\n')
   console.log(`${out.length} maler → ${path.relative(WEB, OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`)
 }
 if (rows.length) {

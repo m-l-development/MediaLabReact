@@ -23,6 +23,13 @@ export const FORMATS: readonly Format[] = [
   { k: 'sq', l: 'Instagram 1:1', w: 1080, h: 1080 }, { k: 'p45', l: 'Instagram 4:5', w: 1080, h: 1350 }, { k: 'story', l: 'Story 9:16', w: 1080, h: 1920 },
   { k: 'wide', l: '16:9', w: 1920, h: 1080 }, { k: 'a4', l: 'A4 plakat', w: 2480, h: 3508, mm: [210, 297] },
   { k: 'a3', l: 'A3 plakat', w: 3508, h: 4961, mm: [297, 420] }, { k: 'card', l: 'Visittkort', w: 1004, h: 650, mm: [85, 55] },
+  // L5 (plan-videreutvikling-2026-12, punkt 9). Formater med samme størrelse som et eldre (TikTok = Story, Presentasjon og
+  // Kirkeskjerm = 16:9, de tre A5-formatene) står etter det, så oppslag på størrelse (w × h) gir det eldre formatet.
+  { k: 'ytbanner', l: 'YouTube kanalbanner', w: 2560, h: 1440 }, { k: 'tiktok', l: 'TikTok', w: 1080, h: 1920 },
+  { k: 'pres', l: 'Presentasjon 16:9', w: 1920, h: 1080 }, { k: 'screen', l: 'Kirkeskjerm', w: 1920, h: 1080 }, { k: 'screen4k', l: 'Kirkeskjerm 4K', w: 3840, h: 2160 },
+  { k: 'newsletter', l: 'Nyhetsbrev', w: 1200, h: 628 }, { k: 'fbevent', l: 'Facebook-arrangement', w: 1920, h: 1005 },
+  { k: 'diploma', l: 'Diplom A4 liggende', w: 3508, h: 2480, mm: [297, 210] }, { k: 'inv-a5', l: 'Invitasjon A5', w: 1748, h: 2480, mm: [148, 210] },
+  { k: 'flyer-a5', l: 'Flygeblad A5', w: 1748, h: 2480, mm: [148, 210] }, { k: 'prog-a5', l: 'Gudstjenesteprogram A5', w: 1748, h: 2480, mm: [148, 210] },
 ]
 export const DPI = 300
 export const BLEED_MM = 3
