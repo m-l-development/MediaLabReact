@@ -19,6 +19,7 @@ import { canJoinAnother, Cancelled, fill, mainRole, memberActions, nameError, ro
 import { trAdmin } from './texts'
 import { actionName, errText, fmt, fmtDate, go, href, norm, ROLE, useHashRoute, useLogos } from './lib'
 import { Avatar, Badge, Btn, Card, Dialog, Drawer, Empty, Field, List, RoleBadge, Search, Select, StatusBadge } from './ui'
+import { DesignerBadge, DesignerToggle } from './Designer'
 import './admin.css'
 
 declare const __CH_DEV_SITE__: string | null
@@ -42,7 +43,7 @@ function makeAct(say: (text: string, ok?: boolean, err?: unknown) => void, setPe
     }
   }
 }
-const EMPTY: AdminData = { churches: [], users: [], memberships: [], roles: [], invites: [], status: null, pendingSubs: 0, loaded: false }
+const EMPTY: AdminData = { churches: [], users: [], memberships: [], roles: [], perms: [], invites: [], status: null, pendingSubs: 0, loaded: false }
 
 /**
  * ConnectHub Admin (ADM-*), portert fra media-lab/src/pages/connecthub-admin/AdminPage.jsx: ramme, navigasjon, Oversikt,
@@ -81,12 +82,14 @@ export function AdminPage({ me, testRole, sections }: { me: Me; testRole: string
   const adminKey = adminOf.join(',')
   const churchKey = me.churches.map((c) => c.id).join(',')
   const reload = async () => {
-    const [churches, users, memberships, roles, invites, status, subs] = await Promise.all([
+    const [churches, users, memberships, roles, invites, status, subs, perms] = await Promise.all([
       admin.churches(), admin.users(), admin.allMemberships(), admin.allRoles(), admin.invitations(null),
       staff ? admin.systemStatus().catch(() => null) : null,
       staff ? collabSvc.subscriptions.requests(null).catch(() => []) : [],
+      // Designer-tillatelsene (finnes ikke før migreringen er kjørt: da ingen)
+      admin.churchPermissions(null).catch(() => []),
     ])
-    let v = { churches, users, memberships, roles, invites }
+    let v = { churches, users, memberships, roles, invites, perms }
     // Testrolle (bare utvikling): grensesnittet viser bare det rollen ville sett. Serveren og RLS er uendret.
     if (testRole && !staff) {
       const mine = (adminKey || churchKey).split(',').filter(Boolean)
@@ -97,6 +100,7 @@ export function AdminPage({ me, testRole, sections }: { me: Me; testRole: string
         churches: churches.filter((c) => inScope(c.id)), memberships: ms, users: users.filter((u) => people.has(u.id)),
         roles: roles.filter((r) => people.has(r.user_id) && (!r.church_id || inScope(r.church_id)) && (adminKey || r.user_id === me.id)),
         invites: adminKey ? invites.filter((i) => inScope(i.church_id)) : [],
+        perms: perms.filter((p) => inScope(p.church_id) && (adminKey || p.user_id === me.id)),
       }
     }
     setD({ ...v, status, pendingSubs: subs.filter((s) => s.status === 'pending').length, loaded: true })
@@ -360,7 +364,7 @@ function UsersView({ selected }: { selected?: string | undefined }) {
         empty="Ingen brukere passer med søket." onRow={(r) => go('brukere', r.key)}
         rows={list.map((u) => ({ key: u.id, cells: [
           <div key="p" className="ch-who"><Avatar name={u.full_name || u.email} /><div><b>{u.full_name || u.email}</b><span>{isInternalKey(u.email) ? t('Menighetsbruker (felleskonto) – logger inn med brukernavn') : u.email}</span></div></div>,
-          <div key="r" className="ch-row">{rolesOf(u.id).length ? rolesOf(u.id).map((r) => <RoleBadge key={r.id} r={r.role} />) : <span className="ch-muted">{t('Bruker')}</span>}</div>,
+          <div key="r" className="ch-row">{rolesOf(u.id).length ? rolesOf(u.id).map((r) => <RoleBadge key={r.id} r={r.role} />) : <span className="ch-muted">{t('Bruker')}</span>}{memsOf(u.id).map((m) => <DesignerBadge key={'d' + m.church_id} churchId={m.church_id} userId={u.id} />)}</div>,
           <span key="m" className="ch-muted">{memsOf(u.id).map((m) => churchName(m.church_id) + (m.status !== 'active' ? ' (' + t('deaktivert') + ')' : '')).join(', ') || t('Ingen aktiv menighet')}</span>,
           <div key="s" className="ch-end"><StatusBadge s={u.status} /></div>] }))} />
       {selected && <UserDetail id={selected} onClose={() => go('brukere')} />}
@@ -444,8 +448,9 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
               const a: MemberTarget = { userId: u.id, churchId: m.church_id, name: nm, church: churchName(m.church_id), isAdmin: !!adm, roleId: adm?.id ?? null }
               return { key: m.church_id, cells: [
                 <div key="c"><a href={href('menigheter', m.church_id)}><b>{churchName(m.church_id)}</b></a><div className="ch-muted">{t('Medlem siden')} {fmtDate(m.created_at)}</div></div>,
-                <div key="s" className="ch-row"><StatusBadge s={m.status} />{adm && <RoleBadge r="church_admin" />}</div>,
+                <div key="s" className="ch-row"><StatusBadge s={m.status} />{adm && <RoleBadge r="church_admin" />}<DesignerBadge churchId={m.church_id} userId={u.id} /></div>,
                 <div key="a" className="ch-end" data-ch-memberactions="">
+                  {!adm && <DesignerToggle churchId={m.church_id} userId={u.id} email={u.email} active={m.status === 'active'} />}
                   {!self && staff && m.status === 'active' && !adm && <Btn small onClick={run(() => admin.assignRole(u.id, 'church_admin', m.church_id, 'Admin-siden'), 'Brukeren er nå admin.')}>{t('Gjør til admin')}</Btn>}
                   {!self && staff && adm && <Btn small onClick={runMsg(() => actions.revokeAdmin(a))}>{t('Fjern admin-rollen')}</Btn>}
                   {!self && canManage(m.church_id) && (m.status === 'active'

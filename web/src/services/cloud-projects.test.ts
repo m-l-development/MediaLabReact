@@ -119,4 +119,18 @@ describe('Skyprosjekter (cloud_projects)', () => {
     const { data } = fake({ cloud_project_get: () => proj(), cloud_project_version_get: () => ({ ...vmeta(), project_id: 'p2', doc: {} }) })
     await expect(createCloudProjectsService(data as never).restore('p1', 'v1')).rejects.toMatchObject({ code: 'not_found' })
   })
+  it('kvotene (CH054–CH056) blir nøytrale koder med norske meldinger, og forbruket hentes fra databasen', async () => {
+    expect(['CH054', 'CH055', 'CH056'].map(fromSqlState)).toEqual(['cloud_quota_user', 'cloud_quota_church', 'cloud_quota_total'])
+    expect(cloudErrorMessage(new ServiceError('cloud_quota_user'))).toMatch(/25 MB/)
+    expect(cloudErrorMessage(new ServiceError('cloud_quota_church'))).toMatch(/100 MB/)
+    expect(cloudErrorMessage(new ServiceError('cloud_quota_total'))).toMatch(/full/)
+    const usage = { user_bytes: 800, user_limit: 26214400, church_bytes: 1000, church_limit: 104857600 }
+    const { data, rpc } = fake({ cloud_project_usage: () => usage, cloud_project_version_save: () => ({ id: null, version: null, kind: null, created: false, quota: true }) })
+    const s = createCloudProjectsService(data as never)
+    expect(await s.usage('c1')).toEqual(usage)
+    expect(rpc).toHaveBeenCalledWith('cloud_project_usage', { p_church: 'c1' })
+    await s.usage()
+    expect(rpc).toHaveBeenLastCalledWith('cloud_project_usage', { p_church: null })
+    expect(await s.saveVersion('p1', 'auto')).toMatchObject({ created: false, quota: true })
+  })
 })

@@ -29,7 +29,7 @@ describe('Merkevareprofil i Admin', () => {
 
   it('Medlem: ser profilen (fanen finnes), men kan ikke redigere', async () => {
     setupAdmin(USR, { hash: '#/menigheter/c1/merkevare', sections, rpc: (fn) => (fn === 'church_settings_get' ? { data: { v: 1, logo: LOGO, colors: { primary: '#aa0000', secondary: '#00aa00', accent: '#0000aa', dark: '#000000', light: '#ffffff' }, fonts: { heading: null, body: null }, guide: 'Profilguide her' }, version: 2, can_admin: false } : undefined) })
-    expect(await screen.findByText('Merkevareprofilen redigeres av menighetens Admin.')).toBeTruthy()
+    expect(await screen.findByText('Merkevareprofilen redigeres av menighetens Admin og Designer.')).toBeTruthy()
     expect((document.querySelector('[data-ch-brand-guide]') as HTMLTextAreaElement).value).toBe('Profilguide her')
     expect((document.querySelector('[data-ch-brand-guide]') as HTMLTextAreaElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: /Lagre profilen|Opprett profilen/ })).toBe(null)

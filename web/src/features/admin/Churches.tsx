@@ -4,6 +4,7 @@ import { downloadJson } from '../../services/account'
 import { BrandCard } from './Brand'
 import { AccessCard, NewChurchCard, TempAdminCard } from './ChurchAccess'
 import { ChurchLogo, Head } from './common'
+import { DesignerBadge, DesignerToggle } from './Designer'
 import { MemberLimitCard, MemberUsageCard } from './MemberLimit'
 import { FilesView } from './Folders'
 import { useAdmin } from './context'
@@ -132,9 +133,10 @@ function MembersView({ church }: { church: Church }) {
           const a: MemberTarget = { userId: m.user_id, churchId: id, name, church: church.name, isAdmin: !!adm, roleId: adm?.id ?? null }
           return { key: m.user_id, cells: [
             <div key="w" className="ch-who"><Avatar name={u ? u.full_name || u.email : '?'} /><div><b>{name}</b><span>{u ? u.email : ''}</span></div></div>,
-            <div key="s" className="ch-row"><StatusBadge s={m.status} />{adm && <RoleBadge r="church_admin" />}{adm?.extra_admin && <Badge>{t('ekstra')}</Badge>}{u && u.status !== 'active' && <Badge tone="bad">{t('Konto deaktivert')}</Badge>}</div>,
+            <div key="s" className="ch-row"><StatusBadge s={m.status} />{adm && <RoleBadge r="church_admin" />}<DesignerBadge churchId={id} userId={m.user_id} />{adm?.extra_admin && <Badge>{t('ekstra')}</Badge>}{u && u.status !== 'active' && <Badge tone="bad">{t('Konto deaktivert')}</Badge>}</div>,
             m.user_id === me.id ? <span key="x" className="ch-muted">{t('Deg')}</span> : m.status === 'removed' ? <span key="x" className="ch-muted">{t('Fjernet')} {fmtDate(m.updated_at)}</span> : (
               <div key="x" className="ch-end" data-ch-memberactions="">
+                {!adm && <DesignerToggle churchId={id} userId={m.user_id} email={u?.email} active={m.status === 'active'} />}
                 {staff && m.status === 'active' && !adm && <Btn small onClick={run(() => admin.assignRole(m.user_id, 'church_admin', id, 'Admin-siden'), 'Brukeren er nå admin.')}>{t('Gjør til admin')}</Btn>}
                 {staff && adm && <Btn small onClick={runMsg(() => actions.revokeAdmin(a))}>{t('Fjern admin-rollen')}</Btn>}
                 {manage && (m.status === 'active'

@@ -9,6 +9,10 @@ import { ServiceError } from './errors'
  * medlem). Lagring skjer med versjonsnummer – lagring mot en eldre versjon gir `project_conflict` (CH050), så en eldre
  * kopi aldri overskriver en nyere. Andre koder: `project_too_large` (CH051), `project_limit` (CH052, 200 per bruker),
  * `version_limit` (CH053, 50 navngitte versjoner). Automatiske versjoner: høyst én per 10 minutter, de 20 nyeste beholdes.
+ *
+ * Kvoter (summen av octet_length(doc::text) i prosjekter og versjoner; bildene er referanser og teller ikke):
+ * `cloud_quota_user` (CH054, 25 MB per bruker), `cloud_quota_church` (CH055, 100 MB delt per menighet) og
+ * `cloud_quota_total` (CH056, 200 MB for alle). En automatisk versjon over grensen hoppes over (`quota: true`).
  */
 export type CloudTool = 'photo-design' | 'thumbnail-studio' | 'campaign-studio'
 export type CloudVersionKind = 'auto' | 'manual'
@@ -59,7 +63,9 @@ export interface CloudSaveInput<TDoc = unknown> {
   churchId?: string | null
 }
 export interface CloudSaveResult { id: string; version: number; updated_at: string }
-export interface CloudVersionSaveResult { id: string; version: number; kind: CloudVersionKind; created: boolean }
+export interface CloudVersionSaveResult { id: string | null; version: number | null; kind: CloudVersionKind | null; created: boolean; /** Automatisk versjon hoppet over fordi kvoten er nådd. */ quota?: boolean }
+/** Forbruk og grenser i byte (church_* er null uten menighet). */
+export interface CloudUsage { user_bytes: number; user_limit: number; church_bytes: number | null; church_limit: number | null }
 
 export interface CloudProjectsService {
   available(): boolean
@@ -76,6 +82,8 @@ export interface CloudProjectsService {
   /** Øyeblikksbilde av det som er lagret nå. `created: false` når en automatisk versjon ikke trengtes. */
   saveVersion(id: string, kind: CloudVersionKind, name?: string | null): Promise<CloudVersionSaveResult>
   getVersion<TDoc = unknown>(versionId: string): Promise<CloudVersion<TDoc> | null>
+  /** Brukerens forbruk og grense (og menighetens delte prosjekter når churchId er gitt). */
+  usage(churchId?: string | null): Promise<CloudUsage>
   /**
    * Gjenoppretter en versjon som ny versjon av prosjektet (ingenting slettes). Er nåværende innhold ikke allerede en
    * versjon, tas det først vare på som navngitt versjon «Før gjenoppretting» (eller automatisk hvis 50-grensen er nådd).
@@ -93,6 +101,9 @@ const MESSAGES: Record<string, string> = {
   project_too_large: 'Prosjektet er for stort til å lagres i skyen (over 2 MB). Lagre det lokalt i stedet.',
   project_limit: 'Du har nådd grensen på 200 skyprosjekter. Slett noen før du lagrer flere.',
   version_limit: 'Prosjektet har allerede 50 navngitte versjoner.',
+  cloud_quota_user: 'Skyprosjektene dine har nådd grensen på 25 MB. Slett gamle prosjekter eller navngitte versjoner, eller lagre lokalt.',
+  cloud_quota_church: 'Menighetens delte skyprosjekter har nådd grensen på 100 MB. Trekk tilbake delingen av gamle prosjekter, eller lagre lokalt.',
+  cloud_quota_total: 'Skylagringen for prosjekter er full. Lagre lokalt, og si fra til Admin.',
   forbidden: 'Du har ikke tilgang til prosjektet.',
   unavailable: 'Skylagring er ikke tilgjengelig.',
   timeout: 'Skylagringen svarer ikke. Prøv igjen.',
@@ -138,6 +149,7 @@ export function createCloudProjectsService(data: DataAdapter | null): CloudProje
     saveVersion: (id, kind, name) =>
       db().rpc<CloudVersionSaveResult>('cloud_project_version_save', { p_id: id, p_kind: kind, p_name: name?.trim().slice(0, 120) || null }),
     getVersion: <TDoc>(versionId: string) => orNull(db().rpc<CloudVersion<TDoc>>('cloud_project_version_get', { p_vid: versionId })),
+    usage: (churchId) => db().rpc<CloudUsage>('cloud_project_usage', { p_church: churchId ?? null }),
     restore: async (id, versionId) => {
       const [cur, v] = await Promise.all([svc.get(id), svc.getVersion(versionId)])
       if (!cur || !v || v.project_id !== id) throw new ServiceError('not_found')
