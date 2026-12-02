@@ -17,6 +17,22 @@ export type EventKey = (typeof EVENT_KEYS)[number]
 export interface EventInfo { title: string; date: string; time: string; place: string; desc: string; contact: string }
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
+/** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter) */ text?: string }
+
+/**
+ * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
+ * layouten laget til plassnøkler (`rolle:nummer`), `base` husker temaets verdier for dem. Sider uten dette (eldre
+ * kampanjer) virker som før; plassene utledes da ved behov fra innholdet.
+ */
+export interface PageLayout {
+  themeId: string | null
+  layoutId: string | null
+  source: 'theme' | 'template' | 'blank' | 'copy'
+  slots: Record<string, string>
+  base: Record<string, SlotBase>
+}
+
 export interface Page {
   id: string
   name: string
@@ -25,9 +41,15 @@ export interface Page {
   binds: Record<string, EventKey>
   /** lag-ID → teksten som sist ble satt inn fra feltet */
   applied: Record<string, string>
+  /** Gruppen siden står i (mangler = første gruppe). */
+  groupId?: string
+  layout?: PageLayout | null
 }
 
-export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo }
+/** En gruppe sider med felles tema (eller uten tema). Rekkefølgen på gruppene er rekkefølgen i oversikten. */
+export interface Group { id: string; name: string; themeId: string | null; format?: string | null }
+
+export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[] }
 
 export interface Campaign {
   v: 1
@@ -36,11 +58,33 @@ export interface Campaign {
   folder: string | null
   cat: string | null
   event: EventInfo
+  /** Gruppene i rekkefølge (minst én). */
+  groups: Group[]
   pages: Page[]
   versions: Version[]
   rev: number
   created: number
   updated: number
+}
+
+/** Gruppen eldre kampanjer får (alle sidene, uten tema). Fast ID, så valideringen gir samme resultat hver gang. */
+export const DEFAULT_GROUP_ID = 'g0'
+export const defaultGroup = (): Group => ({ id: DEFAULT_GROUP_ID, name: 'Sider', themeId: null })
+
+export const groupOf = (c: Pick<Campaign, 'groups'>, p: Pick<Page, 'groupId'>): Group => c.groups.find((g) => g.id === p.groupId) ?? (c.groups[0] as Group)
+
+/**
+ * Sidene i gruppenes rekkefølge (stabil innen gruppen), og hver side med en gyldig gruppe. Brukes etter hver endring,
+ * så nummereringen i oversikten, eksporten og rekkefølgen alltid stemmer overens.
+ */
+export function normalizeOrder<T extends Pick<Campaign, 'groups' | 'pages'>>(c: T): T {
+  const groups = c.groups.length ? c.groups : [defaultGroup()]
+  const ids = new Set(groups.map((g) => g.id))
+  const first = (groups[0] as Group).id
+  const pages = c.pages.map((p) => (p.groupId && ids.has(p.groupId) ? p : { ...p, groupId: first }))
+  const ix = new Map(groups.map((g, i) => [g.id, i]))
+  const sorted = pages.map((p, i) => ({ p, i })).sort((a, b) => (ix.get(a.p.groupId as string) ?? 0) - (ix.get(b.p.groupId as string) ?? 0) || a.i - b.i).map((x) => x.p)
+  return { ...c, groups, pages: sorted }
 }
 
 export const MAX_AUTO = 10
@@ -54,11 +98,11 @@ export function eventValue(e: EventInfo, k: EventKey): string {
 }
 
 export function newCampaign(name: string, now = Date.now()): Campaign {
-  return { v: 1, id: uid('c'), name: name.trim().slice(0, 120) || 'Ny kampanje', folder: null, cat: null, event: { ...EMPTY_EVENT }, pages: [], versions: [], rev: 0, created: now, updated: now }
+  return { v: 1, id: uid('c'), name: name.trim().slice(0, 120) || 'Ny kampanje', folder: null, cat: null, event: { ...EMPTY_EVENT }, groups: [defaultGroup()], pages: [], versions: [], rev: 0, created: now, updated: now }
 }
 
-export function newPage(doc: PdDoc, name?: string): Page {
-  return { id: uid('s'), name: (name ?? doc.name ?? 'Side').slice(0, 80), stored: { doc, masks: {}, thumb: '', tpl: null }, binds: {}, applied: {} }
+export function newPage(doc: PdDoc, name?: string, extra: { groupId?: string; layout?: PageLayout | null } = {}): Page {
+  return { id: uid('s'), name: (name ?? doc.name ?? 'Side').slice(0, 80), stored: { doc, masks: {}, thumb: '', tpl: null }, binds: {}, applied: {}, ...(extra.groupId ? { groupId: extra.groupId } : {}), ...(extra.layout ? { layout: extra.layout } : {}) }
 }
 
 /** Kopi med ny side- og dokument-ID (lagene beholder ID-ene, så koblingene til feltene følger med). */
@@ -159,7 +203,7 @@ export function fillPage(p: Page, e: EventInfo): Page {
 
 /** Ny versjon av sidene og informasjonen (uten skisser: de lages på nytt ved åpning). Eldste automatiske kastes over taket. */
 export function addVersion(c: Campaign, kind: 'auto' | 'manual', name: string | null, now = Date.now()): Campaign {
-  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })) }
+  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })) }
   const all = [...c.versions, v]
   const autos = all.filter((x) => x.kind === 'auto')
   const manual = all.filter((x) => x.kind === 'manual')
@@ -172,7 +216,7 @@ export function restoreVersion(c: Campaign, id: string, now = Date.now()): Campa
   const v = c.versions.find((x) => x.id === id)
   if (!v) return c
   const before = addVersion(c, 'auto', 'Før gjenoppretting', now)
-  return { ...before, event: { ...v.event }, pages: structuredClone(v.pages) }
+  return normalizeOrder({ ...before, event: { ...v.event }, groups: v.groups?.length ? structuredClone(v.groups) : before.groups, pages: structuredClone(v.pages) })
 }
 
 // ---------- lagring ----------
@@ -193,7 +237,43 @@ function cleanPage(x: unknown): Page | null {
   if (isRec(x.binds)) for (const [k, v] of Object.entries(x.binds)) if ((EVENT_KEYS as readonly string[]).includes(String(v))) binds[k] = v as EventKey
   const applied: Record<string, string> = {}
   if (isRec(x.applied)) for (const [k, v] of Object.entries(x.applied)) if (typeof v === 'string') applied[k] = v.slice(0, 2000)
-  return { id: x.id.slice(0, 40), name: str(x.name, 80) || 'Side', stored: st.value, binds, applied }
+  const layout = cleanLayout(x.layout)
+  return { id: x.id.slice(0, 40), name: str(x.name, 80) || 'Side', stored: st.value, binds, applied, ...(typeof x.groupId === 'string' && x.groupId ? { groupId: x.groupId.slice(0, 40) } : {}), ...(layout ? { layout } : {}) }
+}
+
+const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
+
+function cleanLayout(x: unknown): PageLayout | null {
+  if (!isRec(x)) return null
+  const id = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 60) : null)
+  const source = (['theme', 'template', 'blank', 'copy'] as const).find((k) => k === x.source) ?? 'blank'
+  const slots: Record<string, string> = {}
+  if (isRec(x.slots)) for (const [k, v] of Object.entries(x.slots).slice(0, 400)) if (typeof v === 'string') slots[k.slice(0, 40)] = v.slice(0, 40)
+  const base: Record<string, SlotBase> = {}
+  if (isRec(x.base)) {
+    for (const [k, v] of Object.entries(x.base).slice(0, 400)) {
+      if (!isRec(v)) continue
+      const b: SlotBase = { font: typeof v.font === 'string' ? v.font.slice(0, 80) : null, color: typeof v.color === 'string' ? v.color.slice(0, 40) : null, size: num(v.size) ?? 0, weight: num(v.weight) ?? 0 }
+      const bx = num(v.x)
+      const by = num(v.y)
+      if (bx != null) b.x = bx
+      if (by != null) b.y = by
+      if (typeof v.text === 'string') b.text = v.text.slice(0, 400)
+      base[k.slice(0, 40)] = b
+    }
+  }
+  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base }
+}
+
+function cleanGroups(x: unknown): Group[] {
+  if (!Array.isArray(x)) return []
+  const seen = new Set<string>()
+  return x.flatMap((g): Group[] => {
+    if (!isRec(g) || typeof g.id !== 'string' || !g.id || seen.has(g.id)) return []
+    seen.add(g.id)
+    const fmt = typeof g.format === 'string' && FORMATS.some((f) => f.k === g.format) ? g.format : null
+    return [{ id: g.id.slice(0, 40), name: str(g.name, 80) || 'Gruppe', themeId: typeof g.themeId === 'string' && g.themeId ? g.themeId.slice(0, 60) : null, ...(fmt ? { format: fmt } : {}) }]
+  }).slice(0, 30)
 }
 
 export function validateCampaign(input: unknown): Validation<Campaign> {
@@ -202,16 +282,17 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
   const versions: Version[] = Array.isArray(input.versions)
     ? input.versions.flatMap((v): Version[] => {
         if (!isRec(v) || typeof v.id !== 'string' || !Array.isArray(v.pages)) return []
-        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p) }]
+        const groups = cleanGroups(v.groups)
+        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}) }]
       })
     : []
-  return {
-    ok: true,
-    value: {
-      v: 1, id: input.id.slice(0, 40), name: str(input.name, 120) || 'Kampanje', folder: str(input.folder, 60) || null, cat: str(input.cat, 60) || null,
-      event: cleanEvent(input.event), pages, versions, rev: Number(input.rev) || 0, created: Number(input.created) || 0, updated: Number(input.updated) || 0,
-    },
-  }
+  // eldre kampanjer (uten grupper): én gruppe uten tema med alle sidene
+  const groups = cleanGroups(input.groups)
+  const value: Campaign = normalizeOrder({
+    v: 1, id: input.id.slice(0, 40), name: str(input.name, 120) || 'Kampanje', folder: str(input.folder, 60) || null, cat: str(input.cat, 60) || null,
+    event: cleanEvent(input.event), groups: groups.length ? groups : [defaultGroup()], pages, versions, rev: Number(input.rev) || 0, created: Number(input.created) || 0, updated: Number(input.updated) || 0,
+  })
+  return { ok: true, value }
 }
 
 export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
