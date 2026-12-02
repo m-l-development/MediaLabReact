@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DEFAULT_QUOTA_MB, type Church } from '../../services/admin'
 import { downloadJson } from '../../services/account'
+import { BrandCard } from './Brand'
 import { AccessCard, NewChurchCard, TempAdminCard } from './ChurchAccess'
 import { ChurchLogo, Head } from './common'
 import { MemberLimitCard, MemberUsageCard } from './MemberLimit'
@@ -71,23 +72,26 @@ export function ChurchesView() {
   )
 }
 
-const CTABS = [['medlemmer', 'Medlemmer'], ['invitasjoner', 'Invitasjoner'], ['filer', 'Filer'], ['abonnement', 'Abonnement'], ['innstillinger', 'Innstillinger']] as const
+const CTABS = [['medlemmer', 'Medlemmer'], ['invitasjoner', 'Invitasjoner'], ['filer', 'Filer'], ['abonnement', 'Abonnement'], ['innstillinger', 'Innstillinger'], ['merkevare', 'Merkevareprofil']] as const
 export function ChurchDetail({ id, tab: tab0 }: { id: string; tab?: string | undefined }) {
-  const { d, canManage, t } = useAdmin()
+  const { d, canManage, me, t } = useAdmin()
   const c = d.churches.find((x) => x.id === id)
   if (!d.loaded) return null
   if (!c) return <><Head title="Menighet" crumb={<a href={href('menigheter')}>← {t('Menigheter')}</a>} /><Card><Empty>{t('Fant ikke menigheten, eller du har ikke tilgang.')}</Empty></Card></>
+  // merkevareprofilen leses via church_settings_get, som krever medlemskap
+  const member = me.churches.some((x) => x.id === id)
   const tab = tab0 || (canManage(id) ? 'medlemmer' : 'filer')
   const n = d.memberships.filter((m) => m.church_id === id && m.status === 'active').length
   return (
     <>
       <Head title={c.name} crumb={<a href={href('menigheter')}>← {t('Menigheter')}</a>} sub={canManage(id) ? n + ' ' + t('aktive medlemmer') : t('Du er medlem')} right={<StatusBadge s={c.status} />} />
-      <nav className="ch-tabs">{CTABS.filter(([k]) => canManage(id) || k === 'filer').map(([k, l]) => <a key={k} href={href('menigheter', id, k)} className={tab === k ? 'on' : ''}>{t(l)}</a>)}</nav>
+      <nav className="ch-tabs">{CTABS.filter(([k]) => canManage(id) || k === 'filer' || (k === 'merkevare' && member)).map(([k, l]) => <a key={k} href={href('menigheter', id, k)} className={tab === k ? 'on' : ''}>{t(l)}</a>)}</nav>
       {tab === 'medlemmer' && canManage(id) && <MembersView church={c} />}
       {tab === 'invitasjoner' && canManage(id) && <InvitesView churchId={id} embedded />}
       {tab === 'filer' && <FilesView key={id} churchId={id} />}
       {tab === 'abonnement' && canManage(id) && <SubsView churchId={id} />}
       {tab === 'innstillinger' && <ChurchSettings church={c} />}
+      {tab === 'merkevare' && (member || canManage(id)) && <BrandCard church={c} />}
     </>
   )
 }

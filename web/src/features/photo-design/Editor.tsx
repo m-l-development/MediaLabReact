@@ -15,6 +15,9 @@ import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import * as FX from '../../shared/fx/fx'
 import { ColorBar } from './Colors'
+import { useServices } from '../../app/services'
+import { brandLogoId, brandTextFont } from '../../domain/brand'
+import { useBrandProfile } from '../brand/useBrandProfile'
 import { PAL, type Interaction, type PhotoController, type PState, type Pt } from './controller'
 import { isEdited } from './engine/batch'
 import { BLEED, dims, LOOKS, SHAPES, type PdDoc, type PdLayer } from './engine/model'
@@ -390,6 +393,17 @@ function BatchStrip({ c, S, tx }: EditorProps) {
 
 /** «Legg til»: elementer i fire grupper (Innhold, Former og grafikk, Lys og effekter, Medier) – ingen duplikater. */
 function AddPanel({ c, S, tx, pickFile }: EditorProps) {
+  // menighetens merkevareprofil (L3): font for nye tekstlag og «Sett inn logo». Uten profil: som før.
+  const { files } = useServices()
+  const { profile } = useBrandProfile()
+  const brandLogo = brandLogoId(profile)
+  const insertBrandLogo = async () => {
+    if (!brandLogo) return
+    const b = await files.blob(brandLogo).catch(() => null)
+    if (!b) return c.flash('Logoen kunne ikke hentes.')
+    c.ui({ logoOpen: false })
+    await c.addBlob(b.type ? b : new Blob([b], { type: 'image/png' }), tx('Logo'), null, undefined, undefined, { logo: true })
+  }
   const group = (label: Phrase, btns: [Phrase, () => void, string, (boolean | undefined)?, Phrase?][]) => (
     <div className={s.addGroup} role="group" aria-label={tx(label)}>
       <span className={s.addHead}>{tx(label)}</span>
@@ -408,12 +422,17 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
       <span className={s.eyebrowSm}>{tx('Legg til')}</span>
       {group('Innhold', [
         ['Bilde', () => pickFile(), 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5h.01', undefined, 'Velg et bilde fra enheten'],
-        ['Tekst', () => c.addText(), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
+        ['Tekst', () => c.addText({ font: brandTextFont(profile) }), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
         ['QR-kode', () => c.addQr(), 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z', undefined, 'QR-kode til en nettside, e-post, telefon, SMS eller tekst'],
         ['Logo', () => c.ui({ logoOpen: !S.logoOpen }), 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z', S.logoOpen, 'Velg menighetens logo'],
       ])}
       {S.logoOpen && (
         <div className={s.logoBox}>
+          {brandLogo && (
+            <button type="button" className={s.pillDark} data-pd-brand-logo="" title={tx('Setter inn logoen fra menighetens merkevareprofil')} onClick={() => void insertBrandLogo()}>
+              {tx('Sett inn logo')}
+            </button>
+          )}
           <button type="button" className={s.pillDark} data-ch-felles-logo="1" onClick={() => c.openPicker('cloud', { logo: true }, 'ressurser')}>
             {tx('Fellesmappe')}
           </button>

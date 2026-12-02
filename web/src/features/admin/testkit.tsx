@@ -9,6 +9,7 @@ import { createCollabService } from '../../services/collab'
 import { createFeedbackService } from '../../services/feedback'
 import { createRequestInbox } from '../../services/requests'
 import { createMailService } from '../../services/mail'
+import { createChurchSettings } from '../../services/shared-setup'
 import { AdminPage } from './AdminPage'
 import AdminRoute from './AdminRoute'
 
@@ -80,6 +81,7 @@ export function setupAdmin(me: Me, opts: { hash?: string; tables?: Record<string
     files,
     feedback: createFeedbackService(data as unknown as DataAdapter),
     mail: createMailService(data as unknown as DataAdapter, async () => 'tok', server as never),
+    churchSettings: createChurchSettings(data as unknown as DataAdapter),
     requestInbox: createRequestInbox(data as unknown as DataAdapter, async () => 'tok', server as never),
   } as unknown as Services
   // uten egne seksjoner brukes de ekte (AdminRoute), som i appen

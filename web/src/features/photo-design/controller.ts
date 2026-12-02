@@ -937,11 +937,12 @@ export class PhotoController {
     this.set({ sel: L.id, multi: [], tool: 'move', tab: 'layer' })
   }
 
-  addText(): void {
+  /** Nytt tekstlag. `o.font`: standardfonten fra menighetens merkevareprofil (L3), ellers lagets vanlige font. */
+  addText(o: { font?: string | null } = {}): void {
     const d = this.s.doc
     if (!d) return
     const m = Math.min(d.w, d.h)
-    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff') })
+    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
