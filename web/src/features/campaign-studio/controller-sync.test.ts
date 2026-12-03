@@ -185,6 +185,11 @@ describe('Campaign Studio: to faner (F-07)', () => {
     b.t2.renamePage(b.t2.s.cur!.pages[0]!.id, 'Reddet')
     await b.t2.flush()
     expect((await stored(b.svc, b.id)).doc.pages[0]!.name).toBe('Reddet')
+    // aldri stille: brukeren spørres om kampanjen skal beholdes eller slettes igjen
+    expect(b.t2.s.dialog).toEqual({ kind: 'deleted' })
+    await b.t2.answerDeleted(false)
+    expect(b.t2.s.view).toBe('home')
+    expect(await b.svc.list('campaign-studio')).toHaveLength(0)
   })
 
   it('omdøping fra oversikten mens kampanjen er åpen i en annen fane: begge endringene beholdes', async () => {
@@ -197,5 +202,76 @@ describe('Campaign Studio: to faner (F-07)', () => {
     expect(doc.name).toBe('Nytt navn')
     expect(doc.folder).toBe('Mappe')
     expect(doc.pages[0]!.name).toBe('Endret i fane 2')
+  })
+
+  it('Q-02: fanen forsvinner mens konfliktdialogen står (lukket/krasj, ingen dispose): ingenting tapt, tilbys ved neste åpning', async () => {
+    const { t1, t2, svc, id } = await twoTabs('none', 3)
+    const pid = t1.s.cur!.pages[1]!.id
+    t1.renamePage(pid, 'Lukk 1')
+    await t1.flush()
+    t2.renamePage(pid, 'Lukk 2')
+    await t2.flush()
+    expect(t2.s.dialog?.kind).toBe('conflict')
+    // før valget: deres sider er uendret, mine ligger i en beskyttet, uløst versjon
+    const held = (await stored(svc, id)).doc
+    expect(held.pages.map((p) => p.name)).toEqual(['Side 1', 'Lukk 1', 'Side 3'])
+    const draft = held.versions.find((v) => v.draft)
+    expect(draft?.keep).toBe(true)
+    expect(draft?.pages.map((p) => p.name)).toContain('Lukk 2')
+    // fane 2 «lukkes» uten opprydding; en ny fane åpner kampanjen
+    const t3 = new CampaignController(svc, { channel: none() })
+    await t3.open(id)
+    expect(t3.s.dialog).toMatchObject({ kind: 'draft', versionId: draft!.id, pages: 3 })
+    t3.settleDraft(draft!.id, true)
+    await t3.flush()
+    const after = (await stored(svc, id)).doc
+    expect(after.pages.map((p) => p.name)).toEqual(['Side 1', 'Lukk 1', 'Lukk 2 (min versjon)', 'Side 3'])
+    expect(after.versions.some((v) => v.draft)).toBe(false)
+    expect(after.versions.some((v) => v.id === draft!.id && v.keep)).toBe(true)
+    // neste åpning: ikke tilbudt igjen
+    await t3.close()
+    await t3.open(id)
+    expect(t3.s.dialog).toBeNull()
+  })
+
+  it('Q-02: valget i dialogen fjerner den uløste versjonen; «Behold bare som versjon» beholder den beskyttet', async () => {
+    const { t1, t2, svc, id } = await twoTabs('none', 2)
+    const pid = t1.s.cur!.pages[0]!.id
+    t1.renamePage(pid, 'A')
+    await t1.flush()
+    t2.renamePage(pid, 'B')
+    await t2.flush()
+    t2.resolveConflict('both')
+    await t2.flush()
+    expect((await stored(svc, id)).doc.versions.some((v) => v.draft || v.name === 'Uløst konflikt: mine endringer')).toBe(false)
+    // ny konflikt, fanen forsvinner, neste fane velger «Behold bare som versjon»
+    const p2 = t1.s.cur!.pages[1]!.id
+    await t1.syncRemote()
+    t1.renamePage(p2, 'C')
+    await t1.flush()
+    t2.renamePage(p2, 'D')
+    await t2.flush()
+    expect(t2.s.dialog?.kind).toBe('conflict')
+    const t3 = new CampaignController(svc, { channel: none() })
+    await t3.open(id)
+    const vid = (t3.s.dialog as { versionId: string }).versionId
+    t3.settleDraft(vid, false)
+    await t3.flush()
+    const doc = (await stored(svc, id)).doc
+    expect(doc.pages.map((p) => p.name)).not.toContain('D (min versjon)')
+    expect(doc.versions.find((v) => v.id === vid)).toMatchObject({ keep: true })
+    expect(doc.versions.find((v) => v.id === vid)?.draft).toBeUndefined()
+  })
+
+  it('Q-05: uten BroadcastChannel oppdager fokus-sjekken at kampanjen er slettet (ingen stille gjenoppretting)', async () => {
+    const { t1, t2, svc, id } = await twoTabs('none', 2)
+    await t1.close()
+    await t1.remove(id)
+    await t2.syncRemote()
+    expect(t2.s.view).toBe('home')
+    expect(t2.s.cur).toBeNull()
+    expect(t2.s.toast?.p).toBe('Kampanjen ble slettet i en annen fane.')
+    await t2.flush()
+    expect(await svc.list('campaign-studio')).toHaveLength(0)
   })
 })

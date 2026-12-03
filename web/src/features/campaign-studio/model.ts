@@ -76,7 +76,13 @@ export function themeIn(c: Pick<Campaign, 'groups'> | null | undefined, id: stri
 /** Temaet en side har (sidens egen identitet, ellers gruppens). */
 export const themeOfPage = (c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'layout'>): Theme | null => themeIn(c, p.layout?.themeId, p.layout?.theme)
 
-export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[]; thread?: Thread | null }
+export interface Version {
+  id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[]; thread?: Thread | null
+  /** Beskyttet (F-07): det som ble valgt bort i en konflikt. Teller ikke i grensene og skyves aldri ut. */
+  keep?: boolean
+  /** Uløst konflikt (F-07): mine endringer, lagret før konfliktdialogen ble vist. Tilbys ved neste åpning. */
+  draft?: boolean
+}
 
 /** Kampanjens røde tråd: hovedmalen (gruppe) og hva som er felles. Se thread.ts. */
 export interface Thread {
@@ -256,10 +262,18 @@ export function fillPage(p: Page, e: EventInfo): Page {
 export function addVersion(c: Campaign, kind: 'auto' | 'manual', name: string | null, now = Date.now()): Campaign {
   const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
   const all = [...c.versions, v]
-  const autos = all.filter((x) => x.kind === 'auto')
-  const manual = all.filter((x) => x.kind === 'manual')
+  return { ...c, versions: capVersions(all) }
+}
+
+/**
+ * Grensene for versjoner: de nyeste MAX_AUTO automatiske og MAX_MANUAL manuelle. Beskyttede versjoner (`keep`: det som
+ * ble valgt bort i en konflikt, eller en uløst konflikt) telles ikke og skyves aldri ut.
+ */
+export function capVersions(all: readonly Version[]): Version[] {
+  const autos = all.filter((x) => !x.keep && x.kind === 'auto')
+  const manual = all.filter((x) => !x.keep && x.kind === 'manual')
   const keep = new Set([...autos.slice(-MAX_AUTO), ...manual.slice(-MAX_MANUAL)].map((x) => x.id))
-  return { ...c, versions: all.filter((x) => keep.has(x.id)) }
+  return all.filter((x) => x.keep || keep.has(x.id))
 }
 
 /** Gjenoppretter en versjon: dagens tilstand lagres først som egen versjon, ingen versjoner slettes. */
@@ -382,7 +396,7 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
         if (!isRec(v) || typeof v.id !== 'string' || !Array.isArray(v.pages)) return []
         const groups = cleanGroups(v.groups)
         const th = cleanThread(v.thread)
-        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}) }]
+        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}), ...(v.keep === true ? { keep: true } : {}), ...(v.draft === true ? { draft: true } : {}) }]
       })
     : []
   // eldre kampanjer (uten grupper): én gruppe uten tema med alle sidene

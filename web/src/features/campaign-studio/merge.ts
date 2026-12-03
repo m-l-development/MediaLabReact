@@ -1,6 +1,6 @@
 import { same } from '../../shared/lib/merge3'
 import { uid } from '../photo-design/engine/model'
-import { copyPage, EVENT_KEYS, MAX_AUTO, MAX_MANUAL, MAX_PAGES, normalizeOrder, type Campaign, type EventInfo, type Group, type Page, type Version } from './model'
+import { capVersions, copyPage, EVENT_KEYS, MAX_PAGES, normalizeOrder, type Campaign, type EventInfo, type Group, type Page, type Version } from './model'
 
 /**
  * Tre-veis sammenslåing av en kampanje (F-07), samme mønster som church_settings (shared/lib/merge3.ts): `base` er
@@ -107,16 +107,54 @@ function mergeOrder(base: readonly WithId[], mine: readonly WithId[], theirs: re
 export function mergeVersions(...lists: readonly (readonly Version[])[]): Version[] {
   const byId = new Map<string, Version>()
   for (const l of lists) for (const v of l) if (!byId.has(v.id)) byId.set(v.id, v)
-  const all = [...byId.values()].sort((a, b) => a.at - b.at)
-  const autos = all.filter((x) => x.kind === 'auto')
-  const manual = all.filter((x) => x.kind === 'manual')
-  const keep = new Set([...autos.slice(-MAX_AUTO), ...manual.slice(-MAX_MANUAL)].map((x) => x.id))
-  return all.filter((x) => keep.has(x.id))
+  return capVersions([...byId.values()].sort((a, b) => a.at - b.at))
 }
 
-/** En automatisk versjon av en tilstand (det som velges bort i en konflikt). */
-function snapshot(c: Pick<Campaign, 'event' | 'groups' | 'pages' | 'thread'>, name: string, at: number): Version {
-  return { id: uid('v'), at, name, kind: 'auto', event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
+/**
+ * En beskyttet versjon av en tilstand (det som velges bort i en konflikt): teller ikke i grensene for automatiske og
+ * manuelle versjoner og skyves aldri ut. `draft` = uløst konflikt (mine endringer før valget).
+ */
+export function snapshot(c: Pick<Campaign, 'event' | 'groups' | 'pages' | 'thread'>, name: string, at: number, draft = false): Version {
+  return { id: uid('v'), at, name, kind: 'auto', keep: true, ...(draft ? { draft: true } : {}), event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
+}
+
+/**
+ * Gjenoppretter mine endringer fra en uløst konflikt (en `draft`-versjon) inn i kampanjen slik den er nå, uten å fjerne
+ * noe: en side som ikke finnes lenger, settes inn igjen etter samme nabo; en side som er ulik dagens, legges inn rett
+ * etter som «… (min versjon)». Like sider hoppes over. Grupper sidene trenger, tas med. Versjonen blir en vanlig
+ * beskyttet versjon (ikke lenger uløst).
+ */
+export function restoreDraft(c: Campaign, versionId: string): { doc: Campaign; added: number } {
+  const v = c.versions.find((x) => x.id === versionId)
+  if (!v) return { doc: c, added: 0 }
+  const pages = [...c.pages]
+  let added = 0
+  v.pages.forEach((p, i) => {
+    const at = pages.findIndex((q) => q.id === p.id)
+    if (at >= 0) {
+      if (samePage(pages[at], p)) return
+      pages.splice(at + 1, 0, copyPage(p, `${p.name} (min versjon)`))
+    } else {
+      let j = i - 1
+      while (j >= 0 && !pages.some((q) => q.id === (v.pages[j] as Page).id)) j--
+      const after = j < 0 ? -1 : pages.findIndex((q) => q.id === (v.pages[j] as Page).id)
+      pages.splice(after + 1, 0, p)
+    }
+    added++
+  })
+  const have = new Set(c.groups.map((g) => g.id))
+  const groups = [...c.groups, ...(v.groups ?? []).filter((g) => !have.has(g.id) && pages.some((p) => p.groupId === g.id))]
+  return { doc: normalizeOrder(settleDrafts({ ...c, groups, pages }, new Set([versionId]))), added }
+}
+
+/** Fjerner merket «uløst» fra versjonene (beskyttelsen beholdes). */
+export function settleDrafts(c: Campaign, ids?: ReadonlySet<string>): Campaign {
+  if (!c.versions.some((v) => v.draft && (!ids || ids.has(v.id)))) return c
+  return { ...c, versions: c.versions.map((v) => {
+    if (!v.draft || (ids && !ids.has(v.id))) return v
+    const { draft: _d, ...rest } = v
+    return rest
+  }) }
 }
 
 const SCALARS = ['name', 'folder', 'cat', 'thread'] as const

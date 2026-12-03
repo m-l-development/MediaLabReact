@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newDoc } from '../photo-design/engine/model'
-import { mergeCampaign, mergeVersions } from './merge'
-import { addVersion, copyPage, MAX_AUTO, MAX_PAGES, newCampaign, newPage, type Campaign, type Page } from './model'
+import { mergeCampaign, mergeVersions, restoreDraft, settleDrafts, snapshot } from './merge'
+import { addVersion, copyPage, MAX_AUTO, MAX_PAGES, newCampaign, newPage, validateCampaign, type Campaign, type Page } from './model'
 
 /** F-07: sammenslåing side for side. Tabellene under er reglene i merge.ts. */
 function camp(n: number): Campaign {
@@ -159,5 +159,36 @@ describe('mergeCampaign', () => {
     expect(r.doc.pages).toHaveLength(MAX_PAGES)
     expect(r.overflow).toBe(2)
     expect(r.doc.versions.at(-1)?.pages).toHaveLength(MAX_PAGES + 2)
+  })
+
+  it('Q-08: det som velges bort er beskyttet og skyves aldri ut av grensen for automatiske versjoner', () => {
+    const base = camp(2)
+    let doc = mergeCampaign(base, edit(base, 0, 'Min'), edit(base, 0, 'Deres'), 'theirs').doc
+    const dropped = doc.versions.at(-1)!
+    expect(dropped.keep).toBe(true)
+    for (let i = 0; i < MAX_AUTO + 5; i++) doc = addVersion(doc, 'auto', null, 10_000 + i)
+    expect(doc.versions.filter((v) => !v.keep)).toHaveLength(MAX_AUTO)
+    expect(doc.versions.some((v) => v.id === dropped.id)).toBe(true)
+    expect(mergeVersions(doc.versions, []).some((v) => v.id === dropped.id)).toBe(true)
+    // overlever lagring/lesing
+    const back = validateCampaign(structuredClone(doc))
+    expect(back.ok && back.value.versions.find((v) => v.id === dropped.id)?.keep).toBe(true)
+  })
+
+  it('Q-02: uløst konflikt (draft) tas inn igjen uten å fjerne noe', () => {
+    const base = camp(4)
+    const mine = dupAfter(edit(base, 1, 'Min'), 0)
+    const theirs = drop(edit(base, 1, 'Deres'), 3)
+    const c = { ...theirs, versions: [snapshot(mine, 'Uløst', 5, true)] }
+    const back = validateCampaign(structuredClone(c))
+    expect(back.ok && back.value.versions[0]?.draft).toBe(true)
+    const r = restoreDraft(c, c.versions[0]!.id)
+    expect(names(r.doc)).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)', 'Side 3', 'Side 4'])
+    expect(r.added).toBe(3)
+    expect(r.doc.versions[0]?.draft).toBeUndefined()
+    expect(r.doc.versions[0]?.keep).toBe(true)
+    // ingen forskjell: ingenting legges til
+    expect(restoreDraft({ ...mine, versions: c.versions }, c.versions[0]!.id).added).toBe(0)
+    expect(settleDrafts(c).versions[0]?.draft).toBeUndefined()
   })
 })

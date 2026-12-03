@@ -18,7 +18,7 @@ import { revOf } from '../../domain/project'
 import { isProjectConflict } from '../../services/projects/project-service'
 import { createProjectChannel, type ProjectChannel, type ProjectChannelMsg } from '../../services/projects/project-channel'
 import { same } from '../../shared/lib/merge3'
-import { mergeCampaign, mergeVersions, type Conflict, type MergeChoice, type MergeResult } from './merge'
+import { mergeCampaign, mergeVersions, restoreDraft, settleDrafts, snapshot, type Conflict, type MergeChoice, type MergeResult } from './merge'
 import { validateCampaign } from './model'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
@@ -40,6 +40,10 @@ export type Dialog =
   | { kind: 'group'; groupId: string | null }
   /** Samme side er endret både her og i en annen fane: lagringen venter på brukerens valg (kan ikke lukkes uten valg). */
   | { kind: 'conflict'; items: Conflict[] }
+  /** En uløst konflikt fra en fane som ble lukket før valget: mine endringer ligger i en beskyttet versjon. */
+  | { kind: 'draft'; versionId: string; at: number; pages: number }
+  /** Kampanjen ble slettet i en annen fane mens det fantes ulagrede endringer her; de er lagret på nytt. Beholde? */
+  | { kind: 'deleted' }
 
 /** Hvilke sider et temabytte gjelder. */
 export type ThemeScope = { kind: 'pages'; ids: readonly string[] } | { kind: 'group'; groupId: string } | { kind: 'campaign' }
@@ -92,6 +96,8 @@ export class CampaignController {
   private saving: Promise<void> | null = null
   /** Konflikt som venter på brukerens valg: det som er lagret. Lagringen står på pause så lenge. */
   private pending: ProjectEnvelope<Campaign> | null = null
+  /** Versjonen med mine endringer som ble lagret før konfliktdialogen (fjernes når konflikten er løst). */
+  private draftId: string | null = null
   private channel: ProjectChannel
   private unsub: () => void
   /** En sjekk ved fokus/synlighet pågår (fokus og synlighet kommer ofte samtidig). */
@@ -114,7 +120,13 @@ export class CampaignController {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisible)
       window.addEventListener('focus', this.onVisible)
+      window.addEventListener('pagehide', this.onHide)
     }
+  }
+
+  /** Fanen skjules eller lukkes: ulagrede endringer lagres straks (så godt nettleseren rekker). */
+  private onHide = (): void => {
+    if (this.alive && this.dirty && !this.pending) void this.flush()
   }
 
   get s(): CState {
@@ -139,6 +151,7 @@ export class CampaignController {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisible)
       window.removeEventListener('focus', this.onVisible)
+      window.removeEventListener('pagehide', this.onHide)
     }
     // en konflikt som ikke er besvart: «Behold begge» (ingenting går tapt)
     if (this.pending) this.resolveConflict('both')
@@ -198,7 +211,9 @@ export class CampaignController {
       // åpning skriver ingenting: den automatiske versjonen tas ved første endring i økten (se update)
       this.adopt(env)
       this.history.clear()
-      this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 } })
+      // en uløst konflikt fra en fane som ble lukket: mine endringer tilbys igjen (Q-02)
+      const draft = env.doc.versions.find((v) => v.draft)
+      this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 }, dialog: draft ? { kind: 'draft', versionId: draft.id, at: draft.at, pages: draft.pages.length } : null })
     } catch {
       this.set({ busy: '' })
       this.flash('Kampanjen kunne ikke åpnes.')
@@ -232,6 +247,20 @@ export class CampaignController {
     await this.projects.remove(id as ProjectId)
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
+  }
+
+  /** Svar på «slettet i en annen fane» (endringene her er alt lagret på nytt): behold, eller slett igjen. */
+  async answerDeleted(keep: boolean): Promise<void> {
+    this.set({ dialog: null })
+    if (keep) return
+    await this.flush()
+    const id = this.env?.id
+    this.history.clear()
+    this.env = null
+    this.base = null
+    this.dirty = false
+    this.set({ cur: null, view: 'home', active: null, sel: [], hist: { undo: 0, redo: 0 } })
+    if (id) await this.remove(id)
   }
 
   async organize(id: string, p: { name?: string; folder?: string | null; cat?: string | null }): Promise<void> {
@@ -363,15 +392,30 @@ export class CampaignController {
     await this.editorSync?.().catch(() => undefined)
     if (!theirs) {
       // slettet i en annen fane mens det fantes ulagrede endringer her: lagres på nytt, ingenting går tapt
+      // Q-05: aldri stille: brukeren får spørsmålet om kampanjen skal beholdes eller slettes igjen
       this.baseRev = null
-      this.flash('Kampanjen ble slettet i en annen fane. Endringene dine er lagret på nytt her.')
+      this.set({ dialog: { kind: 'deleted' } })
       return true
     }
     const mine = this.s.cur
     if (!mine) return false
     const r = mergeCampaign(this.base ?? theirs.doc, this.normalized(mine), theirs.doc)
     if (r.conflicts.length) {
-      this.pending = theirs
+      // Q-02: før dialogen vises, lagres mine endringer som en beskyttet, uløst versjon på det som er lagret (deres sider
+      // endres ikke). Lukkes fanen, lastes den på nytt eller krasjer den før valget, går ingenting tapt: versjonen
+      // tilbys ved neste åpning.
+      const draft = snapshot(this.normalized(mine), 'Uløst konflikt: mine endringer', Date.now(), true)
+      let held = theirs
+      try {
+        held = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...theirs, doc: { ...theirs.doc, versions: [...theirs.doc.versions, draft] } }, { expectedRev: revOf(theirs) })
+        this.draftId = draft.id
+        this.channel.post({ type: 'saved', tool: 'campaign-studio', id: held.id, rev: revOf(held) })
+      } catch (e) {
+        // lagret på nytt imellom: prøv igjen mot det nyeste (sammenslåingen gjøres på nytt)
+        if (isProjectConflict(e)) return true
+        this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+      }
+      this.pending = held
       this.set({ dialog: { kind: 'conflict', items: r.conflicts } })
       return false
     }
@@ -385,9 +429,30 @@ export class CampaignController {
     const mine = this.s.cur
     if (!theirs || !mine) return
     const r = mergeCampaign(this.base ?? theirs.doc, this.normalized(mine), theirs.doc, choice)
+    // den uløste versjonen er overflødig nå: mine endringer står i kampanjen eller i versjonen av det som ble valgt bort
+    const draftId = this.draftId
+    this.draftId = null
+    if (draftId) r.doc = { ...r.doc, versions: r.doc.versions.filter((v) => v.id !== draftId) }
     this.applyMerge(theirs, r, choice)
     this.flash(choice === 'both' ? 'Begge versjonene er beholdt. Din versjon står rett etter som «(min versjon)».' : choice === 'theirs' ? 'Endringene fra den andre fanen er brukt. Dine er lagret som en versjon.' : 'Dine endringer er brukt. Den andre fanens er lagret som en versjon.')
     void this.flush()
+  }
+
+  /**
+   * Valget for en uløst konflikt fra en lukket fane: `restore` = mine endringer tas inn uten å fjerne noe (som «Behold
+   * begge»); ellers blir de liggende som beskyttet versjon. I begge tilfeller er konflikten ikke lenger uløst.
+   */
+  settleDraft(versionId: string, restore: boolean): void {
+    let added = 0
+    this.update((c) => {
+      if (!restore) return settleDrafts(c, new Set([versionId]))
+      const r = restoreDraft(c, versionId)
+      added = r.added
+      return r.doc
+    })
+    this.set({ dialog: null })
+    if (restore) this.flash(added ? 'Endringene dine er tatt inn igjen ({n} sider). Ingenting er fjernet.' : 'Endringene dine fantes allerede i kampanjen.', { n: added })
+    else this.flash('Endringene dine er beholdt som en beskyttet versjon (Versjoner …).')
   }
 
   private applyMerge(theirs: ProjectEnvelope<Campaign>, r: MergeResult, choice: MergeChoice): void {
@@ -439,18 +504,22 @@ export class CampaignController {
     }
     if (m.id !== this.env.id) return
     if (m.type === 'removed') {
-      if (!this.unsaved) {
-        this.history.clear()
-        this.env = null
-        this.base = null
-        this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
-        this.flash('Kampanjen ble slettet i en annen fane.')
-        void this.refresh()
-      }
+      if (!this.unsaved) this.deletedElsewhere()
       return
     }
     if (this.baseRev !== null && m.rev <= this.baseRev) return
     void this.syncRemote()
+  }
+
+  /** Kampanjen er slettet i en annen fane, og det finnes ingen ulagrede endringer her: tilbake til oversikten. */
+  private deletedElsewhere(): void {
+    this.history.clear()
+    this.env = null
+    this.base = null
+    this.dirty = false
+    this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
+    this.flash('Kampanjen ble slettet i en annen fane.')
+    void this.refresh()
   }
 
   /** Fanen blir synlig eller får fokus igjen (virker også uten BroadcastChannel): hent en nyere lagring. */
@@ -477,21 +546,34 @@ export class CampaignController {
     while (this.saving) await this.saving
     const id = this.env?.id
     if (!id) return
-    const env = await this.projects.open(CAMPAIGN_SCHEMA, id).catch(() => null)
-    if (!env || this.env?.id !== id || this.pending) return
+    let missing = false
+    const env = await this.projects.open(CAMPAIGN_SCHEMA, id).catch((e: unknown) => {
+      missing = (e as { code?: string } | null)?.code === 'not_found'
+      return null
+    })
+    if (this.env?.id !== id || this.pending) return
     if (this.dirty) {
+      // slettet og endret her: lagringen gir konflikt uten innhold, og endringene lagres på nytt med melding
       await this.flush()
       return
     }
-    if (this.baseRev !== null && revOf(env) <= this.baseRev) return
+    // Q-05: slettet i en annen fane (også uten BroadcastChannel): tilbake til oversikten med melding, aldri stille
+    if (missing) {
+      this.deletedElsewhere()
+      return
+    }
+    if (!env || (this.baseRev !== null && revOf(env) <= this.baseRev)) return
     const was = this.page(this.s.active)
+    const before = this.s.cur
     this.env = env
     this.base = env.doc
     this.baseRev = revOf(env)
     const ids = new Set(env.doc.pages.map((p) => p.id))
     const active = this.s.active && ids.has(this.s.active) ? this.s.active : null
     this.set({ cur: env.doc, sel: this.s.sel.filter((x) => ids.has(x)), active, ...(this.s.view === 'edit' && !active ? { view: 'campaign' as const } : {}) })
-    this.foreignChanges()
+    // bare nye versjoner (f.eks. en annen fanes uløste konflikt): ingen melding og angre-historikken beholdes
+    const content = (c: Campaign | null) => c && { name: c.name, folder: c.folder, cat: c.cat, event: c.event, groups: c.groups, pages: c.pages, thread: c.thread ?? null }
+    if (!same(content(before), content(env.doc))) this.foreignChanges()
     this.reloadIfChanged(was)
   }
 

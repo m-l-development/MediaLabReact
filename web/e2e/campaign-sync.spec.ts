@@ -161,6 +161,67 @@ for (const bc of [true, false]) {
       await expect(p3.locator(`[data-cs-page="${mine} (min versjon)"]`)).toHaveCount(1)
       expect(errors).toEqual([])
     })
+
+    // QA Q-02 (scenario C7 i qa-bolge1/skript/ui-sync.mjs): fanen lukkes mens konfliktdialogen står
+    test('fanen lukkes mens konfliktdialogen står: ingenting tapt, tilbys ved neste åpning', async ({ context }) => {
+      test.setTimeout(120_000)
+      const name = `Lukk i dialog ${bc ? 'bc' : 'uten'}`
+      const { p1, p2, errors } = await setup(context, name)
+      p1.removeAllListeners('dialog')
+      p2.removeAllListeners('dialog')
+      const r1 = await prepareRename(p1, 1, 'Lukk 1')
+      const r2 = await prepareRename(p2, 1, 'Lukk 2')
+      await Promise.all([r1(), r2()])
+      if (!bc) await focusTab(p1)
+      const dlg = (p: Page) => p.getByRole('dialog', { name: 'Endret både her og i en annen fane' })
+      await expect.poll(async () => (await dlg(p1).count()) + (await dlg(p2).count()), { timeout: 15_000 }).toBe(1)
+      const [loser, other] = (await dlg(p1).count()) ? [p1, p2] : [p2, p1]
+      const mine = loser === p1 ? 'Lukk 1' : 'Lukk 2'
+      const theirs = loser === p1 ? 'Lukk 2' : 'Lukk 1'
+      await loser.close({ runBeforeUnload: true })
+      // lagret: deres side i kampanjen, min i en beskyttet, uløst versjon
+      const kept = await other.evaluate(async (nm) => {
+        const d = (await indexedDB.databases()).find((x) => x.name?.startsWith('medialab@'))
+        const db = await new Promise<IDBDatabase>((res) => { const r = indexedDB.open(d!.name as string); r.onsuccess = () => res(r.result) })
+        const all = await new Promise<{ tool: string; doc: { name: string; versions: { draft?: boolean; keep?: boolean; pages: { name: string }[] }[] } }[]>((res) => { const r = db.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => res(r.result) })
+        db.close()
+        const c = all.find((e) => e.tool === 'campaign-studio' && e.doc.name === nm)!
+        return c.doc.versions.filter((v) => v.draft && v.keep).map((v) => v.pages.map((p) => p.name))
+      }, name)
+      expect(kept).toHaveLength(1)
+      expect(kept[0]).toContain(mine)
+      // neste åpning (ny fane): tilbudet vises, «Ta inn endringene mine» gir begge sidene
+      await other.close()
+      const p3 = await context.newPage()
+      await openCampaign(p3, name)
+      const draft = p3.getByRole('dialog', { name: 'Uløst konflikt fra forrige gang' })
+      await expect(draft).toBeVisible()
+      await draft.locator('[data-cs-draft-pick="restore"]').click()
+      await expect(p3.locator(`[data-cs-page="${theirs}"]`)).toHaveCount(1)
+      await expect(p3.locator(`[data-cs-page="${mine} (min versjon)"]`)).toHaveCount(1)
+      await expect.poll(() => storedPages(p3, name).then((p) => p?.includes(`${mine} (min versjon)`))).toBe(true)
+      // ikke tilbudt igjen
+      await p3.locator('[data-cs-back]').click()
+      await openCampaign(p3, name)
+      await expect(p3.getByRole('dialog')).toHaveCount(0)
+      expect(errors).toEqual([])
+    })
+
+    // QA Q-05: slettet i fane 1 mens fane 2 er uten endringer
+    test('slettet i en annen fane: fane uten endringer går til oversikten med melding', async ({ context }) => {
+      test.setTimeout(120_000)
+      const name = `Slettet ${bc ? 'bc' : 'uten'}`
+      const { p1, p2, errors } = await setup(context, name)
+      await p1.locator('[data-cs-back]').click()
+      await p1.locator(`[data-cs-campaign="${name}"]`).getByRole('button', { name: 'Slett', exact: true }).click()
+      await expect(p1.locator(`[data-cs-campaign="${name}"]`)).toHaveCount(0)
+      if (!bc) await focusTab(p2)
+      await expect(p2.locator('[data-cs-view="campaign"]')).toHaveCount(0, { timeout: 10_000 })
+      await expect(p2.locator('[data-cs-toast]')).toHaveText('Kampanjen ble slettet i en annen fane.')
+      await p2.waitForTimeout(1500)
+      expect(await storedPages(p2, name)).toBeNull()
+      expect(errors).toEqual([])
+    })
   })
 }
 

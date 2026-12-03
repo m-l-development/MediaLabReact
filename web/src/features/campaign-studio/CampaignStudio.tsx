@@ -233,12 +233,28 @@ function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState
       <ul className={s.verList} data-cs-versions="">
         {vs.map((v) => (
           <li key={v.id}>
-            <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: v.pages.length })}</span>
+            <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: v.pages.length })}{v.keep && <em data-cs-ver-keep=""> · {tx('beskyttet')}</em>}</span>
             <button type="button" className={s.ghost} onClick={() => c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
           </li>
         ))}
         {!vs.length && <li className={s.note}>{tx('Ingen versjoner ennå.')}</li>}
       </ul>
+    </Modal>
+  )
+}
+
+/** Q-02: en fane ble lukket mens konfliktdialogen sto. Mine endringer ligger i en beskyttet versjon og tilbys her. */
+function DraftDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
+  const d = S.dialog?.kind === 'draft' ? S.dialog : null
+  if (!d) return null
+  return (
+    <Modal label={tx('Uløst konflikt fra forrige gang')} onClose={() => c.settleDraft(d.versionId, false)} wide>
+      <p className={s.note} data-cs-draft="">{tx('En fane ble lukket før du valgte i konfliktdialogen. Endringene dine fra {when} ({n} sider) er tatt vare på som en beskyttet versjon.', { when: new Date(d.at).toLocaleString('nb-NO'), n: d.pages })}</p>
+      <p className={s.note}>{tx('«Ta inn endringene mine» legger sidene dine inn igjen uten å fjerne noe: en side som er endret begge steder, får din versjon rett etter som «(min versjon)».')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.settleDraft(d.versionId, false)} data-cs-draft-pick="keep">{tx('Behold bare som versjon')}</button>
+        <button type="button" className={s.primary} autoFocus onClick={() => c.settleDraft(d.versionId, true)} data-cs-draft-pick="restore">{tx('Ta inn endringene mine')}</button>
+      </div>
     </Modal>
   )
 }
@@ -258,7 +274,7 @@ function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S:
   const items = S.dialog?.kind === 'conflict' ? S.dialog.items : []
   return (
     <Modal label={tx('Endret både her og i en annen fane')} onClose={() => undefined} locked wide>
-      <p className={s.note}>{tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Ingenting lagres før du har valgt.')}</p>
+      <p className={s.note}>{tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}</p>
       <ul className={s.updList} data-cs-conflicts="">
         {items.map((x) => x.kind === 'page'
           ? (
@@ -682,6 +698,16 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'thread' && <ThreadDialog c={c} tx={tx} media={media} />}
       {S.dialog?.kind === 'conflict' && <ConflictDialog c={c} tx={tx} S={S} media={media} />}
+      {S.dialog?.kind === 'draft' && <DraftDialog c={c} tx={tx} S={S} />}
+      {S.dialog?.kind === 'deleted' && (
+        <Modal label={tx('Kampanjen ble slettet i en annen fane')} onClose={() => void c.answerDeleted(true)}>
+          <p className={s.note} data-cs-deleted="">{tx('Du hadde endringer som ikke var lagret, så kampanjen er lagret på nytt her. Vil du beholde den, eller slette den igjen?')}</p>
+          <div className={s.modalFoot}>
+            <button type="button" className={s.danger} onClick={() => void c.answerDeleted(false)} data-cs-deleted-pick="delete">{tx('Slett den igjen')}</button>
+            <button type="button" className={s.primary} autoFocus onClick={() => void c.answerDeleted(true)} data-cs-deleted-pick="keep">{tx('Behold kampanjen')}</button>
+          </div>
+        </Modal>
+      )}
       {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
