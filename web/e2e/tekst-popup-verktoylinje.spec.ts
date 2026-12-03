@@ -204,7 +204,7 @@ test('2B/2C: verktøylinjen og popupen viser og endrer samme verdier; lagret og 
   await page.getByRole('dialog', { name: 'Lagre mal' }).getByRole('button', { name: 'Lagre som ny mal' }).click()
   await expect(page.getByText('Malen er lagret.')).toBeVisible()
   await page.reload()
-  await expect(page.locator(CV)).toBeVisible({ timeout: 90_000 })
+  await expect(page.locator(CV)).toBeVisible()
   const re = await settled(page, CV)
   expect(await diff(page, before, re)).toBeLessThan(0.002)
   await dock(page, 'layers')
