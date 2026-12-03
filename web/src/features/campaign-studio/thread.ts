@@ -1,4 +1,4 @@
-import { applyScheme, BRAND_K, brandScheme } from '../photo-design/engine/palette'
+import { applyScheme, BRAND_BG_K, BRAND_K, brandScheme } from '../photo-design/engine/palette'
 import { textBox, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
 import { groupOf, newPage, themeIn, type Campaign, type Page, type PageLayout, type Thread } from './model'
 import { applyTheme, layoutOf, type Kept } from './remap'
@@ -88,7 +88,9 @@ function threadTemplatePage(doc: PdDoc, layout: PageLayout, own: Theme, eff: The
   const acc = eff.colors[2]
   const sameColors = eff.colors.every((x, i) => x === own.colors[i]) && (eff.panel ?? null) === (own.panel ?? null)
   // av: bare fargevalget tråden satte (k «brand») tas bort – et fargevalg brukeren har valgt i editoren, beholdes
-  let d = on && !sameColors ? applyScheme(doc, brandScheme({ primary: eff.panel ?? acc, secondary: acc, accent: acc })) : doc.scheme?.k === BRAND_K ? applyScheme(doc, null) : doc
+  // felles aksent (sidens bakgrunn beholdes): malens bakgrunn og flater over hele siden er malens identitet og røres ikke
+  const keepBg = eff.colors[0] === own.colors[0]
+  let d = on && !sameColors ? applyScheme(doc, brandScheme({ primary: eff.panel ?? acc, secondary: acc, accent: acc }, keepBg)) : doc.scheme?.k === BRAND_K || doc.scheme?.k === BRAND_BG_K ? applyScheme(doc, null) : doc
   const sameFonts = eff.fonts.heading === own.fonts.heading && eff.fonts.body === own.fonts.body
   d = {
     ...d,

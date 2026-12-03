@@ -113,6 +113,8 @@ function under(layers: PdLayer[], cols: Map<string, TplColors>, below: number, b
  * hovedfargen osv. Malens fargevariasjon (opptil tre farger) og kontraster beholdes; teksten sikres lesbar til slutt.
  */
 export const BRAND_K = 'brand'
+/** Som BRAND_K, men malens bakgrunn og flater over hele siden beholdes (Campaign Studios røde tråd, felles aksent). */
+export const BRAND_BG_K = 'brand-bg'
 
 /** Kroma (0–1): forskjellen mellom sterkeste og svakeste kanal. Krem, beige, grå, svart og hvitt er nøytrale (< 0,2). */
 function chroma(h: string): number {
@@ -153,10 +155,18 @@ function toneLike(b: string, o: string): string {
   return fromHsl(h, s, (lo + hi) / 2)
 }
 
-function brandColors(layers: PdLayer[], bg0: string | null, s: Scheme, cols: Map<string, TplColors>): { bg: string | null; cols: Map<string, TplColors> } {
+function brandColors(layers: PdLayer[], bg0: string | null, s: Scheme, cols: Map<string, TplColors>, dims?: { w: number; h: number }): { bg: string | null; cols: Map<string, TplColors> } {
+  // BRAND_BG_K: malens bakgrunn og flater over hele siden beholdes (kampanjens røde tråd: bare aksentene blir felles)
+  const keepBg = s.k === BRAND_BG_K
+  const full = (L: PdLayer) => keepBg && L.type === 'shape' && !!dims && L.w >= dims.w * 0.95 && L.h >= dims.h * 0.95
+  const keep = new Set<string>()
+  if (keepBg) {
+    if (bg0 && HEX.test(bg0)) keep.add(bg0.toLowerCase())
+    for (const L of layers) if (full(L)) for (const c of [(cols.get(L.id) as TplColors).fill, (cols.get(L.id) as TplColors).fill2]) if (typeof c === 'string' && HEX.test(c)) keep.add(c.toLowerCase())
+  }
   const weight = new Map<string, number>()
   const add = (h: string | null | undefined, n: number) => {
-    if (typeof h !== 'string' || !HEX.test(h) || chroma(h) < 0.2) return
+    if (typeof h !== 'string' || !HEX.test(h) || chroma(h) < 0.2 || keep.has(h.toLowerCase())) return
     const k = h.toLowerCase()
     weight.set(k, (weight.get(k) ?? 0) + n)
   }
@@ -172,7 +182,7 @@ function brandColors(layers: PdLayer[], bg0: string | null, s: Scheme, cols: Map
       if (L.strokeW > 0) add(o.strokeC, (L.w + L.h) * L.strokeW * 2)
     } else if (L.type === 'glow') add(o.color, L.w * L.h * 0.3)
   })
-  if (bg0) add(bg0, Number.MAX_SAFE_INTEGER / 4)
+  if (bg0 && !keepBg) add(bg0, Number.MAX_SAFE_INTEGER / 4)
   const rank = [...weight.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)
   const orig = new Map([...cols.entries()].map(([k, v]) => [k, { ...v }]))
   const to = new Map(rank.map((k, i) => [k, toneLike(s.c[i % 3] as string, k)]))
@@ -212,18 +222,18 @@ function brandColors(layers: PdLayer[], bg0: string | null, s: Scheme, cols: Map
 }
 
 /** Profilens fargevalg (skånsomt, se brandColors): hovedfarge, sekundærfarge og aksent. */
-export const brandScheme = (c: { primary: string; secondary: string; accent: string }): Scheme => ({ k: BRAND_K, c: [c.primary, c.secondary, c.accent], r: [0, 1, 2] })
+export const brandScheme = (c: { primary: string; secondary: string; accent: string }, keepBackground = false): Scheme => ({ k: keepBackground ? BRAND_BG_K : BRAND_K, c: [c.primary, c.secondary, c.accent], r: [0, 1, 2] })
 
 /**
  * Fargene en side får med fargevalget `s` (regnet ut fra malens opprinnelige farger): bakgrunnen → bakgrunnsfarge,
  * aksenter (mettede farger, strek, lys) → støttefarge, nøytrale flater og tekst som skiller seg fra bakgrunnen → tekstfarge,
  * dempet tekst → en blanding av tekst og bakgrunn. Til slutt sikres lesbar tekst mot flaten den står på.
  */
-function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null): { bg: string | null; cols: Map<string, TplColors> } {
+function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null, dims?: { w: number; h: number }): { bg: string | null; cols: Map<string, TplColors> } {
   const cols = new Map<string, TplColors>()
   for (const L of layers) cols.set(L.id, { ...(L.tc ?? colorsOf(L)) })
   if (!s) return { bg: bg0, cols }
-  if (s.k === BRAND_K) return brandColors(layers, bg0, s, cols)
+  if (s.k === BRAND_K || s.k === BRAND_BG_K) return brandColors(layers, bg0, s, cols, dims)
   const R = rolesOf(s)
   const mid = mix(R.text, R.bg, 0.35)
   const tB = bg0 && HEX.test(bg0) ? bg0 : '#ffffff'
@@ -271,12 +281,12 @@ function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null): { 
   return { bg, cols }
 }
 
-function applySide(layers: PdLayer[], bgNow: string | null, bg0: string | null, prev: Scheme | null, next: Scheme | null): { layers: PdLayer[]; bg: string | null } {
+function applySide(layers: PdLayer[], bgNow: string | null, bg0: string | null, prev: Scheme | null, next: Scheme | null, dims?: { w: number; h: number }): { layers: PdLayer[]; bg: string | null } {
   // malens opprinnelige farger tas vare på første gang (også for prosjekter som ble laget før fargevalget fantes)
   // eldre prosjekter: tc mangler markering/toning/skygger – de ble aldri endret av fargevalget før, så dagens verdier er malens
   const base = layers.map((L) => ({ ...L, tc: L.tc ? { ...colorsOf(L), ...L.tc } : colorsOf(L) } as PdLayer))
-  const was = sideColors(base, bg0, prev)
-  const now = sideColors(base, bg0, next)
+  const was = sideColors(base, bg0, prev, dims)
+  const now = sideColors(base, bg0, next, dims)
   const out = base.map((L) => {
     const a = was.cols.get(L.id) ?? {}, b = now.cols.get(L.id) ?? {}
     const o: Record<string, unknown> = { ...L }
@@ -309,7 +319,7 @@ function bg2Of(bg20: string | null | undefined, bg0: string | null | undefined, 
 export function applyScheme(d: PdDoc, s: Scheme | null): PdDoc {
   const prev = d.scheme ?? null
   const bg0 = d.bg0 === undefined ? d.bg : d.bg0
-  const front = applySide(d.layers, d.bg, bg0, prev, s)
+  const front = applySide(d.layers, d.bg, bg0, prev, s, d)
   const out: PdDoc = { ...d, bg: front.bg, bg0, layers: front.layers, scheme: s }
   if (d.bg2 != null || d.bg20 != null) {
     const bg20 = d.bg20 === undefined ? d.bg2 : d.bg20
@@ -319,7 +329,7 @@ export function applyScheme(d: PdDoc, s: Scheme | null): PdDoc {
   }
   if (d.back) {
     const b0 = d.back.bg0 === undefined ? d.back.bg : d.back.bg0
-    const back = applySide(d.back.layers, d.back.bg, b0, prev, s)
+    const back = applySide(d.back.layers, d.back.bg, b0, prev, s, d)
     out.back = { ...d.back, bg: back.bg, bg0: b0, layers: back.layers }
   }
   return out
@@ -357,7 +367,7 @@ export const lowContrast = (s: Scheme): boolean => Math.abs(luma(rolesOf(s).text
 export function themeOf(sc: Scheme | null): ThemeValue {
   if (!sc) return null
   // profilen vises i den felles velgeren som egne farger (profilknappen ved siden av er markert)
-  if (sc.k === BRAND_K) return { k: 'custom', c: [sc.c[0], sc.c[1], sc.c[2]] }
+  if (sc.k === BRAND_K || sc.k === BRAND_BG_K) return { k: 'custom', c: [sc.c[0], sc.c[1], sc.c[2]] }
   if (sc.k !== 'custom') return { k: sc.k }
   const R = rolesOf(sc)
   return { k: 'custom', c: [R.bg, R.text, R.off] }
