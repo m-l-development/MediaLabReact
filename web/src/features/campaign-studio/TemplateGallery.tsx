@@ -6,7 +6,9 @@ import { listParted } from '../../services/shared-parts'
 import { activeChurch } from '../../services/shared-setup'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
-import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import { LIB_CATS, loadLibrary } from '../photo-design/engine/templates'
+import { loadPhotoCatalog } from '../../shared/suggest'
+import { campaignCompat, filterEntries, libraryEntries, type LibEntry, type Shape } from './catalog'
 import { PdRepo } from '../photo-design/repo'
 import { pickKey, type TplPick } from './compose'
 import { builtinRef, themeFromTemplate } from './derive-theme'
@@ -47,9 +49,12 @@ const docCard = (kind: Src, id: string, name: string, sub: string, doc: PdDoc): 
 export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: string | null; onPick: (p: TplPick) => void }) {
   const { projects } = useWorkspace()
   const { auth, churchSettings } = useServices()
-  const [src, setSrc] = useState<Src>('builtin')
-  const [cat, setCat] = useState<string>(LIB_CATS[0])
-  const [lib, setLib] = useState<LibPhoto[] | null>(null)
+  // Photo-biblioteket er standard: alle kompatible Photo-maler (også nye) er kampanjegrunnlag
+  const [src, setSrc] = useState<Src>('library')
+  const [cat, setCat] = useState<string>('*')
+  const [q, setQ] = useState('')
+  const [shape, setShape] = useState<Shape>('alle')
+  const [lib, setLib] = useState<LibEntry[] | null>(null)
   const [own, setOwn] = useState<Card[] | null>(null)
   const [shared, setShared] = useState<Card[] | null>(null)
   const [tick, setTick] = useState(0)
@@ -66,14 +71,17 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
   }, [])
   useEffect(() => {
     let live = true
-    if (src === 'library' && !lib) loadLibrary().then((l) => live && setLib(l), () => live && setLib([]))
+    if (src === 'library' && !lib) {
+      void Promise.all([loadLibrary(), loadPhotoCatalog().catch(() => [])]).then(([l, c]) => live && setLib(libraryEntries(l, c)), () => live && setLib([]))
+    }
     if (src === 'own' && !own) {
       const repo = new PdRepo(projects)
       void repo.list().then(async (rows) => {
         const out: Card[] = []
-        for (const r of rows.filter((x) => x.tpl).slice(0, 60)) {
+        for (const r of rows.filter((x) => x.tpl)) {
           try {
-            out.push(docCard('own', r.id, r.name, r.cat ?? '', (await repo.open(r.id)).doc))
+            const d = (await repo.open(r.id)).doc
+            if (campaignCompat(d).ok) out.push(docCard('own', r.id, r.name, r.cat ?? '', d))
           } catch {
             // en mal som ikke kan leses, hoppes over
           }
@@ -83,7 +91,7 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
     }
     if (src === 'shared' && !shared && church) {
       void listParted<{ id: string; name: string; cat: string; doc: PdDoc }>(churchSettings, church, 'photodesign:tpls').then(
-        (l) => live && setShared(l.filter((x) => x && typeof x.id === 'string' && x.doc).map((x) => docCard('shared', x.id, x.name, x.cat, x.doc))),
+        (l) => live && setShared(l.filter((x) => x && typeof x.id === 'string' && x.doc && campaignCompat(x.doc).ok).map((x) => docCard('shared', x.id, x.name, x.cat, x.doc))),
         () => live && setShared([]),
       )
     }
@@ -95,21 +103,30 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
   const cards = useMemo<Card[] | null>(() => {
     void tick
     if (src === 'builtin') return builtinCards()
-    if (src === 'library') return lib ? lib.filter((t) => t.cat === cat).map((t) => docCard('library', t.id, t.name, t.format, t.doc)) : null
+    if (src === 'library') return lib ? filterEntries(lib, { cat, q, shape }).map((t) => docCard('library', t.id, t.name, `${tx(t.cat as Phrase)} · ${t.format}`, t.doc)) : null
     if (src === 'own') return own
     return shared
-  }, [src, lib, own, shared, cat, tick])
+  }, [src, lib, own, shared, cat, q, shape, tick, tx])
 
-  const srcs: [Src, Phrase][] = [['builtin', 'Kampanjemaler'], ['library', 'Photo-maler'], ['own', 'Egne maler'], ...(canShared ? [['shared', 'Menighetens maler']] as [Src, Phrase][] : [])]
+  const srcs: [Src, Phrase][] = [['library', 'Photo-maler'], ['own', 'Egne maler'], ...(canShared ? [['shared', 'Menighetens maler']] as [Src, Phrase][] : []), ['builtin', 'Enkle grunnoppsett']]
   return (
     <div className={s.gallery} data-cs-gallery="">
       <div className={s.tabs} role="tablist" aria-label={tx('Maler')}>
         {srcs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={src === k} className={s.tab} onClick={() => setSrc(k)} data-cs-gal-src={k}>{tx(l)}</button>)}
       </div>
       {src === 'library' && (
-        <div className={s.rowWrap} role="group" aria-label={tx('Kategori')}>
-          {LIB_CATS.map((k) => <button key={k} type="button" className={s.chip} aria-pressed={cat === k} onClick={() => setCat(k)}>{tx(k as Phrase)}</button>)}
-        </div>
+        <>
+          <div className={s.rowWrap}>
+            <input className={s.grow} type="search" value={q} placeholder={tx('Søk: høytid, arrangement, stil …')} aria-label={tx('Søk i malene')} onChange={(e) => setQ(e.target.value)} data-cs-gal-search="" />
+            <select value={shape} aria-label={tx('Format')} onChange={(e) => setShape(e.target.value as Shape)} data-cs-gal-shape="">
+              <option value="alle">{tx('Alle formater')}</option><option value="kvadrat">{tx('Kvadrat')}</option><option value="staende">{tx('Stående')}</option><option value="liggende">{tx('Liggende')}</option>
+            </select>
+          </div>
+          <div className={s.rowWrap} role="group" aria-label={tx('Kategori')}>
+            <button type="button" className={s.chip} aria-pressed={cat === '*'} onClick={() => setCat('*')} data-cs-gal-cat="*">{tx('Alle')}{lib ? ` · ${lib.length}` : ''}</button>
+            {LIB_CATS.map((k) => <button key={k} type="button" className={s.chip} aria-pressed={cat === k} onClick={() => setCat(k)} data-cs-gal-cat={k}>{tx(k as Phrase)}</button>)}
+          </div>
+        </>
       )}
       {cards == null && <p className={s.note}>{tx('Laster …')}</p>}
       {cards?.length === 0 && <p className={s.note}>{tx(src === 'own' ? 'Du har ingen egne maler i Photo Design ennå.' : 'Ingen maler her ennå.')}</p>}

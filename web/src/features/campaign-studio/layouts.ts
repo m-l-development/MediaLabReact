@@ -361,10 +361,14 @@ export function fitText(L: TextLayer, b: Omit<TextBoxSpec, 'size0'>): TextLayer 
   let tb = textBox(o)
   if (tb.w > bw || tb.h > bh) {
     const k = Math.min(bw / tb.w, bh / tb.h)
+    // bokstavavstanden følger størrelsen (ellers blir en sperret tittel bredere enn feltet når den krympes)
+    const ls0 = o.size ? (o.ls ?? 0) / o.size : 0
     o.size = Math.max(8, Math.floor(o.size * k * 0.98))
+    o.ls = o.size * ls0
     tb = textBox(o)
     for (let i = 0; i < 8 && (tb.w > bw || tb.h > bh) && o.size > 8; i++) {
       o.size = Math.max(8, Math.floor(o.size * 0.92))
+      o.ls = o.size * ls0
       tb = textBox(o)
     }
   }
