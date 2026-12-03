@@ -21,7 +21,9 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, trace: 'off' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    // Uten GPU: lerretene tegnes av Skia i programvare. Med GPU-akselerert 2D-lerret ga samme kode en annen kantutjevning
+    // av tekst etter en lang kjøring (målt 2026-12-03: 540 avvik uten kodeendring), trolig når GPU-prosessen faller tilbake.
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { args: ['--disable-gpu', '--disable-accelerated-2d-canvas'] } } },
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: [

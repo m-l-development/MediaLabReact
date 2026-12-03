@@ -7,15 +7,16 @@
  * tekstbildene med fontpopupens stil er ferdige (pdStyledReady / styledReady) og kornmaskene er hentet (docFonts laster
  * grunge-maskene). Tomme bildefelt tegnes uten plassholder (som eksporten), og malbildene (logoene) lastes før tegning.
  */
-import { docFonts, pdStyledReady, render as pdRender, type Media } from '../../features/photo-design/engine/render'
-import { newDoc, TEMPLATES, type PdDoc, type PdLayer } from '../../features/photo-design/engine/model'
+import { docFonts, loadImg, pdStyledReady, render as pdRender, type Media } from '../../features/photo-design/engine/render'
+import { imageLayer, newDoc, TEMPLATES, textLayer, type PdDoc, type PdLayer, type TextLayer as PdText } from '../../features/photo-design/engine/model'
 import { loadLibrary as loadPhotoLib } from '../../features/photo-design/engine/templates'
 import { ensureFonts, Renderer } from '../../features/thumbnail-studio/engine/render'
 import { ImageCache } from '../../features/thumbnail-studio/engine/images'
-import { H as TH, W as TW, type Doc as ThumbDoc, type TextLayer as ThumbText } from '../../features/thumbnail-studio/engine/model'
+import { H as TH, L as thumbL, W as TW, type Doc as ThumbDoc, type TextLayer as ThumbText } from '../../features/thumbnail-studio/engine/model'
 import { loadLibrary as loadThumbLib } from '../../features/thumbnail-studio/engine/templates'
 import { base as thumbBase, BASE_KEYS, layout as thumbLayout, LAYOUT_KEYS } from '../../features/thumbnail-studio/engine/layouts'
 import { legacyClear, thumbTextStyle } from '../../features/thumbnail-studio/engine/styled'
+import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
 
 export type Kind = 'photo' | 'thumb'
 export interface Case { key: string; kind: Kind; doc: PdDoc | ThumbDoc }
@@ -71,11 +72,67 @@ const free = (c: HTMLCanvasElement) => {
   c.height = 0
 }
 
+// ---------- syntetiske testbilder ----------
+
+/**
+ * Deterministiske testbilder (ingen personer): pikslene regnes ut (forløp, rutenett, sirkel og diagonaler) og legges
+ * med putImageData, så PNG-en er lik på alle maskiner. Kildene heter «test:navn» og brukes i bildefeltene, så
+ * bildetegningen (cover/contain, utsnitt, zoom, justeringer, filtre, kanter og skygger) dekkes av porten.
+ */
+export const TEST_IMAGES: Readonly<Record<string, [w: number, h: number, seed: number]>> = {
+  'test:liggende': [1600, 1000, 1],
+  'test:staaende': [800, 1200, 2],
+  'test:kvadrat': [1000, 1000, 3],
+}
+
+const blobs = new Map<string, Promise<Blob | null>>()
+export function testImageBlob(src: string): Promise<Blob | null> {
+  const spec = TEST_IMAGES[src]
+  if (!spec) return Promise.resolve(null)
+  let p = blobs.get(src)
+  if (!p) {
+    const [w, h, seed] = spec
+    const c = mkCanvas(w, h)
+    const g = c.getContext('2d') as CanvasRenderingContext2D
+    const im = g.createImageData(w, h)
+    const R = Math.min(w, h) * 0.3
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        const grid = ((x >> 5) + (y >> 5)) & 1
+        const inC = (x - w / 2) ** 2 + (y - h / 2) ** 2 < R * R
+        const diag = (x + y * seed) % 97 < 3
+        im.data[i] = inC ? 240 : Math.round((x / w) * 220) + grid * 20
+        im.data[i + 1] = inC ? 200 - seed * 40 : Math.round((y / h) * 200) + (diag ? 50 : 0)
+        im.data[i + 2] = inC ? 40 * seed : 90 + grid * 80
+        im.data[i + 3] = 255
+      }
+    }
+    g.putImageData(im, 0, 0)
+    p = new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'))
+    blobs.set(src, p)
+  }
+  return p
+}
+
+/** Testbildet for et felt: liggende, stående eller kvadratisk ut fra feltets form (andre former gir utsnitt). */
+const pick = (w: number, h: number, i: number) => (i % 3 === 2 ? 'test:kvadrat' : w / Math.max(1, h) > 1.15 ? 'test:staaende' : 'test:liggende')
+
 // ---------- Photo ----------
 
 const M: Media = { media: new Map(), masks: new Map() }
 
+async function photoMedia(d: PdDoc) {
+  for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
+    const src = L.type === 'image' ? L.src : null
+    if (!src || M.media.has(src)) continue
+    const b = await testImageBlob(src)
+    if (b) M.media.set(src, await loadImg(b))
+  }
+}
+
 async function photoReady(d: PdDoc, s: number) {
+  await photoMedia(d)
   await Promise.all([document.fonts.ready, docFonts(d)])
   await pdStyledReady(d, s, M)
 }
@@ -90,7 +147,7 @@ async function photoDraw(d: PdDoc, s: number, transparent = false): Promise<HTML
 
 // ---------- Thumbnail ----------
 
-const images = new ImageCache(async () => null)
+const images = new ImageCache((src) => testImageBlob(src))
 const renderer = new Renderer(images)
 
 async function thumbDraw(d: ThumbDoc, s: number, transparent = false): Promise<HTMLCanvasElement> {
@@ -176,7 +233,46 @@ export async function cases(refs: { key: string; kind: Kind; doc: unknown }[] = 
   for (const k of LAYOUT_KEYS) out.push({ key: 'thumb-oppsett:' + k, kind: 'thumb', doc: thumbLayout(k) })
   for (const k of BASE_KEYS) out.push({ key: 'thumb-grunn:' + k, kind: 'thumb', doc: thumbBase(k) })
   for (const r of refs) out.push({ key: r.key, kind: r.kind, doc: r.doc as PdDoc | ThumbDoc })
+  // malene med testbilder i alle bildefeltene (og bildefyll i Thumbnail-tekst): malens egne utsnitt, former og kanter
+  for (const t of await loadPhotoLib()) {
+    if (!t.doc.layers.some((L) => L.type === 'image')) continue
+    out.push({ key: 'photo-bilde:' + t.id, kind: 'photo', doc: { ...t.doc, layers: t.doc.layers.map((L, i) => (L.type === 'image' ? { ...L, src: pick(L.w, L.h, i) } : L)) } })
+  }
+  for (const t of await loadThumbLib()) {
+    if (!t.doc.layers.some((l) => l.type === 'image' || (l.type === 'text' && 'fillSrc' in l))) continue
+    out.push({ key: 'thumb-bilde:' + t.id, kind: 'thumb', doc: { ...t.doc, layers: t.doc.layers.map((l, i) => (l.type === 'image' && !l.src ? { ...l, src: pick(l.w, l.h, i) } : l.type === 'text' && 'fillSrc' in l ? { ...l, fillSrc: 'test:kvadrat' } : l)) } })
+  }
+  out.push({ key: 'syn:photo-bilde-og-skygge', kind: 'photo', doc: synPhoto() }, { key: 'syn:thumb-bilde-og-skygge', kind: 'thumb', doc: synThumb() })
   return out
+}
+
+/** Photo: bilder med utsnitt, rotasjon, justeringer, look, egne hjørner, skygge og speiling, og tekst med skygge (eldre og textStyle). */
+function synPhoto(): PdDoc {
+  const d = newDoc(1080, 1350, undefined, 0)
+  d.bg = '#203040'
+  const adj = { ...imageLayer().adj, exp: 0.3, con: 20, sat: -30, temp: 15, fade: 10, vig: 30 }
+  d.layers = [
+    imageLayer({ src: 'test:liggende', x: 290, y: 240, w: 500, h: 400 }),
+    imageLayer({ src: 'test:staaende', x: 790, y: 260, w: 460, h: 400, cz: 1.4, cx: 0.5, cy: -0.4, rot: 8, adj }),
+    imageLayer({ src: 'test:kvadrat', x: 290, y: 720, w: 440, h: 440, look: 'bw', adj: { ...adj, sat: -100, con: 18, vig: 0 }, flipX: true, radii: [60, 60, 60, 60, 20, 20, 20, 20], shadows: [{ x: 12, y: 16, b: 24, c: 'rgba(0,0,0,0.6)' }] }),
+    imageLayer({ src: 'test:liggende', x: 790, y: 720, w: 400, h: 320, cshape: 'rounded', cz: 1.2, cx: -0.6, cy: 0.3 }),
+    textLayer({ text: 'Skygge', x: 540, y: 1080, size: 110, shadow: 60 }) as PdText,
+    textLayer({ text: 'Stilskygge', x: 540, y: 1240, size: 90, shadow: 70, textStyle: normalizeStyle({ bold: true }) }) as PdText,
+  ]
+  return d
+}
+
+/** Thumbnail: cover/contain, zoom og fokuspunkt, filtre, toning, kant, skygger og speiling, og tekst med skygge. */
+function synThumb(): ThumbDoc {
+  const d = thumbBase('blank')
+  d.layers = [
+    thumbL('image', { src: 'test:liggende', x: 60, y: 60, w: 600, h: 420, fit: 'cover', zoom: 1.3, px: 0.2, py: 0.7, shadow: 40, border: 6, borderColor: '#ffcc00' }),
+    thumbL('image', { src: 'test:staaende', x: 700, y: 60, w: 600, h: 420, fit: 'contain', bri: 15, con: 20, sat: -40, radius: 40 }),
+    thumbL('image', { src: 'test:kvadrat', x: 1340, y: 60, w: 500, h: 500, flip: true, shadows: [{ x: 10, y: 14, b: 20, c: '#000000' }] }),
+    thumbL('text', { text: 'Skygge', x: 100, y: 620, w: 900, h: 200, size: 120, color: '#ffffff', shadow: 60 }),
+    thumbL('text', { text: 'Stil', x: 1000, y: 620, w: 800, h: 200, size: 110, color: '#ffffff', shadow: 50, textStyle: normalizeStyle({ bold: true }), shadows: [{ x: 6, y: 8, b: 12, c: '#000000' }] }),
+  ]
+  return d
 }
 
 /** Hasher for en del av dokumentene (`from`–`to` i `cases(refs)`), så nettleserkallet ikke blir for langt. */
@@ -184,7 +280,8 @@ export async function hashRange(refs: { key: string; kind: Kind; doc: unknown }[
   const re = o.only ? new RegExp(o.only) : null
   const all = (await cases(refs)).filter((c) => !re || re.test(c.key))
   const items: CaseHash[] = []
-  for (const c of all.slice(from, to)) items.push(await hashCase(c, o))
+  // syntetiske dokumenter: lagene alene i skala 1, så små endringer (skygge, utsnitt) også lokaliseres til lag
+  for (const c of all.slice(from, to)) items.push(await hashCase(c, c.key.startsWith('syn:') ? { ...o, layerScale: 1 } : o))
   return { total: all.length, items }
 }
 

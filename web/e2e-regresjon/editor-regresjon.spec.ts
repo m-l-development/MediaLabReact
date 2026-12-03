@@ -149,7 +149,8 @@ test.describe('regresjonsport: gjengivelse', () => {
       return
     }
     const base = all.env[env]
-    test.skip(!base, `Ingen fasit for ${env}. Lag den på grunnlags-commiten med REG_UPDATE=1.`)
+    // uten fasit for miljøet FEILER porten (en hoppet-over test kan forveksles med bestått). Ingen hopp, ingen unntak.
+    if (!base) throw new Error(`REGRESJONSPORTEN ER IKKE KJØRT: ingen fasit for «${env}» i fixtures/render-baseline.json (finnes: ${Object.keys(all.env).join(', ') || 'ingen'}). Lag fasit på grunnlags-commiten (ikke på en endret branch) med REG_UPDATE=1, eller kjør i et miljø med fasit.`)
     const { bad, lines } = compare(base as Record<string, Row>, now)
     fs.writeFileSync(info.outputPath('avvik.json'), JSON.stringify(bad, null, 2))
     if (bad.length && refDir) {
