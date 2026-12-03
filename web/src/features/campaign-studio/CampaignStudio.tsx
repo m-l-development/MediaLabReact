@@ -11,6 +11,7 @@ import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/tem
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
 import { CampaignController, type CState } from './controller'
+import type { Conflict } from './merge'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
@@ -242,6 +243,45 @@ function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState
   )
 }
 
+/** Hva et felt i en konflikt heter (navn, mappe, arrangementsfelt, gruppe …). */
+function conflictLabel(tx: Tx, x: Extract<Conflict, { kind: 'field' }>): string {
+  if (x.key.startsWith('event.')) return tx(KEY_LABEL[x.key.slice(6) as EventKey] ?? 'Arrangementsinformasjon')
+  if (x.key.startsWith('group:')) return tx('Gruppe: {name}', { name: x.label })
+  return x.label in EN ? tx(x.label as Phrase) : x.label
+}
+
+/**
+ * F-07: samme side (eller felt) er endret både her og i en annen fane. Alt annet er slått sammen automatisk; her velger
+ * brukeren for resten. Kan ikke lukkes uten valg, og ingenting lagres før valget er gjort.
+ */
+function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache | null }) {
+  const items = S.dialog?.kind === 'conflict' ? S.dialog.items : []
+  return (
+    <Modal label={tx('Endret både her og i en annen fane')} onClose={() => undefined} locked wide>
+      <p className={s.note}>{tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Ingenting lagres før du har valgt.')}</p>
+      <ul className={s.updList} data-cs-conflicts="">
+        {items.map((x) => x.kind === 'page'
+          ? (
+            <li key={x.id} data-cs-conflict={x.mine.name}>
+              <b>{x.theirs.name}</b>
+              <div className={s.rowWrap}>
+                <figure><Thumb p={x.mine} tx={tx} max={120} media={media} /><figcaption>{tx('Endret her')}{x.mine.name !== x.theirs.name ? ` · ${x.mine.name}` : ''}</figcaption></figure>
+                <figure><Thumb p={x.theirs} tx={tx} max={120} media={media} /><figcaption>{tx('Endret der')}</figcaption></figure>
+              </div>
+            </li>
+          )
+          : <li key={x.key} data-cs-conflict={x.key}><b>{conflictLabel(tx, x)}</b> · {tx('Endret her')} / {tx('Endret der')}</li>)}
+      </ul>
+      <p className={s.note}>{tx('«Behold begge»: deres side beholdes, og din legges inn rett etter som «(min versjon)». For felt som navn og arrangementsinformasjon brukes dine. Det som velges bort, lagres alltid som en versjon.')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.resolveConflict('theirs')} data-cs-conflict-pick="theirs">{tx('Bruk deres')}</button>
+        <button type="button" className={s.ghost} onClick={() => c.resolveConflict('mine')} data-cs-conflict-pick="mine">{tx('Bruk mine')}</button>
+        <button type="button" className={s.primary} autoFocus onClick={() => c.resolveConflict('both')} data-cs-conflict-pick="both">{tx('Behold begge')}</button>
+      </div>
+    </Modal>
+  )
+}
+
 function ExportDialog({ c, tx, S, run }: { c: CampaignController; tx: Tx; S: CState; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
@@ -366,6 +406,14 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     seen.current = S.reload
     void photo.open(S.active)
   }, [photo, S.reload, S.view, S.active])
+
+  // F-07: før sammenslåing eller omlasting fra en annen fane lagres editorens endringer inn i kampanjen
+  useEffect(() => {
+    c.setEditorSync(async () => {
+      if (photo && c.s.view === 'edit' && photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
+    })
+    return () => c.setEditorSync(null)
+  }, [c, photo])
 
   /** Endringer i editoren lagres før en strukturell endring, så velgeren og angre ser det siste innholdet. */
   async function saveEditor() {
@@ -633,6 +681,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'thread' && <ThreadDialog c={c} tx={tx} media={media} />}
+      {S.dialog?.kind === 'conflict' && <ConflictDialog c={c} tx={tx} S={S} media={media} />}
       {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}

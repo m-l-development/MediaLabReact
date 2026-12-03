@@ -14,6 +14,12 @@ import {
 import { applyTheme, type Kept, type RemapResult } from './remap'
 import { customPage, groupTheme as groupThemeOf, ownTheme, threadPage, threadPages, type Thread } from './thread'
 import type { Phrase, Vars } from './texts'
+import { revOf } from '../../domain/project'
+import { isProjectConflict } from '../../services/projects/project-service'
+import { createProjectChannel, type ProjectChannel, type ProjectChannelMsg } from '../../services/projects/project-channel'
+import { same } from '../../shared/lib/merge3'
+import { mergeCampaign, mergeVersions, type Conflict, type MergeChoice, type MergeResult } from './merge'
+import { validateCampaign } from './model'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
 
@@ -32,6 +38,8 @@ export type Dialog =
   | { kind: 'theme'; pageIds: string[]; groupId: string | null }
   | { kind: 'moveGroup'; pageIds: string[] }
   | { kind: 'group'; groupId: string | null }
+  /** Samme side er endret både her og i en annen fane: lagringen venter på brukerens valg (kan ikke lukkes uten valg). */
+  | { kind: 'conflict'; items: Conflict[] }
 
 /** Hvilke sider et temabytte gjelder. */
 export type ThemeScope = { kind: 'pages'; ids: readonly string[] } | { kind: 'group'; groupId: string } | { kind: 'campaign' }
@@ -71,9 +79,42 @@ export class CampaignController {
   private alive = true
   readonly history = new History()
 
-  constructor(projects: ProjectService) {
+  // ---- samtidighet (F-07) ----
+  /** Konvolutten til den åpne kampanjen slik den sist ble lest eller lagret. */
+  private env: ProjectEnvelope<Campaign> | null = null
+  /** Kampanjen slik den sist ble lest eller lagret (grunnlaget for sammenslåing). */
+  private base: Campaign | null = null
+  /** Revisjonen `base` har på lagringen; null = finnes ikke der (slettet et annet sted, lagres på nytt). */
+  private baseRev: number | null = 0
+  /** Endringer i minnet som ikke er lagret. */
+  private dirty = false
+  /** Automatisk versjon er tatt i denne økten (ved første faktiske endring, ikke ved åpning). */
+  private versioned = false
+  private saving: Promise<void> | null = null
+  /** Konflikt som venter på brukerens valg: det som er lagret. Lagringen står på pause så lenge. */
+  private pending: ProjectEnvelope<Campaign> | null = null
+  private channel: ProjectChannel
+  private unsub: () => void
+  private lastCheck = 0
+  /**
+   * Lagrer ulagrede endringer i den innebygde editoren inn i kampanjen (settes av CampaignStudio). Kalles før en
+   * sammenslåing eller omlasting, så editoren aldri leser en side på nytt over endringer som ikke er lagret.
+   */
+  private editorSync: (() => Promise<void>) | null = null
+
+  setEditorSync(fn: (() => Promise<void>) | null): void {
+    this.editorSync = fn
+  }
+
+  constructor(projects: ProjectService, opts: { channel?: ProjectChannel } = {}) {
     this.projects = projects
     this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 }, reload: 0 })
+    this.channel = opts.channel ?? createProjectChannel()
+    this.unsub = this.channel.subscribe((m) => this.onRemote(m))
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisible)
+      window.addEventListener('focus', this.onVisible)
+    }
   }
 
   get s(): CState {
@@ -93,7 +134,15 @@ export class CampaignController {
   dispose(): void {
     this.alive = false
     clearTimeout(this.toastT)
-    if (this.saveT) {
+    this.unsub()
+    this.channel.close()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisible)
+      window.removeEventListener('focus', this.onVisible)
+    }
+    // en konflikt som ikke er besvart: «Behold begge» (ingenting går tapt)
+    if (this.pending) this.resolveConflict('both')
+    if (this.saveT || this.dirty) {
       clearTimeout(this.saveT)
       void this.flush()
     }
@@ -137,21 +186,22 @@ export class CampaignController {
     this.syncHist()
     const env = await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
     this.envs.set(env.id, env)
+    this.adopt(env)
     this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, dialog: null })
+    this.channel.post({ type: 'saved', tool: 'campaign-studio', id: env.id, rev: revOf(env) })
     void this.refresh()
   }
 
   async open(id: string): Promise<void> {
     this.set({ busy: 'load' })
     try {
-      const env = this.envs.get(id) ?? (await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId))
+      // alltid lest på nytt (listen kan være eldre enn det en annen fane har lagret)
+      const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
       this.envs.set(env.id, env)
-      // ny økt: automatisk versjon av tilstanden ved åpning (gjenoppretting kan alltid gå tilbake hit)
-      this.lastAuto = Date.now()
-      const cur = env.doc.pages.length ? addVersion(env.doc, 'auto', null) : env.doc
+      // åpning skriver ingenting: den automatiske versjonen tas ved første endring i økten (se update)
+      this.adopt(env)
       this.history.clear()
-      this.set({ cur, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 } })
-      if (cur !== env.doc) this.queueSave()
+      this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 } })
     } catch {
       this.set({ busy: '' })
       this.flash('Kampanjen kunne ikke åpnes.')
@@ -160,13 +210,21 @@ export class CampaignController {
 
   async close(): Promise<void> {
     await this.flush()
+    // en konflikt som ikke er besvart: «Behold begge» (ingenting går tapt)
+    if (this.pending) {
+      this.resolveConflict('both')
+      await this.flush()
+    }
     this.history.clear()
+    this.env = null
+    this.base = null
+    this.dirty = false
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     void this.refresh()
   }
 
   async duplicate(id: string): Promise<void> {
-    const env = this.envs.get(id) ?? (await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId))
+    const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
     const c = copyCampaign(env.doc)
     await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
     await this.refresh()
@@ -176,30 +234,68 @@ export class CampaignController {
   async remove(id: string): Promise<void> {
     await this.projects.remove(id as ProjectId)
     this.envs.delete(id)
+    this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
   }
 
   async organize(id: string, p: { name?: string; folder?: string | null; cat?: string | null }): Promise<void> {
-    const env = this.envs.get(id) ?? (await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId))
-    const doc: Campaign = { ...env.doc, ...(p.name != null ? { name: p.name.trim().slice(0, 120) || env.doc.name } : {}), ...(p.folder !== undefined ? { folder: p.folder?.trim().slice(0, 60) || null } : {}), ...(p.cat !== undefined ? { cat: p.cat?.trim().slice(0, 60) || null } : {}) }
-    const saved = await this.projects.save(CAMPAIGN_SCHEMA, { ...env, name: doc.name, doc })
-    this.envs.set(saved.id, saved)
-    if (this.s.cur?.id === doc.id) this.set({ cur: saved.doc })
+    const apply = (c: Campaign): Campaign => ({ ...c, ...(p.name != null ? { name: p.name.trim().slice(0, 120) || c.name } : {}), ...(p.folder !== undefined ? { folder: p.folder?.trim().slice(0, 60) || null } : {}), ...(p.cat !== undefined ? { cat: p.cat?.trim().slice(0, 60) || null } : {}) })
+    if (this.env?.id === id && this.s.cur) {
+      // den åpne kampanjen: som en vanlig endring (ulagrede endringer beholdes, samme revisjonskontroll)
+      this.update(apply)
+      await this.flush()
+    } else {
+      // lest på nytt og lagret med revisjonskontroll; har en annen fane lagret imellom, prøves det igjen på det nyeste
+      for (let i = 0; i < 3; i++) {
+        const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
+        const doc = apply(env.doc)
+        try {
+          const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: doc.name, doc })
+          this.envs.set(saved.id, saved)
+          this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
+          break
+        } catch (e) {
+          if (!isProjectConflict(e) || i === 2) throw e
+        }
+      }
+    }
     await this.refresh()
   }
 
   // ---------- lagring ----------
 
-  private envOf(c: Campaign): ProjectEnvelope<Campaign> | undefined {
-    for (const e of this.envs.values()) if (e.doc.id === c.id) return e
-    return undefined
+  /** Ny åpen kampanje: grunnlaget for revisjonskontroll og sammenslåing. */
+  private adopt(env: ProjectEnvelope<Campaign>): void {
+    this.env = env
+    this.base = env.doc
+    this.baseRev = revOf(env)
+    this.dirty = false
+    this.versioned = false
+    this.pending = null
+    this.lastAuto = Date.now()
+  }
+
+  /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */
+  get unsaved(): boolean {
+    return this.dirty || !!this.pending
   }
 
   /** Oppdaterer kampanjen i minnet og lagrer litt senere (samlet). */
   update(fn: (c: Campaign) => Campaign): void {
     const cur = this.s.cur
     if (!cur) return
-    const next = normalizeOrder(fn(cur))
+    let next = normalizeOrder(fn(cur))
+    // første endring i økten: automatisk versjon av tilstanden før (åpning alene skriver ingenting)
+    if (!this.versioned) {
+      this.versioned = true
+      this.lastAuto = Date.now()
+      const v = cur.pages.length ? addVersion(cur, 'auto', null).versions.at(-1) : undefined
+      if (v) {
+        const had = new Set(cur.versions.map((x) => x.id))
+        next = { ...next, versions: mergeVersions([...next.versions.filter((x) => had.has(x.id)), v, ...next.versions.filter((x) => !had.has(x.id))]) }
+      }
+    }
+    this.dirty = true
     this.set({ cur: { ...next, rev: cur.rev + 1, updated: Date.now() } })
     this.queueSave()
   }
@@ -212,24 +308,197 @@ export class CampaignController {
     }, 500)
   }
 
+  /**
+   * Lagrer endringene med revisjonskontroll (én lagring om gangen). Har en annen fane lagret imellom, slås endringene
+   * sammen side for side og lagres på nytt; samme side endret begge steder gir konfliktdialogen, og lagringen venter.
+   * Ingen endringer = ingen skriving.
+   */
   async flush(): Promise<void> {
     clearTimeout(this.saveT)
     this.saveT = undefined
-    let c = this.s.cur
-    if (!c) return
-    const env = this.envOf(c)
-    if (!env) return
-    if (Date.now() - this.lastAuto > AUTO_EVERY) {
-      this.lastAuto = Date.now()
-      c = addVersion(c, 'auto', null)
-      this.set({ cur: c })
-    }
+    while (this.saving) await this.saving
+    if (!this.dirty || this.pending || !this.env || !this.s.cur) return
+    const run = this.write()
+    this.saving = run
     try {
-      const saved = await this.projects.save(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c })
-      this.envs.set(saved.id, saved)
-    } catch {
-      this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+      await run
+    } finally {
+      this.saving = null
     }
+  }
+
+  private async write(): Promise<void> {
+    if (Date.now() - this.lastAuto > AUTO_EVERY && this.s.cur) {
+      this.lastAuto = Date.now()
+      this.set({ cur: addVersion(this.s.cur, 'auto', null) })
+    }
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const c = this.s.cur
+      const env = this.env
+      if (!c || !env || env.doc.id !== c.id) return
+      try {
+        const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
+        this.env = saved
+        this.envs.set(saved.id, saved)
+        this.base = saved.doc
+        this.baseRev = revOf(saved)
+        // endret mens lagringen pågikk: lagres i neste runde
+        this.dirty = this.s.cur !== c
+        if (this.dirty) this.queueSave()
+        this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
+        return
+      } catch (e) {
+        if (!isProjectConflict(e)) {
+          this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+          return
+        }
+        if (!(await this.reconcile(e.current as ProjectEnvelope<Campaign> | null))) return
+      }
+    }
+    this.flash('Kunne ikke lagre. Prøv igjen.')
+  }
+
+  /** Kampanjen slik den blir lagret (samme kontroll som ved lesing), så sammenligningen med grunnlaget blir rettferdig. */
+  private normalized(c: Campaign): Campaign {
+    const r = validateCampaign(c)
+    return r.ok ? r.value : c
+  }
+
+  /** En annen fane har lagret: slå sammen. Gir true når det skal lagres på nytt, false når brukeren må velge. */
+  private async reconcile(theirs: ProjectEnvelope<Campaign> | null): Promise<boolean> {
+    await this.editorSync?.().catch(() => undefined)
+    if (!theirs) {
+      // slettet i en annen fane mens det fantes ulagrede endringer her: lagres på nytt, ingenting går tapt
+      this.baseRev = null
+      this.flash('Kampanjen ble slettet i en annen fane. Endringene dine er lagret på nytt her.')
+      return true
+    }
+    const mine = this.s.cur
+    if (!mine) return false
+    const r = mergeCampaign(this.base ?? theirs.doc, this.normalized(mine), theirs.doc)
+    if (r.conflicts.length) {
+      this.pending = theirs
+      this.set({ dialog: { kind: 'conflict', items: r.conflicts } })
+      return false
+    }
+    this.applyMerge(theirs, r, 'both')
+    return true
+  }
+
+  /** Brukerens valg i konfliktdialogen: sammenslåingen gjøres på nytt med det siste innholdet her, og lagres. */
+  resolveConflict(choice: MergeChoice): void {
+    const theirs = this.pending
+    const mine = this.s.cur
+    if (!theirs || !mine) return
+    const r = mergeCampaign(this.base ?? theirs.doc, this.normalized(mine), theirs.doc, choice)
+    this.applyMerge(theirs, r, choice)
+    this.flash(choice === 'both' ? 'Begge versjonene er beholdt. Din versjon står rett etter som «(min versjon)».' : choice === 'theirs' ? 'Endringene fra den andre fanen er brukt. Dine er lagret som en versjon.' : 'Dine endringer er brukt. Den andre fanens er lagret som en versjon.')
+    void this.flush()
+  }
+
+  private applyMerge(theirs: ProjectEnvelope<Campaign>, r: MergeResult, choice: MergeChoice): void {
+    const was = this.page(this.s.active)
+    this.env = theirs
+    this.envs.set(theirs.id, theirs)
+    this.base = theirs.doc
+    this.baseRev = revOf(theirs)
+    this.pending = null
+    this.dirty = true
+    const ids = new Set(r.doc.pages.map((p) => p.id))
+    let active = this.s.active && ids.has(this.s.active) ? this.s.active : null
+    // «Behold begge» på siden som er åpen i editoren: editoren fortsetter med min versjon
+    if (active && choice === 'both' && r.conflicts.some((c) => c.kind === 'page' && c.id === active)) {
+      const i = r.doc.pages.findIndex((p) => p.id === active)
+      active = r.doc.pages[i + 1]?.id ?? active
+    }
+    const leave = this.s.view === 'edit' && !active
+    this.set({ cur: r.doc, dialog: this.s.dialog?.kind === 'conflict' ? null : this.s.dialog, sel: this.s.sel.filter((x) => ids.has(x)), active, ...(leave ? { view: 'campaign' as const } : {}) })
+    if (r.foreign) this.foreignChanges()
+    if (r.overflow) this.flash('Over {n} sider etter sammenslåingen: alle sidene er lagret som en egen versjon.', { n: MAX_PAGES })
+    this.reloadIfChanged(was)
+  }
+
+  /**
+   * Endringer fra en annen fane er tatt inn: angre-historikken tømmes (et øyeblikksbilde fra før kunne ellers hentet
+   * tilbake en side den andre fanen har slettet).
+   */
+  private foreignChanges(): void {
+    const had = this.history.undo.length + this.history.redo.length > 0
+    this.history.clear()
+    this.syncHist()
+    this.flash(had ? 'Endringer fra en annen fane er tatt med. Angre-historikken er tømt.' : 'Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Editoren leser siden på nytt hvis innholdet faktisk er endret (eller en annen side er åpen). */
+  private reloadIfChanged(was: Page | null): void {
+    if (this.s.view !== 'edit') return
+    const now = this.page(this.s.active)
+    if (!now) return
+    if (!was || was.id !== now.id || !same({ ...was.stored, thumb: '' }, { ...now.stored, thumb: '' })) this.set({ reload: this.s.reload + 1 })
+  }
+
+  /** Varsel fra en annen fane (BroadcastChannel). */
+  private onRemote(m: ProjectChannelMsg): void {
+    if (!this.alive || m.tool !== 'campaign-studio') return
+    if (!this.env) {
+      if (this.s.view === 'home') void this.refresh()
+      return
+    }
+    if (m.id !== this.env.id) return
+    if (m.type === 'removed') {
+      if (!this.unsaved) {
+        this.history.clear()
+        this.env = null
+        this.base = null
+        this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
+        this.flash('Kampanjen ble slettet i en annen fane.')
+        void this.refresh()
+      }
+      return
+    }
+    if (this.baseRev !== null && m.rev <= this.baseRev) return
+    void this.syncRemote()
+  }
+
+  /** Fanen blir synlig eller får fokus igjen (virker også uten BroadcastChannel): hent en nyere lagring. */
+  private onVisible = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (!this.alive || !this.env || Date.now() - this.lastCheck < 1500) return
+    this.lastCheck = Date.now()
+    void this.syncRemote()
+  }
+
+  /**
+   * En annen fane har lagret: uten ulagrede endringer her lastes kampanjen stille på nytt; med ulagrede endringer
+   * lagres de straks, og sammenslåingen tar over.
+   */
+  async syncRemote(): Promise<void> {
+    if (this.pending || !this.env) return
+    await this.editorSync?.().catch(() => undefined)
+    if (this.dirty || this.saveT) {
+      await this.flush()
+      return
+    }
+    while (this.saving) await this.saving
+    const id = this.env?.id
+    if (!id) return
+    const env = await this.projects.open(CAMPAIGN_SCHEMA, id).catch(() => null)
+    if (!env || this.env?.id !== id || this.pending) return
+    if (this.dirty) {
+      await this.flush()
+      return
+    }
+    if (this.baseRev !== null && revOf(env) <= this.baseRev) return
+    const was = this.page(this.s.active)
+    this.env = env
+    this.envs.set(env.id, env)
+    this.base = env.doc
+    this.baseRev = revOf(env)
+    const ids = new Set(env.doc.pages.map((p) => p.id))
+    const active = this.s.active && ids.has(this.s.active) ? this.s.active : null
+    this.set({ cur: env.doc, sel: this.s.sel.filter((x) => ids.has(x)), active, ...(this.s.view === 'edit' && !active ? { view: 'campaign' as const } : {}) })
+    this.foreignChanges()
+    this.reloadIfChanged(was)
   }
 
   // ---------- angre/gjør om ----------
