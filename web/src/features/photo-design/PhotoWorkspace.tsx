@@ -61,6 +61,8 @@ export interface PhotoWorkspaceProps {
     onHome(): void
     /** Kontrolleren er klar (verten åpner en side med c.open(id)). */
     onReady(c: PhotoController): void
+    /** Navnet eksportfilene får for den åpne siden (`projectId`); null/mangler = dokumentets navn (N-01). */
+    fileBase?(projectId: string | null): string | null
   }
 }
 
@@ -134,6 +136,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       confirm: (p, v) => window.confirm(say(p, v)),
       prompt: (p, def) => window.prompt(say(p), def),
       t: say,
+      // N-01: Campaign navngir eksporten etter siden (fast for komponentens levetid, som embedded ellers)
+      ...(embedded?.fileBase ? { fileBase: embedded.fileBase } : {}),
     })
     return { c, repo, cutout, filler }
   })

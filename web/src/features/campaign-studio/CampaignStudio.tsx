@@ -623,6 +623,8 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 if (r) r(p)
               },
               onHome: () => void leaveEditor(),
+              // N-01: eksport fra editoren heter som siden (Story 1, Story 2 …), ikke som formatet
+              fileBase: (id) => c.page(id)?.name ?? null,
             }} />
           </div>
         </div>

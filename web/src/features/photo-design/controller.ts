@@ -177,6 +177,8 @@ export interface PDeps {
   prompt(p: Phrase, def?: string): string | null
   t(p: Phrase, v?: Vars): string
   now?: () => number
+  /** Navnet eksportfilene får for prosjektet `projectId` (Campaign: sidens navn); null/mangler = dokumentets navn. */
+  fileBase?(projectId: string | null): string | null
 }
 
 interface Snapshot { doc: PdDoc; masks: Map<string, MaskCanvas> }
@@ -186,6 +188,11 @@ const SHAPE_AR: Record<string, number> = { rect: 0.625, rounded: 0.625, arrow: 0
 const DEFAULT_CATS = ['Søndagsmøte', 'Kveldsbibelskole', 'Ungdomsmøte']
 /** «Kveldsbibelskole» er Livets Ord-standard: bare for menigheter som fantes før (churches.legacy_defaults). */
 const defaultCats = (legacy: boolean | undefined) => DEFAULT_CATS.filter((c) => legacy !== false || c !== 'Kveldsbibelskole')
+/** Filnavn uten filtype (samme regel som før): aksenter fjernes (å → a), andre tegn enn a–z/0–9 (også æ, ø, «:») blir «-», små bokstaver. Tomt → «bilde». */
+export function fileSlug(name: string): string {
+  return String(name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
+}
+
 export const PAL = ['#ffffff', '#000000', '#111111', '#e9e7e2', '#f5b82c', '#e4411f', '#c0392b', '#1d2a3a', '#0495c0', '#2a9d8f', '#7b3fe4', '#e84393']
 
 const parse = <T>(s: string | null, d: T): T => {
@@ -2946,7 +2953,8 @@ export class PhotoController {
 
   fname(): string {
     const d = this.s.doc
-    const base = String(d?.name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
+    // N-01: innebygd i Campaign heter filen som siden (Story 1, Story 2 …), ikke som dokumentet (formatnavnet)
+    const base = fileSlug(this.d.fileBase?.(this.s.projectId) || d?.name || 'bilde')
     // WebP som nettleseren ikke kunne lage, ble PNG (outBlob): filnavnet følger filen
     const ext = this.outPng && this.s.exp.fmt === 'webp' ? 'png' : this.s.exp.fmt
     return `${base}.${ext}`
