@@ -158,16 +158,21 @@ function blankDoc(f: Format): PdDoc {
   return { id: 'p' + Math.random().toString(36).slice(2, 10), name: f.l, w: f.w, h: f.h, bg: '#ffffff', layers: [], created: now, updated: now }
 }
 
-function FormatDialog({ c, tx, pageId }: { c: CampaignController; tx: Tx; pageId: string }) {
+function FormatDialog({ c, tx, pageId, media }: { c: CampaignController; tx: Tx; pageId: string; media: MediaCache }) {
   const p = c.page(pageId)
   if (!p) return null
   const d = p.stored.doc
+  // F-03: størrelsen på sidens lastede bilder (eldre lag uten srcW/srcH), så motivpunktet følger med til det nye formatet
+  const dims = (src: string) => {
+    const E = media.media.get(src)
+    return E ? { w: E.w, h: E.h } : null
+  }
   return (
     <Modal label={tx('Nytt format')} onClose={() => c.set({ dialog: null })} wide>
       <p className={s.note}>{tx('Designet tilpasses det nye formatet (plassering, tekststørrelse og marger) som en ny side. Originalsiden endres ikke, og den nye siden kan redigeres fritt.')}</p>
       <div className={s.fmtGrid}>
         {FORMATS.filter((f) => !(f.w === d.w && f.h === d.h)).map((f) => (
-          <button key={f.k} type="button" className={s.fmtBtn} onClick={() => c.addFormat(pageId, f)} data-cs-to={f.k}>
+          <button key={f.k} type="button" className={s.fmtBtn} onClick={() => c.addFormat(pageId, f, dims)} data-cs-to={f.k}>
             <span className={s.fmtBox} style={{ aspectRatio: `${f.w} / ${f.h}` }} />
             <span>{tx(f.l as Phrase)}</span><small>{f.w} × {f.h}</small>
           </button>
@@ -628,7 +633,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'theme' && <ThemeDialog c={c} tx={tx} media={media} pageIds={S.dialog.pageIds} groupId={S.dialog.groupId} />}
       {S.dialog?.kind === 'moveGroup' && <MoveGroupDialog c={c} tx={tx} pageIds={S.dialog.pageIds} />}
       {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}
-      {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} />}
+      {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} media={media} />}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
