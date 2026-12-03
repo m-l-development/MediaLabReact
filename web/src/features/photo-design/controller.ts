@@ -5,6 +5,7 @@ import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
+import { replaceCrop } from '../../shared/image/focus'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, SHAPES, shapeLayer, targetSlot, textLayer, uid,
@@ -1234,9 +1235,12 @@ export class PhotoController {
     const ph = targetSlot(doc, { replace: rep, at: !!at, hit: at ? hit(doc, at[0], at[1]) : null, sel: this.selL(), ...(opt.logo ? { logo: true } : {}) })
     const nm = String(name || this.d.t('Bilde')).replace(/\.[a-z0-9]+$/i, '').slice(0, 40)
     if (ph && ph.type === 'image') {
+      // N-02: bytte av bilde beholder zoom og motivpunkt (samme form → identisk utsnitt); tom plass midtstilles som før
+      const oldE = ph.src ? this.M.media.get(ph.src) : undefined
+      const crop = replaceCrop(ph, oldE ? { w: oldE.w, h: oldE.h } : null, { w: E.w, h: E.h })
       // det forrige bildet beholdes (Angre), men mellomlagrene frigjøres
-      if (ph.src && ph.src !== key) dropCaches(this.M.media.get(ph.src))
-      this.patchL(ph.id, { src: key, cz: 1, cx: 0, cy: 0, name: ph.src ? ph.name : nm, mask: null })
+      if (ph.src && ph.src !== key) dropCaches(oldE)
+      this.patchL(ph.id, { src: key, ...crop, name: ph.src ? ph.name : nm, mask: null })
       this.M.masks.delete(ph.id)
       // har brukeren valgt et annet lag mens bildet ble behandlet, beholdes det valget (før forsvant f.eks. tekstfeltet)
       if (this.s.sel === sel0) this.set({ sel: ph.id })
