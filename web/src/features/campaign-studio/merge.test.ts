@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newDoc } from '../photo-design/engine/model'
-import { mergeCampaign, mergeVersions, restoreDraft, settleDrafts, snapshot } from './merge'
+import { applyDraftPlan, mergeCampaign, mergeVersions, planDraft, settleDrafts, snapshot } from './merge'
 import { addVersion, copyPage, MAX_AUTO, MAX_PAGES, newCampaign, newPage, validateCampaign, type Campaign, type Page } from './model'
 
 /** F-07: sammenslåing side for side. Tabellene under er reglene i merge.ts. */
@@ -175,20 +175,40 @@ describe('mergeCampaign', () => {
     expect(back.ok && back.value.versions.find((v) => v.id === dropped.id)?.keep).toBe(true)
   })
 
-  it('Q-02: uløst konflikt (draft) tas inn igjen uten å fjerne noe', () => {
+  it('uløst konflikt med grunnlag: tre-veis – en side den andre fanen slettet og jeg ikke endret, kommer ikke tilbake', () => {
+    const base = camp(4)
+    // her: kopi av side 1, side 2 endret, side 3 endret. Der: side 2 endret, side 3 og 4 slettet.
+    const mine = edit(edit(dupAfter(base, 0), 2, 'Min'), 3, 'Side 3 endret her')
+    const theirs = drop(drop(edit(base, 1, 'Deres'), 3), 2)
+    const c = { ...theirs, versions: [{ ...snapshot(mine, 'Uløst', 5, true), base: base.pages }] }
+    const back = validateCampaign(structuredClone(c))
+    expect(back.ok && back.value.versions[0]?.draft && back.value.versions[0]?.base?.length).toBe(4)
+    const plan = planDraft(c, mine.pages, base.pages)
+    expect(plan.ambiguous).toBe(false)
+    expect(plan.pages.map((p) => p.name)).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)', 'Side 3 endret her'])
+    expect(plan.added.map((id) => plan.pages.find((p) => p.id === id)?.name)).toEqual(['Side 1 (kopi)'])
+    expect(plan.copies).toHaveLength(1)
+    // side 3: slettet der, endret her → brukeren ser den og velger
+    expect(plan.revived.map((id) => plan.pages.find((p) => p.id === id)?.name)).toEqual(['Side 3 endret her'])
+    const yes = applyDraftPlan(c, c.versions[0]!.id, plan, new Set(plan.revived))
+    expect(names(yes)).toContain('Side 3 endret her')
+    expect(yes.versions[0]?.draft).toBeUndefined()
+    expect(yes.versions[0]?.keep).toBe(true)
+    const no = applyDraftPlan(c, c.versions[0]!.id, plan, new Set())
+    expect(names(no)).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)'])
+  })
+
+  it('uløst konflikt uten grunnlag (eldre): to-veis, sider som mangler nå vises som tvetydige', () => {
     const base = camp(4)
     const mine = dupAfter(edit(base, 1, 'Min'), 0)
     const theirs = drop(edit(base, 1, 'Deres'), 3)
     const c = { ...theirs, versions: [snapshot(mine, 'Uløst', 5, true)] }
-    const back = validateCampaign(structuredClone(c))
-    expect(back.ok && back.value.versions[0]?.draft).toBe(true)
-    const r = restoreDraft(c, c.versions[0]!.id)
-    expect(names(r.doc)).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)', 'Side 3', 'Side 4'])
-    expect(r.added).toBe(3)
-    expect(r.doc.versions[0]?.draft).toBeUndefined()
-    expect(r.doc.versions[0]?.keep).toBe(true)
-    // ingen forskjell: ingenting legges til
-    expect(restoreDraft({ ...mine, versions: c.versions }, c.versions[0]!.id).added).toBe(0)
+    const plan = planDraft(c, mine.pages, null)
+    expect(plan.ambiguous).toBe(true)
+    expect(plan.pages.map((p) => p.name)).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)', 'Side 3', 'Side 4'])
+    expect(plan.revived.map((id) => plan.pages.find((p) => p.id === id)?.name)).toEqual(['Side 1 (kopi)', 'Side 4'])
+    expect(names(applyDraftPlan(c, c.versions[0]!.id, plan, new Set([plan.revived[0]!])))).toEqual(['Side 1', 'Side 1 (kopi)', 'Deres', 'Min (min versjon)', 'Side 3'])
+    expect(planDraft({ ...mine, versions: c.versions }, mine.pages, null).pages).toHaveLength(mine.pages.length)
     expect(settleDrafts(c).versions[0]?.draft).toBeUndefined()
   })
 })

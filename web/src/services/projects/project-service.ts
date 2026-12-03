@@ -4,6 +4,7 @@ import type { ToolId } from '../../domain/tool'
 import type { Validation } from '../../domain/validation'
 import { createStore, type Store } from '../../shared/lib/store'
 import { ServiceError } from '../errors'
+import type { ChunkStore } from './chunk-store'
 import type { ProjectRepository } from './types'
 
 /** Hvert verktøy beskriver sitt dokumentformat én gang. */
@@ -35,6 +36,8 @@ export const isProjectConflict = (e: unknown): e is ProjectConflictError => e in
 
 export interface ProjectService {
   revision: Store<number>
+  /** Lager for versjonsdeler (F-08), når lagringen har et; ellers ligger versjonene i dokumentet. */
+  chunks?: ChunkStore
   create<TDoc>(schema: ProjectSchema<TDoc>, name: string, doc: TDoc, opts?: { legacy?: ProjectEnvelope['legacy']; createdAt?: number }): Promise<ProjectEnvelope<TDoc>>
   open<TDoc>(schema: ProjectSchema<TDoc>, id: ProjectId): Promise<ProjectEnvelope<TDoc>>
   /** Lagrer uten revisjonskontroll (som før). Brukes av verktøy som ikke har tatt i bruk `saveIfRev`. */
@@ -88,6 +91,7 @@ export function createProjectService(repo: ProjectRepository, now: () => number 
 
   return {
     revision,
+    ...(repo.chunks ? { chunks: repo.chunks } : {}),
 
     async create(schema, name, doc, opts = {}) {
       const t = now()

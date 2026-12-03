@@ -15,7 +15,7 @@ import type { Conflict } from './merge'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, themeOfPage, type Campaign, type EventInfo, type EventKey, type Page } from './model'
+import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
 import { NewPages } from './NewPages'
 import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
@@ -223,18 +223,25 @@ function UpdateDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }
 function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
   const [name, setName] = useState('')
   const vs = [...(S.cur?.versions ?? [])].reverse()
+  const over = S.cur ? savedOverLimit(S.cur) : 0
+  const label = (v: Version) => v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')
   return (
     <Modal label={tx('Versjoner')} onClose={() => c.set({ dialog: null })} wide>
       <div className={s.rowEnd}>
         <input className={s.grow} value={name} placeholder={tx('Navn på versjonen (valgfritt)')} onChange={(e) => setName(e.target.value)} data-cs-ver-name="" />
         <button type="button" className={s.primary} onClick={() => { c.saveVersion(name); setName('') }} data-cs-ver-save="">{tx('Lagre versjon nå')}</button>
       </div>
-      <p className={s.note}>{tx('Automatiske versjoner lagres når kampanjen åpnes og jevnlig mens du arbeider. Gjenoppretting tar vare på tilstanden før, så ingenting går tapt.')}</p>
+      <p className={s.note}>{tx('Automatiske versjoner lagres første gang du endrer noe og jevnlig mens du arbeider; de nyeste beholdes, og eldre tynnes ut til én per dag og uke. Versjoner du lagrer selv, og beskyttede versjoner (tilstanden før en gjenoppretting og det som ble valgt bort i en konflikt), slettes bare når du velger det.')}</p>
+      {over > 0 && <p className={s.note} role="status" data-cs-ver-over={over}>{tx('Du har {n} flere lagrede og beskyttede versjoner enn anbefalt ({max}). Ingenting slettes automatisk – slett de du ikke trenger.', { n: over, max: MAX_SAVED })}</p>}
       <ul className={s.verList} data-cs-versions="">
         {vs.map((v) => (
-          <li key={v.id}>
-            <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: v.pages.length })}{v.keep && <em data-cs-ver-keep=""> · {tx('beskyttet')}</em>}</span>
-            <button type="button" className={s.ghost} onClick={() => c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
+          <li key={v.id} data-cs-ver={label(v)}>
+            <span><b>{label(v)}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: versionSize(v) })}{v.keep && <em data-cs-ver-keep=""> · {tx('beskyttet')}</em>}{v.draft && <em> · {tx('uløst konflikt')}</em>}</span>
+            <span className={s.rowWrap}>
+              {v.draft && <button type="button" className={s.ghost} onClick={() => void c.offerDraft(v.id)} data-cs-ver-draft="">{tx('Ta inn …')}</button>}
+              <button type="button" className={s.ghost} onClick={() => void c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
+              <button type="button" className={s.ghost} onClick={() => { if (window.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: label(v) }))) c.deleteVersion(v.id) }} data-cs-ver-del={v.name ?? v.id}>{tx('Slett')}</button>
+            </span>
           </li>
         ))}
         {!vs.length && <li className={s.note}>{tx('Ingen versjoner ennå.')}</li>}
@@ -243,17 +250,44 @@ function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState
   )
 }
 
-/** Q-02: en fane ble lukket mens konfliktdialogen sto. Mine endringer ligger i en beskyttet versjon og tilbys her. */
+/**
+ * Q-02/F-08: en fane ble lukket mens konfliktdialogen sto. Mine endringer ligger i en beskyttet versjon. Dialogen viser
+ * hva «Ta inn endringene mine» vil gjøre, og sider den andre fanen slettet, tas bare med hvis brukeren lar dem stå valgt.
+ */
 function DraftDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
   const d = S.dialog?.kind === 'draft' ? S.dialog : null
+  const [revive, setRevive] = useState<Set<string>>(() => new Set(d?.revived.map((x) => x.id) ?? []))
   if (!d) return null
   return (
-    <Modal label={tx('Uløst konflikt fra forrige gang')} onClose={() => c.settleDraft(d.versionId, false)} wide>
+    <Modal label={tx('Uløst konflikt fra forrige gang')} onClose={() => c.set({ dialog: null })} wide>
       <p className={s.note} data-cs-draft="">{tx('En fane ble lukket før du valgte i konfliktdialogen. Endringene dine fra {when} ({n} sider) er tatt vare på som en beskyttet versjon.', { when: new Date(d.at).toLocaleString('nb-NO'), n: d.pages })}</p>
-      <p className={s.note}>{tx('«Ta inn endringene mine» legger sidene dine inn igjen uten å fjerne noe: en side som er endret begge steder, får din versjon rett etter som «(min versjon)».')}</p>
+      {d.missing
+        ? <p className={s.note}>{tx('Versjonens innhold finnes ikke i denne nettleseren.')}</p>
+        : <>
+          <p className={s.note}>{tx('«Ta inn endringene mine» fjerner ingenting fra kampanjen:')}</p>
+          <ul className={s.updList} data-cs-draft-plan="">
+            {d.added.length > 0 && <li data-cs-draft-added={d.added.length}>{tx('Nye sider fra deg: {names}', { names: d.added.join(', ') })}</li>}
+            {d.copies.length > 0 && <li data-cs-draft-copies={d.copies.length}>{tx('Endret begge steder – din versjon legges rett etter: {names}', { names: d.copies.join(', ') })}</li>}
+            {!d.added.length && !d.copies.length && !d.revived.length && <li>{tx('Endringene dine finnes allerede i kampanjen.')}</li>}
+          </ul>
+          {d.revived.length > 0 && <>
+            <p className={s.note}><b>{tx(d.ambiguous ? 'Disse sidene finnes ikke i kampanjen nå (de kan være nye her, eller slettet i den andre fanen). Velg hvilke som skal tas med:' : 'Disse sidene ble slettet i den andre fanen, men du hadde endret dem. Velg hvilke som skal tas med igjen:')}</b></p>
+            <ul className={s.updList} data-cs-draft-revived="">
+              {d.revived.map((x) => (
+                <li key={x.id}>
+                  <label className={s.check}>
+                    <input type="checkbox" checked={revive.has(x.id)} onChange={(e) => { const n = new Set(revive); if (e.target.checked) n.add(x.id); else n.delete(x.id); setRevive(n) }} data-cs-draft-revive={x.name} />
+                    <span>{x.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>}
+        </>}
       <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })} data-cs-draft-pick="later">{tx('Senere')}</button>
         <button type="button" className={s.ghost} onClick={() => c.settleDraft(d.versionId, false)} data-cs-draft-pick="keep">{tx('Behold bare som versjon')}</button>
-        <button type="button" className={s.primary} autoFocus onClick={() => c.settleDraft(d.versionId, true)} data-cs-draft-pick="restore">{tx('Ta inn endringene mine')}</button>
+        <button type="button" className={s.primary} autoFocus disabled={d.missing} onClick={() => c.settleDraft(d.versionId, true, revive)} data-cs-draft-pick="restore">{tx('Ta inn endringene mine')}</button>
       </div>
     </Modal>
   )
@@ -698,7 +732,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'thread' && <ThreadDialog c={c} tx={tx} media={media} />}
       {S.dialog?.kind === 'conflict' && <ConflictDialog c={c} tx={tx} S={S} media={media} />}
-      {S.dialog?.kind === 'draft' && <DraftDialog c={c} tx={tx} S={S} />}
+      {S.dialog?.kind === 'draft' && <DraftDialog key={S.dialog.versionId} c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'deleted' && (
         <Modal label={tx('Kampanjen ble slettet i en annen fane')} onClose={() => void c.answerDeleted(true)}>
           <p className={s.note} data-cs-deleted="">{tx('Du hadde endringer som ikke var lagret, så kampanjen er lagret på nytt her. Vil du beholde den, eller slette den igjen?')}</p>

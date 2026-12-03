@@ -18,7 +18,10 @@ import { revOf } from '../../domain/project'
 import { isProjectConflict } from '../../services/projects/project-service'
 import { createProjectChannel, type ProjectChannel, type ProjectChannelMsg } from '../../services/projects/project-channel'
 import { same } from '../../shared/lib/merge3'
-import { mergeCampaign, mergeVersions, restoreDraft, settleDrafts, snapshot, type Conflict, type MergeChoice, type MergeResult } from './merge'
+import { applyDraftPlan, mergeCampaign, mergeVersions, planDraft, settleDrafts, snapshot, type Conflict, type DraftPlan, type MergeChoice, type MergeResult } from './merge'
+import { applyExternalized, encodeVersion, externalize, inlineVersions, referencedChunks, versionBase, versionPages } from './version-chunks'
+import { sweepChunks } from '../../services/projects/chunk-store'
+import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
@@ -41,7 +44,7 @@ export type Dialog =
   /** Samme side er endret både her og i en annen fane: lagringen venter på brukerens valg (kan ikke lukkes uten valg). */
   | { kind: 'conflict'; items: Conflict[] }
   /** En uløst konflikt fra en fane som ble lukket før valget: mine endringer ligger i en beskyttet versjon. */
-  | { kind: 'draft'; versionId: string; at: number; pages: number }
+  | { kind: 'draft'; versionId: string; at: number; pages: number; missing: boolean; added: string[]; copies: string[]; revived: { id: string; name: string }[]; ambiguous: boolean }
   /** Kampanjen ble slettet i en annen fane mens det fantes ulagrede endringer her; de er lagret på nytt. Beholde? */
   | { kind: 'deleted' }
 
@@ -98,6 +101,8 @@ export class CampaignController {
   private pending: ProjectEnvelope<Campaign> | null = null
   /** Versjonen med mine endringer som ble lagret før konfliktdialogen (fjernes når konflikten er løst). */
   private draftId: string | null = null
+  /** Planen som vises i tilbudet for en uløst konflikt (offerDraft). */
+  private draftPlan: { versionId: string; plan: DraftPlan } | null = null
   private channel: ProjectChannel
   private unsub: () => void
   /** En sjekk ved fokus/synlighet pågår (fokus og synlighet kommer ofte samtidig). */
@@ -212,8 +217,9 @@ export class CampaignController {
       this.adopt(env)
       this.history.clear()
       // en uløst konflikt fra en fane som ble lukket: mine endringer tilbys igjen (Q-02)
+      this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 }, dialog: null })
       const draft = env.doc.versions.find((v) => v.draft)
-      this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 }, dialog: draft ? { kind: 'draft', versionId: draft.id, at: draft.at, pages: draft.pages.length } : null })
+      if (draft) await this.offerDraft(draft.id)
     } catch {
       this.set({ busy: '' })
       this.flash('Kampanjen kunne ikke åpnes.')
@@ -232,7 +238,25 @@ export class CampaignController {
     this.base = null
     this.dirty = false
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
-    void this.refresh()
+    await this.refresh()
+    void this.sweep()
+  }
+
+  /**
+   * Rydder i versjonslageret (F-08): deler ingen kampanjes versjoner viser til lenger (slettede versjoner eller
+   * kampanjer), og som er eldre enn en time (en annen fane kan ha skrevet dem uten å ha lagret ennå), slettes.
+   */
+  async sweep(): Promise<void> {
+    const store = this.projects.chunks
+    if (!store) return
+    try {
+      const rows = await this.projects.list('campaign-studio')
+      const docs = rows.map((r) => r.doc as Partial<Campaign> | null).filter((d): d is Pick<Campaign, 'versions'> => !!d && Array.isArray(d.versions))
+      const cur = this.s.cur
+      await sweepChunks(store, referencedChunks(cur ? [...docs, cur] : docs))
+    } catch {
+      // opprydding er bare en forbedring
+    }
   }
 
   async duplicate(id: string): Promise<void> {
@@ -247,6 +271,7 @@ export class CampaignController {
     await this.projects.remove(id as ProjectId)
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
+    void this.sweep()
   }
 
   /** Svar på «slettet i en annen fane» (endringene her er alt lagret på nytt): behold, eller slett igjen. */
@@ -357,6 +382,7 @@ export class CampaignController {
       this.set({ cur: addVersion(this.s.cur, 'auto', null) })
     }
     for (let attempt = 0; attempt < 5; attempt++) {
+      await this.moveVersions()
       const c = this.s.cur
       const env = this.env
       if (!c || !env || env.doc.id !== c.id) return
@@ -379,6 +405,22 @@ export class CampaignController {
       }
     }
     this.flash('Kunne ikke lagre. Prøv igjen.')
+  }
+
+  /**
+   * F-08: nye (og eldre) versjoner med sidene i dokumentet flyttes til versjonslageret før lagring: delene skrives først,
+   * deretter står bare referansene i dokumentet. Feiler det, blir versjonene liggende i dokumentet (ingenting tapt).
+   */
+  private async moveVersions(): Promise<void> {
+    const store = this.projects.chunks
+    const c = this.s.cur
+    if (!store || !c || !inlineVersions(c).length) return
+    const moved = await externalize(c, store)
+    const now = this.s.cur
+    if (now) {
+      const n = applyExternalized(now, moved)
+      if (n !== now) this.set({ cur: n })
+    }
   }
 
   /** Kampanjen slik den blir lagret (samme kontroll som ved lesing), så sammenligningen med grunnlaget blir rettferdig. */
@@ -404,7 +446,18 @@ export class CampaignController {
       // Q-02: før dialogen vises, lagres mine endringer som en beskyttet, uløst versjon på det som er lagret (deres sider
       // endres ikke). Lukkes fanen, lastes den på nytt eller krasjer den før valget, går ingenting tapt: versjonen
       // tilbys ved neste åpning.
-      const draft = snapshot(this.normalized(mine), 'Uløst konflikt: mine endringer', Date.now(), true)
+      // med grunnlaget (sidene før konflikten), så «Ta inn endringene mine» senere blir en tre-veis sammenslåing (F-08)
+      let draft: Version = { ...snapshot(this.normalized(mine), 'Uløst konflikt: mine endringer', Date.now(), true), ...(this.base ? { base: structuredClone(this.base.pages) } : {}) }
+      const store = this.projects.chunks
+      if (store) {
+        try {
+          const e = await encodeVersion(draft)
+          await store.put(e.chunks)
+          draft = e.version
+        } catch {
+          // versjonslageret feilet: versjonen lagres i dokumentet (som før)
+        }
+      }
       let held = theirs
       try {
         held = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...theirs, doc: { ...theirs.doc, versions: [...theirs.doc.versions, draft] } }, { expectedRev: revOf(theirs) })
@@ -442,17 +495,58 @@ export class CampaignController {
    * Valget for en uløst konflikt fra en lukket fane: `restore` = mine endringer tas inn uten å fjerne noe (som «Behold
    * begge»); ellers blir de liggende som beskyttet versjon. I begge tilfeller er konflikten ikke lenger uløst.
    */
-  settleDraft(versionId: string, restore: boolean): void {
+  settleDraft(versionId: string, restore: boolean, revive?: ReadonlySet<string>): void {
+    const plan = this.draftPlan?.versionId === versionId ? this.draftPlan.plan : null
+    this.draftPlan = null
     let added = 0
     this.update((c) => {
-      if (!restore) return settleDrafts(c, new Set([versionId]))
-      const r = restoreDraft(c, versionId)
-      added = r.added
-      return r.doc
+      if (!restore || !plan) return settleDrafts(c, new Set([versionId]))
+      const keep = revive ?? new Set(plan.revived)
+      const next = applyDraftPlan(c, versionId, plan, keep)
+      const had = new Set(c.pages.map((p) => p.id))
+      added = next.pages.filter((p) => !had.has(p.id)).length
+      return next
     })
     this.set({ dialog: null })
-    if (restore) this.flash(added ? 'Endringene dine er tatt inn igjen ({n} sider). Ingenting er fjernet.' : 'Endringene dine fantes allerede i kampanjen.', { n: added })
+    if (restore && !plan) this.flash('Versjonens innhold finnes ikke i denne nettleseren.')
+    else if (restore) this.flash(added ? 'Endringene dine er tatt inn igjen ({n} sider). Ingenting er fjernet.' : 'Endringene dine fantes allerede i kampanjen.', { n: added })
     else this.flash('Endringene dine er beholdt som en beskyttet versjon (Versjoner …).')
+  }
+
+  /**
+   * Viser tilbudet for en uløst konflikt (Q-02/F-08) med hva «Ta inn endringene mine» vil gjøre: nye sider, sider med
+   * «(min versjon)» og sider den andre fanen slettet (eller som ikke finnes nå), som brukeren selv velger om skal med.
+   */
+  async offerDraft(versionId: string): Promise<void> {
+    const c = this.s.cur
+    const v = c?.versions.find((x) => x.id === versionId)
+    if (!c || !v) return
+    let plan: DraftPlan | null = null
+    try {
+      const mine = await versionPages(v, this.projects.chunks)
+      const base = await versionBase(v, this.projects.chunks)
+      plan = planDraft(c, mine, base, v.groups ?? [])
+    } catch {
+      plan = null
+    }
+    if (this.s.cur?.id !== c.id) return
+    this.draftPlan = plan ? { versionId, plan } : null
+    const name = (id: string) => plan?.pages.find((p) => p.id === id)?.name ?? ''
+    this.set({
+      dialog: {
+        kind: 'draft', versionId, at: v.at, pages: versionSize(v), missing: !plan,
+        added: plan?.added.map(name) ?? [], copies: plan?.copies.map(name) ?? [],
+        revived: plan?.revived.map((id) => ({ id, name: name(id) })) ?? [], ambiguous: plan?.ambiguous ?? false,
+      },
+    })
+  }
+
+  // ---------- versjoner (F-08) ----------
+
+  /** Sletter en versjon (bare på brukerens valg). Innholdet ryddes bort fra versjonslageret senere. */
+  deleteVersion(id: string): void {
+    this.update((c) => ({ ...c, versions: c.versions.filter((v) => v.id !== id) }))
+    this.flash('Versjonen er slettet.')
   }
 
   private applyMerge(theirs: ProjectEnvelope<Campaign>, r: MergeResult, choice: MergeChoice): void {
@@ -472,6 +566,9 @@ export class CampaignController {
     const leave = this.s.view === 'edit' && !active
     this.set({ cur: r.doc, dialog: this.s.dialog?.kind === 'conflict' ? null : this.s.dialog, sel: this.s.sel.filter((x) => ids.has(x)), active, ...(leave ? { view: 'campaign' as const } : {}) })
     if (r.foreign) this.foreignChanges()
+    // sider den andre fanen slettet, men som var endret her, beholdes (ingenting forsvinner) – og brukeren får vite det
+    const revived = r.kept.filter((id) => !theirs.doc.pages.some((p) => p.id === id) && ids.has(id)).length
+    if (revived) this.flash('{n} sider som ble slettet i den andre fanen, er beholdt fordi du hadde endret dem. Slett dem igjen hvis de ikke trengs.', { n: revived })
     if (r.overflow) this.flash('Over {n} sider etter sammenslåingen: alle sidene er lagret som en egen versjon.', { n: MAX_PAGES })
     this.reloadIfChanged(was)
   }
@@ -976,11 +1073,23 @@ export class CampaignController {
 
   saveVersion(name: string): void {
     this.update((c) => addVersion(c, 'manual', name.trim() || null))
-    this.flash('Versjonen er lagret.')
+    const over = this.s.cur ? savedOverLimit(this.s.cur) : 0
+    if (over) this.flash('Versjonen er lagret. Du har {n} flere lagrede versjoner enn anbefalt – slett de du ikke trenger under Versjoner.', { n: over })
+    else this.flash('Versjonen er lagret.')
   }
 
-  restore(id: string): void {
-    this.commit('gjenopprettet versjon', 'all', (c) => restoreVersion(c, id))
+  /** Gjenoppretter en versjon (sidene hentes fra versjonslageret ved behov). Ingen andre versjoner røres. */
+  async restore(id: string): Promise<void> {
+    const v = this.s.cur?.versions.find((x) => x.id === id)
+    if (!v) return
+    let pages: Page[]
+    try {
+      pages = await versionPages(v, this.projects.chunks)
+    } catch {
+      this.flash('Versjonens innhold finnes ikke i denne nettleseren.')
+      return
+    }
+    this.commit('gjenopprettet versjon', 'all', (c) => restoreVersion(c, id, Date.now(), pages))
     this.set({ dialog: null, active: null })
     this.flash('Versjonen er gjenopprettet. Tilstanden før er lagret som egen versjon.')
   }

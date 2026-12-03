@@ -3,6 +3,7 @@ import type { AssetId, ContentHash } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { AssetRepository } from '../../services/assets/types'
 import { revMatches, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
+import type { ChunkStore } from '../../services/projects/chunk-store'
 import { openDatabase, request, transactionDone } from './idb'
 
 /**
@@ -103,9 +104,74 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
   }
 }
 
+/**
+ * Versjonsdeler (F-08) i nøkkel/verdi-lageret `settings` (ingen ny databaseversjon, så åpne faner med eldre kode
+ * påvirkes ikke): `chunk:<hash>` = innholdet, `chunkmeta:<hash>` = { at, size } (så oversikten kan leses uten å laste
+ * innholdet). Skriving og sjekk av eksisterende deler skjer i én transaksjon.
+ */
+export function createChunkStore(db: IDBDatabase): ChunkStore {
+  const S = STORES.settings
+  const range = (p: string) => IDBKeyRange.bound(p, `${p}￿`)
+  return {
+    put(entries) {
+      if (!entries.size) return Promise.resolve()
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(S, 'readwrite')
+        const s = tx.objectStore(S)
+        const at = Date.now()
+        for (const [h, v] of entries) {
+          const meta = s.get(`chunkmeta:${h}`)
+          meta.onsuccess = () => {
+            if (meta.result) return
+            s.put(v, `chunk:${h}`)
+            s.put({ at, size: v.length }, `chunkmeta:${h}`)
+          }
+        }
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
+    get(hashes) {
+      return new Promise((resolve, reject) => {
+        const out = new Map<string, string>()
+        const tx = db.transaction(S, 'readonly')
+        const s = tx.objectStore(S)
+        for (const h of new Set(hashes)) {
+          const r = s.get(`chunk:${h}`)
+          r.onsuccess = () => {
+            if (typeof r.result === 'string') out.set(h, r.result)
+          }
+        }
+        tx.oncomplete = () => resolve(out)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
+    async list() {
+      const tx = db.transaction(S, 'readonly')
+      const s = tx.objectStore(S)
+      const keys = request(s.getAllKeys(range('chunkmeta:')))
+      const vals = request(s.getAll(range('chunkmeta:')) as IDBRequest<{ at: number; size: number }[]>)
+      const [k, v] = await Promise.all([keys, vals])
+      return k.map((key, i) => ({ hash: String(key).slice('chunkmeta:'.length), at: v[i]?.at ?? 0, size: v[i]?.size ?? 0 }))
+    },
+    async delete(hashes) {
+      const tx = db.transaction(S, 'readwrite')
+      const s = tx.objectStore(S)
+      for (const h of hashes) {
+        s.delete(`chunk:${h}`)
+        s.delete(`chunkmeta:${h}`)
+      }
+      await transactionDone(tx)
+    },
+  }
+}
+
 export function createProjectRepository(db: IDBDatabase): ProjectRepository {
   const store = (mode: IDBTransactionMode) => db.transaction(STORES.projects, mode).objectStore(STORES.projects)
   return {
+    chunks: createChunkStore(db),
     async put(project) {
       await request(store('readwrite').put(project))
     },

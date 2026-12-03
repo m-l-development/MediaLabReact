@@ -119,32 +119,60 @@ export function snapshot(c: Pick<Campaign, 'event' | 'groups' | 'pages' | 'threa
 }
 
 /**
- * Gjenoppretter mine endringer fra en uløst konflikt (en `draft`-versjon) inn i kampanjen slik den er nå, uten å fjerne
- * noe: en side som ikke finnes lenger, settes inn igjen etter samme nabo; en side som er ulik dagens, legges inn rett
- * etter som «… (min versjon)». Like sider hoppes over. Grupper sidene trenger, tas med. Versjonen blir en vanlig
- * beskyttet versjon (ikke lenger uløst).
+ * Hva «Ta inn endringene mine» fra en uløst konflikt vil gjøre (F-07/F-08), før noe endres:
+ * - Med grunnlaget (sidene før konflikten, `base`): tre-veis sammenslåing med samme regler som i dialogen. Sider bare
+ *   jeg endret, tas inn; sider bare den andre fanen endret eller slettet, røres ikke; samme side endret begge steder gir
+ *   «(min versjon)» rett etter. En side den andre fanen slettet, men som jeg endret, kommer i `revived`.
+ * - Uten grunnlag (eldre uløste konflikter): to-veis. En side som ikke finnes nå, kan være ny her eller slettet i den
+ *   andre fanen; alle slike kommer i `revived` (`ambiguous`).
+ * Brukeren ser `revived` og velger hvilke som tas med (`applyDraftPlan`). Ingenting fjernes fra kampanjen.
  */
-export function restoreDraft(c: Campaign, versionId: string): { doc: Campaign; added: number } {
-  const v = c.versions.find((x) => x.id === versionId)
-  if (!v) return { doc: c, added: 0 }
-  const pages = [...c.pages]
-  let added = 0
-  v.pages.forEach((p, i) => {
-    const at = pages.findIndex((q) => q.id === p.id)
-    if (at >= 0) {
-      if (samePage(pages[at], p)) return
-      pages.splice(at + 1, 0, copyPage(p, `${p.name} (min versjon)`))
-    } else {
-      let j = i - 1
-      while (j >= 0 && !pages.some((q) => q.id === (v.pages[j] as Page).id)) j--
-      const after = j < 0 ? -1 : pages.findIndex((q) => q.id === (v.pages[j] as Page).id)
-      pages.splice(after + 1, 0, p)
+export interface DraftPlan { pages: Page[]; groups: Group[]; added: string[]; copies: string[]; revived: string[]; ambiguous: boolean }
+
+export function planDraft(c: Campaign, mine: readonly Page[], base: readonly Page[] | null, mineGroups: readonly Group[] = []): DraftPlan {
+  const have = new Set(c.pages.map((p) => p.id))
+  let pages: Page[]
+  const copies: string[] = []
+  let revived: string[] = []
+  const added: string[] = []
+  if (base) {
+    const r = mergeCampaign({ ...c, pages: [...base] }, { ...c, pages: [...mine] }, c, 'both')
+    pages = r.doc.pages
+    for (const x of r.conflicts) if (x.kind === 'page') {
+      const i = pages.findIndex((p) => p.id === x.id)
+      const cp = pages[i + 1]
+      if (cp) copies.push(cp.id)
     }
-    added++
-  })
-  const have = new Set(c.groups.map((g) => g.id))
-  const groups = [...c.groups, ...(v.groups ?? []).filter((g) => !have.has(g.id) && pages.some((p) => p.groupId === g.id))]
-  return { doc: normalizeOrder(settleDrafts({ ...c, groups, pages }, new Set([versionId]))), added }
+    const inBase = new Set(base.map((p) => p.id))
+    revived = pages.filter((p) => !have.has(p.id) && inBase.has(p.id)).map((p) => p.id)
+    for (const p of pages) if (!have.has(p.id) && !inBase.has(p.id) && !copies.includes(p.id)) added.push(p.id)
+  } else {
+    pages = [...c.pages]
+    mine.forEach((p, i) => {
+      const at = pages.findIndex((q) => q.id === p.id)
+      if (at >= 0) {
+        if (samePage(pages[at], p)) return
+        const cp = copyPage(p, `${p.name} (min versjon)`)
+        pages.splice(at + 1, 0, cp)
+        copies.push(cp.id)
+      } else {
+        let j = i - 1
+        while (j >= 0 && !pages.some((q) => q.id === (mine[j] as Page).id)) j--
+        const after = j < 0 ? -1 : pages.findIndex((q) => q.id === (mine[j] as Page).id)
+        pages.splice(after + 1, 0, p)
+        revived.push(p.id)
+      }
+    })
+  }
+  const gids = new Set(c.groups.map((g) => g.id))
+  const groups = [...c.groups, ...mineGroups.filter((g) => !gids.has(g.id) && pages.some((p) => p.groupId === g.id))]
+  return { pages, groups, added, copies, revived, ambiguous: !base }
+}
+
+/** Utfører planen: sidene i `revived` som ikke er valgt, utelates. Versjonen blir en vanlig beskyttet versjon. */
+export function applyDraftPlan(c: Campaign, versionId: string, plan: DraftPlan, revive: ReadonlySet<string>): Campaign {
+  const pages = plan.pages.filter((p) => !plan.revived.includes(p.id) || revive.has(p.id))
+  return normalizeOrder(settleDrafts({ ...c, groups: plan.groups, pages: pages.slice(0, MAX_PAGES) }, new Set([versionId])))
 }
 
 /** Fjerner merket «uløst» fra versjonene (beskyttelsen beholdes). */

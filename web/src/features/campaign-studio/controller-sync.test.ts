@@ -5,7 +5,8 @@ import type { ProjectChannel, ProjectChannelMsg } from '../../services/projects/
 import { createProjectService, type ProjectService } from '../../services/projects/project-service'
 import { newDoc } from '../photo-design/engine/model'
 import { CampaignController } from './controller'
-import { CAMPAIGN_SCHEMA, EMPTY_EVENT } from './model'
+import { CAMPAIGN_SCHEMA, EMPTY_EVENT, type Version } from './model'
+import { versionPages } from './version-chunks'
 
 /**
  * F-07 med to «faner»: to kontrollere med hver sin tilkobling til samme IndexedDB (fake-indexeddb) og ekte
@@ -52,6 +53,7 @@ async function twoTabs(channel: 'bus' | 'none', pages = 12) {
   return { t1, t2, svc: svc1, id }
 }
 const stored = async (svc: ProjectService, id: ProjectId) => svc.open(CAMPAIGN_SCHEMA, id)
+const vnames = async (svc: ProjectService, v: Version) => (await versionPages(v, svc.chunks)).map((p) => p.name)
 const names = (c: CampaignController) => c.s.cur?.pages.map((p) => p.name) ?? []
 
 describe('Campaign Studio: to faner (F-07)', () => {
@@ -123,7 +125,9 @@ describe('Campaign Studio: to faner (F-07)', () => {
     await t2.flush()
     const doc = (await stored(svc, id)).doc
     expect(doc.pages.map((p) => p.name)).toEqual(['Side 1', wins, 'Side 3'])
-    expect(doc.versions.at(-1)?.pages.map((p) => p.name)).toContain(version)
+    expect(await vnames(svc, doc.versions.at(-1)!)).toContain(version)
+    // F-08: sidene ligger i versjonslageret, ikke i dokumentet
+    expect(doc.versions.at(-1)?.pages).toEqual([])
     await vi.waitFor(() => expect(names(t1)).toEqual(['Side 1', wins, 'Side 3']))
   })
 
@@ -143,7 +147,7 @@ describe('Campaign Studio: to faner (F-07)', () => {
     const c = await stored(svc, id)
     expect(c.rev).toBe((a.rev ?? 0) + 1)
     expect(c.doc.versions).toHaveLength(a.doc.versions.length + 1)
-    expect(c.doc.versions.at(-1)?.pages.map((p) => p.name)).toEqual(['Side 1', 'Side 2'])
+    expect(await vnames(svc, c.doc.versions.at(-1)!)).toEqual(['Side 1', 'Side 2'])
   })
 
   it('lukking med ubesvart konflikt: «Behold begge»; gjenåpning viser alt', async () => {
@@ -217,7 +221,8 @@ describe('Campaign Studio: to faner (F-07)', () => {
     expect(held.pages.map((p) => p.name)).toEqual(['Side 1', 'Lukk 1', 'Side 3'])
     const draft = held.versions.find((v) => v.draft)
     expect(draft?.keep).toBe(true)
-    expect(draft?.pages.map((p) => p.name)).toContain('Lukk 2')
+    expect(await vnames(svc, draft!)).toContain('Lukk 2')
+    expect(draft?.baseRefs).toHaveLength(3)
     // fane 2 «lukkes» uten opprydding; en ny fane åpner kampanjen
     const t3 = new CampaignController(svc, { channel: none() })
     await t3.open(id)

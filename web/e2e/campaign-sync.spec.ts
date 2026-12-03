@@ -183,10 +183,18 @@ for (const bc of [true, false]) {
       const kept = await other.evaluate(async (nm) => {
         const d = (await indexedDB.databases()).find((x) => x.name?.startsWith('medialab@'))
         const db = await new Promise<IDBDatabase>((res) => { const r = indexedDB.open(d!.name as string); r.onsuccess = () => res(r.result) })
-        const all = await new Promise<{ tool: string; doc: { name: string; versions: { draft?: boolean; keep?: boolean; pages: { name: string }[] }[] } }[]>((res) => { const r = db.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => res(r.result) })
-        db.close()
+        const all = await new Promise<{ tool: string; doc: { name: string; versions: { draft?: boolean; keep?: boolean; pages: { name: string }[]; refs?: string[] }[] } }[]>((res) => { const r = db.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => res(r.result) })
         const c = all.find((e) => e.tool === 'campaign-studio' && e.doc.name === nm)!
-        return c.doc.versions.filter((v) => v.draft && v.keep).map((v) => v.pages.map((p) => p.name))
+        // F-08: sidene ligger i versjonslageret (settings, chunk:<hash>)
+        const st = () => db.transaction('settings').objectStore('settings')
+        const out: string[][] = []
+        for (const v of c.doc.versions.filter((x) => x.draft && x.keep)) {
+          const names: string[] = []
+          for (const h of v.refs ?? []) names.push(await new Promise<string>((res) => { const r = st().get(`chunk:${h}`); r.onsuccess = () => res((JSON.parse(r.result as string) as { name: string }).name) }))
+          out.push(v.refs ? names : v.pages.map((p) => p.name))
+        }
+        db.close()
+        return out
       }, name)
       expect(kept).toHaveLength(1)
       expect(kept[0]).toContain(mine)
