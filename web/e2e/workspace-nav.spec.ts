@@ -106,7 +106,7 @@ test('Photo Design: høyreklikk på et lag gir lagmeny med tastatur; Escape lukk
   // åpne igjen og velg «Dupliser» med tastatur (første valg, Enter)
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' })
   // Kopier, Klipp ut (Lim inn er inaktivt og hoppes over), Dupliser
-  await expect(menu.getByRole('menuitem', { name: /Kopier/ })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: /^Kopier(?! som bilde)/ })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: /Dupliser/ })).toBeFocused()
