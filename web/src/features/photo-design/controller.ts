@@ -6,6 +6,7 @@ import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
 import { replaceCrop } from '../../shared/image/focus'
+import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
@@ -1109,73 +1110,51 @@ export class PhotoController {
     this.setDoc((q) => ({ ...q, vig: { on: false, amt: 0.6, size: 0.55, color: '#000000', top: false, ...(q.vig ?? {}), ...o } }), k)
   }
 
+  /**
+   * «Fjern tomme kanter» (F-26/F-27): ikke-destruktivt. Den tette rammen rundt innholdet i det **synlige utsnittet**
+   * (med masken) blir nytt felt og nytt utsnitt i samme skala – ingen ny fil, originalen og masken beholdes, og
+   * «Vis hele bildet» viser originalen igjen. Før lagde den en ny PNG av hele bildet og satte utsnittet tilbake, så en
+   * beskjæring brukeren hadde gjort, forsvant. Samme regel som Thumbnail (shared/image/trim.ts).
+   */
   async trimEdges(): Promise<void> {
     const L = this.selL()
     if (!L || L.type !== 'image' || !L.src) return
     const E = this.M.media.get(L.src)
     if (!E) return
-    const c = mk(E.w, E.h)
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return
-    g.drawImage(E.img, 0, 0)
-    const mc = this.M.masks.get(L.id)
-    if (mc) {
-      g.globalCompositeOperation = 'destination-in'
-      g.drawImage(mc.c, 0, 0, E.w, E.h)
-    }
-    let px: Uint8ClampedArray
+    const r = cover(E.w, E.h, L.w, L.h, L.cz, L.cx, L.cy)
+    const s = r.s
+    const vis = { x: Math.max(0, r.sx), y: Math.max(0, r.sy), w: Math.min(E.w, r.sx + r.sw) - Math.max(0, r.sx), h: Math.min(E.h, r.sy + r.sh) - Math.max(0, r.sy) }
+    let b: ReturnType<typeof opaqueBox>
     try {
-      px = g.getImageData(0, 0, E.w, E.h).data
+      b = opaqueBox(E.img, E.w, E.h, vis, { mask: this.M.masks.get(L.id)?.c ?? null, alpha: 8 })
     } catch {
       this.flash('Bildet kunne ikke leses.')
       return
     }
-    let x0 = E.w
-    let y0 = E.h
-    let x1 = -1
-    let y1 = -1
-    for (let y = 0; y < E.h; y++) {
-      const r = y * E.w * 4
-      for (let x = 0; x < E.w; x++) {
-        if ((px[r + x * 4 + 3] ?? 0) > 8) {
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (y < y0) y0 = y
-          y1 = y
-        }
-      }
-    }
-    if (x1 < 0) {
+    if (!b) {
       this.flash('Bildet er helt gjennomsiktig.')
       return
     }
-    const bw = x1 - x0 + 1
-    const bh = y1 - y0 + 1
-    if (bw >= E.w - 1 && bh >= E.h - 1) {
+    // feltet viser allerede bare innholdet (og ikke mer enn bildet)
+    const tight = b.x - vis.x < 1 && b.y - vis.y < 1 && vis.x + vis.w - (b.x + b.w) < 1 && vis.y + vis.h - (b.y + b.h) < 1
+    if (tight && r.sw <= E.w + 1 && r.sh <= E.h + 1) {
       this.flash('Bildet har ingen tomme kanter.')
       return
     }
-    const o = mk(bw, bh)
-    o.getContext('2d')?.drawImage(c, x0, y0, bw, bh, 0, 0, bw, bh)
-    const blob = await new Promise<Blob | null>((r) => o.toBlob(r, 'image/png'))
-    if (!blob) return
-    const src = await this.d.putImage(blob, `${L.name || 'bilde'}-beskåret.png`)
-    this.M.media.set(src, await loadImg(blob))
-    const s = Math.max(L.w / E.w, L.h / E.h) * (L.cz || 1)
-    const vw = L.w / s
-    const vh = L.h / s
-    const mx = (E.w - vw) / 2
-    const my = (E.h - vh) / 2
-    const cl = (v: number) => Math.max(-1, Math.min(1, v || 0))
-    const csx = mx + cl(L.cx) * mx + vw / 2
-    const csy = my + cl(L.cy) * my + vh / 2
-    const ox = (x0 + bw / 2 - csx) * s * (L.flipX ? -1 : 1)
-    const oy = (y0 + bh / 2 - csy) * s * (L.flipY ? -1 : 1)
+    // ny midte i lagets akser (speiling og rotasjon som før), samme skala s
+    const ox = (b.x + b.w / 2 - (r.sx + r.sw / 2)) * s * (L.flipX ? -1 : 1)
+    const oy = (b.y + b.h / 2 - (r.sy + r.sh / 2)) * s * (L.flipY ? -1 : 1)
     const a = ((L.rot || 0) * Math.PI) / 180
-    const rx = ox * Math.cos(a) - oy * Math.sin(a)
-    const ry = ox * Math.sin(a) + oy * Math.cos(a)
-    this.M.masks.delete(L.id)
-    this.patchL(L.id, { src, mask: null, w: bw * s, h: bh * s, x: L.x + rx, y: L.y + ry, cz: 1, cx: 0, cy: 0, focus: null, srcW: bw, srcH: bh })
+    const mxs = (E.w - b.w) / 2
+    const mys = (E.h - b.h) / 2
+    this.patchL(L.id, {
+      w: b.w * s, h: b.h * s,
+      x: L.x + ox * Math.cos(a) - oy * Math.sin(a), y: L.y + ox * Math.sin(a) + oy * Math.cos(a),
+      cz: 1 / Math.max(b.w / E.w, b.h / E.h),
+      cx: mxs > 0.01 ? clamp((b.x - mxs) / mxs, -1, 1) : 0,
+      cy: mys > 0.01 ? clamp((b.y - mys) / mys, -1, 1) : 0,
+      focus: null, srcW: E.w, srcH: E.h,
+    })
     this.flash('Tomme kanter er fjernet.')
   }
 
