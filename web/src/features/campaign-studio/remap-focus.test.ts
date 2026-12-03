@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { FORMATS, type ImageLayer, type PdDoc } from '../photo-design/engine/model'
 import { cover } from '../photo-design/engine/render'
 import { buildPageFull, layoutById } from './layouts'
-import type { PageLayout } from './model'
-import { remapLayout, type RemapOpts } from './remap'
+import { newCampaign, newPage, validateCampaign, type PageLayout } from './model'
+import { applyTheme, isParked, remapLayout, type RemapOpts } from './remap'
 import { themeById } from './themes'
 
 /**
@@ -124,5 +124,122 @@ describe('F-03: layoutbytte beholder utsnittet (revisjonens sekvens)', () => {
     const r = remapLayout(p, T, 'bilde-over', SQ)
     const L = r.doc.layers.find((q): q is ImageLayer => q.type === 'image' && q.id === img.id)
     if (L) expect([L.cz, L.cx, L.cy]).toEqual([1, 0, 0])
+  })
+})
+
+describe('Q-01: bilde gjennom en layout uten bildeplass kommer tilbake i bildeplassen', () => {
+  for (const via of ['tekstside', 'forside-typo', 'sitat']) {
+    it(`delt → ${via} → delt → bilde-over: bildet fyller plassen igjen, med samme zoom og motivpunkt`, () => {
+      let page = start(true)
+      const id = imgOf(page.stored.doc).id
+      const slotSize = (d: PdDoc, info: PageLayout) => d.layers.find((L) => L.id === id && info.slots[L.id]?.startsWith('image:'))
+      // gjennom layouten uten bildeplass: bildet beholdes (liten flis, meldt), og er fortsatt sidens bilde
+      let r = remapLayout(page, T, via, SQ)
+      const tile = r.doc.layers.find((L): L is ImageLayer => L.id === id)!
+      expect(tile.src).toBe(SRC)
+      expect(r.unplaced.some((u) => u.layerId === id && u.kind === 'image')).toBe(true)
+      expect(r.info.slots[id]).toBe('park:image:0')
+      expect(tile.cz).toBe(1.25)
+      page = { stored: { doc: r.doc }, layout: r.info }
+      // tilbake til «delt»: i bildeplassen igjen (feltets størrelse), ingen tom plassholder, ingen flis igjen
+      r = remapLayout(page, T, 'delt', SQ)
+      const back = r.doc.layers.filter((L): L is ImageLayer => L.type === 'image')
+      const fresh = buildPageFull(T, layoutById('delt')!, SQ).doc.layers.find((L): L is ImageLayer => L.type === 'image')!
+      expect(back).toHaveLength(1)
+      expect(back[0]!.id).toBe(id)
+      expect([Math.round(back[0]!.w), Math.round(back[0]!.h)]).toEqual([Math.round(fresh.w), Math.round(fresh.h)])
+      // ingen tom bildeplass (tomme tekstplasser kan finnes: teksten fra layouten uten bilde er fordelt annerledes)
+      expect(r.doc.layers.some((L) => L.type === "image" && !L.src)).toBe(false)
+      expect(r.unplaced.some((u) => u.layerId === id)).toBe(false)
+      expect(slotSize(r.doc, r.info)).toBeDefined()
+      expect(back[0]!.cz).toBe(1.25)
+      expect(back[0]!.cx).toBeCloseTo(0.3, 3)
+      expect(back[0]!.cy).toBeCloseTo(-0.9, 3)
+      expect(back[0]!.look).toBe('warm')
+      page = { stored: { doc: r.doc }, layout: r.info }
+      // og videre til en annen layout med bildeplass: motivpunktet holdes
+      r = remapLayout(page, T, 'bilde-over', SQ)
+      const L = imgOf(r.doc)
+      expect(Math.abs(motiv(L).y - 290.4)).toBeLessThanOrEqual(1)
+    })
+  }
+
+  it('to bilder (galleri) gjennom tekstside og tilbake: begge kommer tilbake i rekkefølge', () => {
+    const b = buildPageFull(T, layoutById('galleri')!, SQ)
+    const doc = structuredClone(b.doc)
+    const imgs = doc.layers.filter((L): L is ImageLayer => L.type === 'image')
+    imgs.forEach((L, i) => Object.assign(L, { src: `m:${i}`, srcW: IMG.w, srcH: IMG.h }))
+    let page: Pg = { stored: { doc }, layout: b.info }
+    let r = remapLayout(page, T, 'tekstside', SQ)
+    page = { stored: { doc: r.doc }, layout: r.info }
+    r = remapLayout(page, T, 'galleri', SQ)
+    const out = r.doc.layers.filter((L): L is ImageLayer => L.type === 'image')
+    expect(out.map((L) => L.src)).toEqual(imgs.map((L) => L.src))
+    expect(r.empty).toBe(0)
+    expect(r.unplaced.filter((u) => u.kind === 'image')).toHaveLength(0)
+  })
+
+  it('et bilde brukeren har lagt til selv (uten plass) røres ikke av dette', () => {
+    const p = start(true)
+    const mine = { ...imgOf(p.stored.doc), id: 'mitt', src: 'm:mitt', w: 200, h: 150, x: 300, y: 300 }
+    p.stored.doc.layers.push(mine)
+    const r = remapLayout(p, T, 'tekstside', SQ)
+    expect(r.info.slots['mitt']).toBeUndefined()
+    const r2 = remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, 'delt', SQ)
+    const M = r2.doc.layers.find((L) => L.id === 'mitt') as ImageLayer
+    expect([M.w, M.h]).toEqual([200, 150])
+  })
+})
+
+describe('Q-01: parkert bilde (park:image:n) – grensesnittet mot F-09', () => {
+  const parked = () => {
+    const r = remapLayout(start(true), T, 'tekstside', SQ)
+    const id = imgOf(r.doc).id
+    return { r, id }
+  }
+
+  it('isParked kjenner igjen nøkkelen; base for bildet beholdes', () => {
+    const { r, id } = parked()
+    expect(isParked(r.info.slots[id])).toBe(true)
+    expect(isParked('image:0')).toBe(false)
+    expect(isParked(undefined)).toBe(false)
+  })
+
+  it('applyTheme lar det parkerte bildet være urørt (som et brukerlag)', () => {
+    const { r, id } = parked()
+    const before = r.doc.layers.find((L) => L.id === id)
+    const t = applyTheme(r.doc, r.info, themeById('natt')!, T)
+    expect(t.doc.layers.find((L) => L.id === id)).toEqual(before)
+    expect(t.layout.slots[id]).toBe('park:image:0')
+    // og bildet kommer fortsatt tilbake etter temabyttet
+    const back = remapLayout({ stored: { doc: t.doc }, layout: t.layout }, themeById('natt')!, 'delt', SQ)
+    expect(back.info.slots[id]).toBe('image:0')
+  })
+
+  it('nøkkelen overlever lagring (validateCampaign / cleanLayout)', () => {
+    const { r, id } = parked()
+    const c = { ...newCampaign('Q01'), pages: [newPage(r.doc, 'Side', { layout: r.info })] }
+    const v = validateCampaign(JSON.parse(JSON.stringify(c)))
+    expect(v.ok).toBe(true)
+    if (v.ok) expect(v.value.pages[0]!.layout?.slots[id]).toBe('park:image:0')
+  })
+
+  it('tekstside → sitat (fortsatt uten plass): bildet forblir parkert med samme nummer, og kommer tilbake etterpå', () => {
+    const { r, id } = parked()
+    const r2 = remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, 'sitat', SQ)
+    expect(r2.info.slots[id]).toBe('park:image:0')
+    const r3 = remapLayout({ stored: { doc: r2.doc }, layout: r2.info }, T, 'delt', SQ)
+    expect(r3.info.slots[id]).toBe('image:0')
+    expect(imgOf(r3.doc).cy).toBeCloseTo(-0.9, 3)
+  })
+
+  it('eldre side med flis uten nøkkel (connecthub): forblir brukerlag (ingen migrering)', () => {
+    const { r, id } = parked()
+    const slots = { ...r.info.slots }
+    delete slots[id]
+    const r2 = remapLayout({ stored: { doc: r.doc }, layout: { ...r.info, slots } }, T, 'delt', SQ)
+    const L = r2.doc.layers.find((q) => q.id === id) as ImageLayer
+    expect(r2.info.slots[id]).toBeUndefined()
+    expect(L.w).toBeLessThan(500)
   })
 })

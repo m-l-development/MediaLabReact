@@ -132,6 +132,14 @@ function clampIn(L: PdLayer, w: number, h: number): PdLayer | null {
   return dx || dy ? { ...L, x: L.x + dx, y: L.y + dy } : null
 }
 
+/**
+ * Parkert innhold (Q-01, grensesnitt for F-09): lag fra layouten som ikke fikk plass i den nye layouten, beholder
+ * plassnøkkelen som `park:<rolle>:<n>` (opprinnelig rolle og nummer) og sin `base`. remapInto setter dem inn igjen når
+ * en senere layout har plass; applyTheme behandler dem som brukerlag (restyles og flyttes ikke). I dag parkeres bilder.
+ */
+export const isParked = (key: string | undefined): key is string => !!key && key.startsWith('park:')
+const unpark = (key: string): string => key.slice(5)
+
 /** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
 export interface RemapOpts { dims?: ((src: string) => Dims | null | undefined) | null }
 
@@ -148,18 +156,23 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const replaced: RemapResult['replaced'] = []
   // gammelt innhold
   const texts: { L: TextLayer; role: Role; n: number }[] = []
-  const images: { L: ImageLayer; n: number }[] = []
+  const images: { L: ImageLayer; n: number; parked: boolean }[] = []
   const user: PdLayer[] = []
   const keptDecor: PdLayer[] = []
   for (const L of old.layers) {
     const key = info.slots[L.id]
-    const role = roleOf(key)
+    // Q-01: parkert bilde (`park:image:n`) er fortsatt sidens bilde og får plass igjen når layouten har en
+    if (isParked(key) && L.type === 'image' && roleOf(unpark(key)) === 'image') {
+      images.push({ L, n: keyNo(unpark(key)), parked: true })
+      continue
+    }
+    const role = isParked(key) ? null : roleOf(key)
     if (!key || !role) {
       user.push(L)
       continue
     }
     if (role === 'image' && L.type === 'image') {
-      images.push({ L, n: keyNo(key) })
+      images.push({ L, n: keyNo(key), parked: false })
     } else if (L.type === 'text' && (CONTENT_ROLES as readonly string[]).includes(role)) {
       const b = info.base[L.id]
       if (role === 'label') {
@@ -221,13 +234,13 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     slots[O.id] = built.info.slots[slot.id] as string
     base[O.id] = baseOf(themed)
   }
-  const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || a.n - b.n)
-  const extraImgs: ImageLayer[] = []
+  const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || Number(a.parked) - Number(b.parked) || a.n - b.n)
+  const extraImgs: { L: ImageLayer; n: number }[] = []
   let ii = 0
   for (const im of imgOrder) {
     const N = newImg[ii]
     if (!N) {
-      if (im.L.src) extraImgs.push(im.L)
+      if (im.L.src) extraImgs.push({ L: im.L, n: im.n })
       else replaced.push({ layerId: im.L.id, label: label(im.L) })
       continue
     }
@@ -272,11 +285,18 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     layers.push(T)
     unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra' })
   }
-  extraImgs.forEach((O, i) => {
+  extraImgs.forEach(({ L: O, n }, i) => {
     const k = tile / Math.max(O.w, O.h)
     const iw = O.w * k
     const ih = O.h * k
-    layers.push({ ...O, rot: 0, w: iw, h: ih, x: Math.max(m + iw / 2, w - m - iw / 2 - i * (tile + m * 0.3)), y: h - m - ih / 2 })
+    // Q-01: bildet parkeres (`park:image:<n>`, n = opprinnelig nummer; base beholdes), så neste layout med bildeplass
+    // setter det tilbake i plassen med fokus og utsnitt. Flisen har samme form som feltet før, så utsnittet er det samme;
+    // motivpunktet lagres (carryCrop). Plasseringen nederst i liten skala er uendret (F-09, egen sak).
+    const crop = carryCrop(O, { w: iw, h: ih }, opt.dims)
+    layers.push({ ...O, rot: 0, ...crop, w: iw, h: ih, x: Math.max(m + iw / 2, w - m - iw / 2 - i * (tile + m * 0.3)), y: h - m - ih / 2 })
+    slots[O.id] = `park:image:${n}`
+    const ob = info.base[O.id]
+    if (ob) base[O.id] = ob
     unplaced.push({ layerId: O.id, kind: 'image', label: label(O), reason: 'extra' })
   })
   const empty = newText.filter((N) => !used.has(N.id)).length + newImg.length - ii
@@ -324,7 +344,8 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
     const O = byId.get(S.id) as PdLayer
     const key = info.slots[S.id]
     const role = roleOf(key)
-    if (!key || !role) {
+    // parkert innhold (Q-01) behandles som brukerlag: urørt
+    if (!key || !role || isParked(key)) {
       out.push(O)
       continue
     }
@@ -385,7 +406,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
     slots[L.id] = d.key
     base[L.id] = baseOf(L)
   })
-  const firstUser = out.findIndex((L) => !slots[L.id])
+  const firstUser = out.findIndex((L) => !slots[L.id] || isParked(slots[L.id]))
   const layers = [...bottom, ...(firstUser < 0 ? out : out.slice(0, firstUser)), ...top, ...(firstUser < 0 ? [] : out.slice(firstUser))]
   // lesbar tekst på flatene i temaets flatefarge (bare tekst brukeren ikke har farget selv)
   const userColor = (id: string): boolean => { const O = byId.get(id); const b = info.base[id]; return !O || O.type !== 'text' || (b?.color != null && O.color !== b.color) }
