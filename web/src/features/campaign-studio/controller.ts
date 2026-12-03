@@ -72,7 +72,6 @@ const AUTO_EVERY = 10 * 60 * 1000
 export class CampaignController {
   readonly state: Store<CState>
   private projects: ProjectService
-  private envs = new Map<string, ProjectEnvelope<Campaign>>()
   private saveT: ReturnType<typeof setTimeout> | undefined
   private lastAuto = 0
   private toastT: ReturnType<typeof setTimeout> | undefined
@@ -95,7 +94,8 @@ export class CampaignController {
   private pending: ProjectEnvelope<Campaign> | null = null
   private channel: ProjectChannel
   private unsub: () => void
-  private lastCheck = 0
+  /** En sjekk ved fokus/synlighet pågår (fokus og synlighet kommer ofte samtidig). */
+  private checking = false
   /**
    * Lagrer ulagrede endringer i den innebygde editoren inn i kampanjen (settes av CampaignStudio). Kalles før en
    * sammenslåing eller omlasting, så editoren aldri leser en side på nytt over endringer som ikke er lagret.
@@ -156,7 +156,6 @@ export class CampaignController {
     for (const r of rows) {
       try {
         const env = await this.projects.open(CAMPAIGN_SCHEMA, r.id)
-        this.envs.set(env.id, env)
         const c = env.doc
         list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '' })
       } catch {
@@ -185,7 +184,6 @@ export class CampaignController {
     this.history.clear()
     this.syncHist()
     const env = await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
-    this.envs.set(env.id, env)
     this.adopt(env)
     this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, dialog: null })
     this.channel.post({ type: 'saved', tool: 'campaign-studio', id: env.id, rev: revOf(env) })
@@ -197,7 +195,6 @@ export class CampaignController {
     try {
       // alltid lest på nytt (listen kan være eldre enn det en annen fane har lagret)
       const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
-      this.envs.set(env.id, env)
       // åpning skriver ingenting: den automatiske versjonen tas ved første endring i økten (se update)
       this.adopt(env)
       this.history.clear()
@@ -233,7 +230,6 @@ export class CampaignController {
 
   async remove(id: string): Promise<void> {
     await this.projects.remove(id as ProjectId)
-    this.envs.delete(id)
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
   }
@@ -251,7 +247,6 @@ export class CampaignController {
         const doc = apply(env.doc)
         try {
           const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: doc.name, doc })
-          this.envs.set(saved.id, saved)
           this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
           break
         } catch (e) {
@@ -339,7 +334,6 @@ export class CampaignController {
       try {
         const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
         this.env = saved
-        this.envs.set(saved.id, saved)
         this.base = saved.doc
         this.baseRev = revOf(saved)
         // endret mens lagringen pågikk: lagres i neste runde
@@ -399,7 +393,6 @@ export class CampaignController {
   private applyMerge(theirs: ProjectEnvelope<Campaign>, r: MergeResult, choice: MergeChoice): void {
     const was = this.page(this.s.active)
     this.env = theirs
-    this.envs.set(theirs.id, theirs)
     this.base = theirs.doc
     this.baseRev = revOf(theirs)
     this.pending = null
@@ -463,9 +456,11 @@ export class CampaignController {
   /** Fanen blir synlig eller får fokus igjen (virker også uten BroadcastChannel): hent en nyere lagring. */
   private onVisible = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-    if (!this.alive || !this.env || Date.now() - this.lastCheck < 1500) return
-    this.lastCheck = Date.now()
-    void this.syncRemote()
+    if (!this.alive || !this.env || this.checking) return
+    this.checking = true
+    void this.syncRemote().finally(() => {
+      this.checking = false
+    })
   }
 
   /**
@@ -491,7 +486,6 @@ export class CampaignController {
     if (this.baseRev !== null && revOf(env) <= this.baseRev) return
     const was = this.page(this.s.active)
     this.env = env
-    this.envs.set(env.id, env)
     this.base = env.doc
     this.baseRev = revOf(env)
     const ids = new Set(env.doc.pages.map((p) => p.id))
