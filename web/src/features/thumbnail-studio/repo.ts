@@ -5,6 +5,7 @@ import { isProjectConflict, type ProjectSchema, type ProjectService } from '../.
 import { createProjectChannel, type ProjectChannel } from '../../services/projects/project-channel'
 import { mergeList, same, type Item } from '../../shared/lib/merge3'
 import { mergeThumb } from './merge'
+import { collectAssetRefs } from '../../services/projects/asset-refs'
 import { cleanOrigin, type Origin } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, type Category, type Template } from './engine/backup'
 import type { Doc } from './engine/model'
@@ -12,24 +13,11 @@ import type { Doc } from './engine/model'
 /** Dokumentet i en mal-prosjektkonvolutt. */
 export interface TplDoc { catId: string; order: number; thumb: string; doc: Doc; /** Kopi av en delt mal (L6). */ from?: Origin | null }
 
-const M_REF = /^m:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
 /** Asset-ID-ene et dokument bruker (bilder i Dine medier). */
 export function assetIdsOf(doc: Doc): string[] {
-  const out = new Set<string>()
-  const add = (v: string | null | undefined) => {
-    const m = M_REF.exec(v ?? '')
-    if (m?.[1]) out.add(m[1])
-  }
-  for (const l of doc.layers) {
-    if (l.type === 'image') {
-      add(l.src)
-      add(l.orig)
-    }
-  }
-  add(doc.bg.src)
-  add(doc.bg.orig)
-  return [...out]
+  // S-P-08: alle referanser i dokumentet (bildelag og originaler, bakgrunn, bildefyll i tekst …)
+  return [...collectAssetRefs(doc)]
 }
 
 const keepLocal = (s: string) => (s.startsWith('m:') ? s : null)

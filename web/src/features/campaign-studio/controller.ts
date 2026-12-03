@@ -1034,6 +1034,11 @@ export class CampaignController {
   addFormat(pageId: string, f: Format): void {
     const p = this.page(pageId)
     if (!p) return
+    // S-P-06: grensen gjelder også nytt format (ellers ble siden kuttet stille ved lagring før)
+    if ((this.s.cur?.pages.length ?? 0) + 1 > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return
+    }
     const doc = adaptFormat(p.stored.doc, f)
     const np: Page = { ...copyPage(p, `${p.name.replace(/\s+–\s+[^–]+$/, '')} – ${f.l}`), stored: { ...structuredClone(p.stored), doc: { ...doc, id: uid('p') }, thumb: '' } }
     this.commit('nytt format', [np.id], (c) => {

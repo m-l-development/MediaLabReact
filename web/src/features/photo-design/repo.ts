@@ -5,6 +5,7 @@ import { isProjectConflict, type ProjectSchema, type ProjectService } from '../.
 import { createProjectChannel, type ProjectChannel } from '../../services/projects/project-channel'
 import { cleanOrigin, type Origin } from '../../services/shared-versions'
 import { cleanBatch } from './engine/batch'
+import { collectAssetRefs } from '../../services/projects/asset-refs'
 import { uid, type PdDoc } from './engine/model'
 import { mergePd } from './merge'
 
@@ -14,21 +15,13 @@ export interface PdStored { doc: PdDoc; masks: Record<string, string>; thumb: st
 /** Et prosjekt eller en mal i oversikten. */
 export interface PdEntry { id: string; name: string; w: number; h: number; updated: number; thumb: string; tpl: boolean; cat: string | null; /** Bildeserie: antall bilder (null = vanlig prosjekt). */ batch: number | null; /** Kopi av en delt mal (L6). */ from?: Origin | null }
 
-const M_REF = /^m:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 const DATA_PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/
 
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 export function assetIdsOf(d: Pick<PdDoc, 'layers' | 'back' | 'batch'>): string[] {
-  const out = new Set<string>()
-  const srcs = [...d.layers, ...(d.back?.layers ?? [])].map((L) => (L.type === 'image' ? L.src : L.type === 'text' ? (L.fillSrc ?? null) : null))
-  // bildeserien: alle bildene, også de som ikke er åpne
-  for (const it of d.batch?.items ?? []) srcs.push(it.src)
-  for (const src of srcs) {
-    const m = M_REF.exec(src ?? '')
-    if (m?.[1]) out.add(m[1])
-  }
-  return [...out]
+  // S-P-08: alle referanser i dokumentet (bildelag, bildefyll i tekst, panoramakilder, bildeserie, fyll …)
+  return [...collectAssetRefs(d)]
 }
 
 /** Grunnleggende kontroll av et dokument (felt som må finnes for å kunne åpnes). */

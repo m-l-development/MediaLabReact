@@ -1,8 +1,9 @@
-import type { AssetId } from '../../domain/ids'
+import { isUuid, type AssetId } from '../../domain/ids'
+import { collectAssetRefs } from '../../services/projects/asset-refs'
 import type { ProjectSchema } from '../../services/projects/project-service'
 import type { Validation } from '../../domain/validation'
 import { FORMATS, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
-import { assetIdsOf, PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
+import { PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
 import { THEMES, type Deco, type Theme, type TplDeco, type TplRef } from './themes'
 
 /**
@@ -93,6 +94,8 @@ export interface Version {
   baseRefs?: string[]
   masks?: string[]
   n?: number
+  /** Bildene (asset-ID-er) sidene i versjonslageret bruker, så de regnes som «i bruk» (S-P-08). */
+  assets?: string[]
 }
 
 /** Antall sider i en versjon (uansett hvor sidene ligger). */
@@ -464,7 +467,7 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
           id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event),
           pages: refs ? [] : (v.pages as unknown[]).map(cleanPage).filter((p): p is Page => !!p),
           ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}), ...(v.keep === true ? { keep: true } : {}), ...(v.draft === true ? { draft: true } : {}),
-          ...(refs ? { refs, n: typeof v.n === 'number' ? v.n : refs.length } : {}), ...(masks ? { masks } : {}), ...(baseRefs ? { baseRefs } : {}), ...(base && !baseRefs ? { base } : {}),
+          ...(refs ? { refs, n: typeof v.n === 'number' ? v.n : refs.length } : {}), ...(Array.isArray(v.assets) && v.assets.every((a) => typeof a === 'string' && isUuid(a)) ? { assets: [...(v.assets as string[])] } : {}), ...(masks ? { masks } : {}), ...(baseRefs ? { baseRefs } : {}), ...(base && !baseRefs ? { base } : {}),
         }]
       })
     : []
@@ -483,5 +486,11 @@ export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
   version: 1,
   migrations: {},
   validate: validateCampaign,
-  assetsOf: (c) => [...new Set(c.pages.flatMap((p) => assetIdsOf(p.stored.doc)))] as AssetId[],
+  // S-P-08: alle bilder kampanjen trenger: sidene, gruppenes maler, versjonene i dokumentet og versjonene i
+  // versjonslageret (deres bilder står i `assets`), så gjenoppretting aldri gir tom bildeplass
+  assetsOf: (c) => {
+    const out = collectAssetRefs({ pages: c.pages, groups: c.groups, versions: c.versions.map((v) => ({ pages: v.pages, base: v.base ?? null, groups: v.groups ?? null })) })
+    for (const v of c.versions) for (const a of v.assets ?? []) out.add(a)
+    return [...out] as AssetId[]
+  },
 }

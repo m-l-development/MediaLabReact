@@ -1,4 +1,5 @@
 import { sha256, type ChunkStore } from '../../services/projects/chunk-store'
+import { collectAssetRefs } from '../../services/projects/asset-refs'
 import type { Campaign, Page, Version } from './model'
 
 /**
@@ -56,7 +57,9 @@ export async function encodeVersion(v: Version): Promise<{ chunks: Map<string, s
   const baseRefs: string[] = []
   for (const p of v.base ?? []) baseRefs.push(await encodePage(p, chunks, masks))
   const { base: _b, ...rest } = v
-  return { chunks, version: { ...rest, pages: [], refs, n: refs.length, masks: [...masks], ...(v.base ? { baseRefs } : {}) } }
+  // S-P-08: bildene sidene bruker, så de forblir «i bruk» selv om sidene ligger i lageret
+  const assets = [...collectAssetRefs([v.pages, v.base ?? [], v.assets ?? []])].concat(v.assets ?? [])
+  return { chunks, version: { ...rest, pages: [], refs, n: refs.length, masks: [...masks], ...(v.base ? { baseRefs } : {}), ...(assets.length ? { assets: [...new Set(assets)] } : {}) } }
 }
 
 /** Versjoner med sidene i dokumentet (eldre eller nye) som bør flyttes til lageret. */
