@@ -35,14 +35,49 @@ const dist = (a: string, b: string): number => {
 }
 const font = (name: string | undefined, fb: string): string => (name && fontByName(name) ? (fontByName(name)?.name as string) : fb)
 
-/** Flaten som dekker hele malen (nederste fylte form), ellers null. */
+/** En fylt, dekkende firkant (ikke en fri form/sti: der sier den omsluttende boksen ingenting om flaten). */
+const solidRect = (L: PdLayer, minOp = 0.9): L is Extract<PdLayer, { type: 'shape' }> =>
+  L.type === 'shape' && !L.hidden && L.kind !== 'path' && !L.path && HEX.test(L.fill) && (L.op ?? 1) >= minOp && !((L.rot ?? 0) % 180)
+
+/** Flaten som dekker hele malen (nederste fylte firkant), ellers null. */
 function fullShape(d: PdDoc): PdLayer | null {
   for (const L of d.layers) {
-    if (L.type !== 'shape' || L.hidden || !HEX.test(L.fill) || (L.op ?? 1) < 0.9) continue
+    if (!solidRect(L) || L.poly) continue
     const b = bounds([L])
     if (b.x0 <= 2 && b.y0 <= 2 && b.x1 >= d.w - 2 && b.y1 >= d.h - 2) return L
   }
   return null
+}
+
+/**
+ * Malens synlige fargeflater: andelen av flaten hver farge dekker (øverste dekkende firkant i et rutenett; bilder og
+ * tekst teller ikke). Grunnlaget for å kjenne igjen store fargefelt som preger malen (paneler, bånd, sider).
+ */
+function surfaceShares(d: PdDoc, base: string): Map<string, number> {
+  const N = 32
+  const rects = d.layers.filter((L): L is Extract<PdLayer, { type: 'shape' | 'image' }> => solidRect(L, 0.75) || (L.type === 'image' && !L.hidden))
+  const out = new Map<string, number>()
+  for (let yi = 0; yi < N; yi++) for (let xi = 0; xi < N; xi++) {
+    const x = ((xi + 0.5) / N) * d.w
+    const y = ((yi + 0.5) / N) * d.h
+    let c: string | null = base
+    for (const L of rects) if (Math.abs(x - L.x) <= L.w / 2 && Math.abs(y - L.y) <= L.h / 2) c = L.type === 'shape' ? L.fill.toLowerCase() : null
+    if (c) out.set(c, (out.get(c) ?? 0) + 1 / (N * N))
+  }
+  return out
+}
+
+/**
+ * Sidens egentlige bakgrunn: en dekkende firkant over det meste av flaten (≥ 70 %, over midten) – f.eks. en lys side
+ * med en mørk kant rundt – er bakgrunnen, ikke kanten under den.
+ */
+function pageShape(d: PdDoc, full: PdLayer | null): PdLayer | null {
+  let page: PdLayer | null = null
+  for (const L of d.layers) {
+    if (L === full || !solidRect(L) || L.poly) continue
+    if (L.w * L.h >= d.w * d.h * 0.7 && Math.abs(L.x - d.w / 2) < L.w / 2 && Math.abs(L.y - d.h / 2) < L.h / 2) page = L
+  }
+  return page
 }
 
 export function themeFromTemplate(doc: PdDoc, ref: TplRef): Theme {
@@ -58,18 +93,26 @@ export function themeFromTemplate(doc: PdDoc, ref: TplRef): Theme {
   }
   const bodyF = [...votes.entries()].sort((a, b) => b[1].n - a[1].n)[0]
   const full = fullShape(doc)
-  const bg = full && full.type === 'shape' ? full.fill : HEX.test(doc.bg ?? '') ? (doc.bg as string) : '#ffffff'
+  const page = pageShape(doc, full)
+  const base = full && full.type === 'shape' ? full.fill : HEX.test(doc.bg ?? '') ? (doc.bg as string) : '#ffffff'
+  const bg = page && page.type === 'shape' ? page.fill : base
   // tekstfarge: overskriftens farge hvis den skiller seg fra bakgrunnen, ellers en annen tekst, ellers svart/hvit
   const textCands = bySize.map((L) => L.color).filter((c) => HEX.test(c) && Math.abs(luma(c) - luma(bg)) >= 70)
   const text = textCands.find((c) => sat(c) < 0.35) ?? textCands[0] ?? (luma(bg) > 128 ? '#111111' : '#ffffff')
   // støttefarge: mettet farge som skiller seg fra bakgrunn og tekst, vektet med flate (former) og størrelse (tekst)
+  // (loose: også farger nær tekstfargen – brukes når malen ikke har noen annen mettet farge)
   const score = new Map<string, number>()
+  const loose = new Map<string, number>()
+  const seen = new Set<string>()
   const add = (c: string | null | undefined, w: number) => {
-    if (!c || !HEX.test(c) || sat(c) < 0.2 || dist(c, bg) < 60 || dist(c, text) < 60) return
-    score.set(c.toLowerCase(), (score.get(c.toLowerCase()) ?? 0) + w)
+    if (c && HEX.test(c)) seen.add(c.toLowerCase())
+    if (!c || !HEX.test(c) || sat(c) < 0.2 || dist(c, bg) < 60) return
+    const k = c.toLowerCase()
+    loose.set(k, (loose.get(k) ?? 0) + w)
+    if (dist(c, text) >= 60) score.set(k, (score.get(k) ?? 0) + w)
   }
   for (const L of doc.layers) {
-    if (L.hidden || L === full) continue
+    if (L.hidden || L === full || L === page) continue
     if (L.type === 'shape') {
       add(L.fill, Math.sqrt(L.w * L.h))
       if (L.strokeW > 0) add(L.strokeC, L.strokeW * 20)
@@ -80,7 +123,21 @@ export function themeFromTemplate(doc: PdDoc, ref: TplRef): Theme {
       if (L.hl) add(L.hl.c, L.size)
     } else if (L.type === 'glow') add(L.color, 50)
   }
-  const accent = [...score.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (luma(bg) > 128 ? '#b8862b' : '#e0b04b')
+  // malens største mettede fargefelt (panel, bånd, side – ikke hele flaten): det som gir malen fargepreget
+  // (et stort nøytralt felt, f.eks. en lys flate på farget bakgrunn, teller når det dekker minst en firedel)
+  const shares = [...surfaceShares(doc, base.toLowerCase()).entries()].filter(([c]) => dist(c, bg) >= 60).sort((a, b) => b[1] - a[1])
+  const field = shares.find(([c, a]) => a >= 0.05 && sat(c) >= 0.25) ?? shares.find(([, a]) => a >= 0.25)
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  // støttefargen: et stort fargefelt (≥ 15 % av flaten) går foran små aksenter; ellers den sterkeste aksenten
+  const own = (field && field[1] >= 0.15 && sat(field[0]) >= 0.25 ? field[0] : null) ?? top(score) ?? top(loose)
+  // uten mettede farger: malens egen farge som skiller seg mest fra bakgrunn og tekst (helst litt farget), ellers
+  // tekstfargen – aldri en oppfunnet farge
+  const alt = [...seen]
+    .filter((c) => Math.abs(luma(c) - luma(bg)) >= 40)
+    .sort((a, b) => Number(sat(b) >= 0.15) - Number(sat(a) >= 0.15) || Math.min(dist(b, bg), dist(b, text)) - Math.min(dist(a, bg), dist(a, text)))[0]
+  const accent = own ?? (alt && dist(alt, text) >= 30 ? alt : text.toLowerCase())
+  // flater i layoutene (paneler, bånd, felt): malens fargefelt, ellers en mettet støttefarge fra malen som skiller seg fra bakgrunnen
+  const panel = field?.[0] ?? (own && sat(own) >= 0.25 && Math.abs(luma(own) - luma(bg)) >= 40 ? own : null)
   const g = !!doc.bg2 && HEX.test(doc.bg2)
   const tplDeco = decoOf(doc, full, { bg, text, accent })
   return {
@@ -102,6 +159,7 @@ export function themeFromTemplate(doc: PdDoc, ref: TplRef): Theme {
     ...(fillOn(doc.fill) ? { fill: structuredClone(doc.fill) } : {}),
     deco: [],
     ...(tplDeco.length ? { tplDeco } : {}),
+    ...(panel ? { panel } : {}),
     rhythm: 1,
     tone: luma(bg) < 110 ? 'mørk' : 'lys',
   }

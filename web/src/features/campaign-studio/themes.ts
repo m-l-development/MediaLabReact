@@ -39,6 +39,11 @@ export interface Theme {
   fill?: Fill | null
   /** Malens egen pynt (bånd, rammer, små former), plassert relativt i hvert format. */
   tplDeco?: TplDeco[]
+  /**
+   * Fargen på store flater i layoutene (paneler, bånd, felt): malens største fargefelt eller en mettet støttefarge.
+   * Mangler = tekstfargen (som før). Ligger utenfor Photos tre farger, så den settes etter fargevalget.
+   */
+  panel?: string | null
 }
 
 export const THEMES: readonly Theme[] = [
