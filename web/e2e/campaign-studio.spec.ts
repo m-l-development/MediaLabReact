@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dock } from './dock'
 import { png } from './png'
 
@@ -8,6 +8,12 @@ import { png } from './png'
  * versjoner, eksport (ZIP), lagring etter omlasting – og at Photo Design fortsatt har sine egne prosjekter.
  */
 const pages = (page: Page) => page.locator('[data-cs-page]')
+
+/** Velger en mal i galleriet; de enkle grunnoppsettene (builtin:…) ligger i en egen fane (Photo-malene er standard). */
+async function gal(scope: Locator | Page, key: string) {
+  if (key.startsWith('builtin:')) await scope.locator('[data-cs-gal-src="builtin"]').click()
+  await scope.locator(`[data-cs-gal="${key}"]`).click()
+}
 
 async function newBlank(page: Page, name: string) {
   await page.goto('/app/campaign-studio')
@@ -33,6 +39,7 @@ test('kampanje: sider, formater, arrangement, redigering, versjoner, eksport og 
   await page.locator('[data-cs-add]').click()
   await page.getByRole('dialog', { name: 'Legg til side' }).locator('[data-cs-add-tpl]').click()
   await page.locator('[data-cs-gal-src="library"]').click()
+  await page.locator('[data-cs-gal-shape]').selectOption('kvadrat')
   await page.locator('[data-cs-gal^="library:"]').first().click()
   await page.locator('[data-cs-opt="@mal"] [data-cs-opt-pick]').click()
   // layoutvelgeren: valget forhåndsvises, siden lages først ved bekreftelse
@@ -140,8 +147,10 @@ async function newFromTemplate(page: Page, name: string, total: number, tpl = 'b
   await dlg.locator('[data-cs-name]').fill(name)
   if (tpl === 'library') {
     await dlg.locator('[data-cs-gal-src="library"]').click()
+    // en kvadratisk Photo-mal (formatfilteret), så malens egen komposisjon passer forsiden
+    await dlg.locator('[data-cs-gal-shape]').selectOption('kvadrat')
     await dlg.locator('[data-cs-gal^="library:"]').nth(1).click()
-  } else await dlg.locator(`[data-cs-gal="${tpl}"]`).click()
+  } else await gal(dlg, tpl)
   const key = (await dlg.locator('[data-cs-chosen-tpl]').getAttribute('data-cs-chosen-tpl')) as string
   if ([1, 3, 5, 10].includes(total)) await dlg.locator(`[data-cs-count="${total}"]`).click()
   else {
@@ -207,9 +216,18 @@ test('mal → 3 sider: identiteten følger malen, ulike komposisjoner, valgt lay
   const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
   // ingen egen temavelger: bare malgalleriet
   await expect(dlg.locator('[data-cs-row-src], [data-cs-theme-chip]')).toHaveCount(0)
+  // Photo-biblioteket er standard: hele biblioteket (alle kategorier), søk og formatfilter; grunnoppsettene i egen fane
+  await expect(dlg.locator('[data-cs-gal-src="library"]')).toHaveAttribute('aria-selected', 'true')
+  await expect(dlg.locator('[data-cs-gal^="library:"]').first()).toBeVisible()
+  expect(await dlg.locator('[data-cs-gal^="library:"]').count()).toBeGreaterThanOrEqual(150)
+  await dlg.locator('[data-cs-gal-search]').fill('påske')
+  const easter = await dlg.locator('[data-cs-gal^="library:"]').count()
+  expect(easter).toBeGreaterThan(0)
+  expect(easter).toBeLessThan(60)
+  await dlg.locator('[data-cs-gal-search]').fill('')
+  await dlg.locator('[data-cs-gal-src="builtin"]').click()
   await expect(dlg.locator('[data-cs-gal^="builtin:"]')).toHaveCount(10)
   await dlg.locator('[data-cs-gal-src="library"]').click()
-  await expect(dlg.locator('[data-cs-gal^="library:"]').first()).toBeVisible()
   await shot(page, 'malgalleri')
   await page.keyboard.press('Escape')
 
@@ -257,7 +275,7 @@ test('layoutvalg per side i oppstarten: standard er ulike komposisjoner; større
   await page.goto('/app/campaign-studio')
   await page.locator('[data-cs-new]').click()
   const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
-  await dlg.locator('[data-cs-gal="builtin:natt"]').click()
+  await gal(dlg, 'builtin:natt')
   await dlg.locator('[data-cs-count="5"]').click()
   const cur = await dlg.locator('[data-cs-plan-cur]').evaluateAll((els) => els.map((e) => e.getAttribute('data-cs-plan-cur')))
   expect(cur).toEqual(['forside-bilde', 'dato-program', 'info', 'kontakt', 'pamelding'])
@@ -319,7 +337,7 @@ test('legg til side: gruppens mal som standard, annen mal gir egen gruppe; ingen
   // annen mal: siden får den malens identitet i en egen gruppe
   await page.locator('[data-cs-plus] button').click()
   await dlg.locator('[data-cs-tab="other"]').click()
-  await dlg.locator('[data-cs-gal="builtin:ungdom"]').click()
+  await gal(dlg, 'builtin:ungdom')
   await dlg.locator('[data-cs-opt="sitat"] [data-cs-opt-pick]').click()
   await dlg.locator('[data-cs-pick-ok]').click()
   await expect(pages(page)).toHaveCount(4)
@@ -338,7 +356,7 @@ test('endre layout på én side: tekst og bilder beholdes, det som ikke får pla
   await nd.locator('[data-cs-name]').fill('Layoutbytte')
   await nd.locator('[data-cs-event-box] summary').click()
   await nd.locator('[data-cs-event] input').first().fill('Sommerfest')
-  await nd.locator('[data-cs-gal="builtin:klassisk"]').click()
+  await gal(nd, 'builtin:klassisk')
   await nd.locator('[data-cs-count="3"]').click()
   await nd.locator('[data-cs-create-pages]').click()
   await expect(pages(page)).toHaveCount(3)
@@ -413,7 +431,7 @@ test('bytt mal for én side endrer ikke de andre; flytt til gruppe; angre', asyn
   // en gruppe til med en annen mal, og en side i den
   await page.locator('[data-cs-group-new]').click()
   const gd = page.getByRole('dialog', { name: 'Ny gruppe' })
-  await gd.locator('[data-cs-gal="builtin:hav"]').click()
+  await gal(gd, 'builtin:hav')
   await gd.locator('[data-cs-group-ok]').click()
   await page.locator('[data-cs-plus="Rolig blå"] button').click()
   const ld = page.getByRole('dialog', { name: 'Legg til side' })
@@ -426,7 +444,7 @@ test('bytt mal for én side endrer ikke de andre; flytt til gruppe; angre', asyn
   await pages(page).nth(1).locator('[data-cs-theme]').click()
   const td = page.getByRole('dialog', { name: 'Bytt mal' })
   await expect(td.locator('[data-cs-scope="page"]')).toBeChecked()
-  await td.locator('[data-cs-gal="builtin:ungdom"]').click()
+  await gal(td, 'builtin:ungdom')
   await td.locator('[data-cs-theme-ok]').click()
   await expect(pages(page).nth(1).locator('[data-cs-page-kind]')).toContainText('Ungdom · ')
   const after = await stored(page, 'Malbytte')
@@ -488,8 +506,189 @@ test('eldre kampanje (uten grupper og layoutinformasjon) åpnes og kan få layou
   await expect(page.locator('[data-cs-group] [data-cs-group-info]')).toContainText('Uten mal · 2 sider')
   await pages(page).nth(0).locator('[data-cs-layout]').click()
   const dlg = page.getByRole('dialog', { name: 'Endre layout' })
-  await dlg.locator('[data-cs-gal="builtin:klassisk"]').click()
+  await gal(dlg, 'builtin:klassisk')
   await dlg.locator('[data-cs-opt="forside-typo"] [data-cs-opt-pick]').click()
   await dlg.locator('[data-cs-pick-ok]').click()
   await expect(pages(page).nth(0).locator('[data-cs-page-kind]')).toHaveText('Klassisk kirke · Typografisk forside')
+})
+
+// ---------- slidepanelet i editoren: «+» nederst og høyreklikk for å bytte layout (2026-12-03) ----------
+
+const railPlus = (page: Page) => page.locator('[data-cs-rail-plus]')
+const railLast = (page: Page) => page.locator('aside ol > li').last()
+
+test('slidepanelet: «+» nederst med én og mange sider, åpner layoutvelgeren og blir nederst etter ny side', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // (1) én side
+  await newFromTemplate(page, 'Panel 1', 1, 'library')
+  await pages(page).nth(0).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await expect(railPlus(page)).toBeVisible()
+  await expect(railLast(page).locator('[data-cs-rail-plus]')).toHaveCount(1)
+  const pb = (await railPlus(page).boundingBox())!
+  expect(Math.abs(pb.width - pb.height)).toBeLessThanOrEqual(1)
+  expect(Math.abs(pb.width - 96)).toBeLessThanOrEqual(2)
+  await shot(page, `slidepanel-plus-${info.project.name}`)
+  // (3) klikk åpner den vanlige opprettelsesflyten (layoutvelgeren med alle kildene)
+  await railPlus(page).click()
+  const dlg = page.getByRole('dialog', { name: 'Legg til side' })
+  await expect(dlg).toBeVisible()
+  for (const k of ['group', 'other', 'same', 'blank']) await expect(dlg.locator(`[data-cs-tab="${k}"]`)).toHaveCount(1)
+  expect(await dlg.locator('[data-cs-opt]').count()).toBeGreaterThanOrEqual(24)
+  await dlg.locator('[data-cs-opt="tekstside"] [data-cs-opt-pick]').click()
+  await dlg.locator('[data-cs-pick-ok]').click()
+  await expect(page.locator('[data-cs-rail]')).toHaveCount(2)
+  await expect(railLast(page).locator('[data-cs-rail-plus]')).toHaveCount(1)
+  // editoren er fortsatt åpen
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
+
+  // (2) mange sider: «+» kan nås ved rulling og ligger etter siste side
+  await newFromTemplate(page, 'Panel 10', 10, 'library')
+  await pages(page).nth(0).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-cs-rail]')).toHaveCount(10)
+  await railPlus(page).scrollIntoViewIfNeeded()
+  await expect(railPlus(page)).toBeInViewport()
+  const last = (await page.locator('[data-cs-rail]').last().boundingBox())!
+  const p2 = (await railPlus(page).boundingBox())!
+  if (info.project.name === 'mobil') expect(p2.x).toBeGreaterThan(last.x)
+  else expect(p2.y).toBeGreaterThan(last.y)
+  await railPlus(page).click()
+  await expect(page.getByRole('dialog', { name: 'Legg til side' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('høyreklikk på en side: ekte layouter, aktiv layout, søk, hover viser eget innhold uten å lagre, klikk bytter, angre/gjør om, lagring', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'høyreklikk og pekerhover på PC (mobil: knappen «Layout»)')
+  test.setTimeout(240_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/app/campaign-studio')
+  await page.locator('[data-cs-new]').click()
+  const nd = page.getByRole('dialog', { name: 'Ny kampanje' })
+  await nd.locator('[data-cs-name]').fill('Hoyreklikk')
+  await nd.locator('[data-cs-event-box] summary').click()
+  await nd.locator('[data-cs-event] input').first().fill('Sommerfest')
+  await gal(nd, 'builtin:klassisk')
+  await nd.locator('[data-cs-count="3"]').click()
+  await nd.locator('[data-cs-create-pages]').click()
+  await expect(pages(page)).toHaveCount(3)
+
+  // høyreklikk i oversikten åpner layoutbyttet også der
+  await pages(page).nth(1).click({ button: 'right', position: { x: 20, y: 20 } })
+  await expect(page.getByRole('dialog', { name: 'Endre layout' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // et rødt bilde i første side via editoren
+  await pages(page).nth(0).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await dock(page, 'add')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Bilde', exact: true }).first().click()
+  await (await chooser).setFiles({ name: 'rod.png', mimeType: 'image/png', buffer: png(400, 300, () => [210, 30, 40, 255]) })
+  await dock(page, 'layers')
+  await expect(page.locator('[data-layer]').filter({ hasText: 'rod' })).toBeVisible()
+
+  // (4) høyreklikk på siden i slidepanelet (editoren lagres først)
+  await page.locator('[data-cs-rail]').nth(0).click({ button: 'right' })
+  const dlg = page.getByRole('dialog', { name: 'Endre layout' })
+  await expect(dlg).toBeVisible()
+  const before = await stored(page, 'Hoyreklikk')
+  const p0 = before.pages[0]!
+  expect(p0.stored.doc.layers.some((L) => L.type === 'image' && L.src)).toBe(true)
+  // (5) de faktiske layoutene, med forhåndsvisninger, og den aktive er merket
+  expect(await dlg.locator('[data-cs-opt]').count()).toBeGreaterThanOrEqual(24)
+  await expect(dlg.locator('[data-cs-opt] canvas').first()).toBeVisible()
+  await expect(dlg.locator('[data-cs-opt-active]')).toHaveCount(1)
+  await expect(dlg.locator('[data-cs-opt-active]')).toHaveAttribute('data-cs-opt', p0.layout!.layoutId!)
+  // søk
+  const all = await dlg.locator('[data-cs-opt]').count()
+  await dlg.locator('[data-cs-opt-search]').fill('tekst')
+  await expect(dlg.locator('[data-cs-opt="tekstside"]')).toHaveCount(1)
+  expect(await dlg.locator('[data-cs-opt]').count()).toBeLessThan(all)
+  await dlg.locator('[data-cs-opt-search]').fill('')
+
+  // (6, 7) hover: sidepanelet viser siden min (det røde bildet) i layouten, og følger pekeren
+  const redShare = () => dlg.locator('[data-cs-live-doc] canvas').evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    let n = 0, hit = 0
+    for (let i = 0; i < d.length; i += 16) { n++; if (Math.abs(d[i]! - 210) < 30 && d[i + 1]! < 70 && d[i + 2]! < 80) hit++ }
+    return hit / n
+  })
+  for (const id of ['asymmetrisk', 'redaksjonell', 'tekstside']) {
+    await dlg.locator(`[data-cs-opt="${id}"]`).hover()
+    await expect(dlg.locator('[data-cs-live]')).toHaveAttribute('data-cs-live', id)
+    await expect(dlg.locator('[data-cs-live-doc] canvas')).toBeVisible()
+    if (id !== 'tekstside') await expect.poll(redShare, { timeout: 15_000 }).toBeGreaterThan(0.01)
+  }
+  await shot(page, 'hoyreklikk-hover')
+  // tekstside har ikke bildeplass: det meldes, og bildet beholdes
+  await expect(dlg.locator('[data-cs-unplaced]')).toContainText('Bilde')
+  // (8) hover endrer ingenting lagret
+  expect((await stored(page, 'Hoyreklikk')).pages).toEqual(before.pages)
+
+  // (9, 10) klikk bruker layouten; innholdet beholdes; de andre sidene er urørt; editoren viser den nye siden
+  await dlg.locator('[data-cs-opt="tekstside"] [data-cs-opt-pick]').click()
+  await expect(dlg).toHaveCount(0)
+  await expect(page.locator('[data-cs-toast]')).toContainText(/Ny layout/)
+  const after = await stored(page, 'Hoyreklikk')
+  expect(after.pages[0]!.layout?.layoutId).toBe('tekstside')
+  expect(after.pages[0]!.stored.doc.layers.some((L) => L.type === 'image' && L.src)).toBe(true)
+  expect(after.pages[0]!.stored.doc.layers.some((L) => L.type === 'text' && L.text === 'Sommerfest')).toBe(true)
+  expect(after.pages.slice(1)).toEqual(before.pages.slice(1))
+  await dock(page, 'layers')
+  await expect(page.locator('[data-layer]').filter({ hasText: 'rod' })).toBeVisible()
+  await expect(page.locator('[data-layer]').filter({ hasText: 'Sommerfest' }).first()).toBeVisible()
+
+  // (11) angre og gjør om (knappene i slidepanelet); editoren følger med
+  await page.locator('[data-cs-rail-undo]').click()
+  await expect.poll(async () => (await stored(page, 'Hoyreklikk')).pages[0]!.layout?.layoutId).toBe(p0.layout!.layoutId)
+  await page.locator('[data-cs-rail-redo]').click()
+  await expect.poll(async () => (await stored(page, 'Hoyreklikk')).pages[0]!.layout?.layoutId).toBe('tekstside')
+
+  // knappen «Layout» (uten høyreklikk) åpner det samme
+  await page.locator('[data-cs-rail-layout]').nth(1).click()
+  await expect(page.getByRole('dialog', { name: 'Endre layout' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // (12) lagre, lukke og åpne igjen
+  await page.locator('[data-cs-pages]').click()
+  await page.reload()
+  await page.locator('[data-cs-campaign="Hoyreklikk"] button').first().click()
+  const again = await stored(page, 'Hoyreklikk')
+  expect(again.pages[0]!.layout?.layoutId).toBe('tekstside')
+  expect(again.pages[0]!.stored.doc.layers.some((L) => L.type === 'image' && L.src)).toBe(true)
+  await expect(pages(page).nth(0).locator('[data-cs-page-kind]')).toHaveText('Klassisk kirke · Tekstside')
+  expect(errors).toEqual([])
+})
+
+test('mobil: «Layout»-knappen i slidepanelet åpner layoutbyttet (uten høyreklikk)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobil', 'mobil')
+  test.setTimeout(180_000)
+  await newFromTemplate(page, 'Mobil layout', 3)
+  await pages(page).nth(0).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-cs-rail-layout]').first()).toBeVisible()
+  await page.locator('[data-cs-rail-layout]').first().click()
+  const dlg = page.getByRole('dialog', { name: 'Endre layout' })
+  await expect(dlg).toBeVisible()
+  await dlg.locator('[data-cs-opt="tekstside"] [data-cs-opt-pick]').click()
+  await expect(dlg).toHaveCount(0)
+  expect((await stored(page, 'Mobil layout')).pages[0]!.layout?.layoutId).toBe('tekstside')
+})
+
+test('Photo-mal som kampanjegrunnlag: 1, 3, 5 og 10 sider i malens identitet', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  test.setTimeout(240_000)
+  for (const n of [1, 3, 5, 10]) {
+    const key = await newFromTemplate(page, `Photo ${n}`, n, 'library')
+    expect(key).toMatch(/^library:/)
+    const c = await stored(page, `Photo ${n}`)
+    expect(c.pages).toHaveLength(n)
+    expect(new Set(c.pages.map((p) => p.groupId)).size).toBe(1)
+    expect(c.groups[0]?.tpl?.kind).toBe('library')
+    if (n >= 3) expect(new Set(c.pages.map((p) => p.layout?.layoutId ?? p.layout?.source)).size).toBeGreaterThan(1)
+  }
 })

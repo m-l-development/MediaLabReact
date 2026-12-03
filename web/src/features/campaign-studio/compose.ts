@@ -1,7 +1,7 @@
 import { FORMATS, newDoc, uid, type Format, type ImageLayer, type PdDoc } from '../photo-design/engine/model'
 import { adaptFormat } from './adapt'
 import { buildPageFull, defaultSequence, layoutById, TPL_LAYOUT } from './layouts'
-import { copyPage, eventValue, fillPage, newPage, themeOfPage, type EventInfo, type Group, type Page, type PageLayout } from './model'
+import { copyPage, eventValue, fillPage, formatOf, newPage, themeOfPage, type EventInfo, type Group, type Page, type PageLayout } from './model'
 import { templateBuilt } from './remap'
 import type { Theme, TplRef } from './themes'
 
@@ -104,6 +104,12 @@ export function ownFits(p: Pick<TplPick, 'doc'> | null | undefined, f: Pick<Form
   const b = f.w / f.h
   return Math.abs(a / b - 1) <= 0.12
 }
+
+/**
+ * Formatet malen er laget i (null for innebygde grunnoppsett). Kampanjen bruker det som standard, så malens egen
+ * komposisjon blir en nøyaktig kopi – ikke en tilpasning eller en annen layout.
+ */
+export const tplFormat = (p: Pick<TplPick, 'doc'> | null | undefined): Format | null => (p?.doc ? formatOf(p.doc) : null)
 
 /** Standard layout per side for en mal (malens egen komposisjon først når den passer formatet). */
 export const defaultsFor = (p: TplPick | null, n: number, f?: Pick<Format, 'w' | 'h'> | null): string[] => defaultSequence(n, f === undefined ? !!p?.doc : ownFits(p, f))

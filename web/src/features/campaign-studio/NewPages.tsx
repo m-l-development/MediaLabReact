@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
-import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickKey, planPages, type TplPick } from './compose'
+import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickKey, planPages, tplFormat, type TplPick } from './compose'
 import type { CampaignController } from './controller'
 import { FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
 import { MAX_PAGES, type EventInfo } from './model'
@@ -52,18 +52,20 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
   const defaults = defaultsFor(tpl, total, fmt)
   const layouts = defaults.map((d, i) => picks[i] ?? d)
   const fitsOwn = ownFits(tpl, fmt)
-  const ids = [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
+  // malens egen komposisjon kan alltid velges (i malens format er den en nøyaktig kopi)
+  const ownFmt = tplFormat(tpl)
+  const ids = [...(tpl?.doc ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]
   // én forhåndsvisning per layout i malens identitet (samme byggefunksjon som sidene som opprettes)
   const docs = useMemo(() => {
     void tick
     const m = new Map<string, PdDoc>()
     if (!tpl) return m
-    for (const id of [...(fitsOwn ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]) {
+    for (const id of [...(tpl.doc ? [TPL_LAYOUT] : []), ...LAYOUTS.map((l) => l.id)]) {
       const p = makePage(choiceFor(tpl, id), fmt, { groupId: 'plan', event })
       if (p) m.set(id, p.stored.doc)
     }
     return m
-  }, [tpl, fitsOwn, fmt, event, tick])
+  }, [tpl, fmt, event, tick])
 
   const setCount = (n: number) => {
     setTotal(Math.max(1, Math.min(MAX_PAGES, Math.round(n) || 1)))
@@ -78,7 +80,7 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
       <section className={s.step}>
         <h3>{tx('1. Velg mal')}</h3>
         <p className={s.note}>{tx('Malen bestemmer utseendet: farger, skrift, bakgrunn og pynt. Alle sidene får samme identitet, men ulik komposisjon.')}</p>
-        <TemplateGallery tx={tx} selected={pickKey(tpl)} onPick={(p) => { setTpl(p); setPicks({}); setCmp([]) }} />
+        <TemplateGallery tx={tx} selected={pickKey(tpl)} onPick={(p) => { setTpl(p); setPicks({}); setCmp([]); const tf = tplFormat(p); if (tf) setFmtK(tf.k) }} />
         {tpl && <p className={s.ok} data-cs-chosen-tpl={pickKey(tpl)}>{tx('Valgt mal: {name}', { name: tpl.ref.name })}</p>}
       </section>
 
@@ -98,6 +100,12 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
             </div>
           </div>
         </div>
+        {tpl?.doc && ownFmt && ownFmt.k !== fmt.k && (
+          <p className={fitsOwn ? s.note : s.warnText} data-cs-fmt-warn="">
+            {tx('Malen er laget for {f}. I et annet format må komposisjonen tilpasses, og den blir ikke helt lik.', { f: `${tx(ownFmt.l as Phrase)} · ${ownFmt.w} × ${ownFmt.h}` })}{' '}
+            <button type="button" className={s.mini} onClick={() => setFmtK(ownFmt.k)} data-cs-fmt-own="">{tx('Bruk malens format')}</button>
+          </p>
+        )}
       </section>
 
       <section className={s.step}>

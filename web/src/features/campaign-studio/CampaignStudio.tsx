@@ -354,6 +354,28 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     })()
   }, [photo, S.active, S.view])
 
+  // et layoutbytte, malbytte eller angre/gjør om som endret den åpne siden: editoren leser siden på nytt
+  const seen = useRef(0)
+  useEffect(() => {
+    if (!photo || S.reload === seen.current || S.view !== 'edit' || !S.active) return
+    seen.current = S.reload
+    void photo.open(S.active)
+  }, [photo, S.reload, S.view, S.active])
+
+  /** Endringer i editoren lagres før en strukturell endring, så velgeren og angre ser det siste innholdet. */
+  async function saveEditor() {
+    if (photo && S.view === 'edit' && photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
+  }
+  /** «Bytt layout» for en side (høyreklikk, layoutknappen i sidelisten): klikk på en layout bruker den straks. */
+  async function openLayout(pageId: string) {
+    await saveEditor()
+    c.set({ dialog: { kind: 'picker', mode: 'change', pageId, quick: true } })
+  }
+  async function openAdd(groupId: string) {
+    await saveEditor()
+    c.set({ dialog: { kind: 'picker', mode: 'add', groupId } })
+  }
+
   // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
   async function runExport(ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) {
     const back = S.view === 'edit' ? S.active : null
@@ -487,7 +509,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                     const i = cur.pages.indexOf(p)
                     const sibs = gp.indexOf(p)
                     return (
-                      <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)}>
+                      <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)} onContextMenu={(e) => { e.preventDefault(); void openLayout(p.id) }}>
                         <label className={s.pageSel}><input type="checkbox" checked={S.sel.includes(p.id)} onChange={() => c.toggleSel(p.id)} aria-label={tx('Velg «{name}»', { name: p.name })} /></label>
                         <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} media={media} /></button>
                         <div className={s.cardText}>
@@ -534,13 +556,23 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
             <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages="">← {tx('Alle sider')}</button>
             <ol className={s.railList}>
               {cur.pages.map((p) => (
-                <li key={p.id}>
-                  <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => c.set({ active: p.id })} data-cs-rail={p.name}>
+                <li key={p.id} className={s.railLi} onContextMenu={(e) => { e.preventDefault(); void openLayout(p.id) }}>
+                  <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => void saveEditor().then(() => c.set({ active: p.id }))} title={tx('Høyreklikk for å bytte layout')} data-cs-rail={p.name}>
                     <Thumb p={p} tx={tx} max={96} media={media} /><span>{p.name}</span>
                   </button>
+                  <button type="button" className={s.railLay} onClick={() => void openLayout(p.id)} aria-label={tx('Bytt layout for «{name}»', { name: p.name })} title={tx('Bytt layout …')} data-cs-rail-layout={p.name}>{tx('Layout')}</button>
                 </li>
               ))}
+              <li className={s.railLi}>
+                <button type="button" className={s.railPlus} onClick={() => { const ref = active ?? cur.pages[cur.pages.length - 1]; void openAdd(ref ? groupOf(cur, ref).id : (cur.groups[cur.groups.length - 1]?.id ?? 'g0')) }} aria-label={tx('Legg til side')} title={tx('Legg til side')} data-cs-rail-plus="">
+                  <span className={s.railPlusIcon} aria-hidden="true">+</span>
+                </button>
+              </li>
             </ol>
+            <div className={s.rowWrap}>
+              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={tx('Angre (Ctrl+Z)')} data-cs-rail-undo="">↶ {tx('Angre')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-rail-redo="">↷ {tx('Gjør om')}</button>
+            </div>
             {photo && active && <BindBox c={c} photo={photo} tx={tx} page={active} />}
           </aside>
           <div className={s.editor}>
@@ -558,7 +590,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       )}
 
       {S.dialog?.kind === 'new' && <NewDialog c={c} tx={tx} />}
-      {S.dialog?.kind === 'picker' && <LayoutPicker key={S.dialog.mode === 'add' ? `a${S.dialog.groupId}` : `c${S.dialog.pageId}`} c={c} tx={tx} media={media} dlg={S.dialog.mode === 'add' ? { mode: 'add', groupId: S.dialog.groupId } : { mode: 'change', pageId: S.dialog.pageId }} />}
+      {S.dialog?.kind === 'picker' && <LayoutPicker key={S.dialog.mode === 'add' ? `a${S.dialog.groupId}` : `c${S.dialog.pageId}`} c={c} tx={tx} media={media} dlg={S.dialog.mode === 'add' ? { mode: 'add', groupId: S.dialog.groupId } : { mode: 'change', pageId: S.dialog.pageId, quick: !!S.dialog.quick }} />}
       {S.dialog?.kind === 'theme' && <ThemeDialog c={c} tx={tx} media={media} pageIds={S.dialog.pageIds} groupId={S.dialog.groupId} />}
       {S.dialog?.kind === 'moveGroup' && <MoveGroupDialog c={c} tx={tx} pageIds={S.dialog.pageIds} />}
       {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}

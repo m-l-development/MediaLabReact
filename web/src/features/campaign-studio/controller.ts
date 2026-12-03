@@ -26,7 +26,7 @@ export type Dialog =
   | { kind: 'export' }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
   | { kind: 'picker'; mode: 'add'; groupId: string }
-  | { kind: 'picker'; mode: 'change'; pageId: string }
+  | { kind: 'picker'; mode: 'change'; pageId: string; quick?: boolean }
   | { kind: 'theme'; pageIds: string[]; groupId: string | null }
   | { kind: 'moveGroup'; pageIds: string[] }
   | { kind: 'group'; groupId: string | null }
@@ -49,6 +49,11 @@ export interface CState {
   dialog: Dialog | null
   /** Antall steg som kan angres / gjøres om. */
   hist: { undo: number; redo: number }
+  /**
+   * Øker når en strukturell endring (layout, mal, angre/gjør om …) har endret siden som er åpen i editoren – editoren
+   * leser den da på nytt. Endringer editoren selv lagrer, går ikke hit.
+   */
+  reload: number
 }
 
 /** Automatisk versjon høyst så ofte (ms) mens man arbeider. */
@@ -66,7 +71,7 @@ export class CampaignController {
 
   constructor(projects: ProjectService) {
     this.projects = projects
-    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 } })
+    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 }, reload: 0 })
   }
 
   get s(): CState {
@@ -251,15 +256,25 @@ export class CampaignController {
       t = [...new Set([...t, ...next.pages.filter((p) => !had.has(p.id)).map((p) => p.id)])]
     }
     this.history.push({ snap: before, touched: t, label })
+    const was = this.page(this.s.active)?.stored
     this.update(() => next)
     this.syncHist()
+    this.reloadIfActive(was)
+  }
+
+  /** Editoren leser den åpne siden på nytt hvis en strukturell endring har byttet innholdet. */
+  private reloadIfActive(was: unknown): void {
+    const now = this.page(this.s.active)?.stored
+    if (this.s.view === 'edit' && now && now !== was) this.set({ reload: this.s.reload + 1 })
   }
 
   private restoreTo(snap: Snap): void {
+    const was = this.page(this.s.active)?.stored
     this.update((c) => ({ ...c, groups: snap.groups, pages: snap.pages }))
     const ids = new Set(snap.pages.map((p) => p.id))
     this.set({ sel: this.s.sel.filter((x) => ids.has(x)), active: this.s.active && ids.has(this.s.active) ? this.s.active : null })
     this.syncHist()
+    this.reloadIfActive(was)
   }
 
   undo(): void {
