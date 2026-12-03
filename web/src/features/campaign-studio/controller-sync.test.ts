@@ -280,3 +280,33 @@ describe('Campaign Studio: to faner (F-07)', () => {
     expect(await svc.list('campaign-studio')).toHaveLength(0)
   })
 })
+
+describe('S-P-06: aldri stille sletting av sider', () => {
+  it('«Kopier» ved 60 sider avvises med melding; ingen side forsvinner', async () => {
+    const { t1, svc, id } = await twoTabs('none', 60)
+    const before = t1.s.cur!.pages.map((p) => p.id)
+    t1.duplicatePages([t1.s.cur!.pages[0]!.id])
+    expect(t1.s.cur!.pages.map((p) => p.id)).toEqual(before)
+    expect(t1.s.toast?.p).toBe('Høyst {n} sider i en kampanje. Kopien er ikke laget.')
+    await t1.flush()
+    expect((await stored(svc, id)).doc.pages).toHaveLength(60)
+    // 59 sider: kopien får plass
+    t1.removePages([before[59]!])
+    t1.duplicatePages([before[0]!])
+    await t1.flush()
+    expect((await stored(svc, id)).doc.pages).toHaveLength(60)
+  })
+
+  it('en lagret kampanje med flere enn 60 sider åpnes og lagres uten at sider kuttes', async () => {
+    const { t1, svc, id } = await twoTabs('none', 60)
+    const raw = await stored(svc, id)
+    const extra = raw.doc.pages.slice(0, 3).map((p, i) => ({ ...p, id: `ekstra-${i}`, name: `Ekstra ${i}` }))
+    await svc.saveIfRev(CAMPAIGN_SCHEMA, { ...raw, doc: { ...raw.doc, pages: [...raw.doc.pages, ...extra] } })
+    await t1.close()
+    await t1.open(id)
+    expect(t1.s.cur!.pages).toHaveLength(63)
+    t1.renamePage(t1.s.cur!.pages[0]!.id, 'Endret')
+    await t1.flush()
+    expect((await stored(svc, id)).doc.pages).toHaveLength(63)
+  })
+})

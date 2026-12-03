@@ -101,3 +101,21 @@ export function merge3(base: Rec | null, mine: Rec | null, theirs: Rec | null): 
   }
   return { data: out, conflicts }
 }
+
+/**
+ * Tre-veis sammenslåing av et dokument (Photo, Thumbnail): som `merge3`, men felt i `volatile` (f.eks. `updated`, hvilken
+ * side som vises) er ikke innhold. De tar alltid min verdi og gir aldri konflikt.
+ */
+export function mergeDoc<T extends object>(base: T, mine: T, theirs: T, volatile: readonly string[] = []): { data: T; conflicts: string[] } {
+  const m = mine as unknown as Rec
+  const pin = (x: T): Rec => {
+    const r: Rec = { ...(x as unknown as Rec) }
+    for (const k of volatile) {
+      if (k in m) r[k] = m[k]
+      else delete r[k]
+    }
+    return r
+  }
+  const r = merge3(pin(base), pin(mine), pin(theirs))
+  return { data: r.data as unknown as T, conflicts: r.conflicts }
+}

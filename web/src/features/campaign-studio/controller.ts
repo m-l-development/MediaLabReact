@@ -21,6 +21,7 @@ import { same } from '../../shared/lib/merge3'
 import { applyDraftPlan, mergeCampaign, mergeVersions, planDraft, settleDrafts, snapshot, type Conflict, type DraftPlan, type MergeChoice, type MergeResult } from './merge'
 import { applyExternalized, encodeVersion, externalize, inlineVersions, referencedChunks, versionBase, versionPages } from './version-chunks'
 import { sweepChunks } from '../../services/projects/chunk-store'
+import { rescueClear, rescueGet, rescuePut } from '../cloud-projects/rescue'
 import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
@@ -197,7 +198,8 @@ export class CampaignController {
     // forhåndsviste sider (ny kampanje med grupper og temaer): akkurat de sidene som ble vist
     if (planned?.groups.length) {
       c.groups = planned.groups
-      c.pages = planned.pages.slice(0, MAX_PAGES)
+      // S-P-06: ingen sider kuttes i stillhet (forhåndsvisningen begrenser antallet)
+      c.pages = [...planned.pages]
     }
     this.history.clear()
     this.syncHist()
@@ -220,6 +222,7 @@ export class CampaignController {
       this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 }, dialog: null })
       const draft = env.doc.versions.find((v) => v.draft)
       if (draft) await this.offerDraft(draft.id)
+      else this.offerRescue(env)
     } catch {
       this.set({ busy: '' })
       this.flash('Kampanjen kunne ikke åpnes.')
@@ -394,11 +397,14 @@ export class CampaignController {
         // endret mens lagringen pågikk: lagres i neste runde
         this.dirty = this.s.cur !== c
         if (this.dirty) this.queueSave()
+        else rescueClear(`cs.${saved.id}`)
         this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
         return
       } catch (e) {
         if (!isProjectConflict(e)) {
-          this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+          // S-P-04: lagringen feilet (IndexedDB, kvote): endringene tas vare på i nødlageret og tilbys neste gang
+          if (this.rescueNow()) this.flash('Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner kampanjen. Prøv igjen, eller eksporter.')
+          else this.flash('Kunne ikke lagre. Nettleseren kan være full.')
           return
         }
         if (!(await this.reconcile(e.current as ProjectEnvelope<Campaign> | null))) return
@@ -421,6 +427,62 @@ export class CampaignController {
       const n = applyExternalized(now, moved)
       if (n !== now) this.set({ cur: n })
     }
+  }
+
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /**
+   * Skriver ulagrede endringer synkront til nettleserens nødlager: sidene som er endret eller nye (og den åpne siden i
+   * editoren, `editor`), rekkefølgen og feltene. → false når det ikke var noe å ta vare på eller det ikke fikk plass.
+   */
+  rescueNow(editor?: { pageId: string; stored: PdStored } | null): boolean {
+    const env = this.env
+    let c = this.s.cur
+    if (!env || !c || (!this.dirty && !this.pending && !editor)) return false
+    if (editor) c = { ...c, pages: c.pages.map((p) => (p.id === editor.pageId ? { ...p, stored: { ...editor.stored, tpl: null } } : p)) }
+    const base = new Map((this.base?.pages ?? []).map((p) => [p.id, p]))
+    const changed = c.pages.filter((p) => base.get(p.id) !== p).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } }))
+    return rescuePut(`cs.${env.id}`, {
+      baseRev: this.baseRev, order: c.pages.map((p) => p.id), baseIds: [...base.keys()], changed,
+      name: c.name, folder: c.folder, cat: c.cat, event: c.event, groups: c.groups, thread: c.thread ?? null,
+    })
+  }
+
+  /** Tilbyr ulagrede endringer fra forrige økt (lukket fane, omlasting, lagringsfeil) når kampanjen åpnes. */
+  private offerRescue(env: ProjectEnvelope<Campaign>): void {
+    const key = `cs.${env.id}`
+    const r = rescueGet<{ baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }>(key)
+    if (!r || !Array.isArray(r.data.order) || !Array.isArray(r.data.changed)) return
+    if (r.at <= env.updatedAt) {
+      rescueClear(key)
+      return
+    }
+    const ask = typeof window !== 'undefined' ? window.confirm(`Det finnes endringer i kampanjen som ikke ble lagret (${new Date(r.at).toLocaleString()}). Vil du hente dem tilbake?`) : false
+    if (!ask) {
+      rescueClear(key)
+      return
+    }
+    const d = r.data
+    this.update((c) => {
+      const byId = new Map(c.pages.map((p) => [p.id, p]))
+      const changed = new Map(d.changed.map((p) => [p.id, p]))
+      let pages: Page[]
+      if (d.baseRev === revOf(env)) {
+        // ingen andre har lagret siden: tilstanden gjenskapes nøyaktig
+        pages = d.order.map((id) => changed.get(id) ?? byId.get(id)).filter((p): p is Page => !!p)
+      } else {
+        // andre har lagret imellom: ingenting fjernes; endrede sider legges inn rett etter som «(gjenopprettet)»
+        pages = [...c.pages]
+        for (const p of d.changed) {
+          const i = pages.findIndex((x) => x.id === p.id)
+          if (i < 0) pages.push(p)
+          else pages.splice(i + 1, 0, copyPage(p, `${p.name} (gjenopprettet)`))
+        }
+      }
+      const gids = new Set(c.groups.map((g) => g.id))
+      return { ...c, name: d.name ?? c.name, folder: d.folder ?? c.folder, cat: d.cat ?? c.cat, event: d.event ?? c.event, thread: d.thread ?? c.thread ?? null, groups: [...c.groups, ...(d.groups ?? []).filter((g) => !gids.has(g.id))], pages }
+    })
+    this.flash('Endringene er hentet tilbake.')
   }
 
   /** Kampanjen slik den blir lagret (samme kontroll som ved lesing), så sammenligningen med grunnlaget blir rettferdig. */
@@ -569,7 +631,7 @@ export class CampaignController {
     // sider den andre fanen slettet, men som var endret her, beholdes (ingenting forsvinner) – og brukeren får vite det
     const revived = r.kept.filter((id) => !theirs.doc.pages.some((p) => p.id === id) && ids.has(id)).length
     if (revived) this.flash('{n} sider som ble slettet i den andre fanen, er beholdt fordi du hadde endret dem. Slett dem igjen hvis de ikke trengs.', { n: revived })
-    if (r.overflow) this.flash('Over {n} sider etter sammenslåingen: alle sidene er lagret som en egen versjon.', { n: MAX_PAGES })
+    if (r.overflow) this.flash('Kampanjen har {k} sider etter sammenslåingen (anbefalt høyst {n}). Ingen sider er fjernet.', { n: MAX_PAGES, k: r.doc.pages.length })
     this.reloadIfChanged(was)
   }
 
@@ -985,13 +1047,21 @@ export class CampaignController {
   }
 
   duplicatePages(ids: readonly string[]): void {
+    const cur = this.s.cur
+    if (!cur) return
+    // S-P-06: kopier bare når alle kopiene får plass; ellers avvises det med melding (eksisterende sider røres aldri)
+    const n = cur.pages.filter((p) => ids.includes(p.id)).length
+    if (cur.pages.length + n > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje. Kopien er ikke laget.', { n: MAX_PAGES })
+      return
+    }
     this.commit('kopi', [], (c) => {
       const pages: Page[] = []
       for (const p of c.pages) {
         pages.push(p)
         if (ids.includes(p.id)) pages.push(copyPage(p))
       }
-      return { ...c, pages: pages.slice(0, MAX_PAGES) }
+      return { ...c, pages }
     })
   }
 

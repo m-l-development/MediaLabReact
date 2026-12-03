@@ -52,6 +52,8 @@ export interface ProjectService {
   rename(id: ProjectId, name: string): Promise<void>
   duplicate(id: ProjectId, name: string): Promise<ProjectEnvelope>
   remove(id: ProjectId): Promise<void>
+  /** Sletter bare hvis lagret revisjon er `expectedRev` (ellers ProjectConflictError med det som er lagret). Finnes ikke = ok. */
+  removeIfRev<TDoc>(schema: ProjectSchema<TDoc>, id: ProjectId, expectedRev: number): Promise<void>
 }
 
 export function createProjectService(repo: ProjectRepository, now: () => number = Date.now): ProjectService {
@@ -148,6 +150,12 @@ export function createProjectService(repo: ProjectRepository, now: () => number 
 
     async remove(id) {
       await repo.delete(id)
+      bump()
+    },
+
+    async removeIfRev(schema, id, expectedRev) {
+      const r = await repo.deleteIf(id, expectedRev)
+      if (!r.ok) throw new ProjectConflictError(r.current ? opened(schema, r.current) : null)
       bump()
     },
   }

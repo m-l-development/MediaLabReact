@@ -17,6 +17,8 @@ export interface ProjectRepository {
   get(id: ProjectId): Promise<ProjectEnvelope | undefined>
   list(tool?: ToolId): Promise<ProjectEnvelope[]>
   delete(id: ProjectId): Promise<void>
+  /** Sletter i én transaksjon bare hvis lagret revisjon er `expectedRev`; finnes ikke = ok. */
+  deleteIf(id: ProjectId, expectedRev: number): Promise<PutIfResult>
   /** Prosjekter som refererer til et asset (indeksert på `assets`). */
   usedBy(assetId: AssetId): Promise<ProjectId[]>
   /** Lager for versjonsdeler (F-08); mangler = versjonene ligger i dokumentet som før. */

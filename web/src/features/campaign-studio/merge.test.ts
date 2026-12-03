@@ -153,12 +153,13 @@ describe('mergeCampaign', () => {
     expect(mergeVersions(base.versions, base.versions)).toHaveLength(8)
   })
 
-  it(`over ${MAX_PAGES} sider: overskuddet tas vare på i en versjon, ingenting forsvinner`, () => {
+  it(`S-P-06: over ${MAX_PAGES} sider etter sammenslåing: ingen side kuttes, og lesing kutter heller ikke`, () => {
     const base = camp(MAX_PAGES)
     const r = mergeCampaign(base, dupAfter(base, 0), dupAfter(base, 5))
-    expect(r.doc.pages).toHaveLength(MAX_PAGES)
+    expect(r.doc.pages).toHaveLength(MAX_PAGES + 2)
     expect(r.overflow).toBe(2)
-    expect(r.doc.versions.at(-1)?.pages).toHaveLength(MAX_PAGES + 2)
+    const back = validateCampaign(structuredClone(r.doc))
+    expect(back.ok && back.value.pages).toHaveLength(MAX_PAGES + 2)
   })
 
   it('Q-08: det som velges bort er beskyttet og skyves aldri ut av grensen for automatiske versjoner', () => {

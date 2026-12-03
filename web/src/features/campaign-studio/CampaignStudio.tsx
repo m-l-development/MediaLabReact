@@ -12,6 +12,7 @@ import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
 import { CampaignController, type CState } from './controller'
 import type { Conflict } from './merge'
+import { ConflictDialog as SharedConflictDialog } from '../cloud-projects/ConflictDialog'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
@@ -307,28 +308,17 @@ function conflictLabel(tx: Tx, x: Extract<Conflict, { kind: 'field' }>): string 
 function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache | null }) {
   const items = S.dialog?.kind === 'conflict' ? S.dialog.items : []
   return (
-    <Modal label={tx('Endret både her og i en annen fane')} onClose={() => undefined} locked wide>
-      <p className={s.note}>{tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}</p>
-      <ul className={s.updList} data-cs-conflicts="">
-        {items.map((x) => x.kind === 'page'
-          ? (
-            <li key={x.id} data-cs-conflict={x.mine.name}>
-              <b>{x.theirs.name}</b>
-              <div className={s.rowWrap}>
-                <figure><Thumb p={x.mine} tx={tx} max={120} media={media} /><figcaption>{tx('Endret her')}{x.mine.name !== x.theirs.name ? ` · ${x.mine.name}` : ''}</figcaption></figure>
-                <figure><Thumb p={x.theirs} tx={tx} max={120} media={media} /><figcaption>{tx('Endret der')}</figcaption></figure>
-              </div>
-            </li>
-          )
-          : <li key={x.key} data-cs-conflict={x.key}><b>{conflictLabel(tx, x)}</b> · {tx('Endret her')} / {tx('Endret der')}</li>)}
-      </ul>
-      <p className={s.note}>{tx('«Behold begge»: deres side beholdes, og din legges inn rett etter som «(min versjon)». For felt som navn og arrangementsinformasjon brukes dine. Det som velges bort, lagres alltid som en versjon.')}</p>
-      <div className={s.modalFoot}>
-        <button type="button" className={s.ghost} onClick={() => c.resolveConflict('theirs')} data-cs-conflict-pick="theirs">{tx('Bruk deres')}</button>
-        <button type="button" className={s.ghost} onClick={() => c.resolveConflict('mine')} data-cs-conflict-pick="mine">{tx('Bruk mine')}</button>
-        <button type="button" className={s.primary} autoFocus onClick={() => c.resolveConflict('both')} data-cs-conflict-pick="both">{tx('Behold begge')}</button>
-      </div>
-    </Modal>
+    <SharedConflictDialog
+      title={tx('Endret både her og i en annen fane')}
+      intro={tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}
+      note={tx('«Behold begge»: deres side beholdes, og din legges inn rett etter som «(min versjon)». For felt som navn og arrangementsinformasjon brukes dine. Det som velges bort, lagres alltid som en versjon.')}
+      items={items.map((x) => (x.kind === 'page'
+        ? { key: x.id, tag: x.mine.name, label: x.theirs.name + (x.mine.name !== x.theirs.name ? ` · ${x.mine.name}` : ''), mine: <Thumb p={x.mine} tx={tx} max={120} media={media} />, theirs: <Thumb p={x.theirs} tx={tx} max={120} media={media} /> }
+        : { key: x.key, label: `${conflictLabel(tx, x)} · ${tx('Endret her')} / ${tx('Endret der')}` }))}
+      labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+      attr="cs"
+      onPick={(ch) => c.resolveConflict(ch)}
+    />
   )
 }
 
@@ -428,6 +418,10 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     return () => window.removeEventListener('keydown', k)
   }, [c])
   const [photo, setPhoto] = useState<PhotoController | null>(null)
+  const photoRef = useRef<PhotoController | null>(null)
+  useEffect(() => {
+    photoRef.current = photo
+  }, [photo])
   // oversikten: kampanjens forløp (rekkefølgen) eller sidene etter mal
   const [ov, setOv] = useState<'seq' | 'groups'>('seq')
   const pending = useRef<((p: PhotoController) => void) | null>(null)
@@ -436,7 +430,23 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     void c.refresh()
   }, [c])
   useEffect(() => {
-    registerLifecycle({ save: () => c.flush(), isBusy: () => !!c.s.busy, dispose: () => c.dispose() })
+    // S-P-04: navigering bort (router-vakten) lagrer også den innebygde editorens ulagrede endringer, ikke bare kampanjen
+    const saveAll = async () => {
+      const p = photoRef.current
+      if (p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty) await p.saveNow().catch(() => undefined)
+      await c.flush()
+    }
+    registerLifecycle({ save: saveAll, isBusy: () => !!c.s.busy, dispose: () => c.dispose() })
+    // lukking av fanen/omlasting (pagehide): endringene skrives først synkront til nødlageret (tilbys ved neste
+    // åpning), deretter lagres de vanlig så langt nettleseren rekker
+    const hide = () => {
+      const p = photoRef.current
+      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
+      c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+      void saveAll()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => window.removeEventListener('pagehide', hide)
   }, [registerLifecycle, c])
 
   // editoren åpner siden som er valgt (og bytter side uten å montere editoren på nytt)

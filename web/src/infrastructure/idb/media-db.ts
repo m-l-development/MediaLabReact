@@ -204,6 +204,23 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
     async delete(id) {
       await request(store('readwrite').delete(id))
     },
+    deleteIf(id, expectedRev) {
+      return new Promise<PutIfResult>((resolve, reject) => {
+        let result: PutIfResult = { ok: true }
+        const tx = db.transaction(STORES.projects, 'readwrite')
+        const s = tx.objectStore(STORES.projects)
+        const get = s.get(id) as IDBRequest<ProjectEnvelope | undefined>
+        get.onsuccess = () => {
+          const current = get.result
+          if (!current) return
+          if ((current.rev ?? 0) === expectedRev) s.delete(id)
+          else result = { ok: false, current }
+        }
+        tx.oncomplete = () => resolve(result)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
     async usedBy(assetId) {
       const rows = await request(store('readonly').index('assets').getAll(assetId) as IDBRequest<ProjectEnvelope[]>)
       return rows.map((p) => p.id)

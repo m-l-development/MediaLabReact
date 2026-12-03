@@ -447,7 +447,9 @@ function hashList(x: unknown): string[] | null {
 
 export function validateCampaign(input: unknown): Validation<Campaign> {
   if (!isRec(input) || input.v !== 1 || typeof input.id !== 'string' || !Array.isArray(input.pages)) return { ok: false, errors: ['kampanje: ugyldig'] }
-  const pages = input.pages.map(cleanPage).filter((p): p is Page => !!p).slice(0, MAX_PAGES)
+  // S-P-06: sidene kuttes aldri ved lesing (eldre data, import, sammenslåing kan ha flere enn MAX_PAGES); grensen
+  // gjelder bare når brukeren legger til sider
+  const pages = input.pages.map(cleanPage).filter((p): p is Page => !!p)
   const versions: Version[] = Array.isArray(input.versions)
     ? input.versions.flatMap((v): Version[] => {
         if (!isRec(v) || typeof v.id !== 'string') return []

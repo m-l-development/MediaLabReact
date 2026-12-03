@@ -5,6 +5,7 @@ import { idle } from '../../shared/lib/idle'
 import type { SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
+import type { ThumbRemote, ThumbReport } from './repo'
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
@@ -92,6 +93,8 @@ export interface State {
   tplId: string | null
   tplName: string
   dirty: boolean
+  /** S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi. */
+  tsConflict: ThumbReport['conflicts'] | null
   baseEdit: boolean
   layoutId: string
   sel: string | null
@@ -163,6 +166,12 @@ export interface Deps {
     saveCats(c: readonly Category[]): Promise<void>
     listTpls(): Promise<Template[]>
     saveTpls(t: readonly Template[]): Promise<Template[]>
+    /** S-P-03: hva siste lagring møtte fra andre faner (valgfritt; null = vanlig lagring). */
+    takeReport?(): ThumbReport | null
+    catsAfterMerge?(): Promise<Category[] | null>
+    resolveConflicts?(c: ThumbReport['conflicts'], choice: 'both' | 'mine' | 'theirs'): Promise<Map<string, string>>
+    watch?(fn: (m: ThumbRemote) => void): () => void
+    changedElsewhere?(): Promise<boolean>
   }
   /** Åpner filvelgeren for et nytt bilde. */
   pickFile(target: AddTarget): void
@@ -313,6 +322,7 @@ export class ThumbController {
   private pendFile: Blob | null = null
   private offImg: (() => void) | null = null
   private offStyled: (() => void) | null = null
+  private unwatch: (() => void) | null = null
   private stopShared: (() => void) | null = null
   private now: () => number
   private quiet = false
@@ -337,7 +347,7 @@ export class ThumbController {
     })()
     this.state = createStore<State>({
       sharedTpls: null, sharedEdit: null, keptVer: parseKept(st.get('thumbstudio.keptver')), inbox: [], sendFor: null,
-      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false,
+      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false, tsConflict: null,
       baseEdit: false, layoutId: 'main', sel: null, multi: [], barSel: null, hist: [], fut: [], gx: [], gy: [], msg: null, ai: null, maskEdit: null,
       exp: false, expRes: '1080', expFmt: 'png', expT: false, expBusy: false, expSize: null, save: false, logoOpen: false, shapeOpen: false,
       libOpen: false, busyImg: false, zoom: 1, cropId: null, cropBox: { cL: 0, cT: 0, cR: 0, cB: 0 }, narrow: false,
@@ -356,6 +366,8 @@ export class ThumbController {
       clearTimeout(bt)
       bt = setTimeout(() => this.alive && this.set((s) => ({ tick: s.tick + 1 })), 80)
     }) ?? null
+    // S-P-03: varsler fra andre faner og ved fokus
+    this.unwatch = deps.repo?.watch?.((m) => void this.onRemote(m)) ?? null
   }
 
   get s(): State {
@@ -381,6 +393,7 @@ export class ThumbController {
     clearTimeout(this.sharedTimer)
     this.offImg?.()
     this.offStyled?.()
+    this.unwatch?.()
     this.stopShared?.()
   }
 
@@ -825,7 +838,15 @@ export class ThumbController {
   private persistCats(cats: Category[]): Promise<void> {
     this.set({ cats })
     this.queueShared()
-    return this.d.repo.saveCats(cats).catch(() => this.flash('Klarte ikke å lagre.'))
+    return this.d.repo.saveCats(cats).then(async () => {
+      // S-P-03: kategoriene var også endret i en annen fane: begge tatt med
+      const merged = await this.d.repo.catsAfterMerge?.()
+      const rep = this.d.repo.takeReport?.()
+      if (merged && this.alive) {
+        this.set({ cats: merged })
+        this.flash(rep?.cats.some((x) => x) ? 'Kategorier var også endret i en annen fane. Dine endringer er brukt der begge endret det samme.' : 'Endringer fra en annen fane er tatt med.')
+      }
+    }).catch(() => this.flash('Klarte ikke å lagre.'))
   }
 
   private async persistTpls(tpls: Template[]): Promise<Template[]> {
@@ -833,10 +854,78 @@ export class ThumbController {
     try {
       const saved = await this.d.repo.saveTpls(tpls)
       if (this.alive) this.set({ tpls: saved })
+      const rep = this.d.repo.takeReport?.() ?? null
+      if (rep && this.alive) this.afterPersist(rep, saved)
       return saved
     } catch {
       this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
       return tpls
+    }
+  }
+
+  // ---------- samtidighet (S-P-03 / S-T-01): samme maler i flere faner ----------
+
+  /** Lagringen møtte andre fanes endringer: vis det lagrede, si fra, og still konfliktvalget (mine er alt lagret som kopi). */
+  private afterPersist(rep: ThumbReport, saved: Template[]): void {
+    const S = this.s
+    if (S.view === 'edit' && S.tplId && rep.merged.includes(S.tplId)) {
+      const t = saved.find((x) => x.id === S.tplId)
+      if (t) this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [] })
+    }
+    if (rep.conflicts.length) this.set({ tsConflict: rep.conflicts })
+    if (rep.kept.length) this.flash('Ikke slettet: «{names}» ble endret i en annen fane.', { names: rep.kept.join('», «') })
+    else if (rep.revived.length) this.flash('«{names}» var slettet i en annen fane og er lagret på nytt.', { names: rep.revived.join('», «') })
+    else if (rep.merged.length) this.flash('Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Brukerens valg i konfliktdialogen. «Behold begge» = fortsett i kopien. */
+  async resolveTsConflict(choice: 'both' | 'mine' | 'theirs'): Promise<void> {
+    const list = this.s.tsConflict
+    if (!list || !this.d.repo.resolveConflicts) return
+    this.set({ tsConflict: null })
+    if (choice === 'both') {
+      this.flash('Begge er beholdt: dine endringer ligger i kopien «(min versjon)».')
+      return
+    }
+    try {
+      await this.d.repo.resolveConflicts(list, choice)
+      const tpls = await this.d.repo.listTpls()
+      if (!this.alive) return
+      this.set({ tpls })
+      // editoren: fra kopien til originalen (med mine eller deres endringer)
+      const c = list.find((x) => x.copyId === this.s.tplId)
+      const t = c ? tpls.find((x) => x.id === c.originalId) : null
+      if (c && t) this.set({ tplId: t.id, tplName: t.name, doc: clone(t.doc), hist: [], fut: [], sel: null, multi: [], dirty: false })
+      this.flash(choice === 'mine' ? 'Dine endringer er brukt.' : 'Endringene fra den andre fanen er brukt.')
+    } catch {
+      this.set({ tsConflict: list })
+      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+    }
+  }
+
+  /** Varsel fra en annen fane eller fokus: uten egne endringer lastes malene på nytt; ellers slås de sammen ved lagring. */
+  private async onRemote(m: ThumbRemote): Promise<void> {
+    if (!this.alive || this.s.tsConflict) return
+    if (m.type === 'focus' && !(await this.d.repo.changedElsewhere?.())) return
+    const S = this.s
+    if (S.view === 'edit' && S.dirty) {
+      if (S.autoSave && this.autoOk()) await this.autoRun()
+      else this.flash('Malene er endret i en annen fane. Endringene slås sammen når du lagrer.')
+      return
+    }
+    const tpls = await this.d.repo.listTpls().catch(() => null)
+    if (!tpls || !this.alive || this.s.dirty) return
+    this.set({ tpls })
+    const now = this.s
+    if (now.view === 'edit' && now.tplId && !now.baseEdit) {
+      const t = tpls.find((x) => x.id === now.tplId)
+      if (!t) {
+        this.set({ view: 'cat', doc: null, tplId: null, hist: [], fut: [], sel: null, multi: [] })
+        this.flash('Malen ble slettet i en annen fane.')
+      } else if (JSON.stringify(t.doc) !== JSON.stringify(now.doc) || t.name !== now.tplName) {
+        this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [], dirty: false })
+        this.flash('Malen er oppdatert med endringer fra en annen fane.')
+      }
     }
   }
 

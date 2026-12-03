@@ -29,6 +29,7 @@ import { Renderer } from './engine/render'
 import { importLegacyThumb } from './legacy'
 import { CategoryView, Home, SendDialog } from './Pages'
 import { ThumbRepo } from './repo'
+import { ConflictDialog } from '../cloud-projects/ConflictDialog'
 import { tr, useTx, type Phrase, type Vars } from './texts'
 import s from './ThumbnailStudio.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
@@ -495,6 +496,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       {picker?.kind === 'cloud' && (
         <CloudPicker title={picker.target.mode === 'add' && picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.target.mode === 'add' && picker.target.logo ? 'ressurser' : 'faste'}
           onClose={() => c.closePicker()} onPick={(p) => void c.placeExisting(p.ref, picker.target)} />
+      )}
+      {S.tsConflict && (
+        // S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi
+        <ConflictDialog title={tx('Endret både her og i en annen fane')} attr="ts"
+          intro={tx('Den samme malen er endret både her og i en annen fane. Dine endringer er allerede lagret som en egen kopi («… (min versjon)»), så ingenting går tapt om fanen lukkes.')}
+          note={tx('«Behold begge»: du fortsetter i kopien, og den andre fanens mal blir liggende. «Bruk mine»: dine endringer skrives over den andre fanens. «Bruk deres»: kopien slettes.')}
+          items={S.tsConflict.map((x) => ({ key: x.copyId, tag: x.name, label: x.name }))}
+          labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+          onPick={(ch) => void c.resolveTsConflict(ch)} />
       )}
       {S.msg && <div className={s.toast} role="status">{S.msg.raw ? S.msg.p : tx(S.msg.p, S.msg.v)}</div>}
       <input ref={fileInput} type="file" hidden accept={IMAGE_TYPES} onChange={(e) => {

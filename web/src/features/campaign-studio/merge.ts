@@ -33,7 +33,7 @@ export interface MergeResult {
   kept: string[]
   /** Resultatet har endringer fra `theirs` (det skiller seg fra `mine`). */
   foreign: boolean
-  /** Sider over grensen (MAX_PAGES): tatt vare på i en egen versjon i stedet for å forsvinne. */
+  /** Antall sider over den anbefalte grensen (MAX_PAGES). Ingen sider fjernes. */
   overflow: number
 }
 
@@ -172,7 +172,7 @@ export function planDraft(c: Campaign, mine: readonly Page[], base: readonly Pag
 /** Utfører planen: sidene i `revived` som ikke er valgt, utelates. Versjonen blir en vanlig beskyttet versjon. */
 export function applyDraftPlan(c: Campaign, versionId: string, plan: DraftPlan, revive: ReadonlySet<string>): Campaign {
   const pages = plan.pages.filter((p) => !plan.revived.includes(p.id) || revive.has(p.id))
-  return normalizeOrder(settleDrafts({ ...c, groups: plan.groups, pages: pages.slice(0, MAX_PAGES) }, new Set([versionId])))
+  return normalizeOrder(settleDrafts({ ...c, groups: plan.groups, pages }, new Set([versionId])))
 }
 
 /** Fjerner merket «uløst» fra versjonene (beskyttelsen beholdes). */
@@ -266,12 +266,8 @@ export function mergeCampaign(base: Campaign, mine: Campaign, theirs: Campaign, 
     rev: Math.max(mine.rev, theirs.rev) + 1,
     updated: now,
   })
-  let overflow = 0
-  if (doc.pages.length > MAX_PAGES) {
-    overflow = doc.pages.length - MAX_PAGES
-    const all = snapshot(doc, `Alle ${doc.pages.length} sider fra sammenslåingen`, now)
-    doc = { ...doc, pages: doc.pages.slice(0, MAX_PAGES), versions: mergeVersions(doc.versions, [all]) }
-  }
+  // S-P-06: aldri kuttet; over grensen sier kontrolleren fra
+  const overflow = Math.max(0, doc.pages.length - MAX_PAGES)
   if (!doc.thread) delete doc.thread
 
   const foreign = doc.pages.length !== mine.pages.length || doc.pages.some((p, i) => p !== mine.pages[i])

@@ -36,6 +36,12 @@ function memRepo(): ProjectRepository {
     get: async (id) => structuredClone(m.get(id)),
     list: async (tool) => [...m.values()].filter((p) => !tool || p.tool === tool),
     delete: async (id) => void m.delete(id),
+    deleteIf: async (id, expected) => {
+      const current = structuredClone(m.get(id))
+      if (current && (current.rev ?? 0) !== expected) return { ok: false, current }
+      m.delete(id)
+      return { ok: true }
+    },
     usedBy: async () => [],
   }
 }
