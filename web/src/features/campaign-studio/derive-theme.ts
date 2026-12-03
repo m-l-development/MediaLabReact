@@ -1,7 +1,8 @@
 import { fontByName } from '../../shared/fonts/catalog'
 import { fillOn } from '../../shared/fill/fill'
 import { bounds } from '../photo-design/engine/layout'
-import type { PdDoc, PdLayer, TextLayer } from '../photo-design/engine/model'
+import type { PdDoc, PdLayer, ShapeLayer, TextLayer } from '../photo-design/engine/model'
+import type { Paint, Stop } from '../thumbnail-studio/engine/paint'
 import { THEMES, type Theme, type TplDeco, type TplRef } from './themes'
 
 /**
@@ -47,6 +48,186 @@ function fullShape(d: PdDoc): PdLayer | null {
     if (b.x0 <= 2 && b.y0 <= 2 && b.x1 >= d.w - 2 && b.y1 >= d.h - 2) return L
   }
   return null
+}
+
+// ---------- bakgrunn med gradient, korn og mønster (F-04 steg 3) ----------
+
+type RGBA = [number, number, number, number]
+const RGBA_RE = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i
+const c255 = (v: number): number => Math.max(0, Math.min(255, v))
+/** En CSS-farge (#rrggbb, rgb(), rgba(), transparent) som RGBA (0–255, alfa 0–1); ukjent = null. */
+function rgbaOf(c: string | null | undefined): RGBA | null {
+  if (!c) return null
+  const t = c.trim()
+  if (HEX.test(t)) return [...rgb(t), 1]
+  if (t === 'transparent') return [0, 0, 0, 0]
+  const m = RGBA_RE.exec(t)
+  if (!m) return null
+  const a = m[4] == null ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])
+  return [c255(+m[1]!), c255(+m[2]!), c255(+m[3]!), Math.max(0, Math.min(1, a))]
+}
+const hexOf = (c: readonly number[]): string => '#' + c.slice(0, 3).map((v) => Math.round(c255(v)).toString(16).padStart(2, '0')).join('')
+/** `src` over `dst` (vanlig blanding), med lagets dekkevne `op`. */
+const over = (dst: RGBA, src: RGBA, op = 1): RGBA => {
+  const a = src[3] * op
+  const ao = a + dst[3] * (1 - a)
+  if (ao <= 0) return [0, 0, 0, 0]
+  const ch = (i: 0 | 1 | 2) => (src[i] * a + dst[i] * dst[3] * (1 - a)) / ao
+  return [ch(0), ch(1), ch(2), ao]
+}
+
+/** Fargen i en gradient ved t (0–1, utenfor = endestoppet), slik CSS: helt gjennomsiktige stopp får nabofargen. */
+function stopAt(st: readonly Stop[], t: number): RGBA | null {
+  const cs = st.map(([p, c]) => [p, rgbaOf(c)] as const).filter((x): x is readonly [number, RGBA] => !!x[1])
+  if (!cs.length) return null
+  const fixed = cs.map(([p, c], i): [number, RGBA] => {
+    if (c[3] > 0) return [p, c]
+    const nb = [cs[i - 1], cs[i + 1]].find((x) => x && x[1][3] > 0)
+    return [p, nb ? [nb[1][0], nb[1][1], nb[1][2], 0] : c]
+  })
+  const first = fixed[0]!
+  const last = fixed[fixed.length - 1]!
+  if (t <= first[0]) return first[1]
+  if (t >= last[0]) return last[1]
+  for (let i = 1; i < fixed.length; i++) {
+    const [p1, c1] = fixed[i]!
+    const [p0, c0] = fixed[i - 1]!
+    if (t > p1) continue
+    const k = p1 > p0 ? (t - p0) / (p1 - p0) : 1
+    return [0, 1, 2, 3].map((j) => (c0[j] as number) + ((c1[j] as number) - (c0[j] as number)) * k) as RGBA
+  }
+  return last[1]
+}
+
+/** Gjentatt gradient: t lagt inn i stoppenes periode. */
+function repT(st: readonly Stop[], t: number): number {
+  const a = st[0]?.[0] ?? 0
+  const per = (st[st.length - 1]?.[0] ?? 1) - a
+  return per > 1e-6 ? a + ((((t - a) % per) + per) % per) : t
+}
+
+/** Malingens farge i punktet (x, y) i lagets egne koordinater (som `fillPaint`). Korn = null (tekstur, ingen egen farge). */
+function paintAt(p: Paint, x0: number, y0: number): RGBA | null {
+  if (p.k === 'grain') return null
+  let x = x0
+  let y = y0
+  if (p.tile) {
+    const [tw, th, ox, oy] = p.tile
+    if (!(tw >= 1 && th >= 1)) return null
+    x = ((((x - ox) % tw) + tw) % tw)
+    y = ((((y - oy) % th) + th) % th)
+  }
+  let t: number
+  if (p.k === 'lin') {
+    const dx = p.x2 - p.x1
+    const dy = p.y2 - p.y1
+    t = ((x - p.x1) * dx + (y - p.y1) * dy) / (dx * dx + dy * dy || 1)
+  } else if (p.k === 'rad') t = Math.hypot((x - p.cx) / Math.max(1e-6, p.rx), (y - p.cy) / Math.max(1e-6, p.ry))
+  else {
+    const a = Math.atan2(y - p.cy, x - p.cx) - (p.a - Math.PI / 2)
+    t = (((a / (2 * Math.PI)) % 1) + 1) % 1
+  }
+  return stopAt(p.st, p.rep ? repT(p.st, t) : t)
+}
+
+/** Formens egen farge i punktet (fyll, tofarget fyll og maling, før lagets dekkevne). */
+function shapeAt(L: ShapeLayer, lx: number, ly: number): RGBA {
+  let c: RGBA = rgbaOf(L.fill) ?? [0, 0, 0, 0]
+  if (L.fill2) {
+    const an = ((L.gAng || 0) * Math.PI) / 180
+    const dx = (Math.sin(an) * L.w) / 2
+    const dy = (-Math.cos(an) * L.h) / 2
+    const t = ((lx - L.w / 2 + dx) * 2 * dx + (ly - L.h / 2 + dy) * 2 * dy) / (4 * (dx * dx + dy * dy) || 1)
+    c = stopAt([[0, L.fill || 'rgba(0,0,0,0)'], [1, L.fill2]], t) ?? c
+  }
+  const ps = L.paint ?? []
+  for (let i = ps.length - 1; i >= 0; i--) {
+    const pc = paintAt(ps[i] as Paint, lx, ly)
+    if (pc) c = over(c, pc)
+  }
+  return c
+}
+
+export type BgKind = 'flat' | 'gradient' | 'grain' | 'pattern'
+export interface TemplateBg {
+  /** Bakgrunnsfargen temaet skal bruke (#rrggbb). */
+  color: string
+  /** Hva malens heldekkende bakgrunnslag består av (tom = bare dokumentets bakgrunnsfarge). */
+  kinds: BgKind[]
+  /** Indeksene til de heldekkende bakgrunnslagene i malen (firkanter, ikke frie former), under et eventuelt flatebilde. */
+  layers: number[]
+  /** Et bilde dekker hele flaten; lag over det (toning) regnes ikke som bakgrunn. */
+  photo: boolean
+  /** true = fargen er regnet ut av gradient/mønster (dagens `fullShape` ville ikke funnet den). */
+  derived: boolean
+}
+
+/** En heldekkende firkant (også med gradient, korn, mønster eller gjennomsiktig fyll); frie former og klipp teller ikke. */
+function coverRect(d: PdDoc, L: PdLayer): L is ShapeLayer {
+  if (L.type !== 'shape' || L.hidden || L.kind !== 'rect' || L.path || L.poly || (L.rot ?? 0) % 360) return false
+  const b = bounds([L])
+  return b.x0 <= 2 && b.y0 <= 2 && b.x1 >= d.w - 2 && b.y1 >= d.h - 2
+}
+/** Et lag `fullShape` allerede forstår: flat hex-firkant uten maling, tofarget fyll eller mønster. */
+const plainRect = (L: ShapeLayer): boolean => solidRect(L) && !L.paint?.length && !L.fill2 && !L.pat
+const grainOnly = (L: ShapeLayer): boolean => L.pat === 'grain' || (!!L.paint?.length && L.paint.every((p) => p.k === 'grain'))
+
+/**
+ * Malens bakgrunn, også når den er en gradient (heldekkende lag med `paint`/`fill2` over gjennomsiktig fyll, f.eks. himmelen i
+ * 047), et mønster eller har korn over seg. Bakgrunnen tegnes i et rutenett (16 × 16) slik malen tegner den: dokumentets
+ * bakgrunnsfarge, så de heldekkende firkantene i lagrekkefølge med fyll, tofarget fyll og maling (vanlig blanding, med
+ * lagets dekkevne). Fargen er den mest representative av punktene (medoiden: punktet nærmest alle de andre), altså en farge
+ * som faktisk finnes i bakgrunnen og ikke et grått gjennomsnitt av en gradient.
+ * Korn (tekstur, blandes «overlay») og lag med annen blandingsmodus endrer ikke fargen. Maler uten slike lag får samme farge
+ * som før (`derived` = false).
+ */
+export function templateBackground(doc: PdDoc): TemplateBg {
+  const full = fullShape(doc)
+  const before = full && full.type === 'shape' ? full.fill : HEX.test(doc.bg ?? '') ? (doc.bg as string) : '#ffffff'
+  // et bilde over hele flaten (f.eks. 024, 069, 088): lagene over det toner bildet og er ikke sidens bakgrunn
+  const photo = doc.layers.findIndex((L) => {
+    if (L.type !== 'image' || L.hidden) return false
+    const b = bounds([L])
+    return b.x0 <= doc.w * 0.02 && b.y0 <= doc.h * 0.02 && b.x1 >= doc.w * 0.98 && b.y1 >= doc.h * 0.98
+  })
+  const rects = doc.layers
+    .map((L, i) => [L, i] as const)
+    .filter((x): x is readonly [ShapeLayer, number] => coverRect(doc, x[0]) && (photo < 0 || x[1] < photo))
+  const kinds = new Set<BgKind>()
+  for (const [L] of rects) {
+    if (grainOnly(L)) kinds.add('grain')
+    else if (L.pat || L.paint?.some((p) => p.tile)) kinds.add('pattern')
+    else if (L.paint?.length || L.fill2) kinds.add('gradient')
+    else kinds.add('flat')
+    if (L.paint?.some((p) => p.k === 'grain') && !grainOnly(L)) kinds.add('grain')
+  }
+  const paints = rects.filter(([L]) => !plainRect(L) && !grainOnly(L) && (L.blend ?? 'source-over') === 'source-over')
+  const out = { kinds: [...kinds], layers: rects.map(([, i]) => i), photo: photo >= 0 }
+  if (!paints.length) return { color: before, ...out, derived: false }
+  const N = 16
+  const pts: RGBA[] = []
+  const base: RGBA = rgbaOf(HEX.test(doc.bg ?? '') ? doc.bg : '#ffffff') as RGBA
+  for (let yi = 0; yi < N; yi++) for (let xi = 0; xi < N; xi++) {
+    const x = ((xi + 0.5) / N) * doc.w
+    const y = ((yi + 0.5) / N) * doc.h
+    let c = base
+    for (const [L] of rects) {
+      if (grainOnly(L) || (L.blend ?? 'source-over') !== 'source-over') continue
+      c = over(c, shapeAt(L, x - (L.x - L.w / 2), y - (L.y - L.h / 2)), L.op ?? 1)
+    }
+    pts.push(c)
+  }
+  let best = 0
+  let bestD = Infinity
+  for (let i = 0; i < pts.length; i++) {
+    let s = 0
+    for (let j = 0; j < pts.length && s < bestD; j++) s += Math.hypot(pts[i]![0] - pts[j]![0], pts[i]![1] - pts[j]![1], pts[i]![2] - pts[j]![2])
+    if (s < bestD) {
+      bestD = s
+      best = i
+    }
+  }
+  return { color: hexOf(pts[best]!), ...out, derived: true }
 }
 
 /**
