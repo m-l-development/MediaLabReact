@@ -1009,6 +1009,18 @@ export const EN = {
   'Sett inn logo': 'Insert logo',
   'Setter inn logoen fra menighetens merkevareprofil': 'Inserts the logo from the church’s brand profile',
   'Logoen kunne ikke hentes.': 'The logo could not be fetched.',
+  // høyreklikk: lag som bilde (shared/export/layer-export.ts)
+  'Kopier som bilde': 'Copy as image',
+  'Last ned som PNG': 'Download as PNG',
+  'Last ned som WebP': 'Download as WebP',
+  'Laget er kopiert som bilde (PNG, {w} × {h} px). Lim inn med Ctrl+V.': 'The layer was copied as an image (PNG, {w} × {h} px). Paste with Ctrl+V.',
+  'Gruppen er kopiert som bilde (PNG, {w} × {h} px). Lim inn med Ctrl+V.': 'The group was copied as an image (PNG, {w} × {h} px). Paste with Ctrl+V.',
+  'Lastet ned {name} ({w} × {h} px).': 'Downloaded {name} ({w} × {h} px).',
+  'Nettleseren kan ikke lage WebP. {name} ble lagret som PNG.': 'The browser cannot create WebP. {name} was saved as PNG.',
+  'Denne nettleseren kan ikke kopiere bilder til utklippstavlen (f.eks. eldre Firefox, eller siden er ikke https). Bruk «Last ned som PNG».': 'This browser cannot copy images to the clipboard (e.g. older Firefox, or the page is not https). Use “Download as PNG”.',
+  'Nettleseren tillot ikke kopiering til utklippstavlen. Gi siden tilgang, eller bruk «Last ned som PNG».': 'The browser did not allow copying to the clipboard. Grant the page access, or use “Download as PNG”.',
+  'Laget har ingen synlige piksler å eksportere.': 'The layer has no visible pixels to export.',
+  'Laget kunne ikke gjøres om til bilde. Det kan være for stort for denne enheten.': 'The layer could not be turned into an image. It may be too large for this device.',
 } as const satisfies Record<string, string>
 
 export type Phrase = keyof typeof EN
