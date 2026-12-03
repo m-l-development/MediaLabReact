@@ -33,6 +33,8 @@ export interface AppFontPickerProps {
   storeImage?: ((blob: Blob) => Promise<string | null>) | undefined
   baseSize: number
   label?: string | undefined
+  /** Innholdstilpasset popup (FontPicker `fit`): Thumbnail og Photo. Motion og Loop sender den ikke (uendret). */
+  fit?: boolean | undefined
 }
 
 /** PC: popupen flyttes ved å dra i fanelinjen (ikke i knappene). Flyttingen er en forskyvning (CSS translate). */
@@ -114,6 +116,7 @@ export default function AppFontPicker(p: AppFontPickerProps) {
       palette={p.palette?.length ? p.palette : DEFAULT_PALETTE}
       backgroundImage={bgUrl}
       baseSize={p.baseSize}
+      {...(p.fit ? { fit: true } : {})}
     />
     </div>
   )
