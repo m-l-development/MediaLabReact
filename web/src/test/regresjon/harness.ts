@@ -167,7 +167,7 @@ const draw = (c: Case, d: PdDoc | ThumbDoc, s: number, transparent = false) => (
  * Hasher for ett dokument: hele dokumentet i SCALES, og hvert lag alene (gjennomsiktig bakgrunn, skala `layerScale`)
  * med både data-hash (felt uten id) og piksel-hash. `png` = skisse (skala 0,25) som data-URL, til avvikskartet.
  */
-export async function hashCase(c: Case, o: { layerScale?: number; png?: boolean; layerPx?: boolean } = {}): Promise<CaseHash> {
+export async function hashCase(c: Case, o: { layerScale?: number; png?: boolean; pngFull?: boolean; layerPx?: boolean } = {}): Promise<CaseHash> {
   const { w, h } = sizeOf(c)
   const out: CaseHash = { key: c.key, kind: c.kind, w, h, s1: '', s025: '', layers: [], settle: 1 }
   for (const s of SCALES) {
@@ -187,11 +187,10 @@ export async function hashCase(c: Case, o: { layerScale?: number; png?: boolean;
       hh = h2
     }
     if (s === 1) out.settle = n
+    // bildet til avvikskart/klassifisering: skisse (0,25) eller, med pngFull, full størrelse
+    if (o.png && (s === 1) === !!o.pngFull) out.png = cv.toDataURL('image/png')
     if (s === 1) out.s1 = hh
-    else {
-      out.s025 = hh
-      if (o.png) out.png = cv.toDataURL('image/png')
-    }
+    else out.s025 = hh
     free(cv)
   }
   const ls = o.layerScale ?? 0.5
@@ -276,7 +275,7 @@ function synThumb(): ThumbDoc {
 }
 
 /** Hasher for en del av dokumentene (`from`–`to` i `cases(refs)`), så nettleserkallet ikke blir for langt. */
-export async function hashRange(refs: { key: string; kind: Kind; doc: unknown }[], from: number, to: number, o: { layerScale?: number; png?: boolean; only?: string; layerPx?: boolean } = {}): Promise<{ total: number; items: CaseHash[] }> {
+export async function hashRange(refs: { key: string; kind: Kind; doc: unknown }[], from: number, to: number, o: { layerScale?: number; png?: boolean; pngFull?: boolean; only?: string; layerPx?: boolean } = {}): Promise<{ total: number; items: CaseHash[] }> {
   const re = o.only ? new RegExp(o.only) : null
   const all = (await cases(refs)).filter((c) => !re || re.test(c.key))
   const items: CaseHash[] = []
@@ -288,6 +287,57 @@ export async function hashRange(refs: { key: string; kind: Kind; doc: unknown }[
 // ---------- avvikskart ----------
 
 /** Avvikskart: piksler som skiller seg fra referansen (skisse), i rødt over et nedtonet bilde. → data-URL og andel avvik. */
+/**
+ * Klassifiserer forskjellen mellom en referansetegning `a` og en ny tegning `b` (samme størrelse, helst skala 1):
+ * - «lik»: ingen piksel er ulik.
+ * - «ufarlig»: alle avvik ligger på kanter og er små i forhold til kantens kontrast (kantutjevning/fontrasterisering):
+ *   for hver piksel tillates avvik ≤ floor(EDGE_SHARE × lokal kontrast i a), der lokal kontrast er største forskjell (per
+ *   kanal) mot de 8 nabopikslene. På flate områder er kontrasten 0, og da tillates INGEN avvik.
+ * - «reell»: minst én piksel avviker mer enn det. En fargeendring på 1 nivå i en flate, en skygge som blir bredere,
+ *   1 px forskyvning (avviket blir like stort som kantkontrasten) og et annet utsnitt blir derfor «reell».
+ * Brukes bare til å vurdere et fasitbytte (ny nettleser/maskin), ikke i selve porten, som krever eksakt hash.
+ */
+export const EDGE_SHARE = 0.3
+export async function classify(a: string, b: string): Promise<{ verdict: 'lik' | 'ufarlig' | 'reell'; ulike: number; overTerskel: number; maksAvvik: number; maksFlate: number }> {
+  const load = async (u: string) => createImageBitmap(await (await fetch(u)).blob())
+  const [A, B] = [await load(a), await load(b)]
+  if (A.width !== B.width || A.height !== B.height) return { verdict: 'reell', ulike: -1, overTerskel: -1, maksAvvik: 255, maksFlate: 255 }
+  const w = A.width
+  const h = A.height
+  const px = (bm: ImageBitmap) => {
+    const c = mkCanvas(w, h)
+    const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+    g.drawImage(bm, 0, 0)
+    const d = g.getImageData(0, 0, w, h).data
+    free(c)
+    return d
+  }
+  const [p, q] = [px(A), px(B)]
+  let ulike = 0, over = 0, maks = 0, maksFlate = 0
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      let d = 0
+      for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs(p[i + k]! - q[i + k]!))
+      if (!d) continue
+      ulike++
+      maks = Math.max(maks, d)
+      let con = 0
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy
+          if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= w || yy >= h) continue
+          const j = (yy * w + xx) * 4
+          for (let k = 0; k < 4; k++) con = Math.max(con, Math.abs(p[i + k]! - p[j + k]!))
+        }
+      }
+      if (con === 0) maksFlate = Math.max(maksFlate, d)
+      if (d > Math.floor(EDGE_SHARE * con)) over++
+    }
+  }
+  return { verdict: ulike === 0 ? 'lik' : over === 0 ? 'ufarlig' : 'reell', ulike, overTerskel: over, maksAvvik: maks, maksFlate }
+}
+
 export async function diffMap(a: string, b: string): Promise<{ url: string; share: number; maxD: number }> {
   const load = async (u: string) => createImageBitmap(await (await fetch(u)).blob())
   const [A, B] = [await load(a), await load(b)]

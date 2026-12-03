@@ -7,7 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
  *   npx playwright test -c e2e-regresjon/regresjon.config.ts                    (Chromium og WebKit)
  *   npx playwright test -c e2e-regresjon/regresjon.config.ts --project=chromium
  * Miljøvariabler: ML_REG_PORT (standard 5183), REG_UPDATE=1 (skriv ny fasit), REG_PNG_DIR / REG_REF_DIR (skisser og
- * avvikskart), REG_BASE (grenen vakttesten sammenligner mot, standard connecthub), REG_MALING=1 (Thumbnail-flytt).
+ * avvikskart), REG_PNG_FULL=1 (bildene i full størrelse), REG_GPU=1 / REG_CHROME_ARGS (bare til måling av variasjon), REG_BASE (grenen vakttesten sammenligner mot, standard connecthub), REG_MALING=1 (Thumbnail-flytt).
  */
 const PORT = Number(process.env.ML_REG_PORT || 5183)
 
@@ -23,7 +23,7 @@ export default defineConfig({
   projects: [
     // Uten GPU: lerretene tegnes av Skia i programvare. Med GPU-akselerert 2D-lerret ga samme kode en annen kantutjevning
     // av tekst etter en lang kjøring (målt 2026-12-03: 540 avvik uten kodeendring), trolig når GPU-prosessen faller tilbake.
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { args: ['--disable-gpu', '--disable-accelerated-2d-canvas'] } } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { args: [...(process.env.REG_GPU === '1' ? [] : ['--disable-gpu', '--disable-accelerated-2d-canvas']), ...(process.env.REG_CHROME_ARGS ? process.env.REG_CHROME_ARGS.split(' ') : [])] } } },
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: [

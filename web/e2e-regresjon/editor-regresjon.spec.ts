@@ -21,10 +21,11 @@ type Kind = 'photo' | 'thumb'
 interface CaseHash { key: string; kind: Kind; w: number; h: number; s1: string; s025: string; layers: { i: number; name: string; type: string; data: string; px: string }[]; png?: string; settle: number; first?: string }
 interface Shift { key: string; i: number; name: string; dx: number; dy: number; dTop: number; dBottom: number; dh: number; empty: boolean }
 interface Harness {
-  hashRange(R: unknown[], from: number, to: number, o: { png?: boolean; layerScale?: number; only?: string; layerPx?: boolean }): Promise<{ total: number; items: CaseHash[] }>
+  hashRange(R: unknown[], from: number, to: number, o: { png?: boolean; pngFull?: boolean; layerScale?: number; only?: string; layerPx?: boolean }): Promise<{ total: number; items: CaseHash[] }>
   cases(R: unknown[]): Promise<{ key: string; kind: Kind }[]>
   hashCase(c: unknown, o: { layerScale?: number; layerPx?: boolean }): Promise<CaseHash>
   diffMap(a: string, b: string): Promise<{ url: string; share: number; maxD: number }>
+  classify(a: string, b: string): Promise<{ verdict: 'lik' | 'ufarlig' | 'reell'; ulike: number; overTerskel: number; maksAvvik: number; maksFlate: number }>
   thumbShift(from: number, to: number): Promise<{ total: number; items: Shift[] }>
 }
 
@@ -53,8 +54,8 @@ async function hashAll(page: Page, R: Ref[], png: boolean, layerPx: boolean): Pr
   for (let from = 0; from < total; from += BATCH) {
     const r = await page.evaluate(async (q) => {
       const H = (await import('/app/src/test/regresjon/harness.ts' as string)) as Harness
-      return H.hashRange(q.R, q.from, q.to, { png: q.png, layerPx: q.layerPx, ...(q.only ? { only: q.only } : {}) })
-    }, { R, from, to: from + BATCH, png, only: ONLY, layerPx })
+      return H.hashRange(q.R, q.from, q.to, { png: q.png, pngFull: q.pngFull, layerPx: q.layerPx, ...(q.only ? { only: q.only } : {}) })
+    }, { R, from, to: from + BATCH, png, pngFull: process.env.REG_PNG_FULL === '1', only: ONLY, layerPx })
     total = r.total
     out.push(...r.items)
     if (process.env.REG_PROGRESS) console.log(`REG ${out.length}/${total}`)
@@ -205,6 +206,34 @@ test.describe('regresjonsport: vakt', () => {
     // committede og ikke-committede endringer mot grunnlaget, og nye filer som ikke er lagt til
     const changed = [...git('diff', '--name-only', base, '--', ...paths).split('\n'), ...git('ls-files', '--others', '--exclude-standard', '--', ...paths).split('\n')].filter(Boolean)
     expect(changed, `endret mot ${ref} (${base.slice(0, 7)})`).toEqual([])
+  })
+})
+
+/**
+ * VERKTØY for fasitbytte (ikke en del av porten): klassifiserer bildene i REG_KLASS_B mot referansen REG_KLASS_A
+ * (skala 1, laget med REG_PNG_FULL=1 REG_PNG_DIR=…) som «lik», «ufarlig» (bare kantutjevning) eller «reell».
+ * Kjøres bare når begge miljøvariablene er satt; ellers rapporteres testen som hoppet over (ikke bestått).
+ */
+test.describe('verktøy: klassifiser forskjeller mellom to tegninger', () => {
+  test('klassifiser REG_KLASS_B mot REG_KLASS_A', async ({ page }, info) => {
+    const A = process.env.REG_KLASS_A
+    const B = process.env.REG_KLASS_B
+    test.skip(!A || !B, 'Verktøy: bare med REG_KLASS_A og REG_KLASS_B')
+    await page.goto('/app/')
+    const out: Record<string, unknown> = {}
+    for (const f of fs.readdirSync(A as string).filter((x) => x.endsWith('.png'))) {
+      const fb = path.join(B as string, f)
+      if (!fs.existsSync(fb)) { out[f] = 'mangler i B'; continue }
+      out[f] = await page.evaluate(async (q) => {
+        const H = (await import('/app/src/test/regresjon/harness.ts' as string)) as Harness
+        return H.classify(q.a, q.b)
+      }, { a: 'data:image/png;base64,' + fs.readFileSync(path.join(A as string, f)).toString('base64'), b: 'data:image/png;base64,' + fs.readFileSync(fb).toString('base64') })
+    }
+    fs.writeFileSync(info.outputPath('klassifisering.json'), JSON.stringify(out, null, 1))
+    if (process.env.REG_KLASS_OUT) fs.writeFileSync(process.env.REG_KLASS_OUT, JSON.stringify(out, null, 1))
+    const sum: Record<string, number> = {}
+    for (const v of Object.values(out)) { const k = typeof v === 'string' ? v : (v as { verdict: string }).verdict; sum[k] = (sum[k] ?? 0) + 1 }
+    console.log('KLASS', JSON.stringify(sum))
   })
 })
 
