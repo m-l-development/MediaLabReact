@@ -15,8 +15,8 @@ import type { Phrase, Tx } from './texts'
 import { DocPreview, Modal, type MediaCache } from './ui'
 import s from './CampaignStudio.module.css'
 
-type Tab = 'group' | 'campaign' | 'other' | 'same' | 'blank'
-interface Opt { key: string; choice: Choice; name: string; theme: string; desc: string; fit: string; warn: boolean; doc: PdDoc; page?: Page; result?: RemapResult; group?: Group | null }
+type Tab = 'group' | 'campaign' | 'other' | 'same' | 'custom' | 'blank'
+interface Opt { /** data-cs-opt (ellers utledet av valget) */ id?: string; key: string; choice: Choice; name: string; theme: string; desc: string; fit: string; warn: boolean; doc: PdDoc; page?: Page; result?: RemapResult; group?: Group | null }
 
 /** Oppsummering av det som må sees på etter et layoutbytte. */
 export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
@@ -43,7 +43,7 @@ export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
  * identitet og egen gruppe), samme som en annen side og blank. Hvert valg er en ekte forhåndsvisning laget av samme
  * funksjon som lager siden, i målformatet og med sidens eget innhold ved layoutbytte. Ingenting lages før du bekrefter.
  */
-export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx: Tx; media: MediaCache; dlg: { mode: 'add'; groupId: string } | { mode: 'change'; pageId: string; quick?: boolean } }) {
+export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx: Tx; media: MediaCache; dlg: { mode: 'add'; groupId: string; at?: number } | { mode: 'change'; pageId: string; quick?: boolean } }) {
   const cur = c.s.cur
   const page = dlg.mode === 'change' ? c.page(dlg.pageId) : null
   const group = dlg.mode === 'add' ? c.group(dlg.groupId) : page && cur ? groupOf(cur, page) : null
@@ -87,7 +87,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
     const make = (choice: Choice, name: string, theme: string, desc: string, g: Group | null, own: TplPick['theme'] | null, cap?: { texts: number; images: number }): Opt | null => {
       const key = `${g?.id ?? ''}|${choiceKey(choice)}`
       if (dlg.mode === 'add') {
-        const p = c.makePage(choice, g?.id ?? dlg.groupId, fmt)
+        const p = c.makePage(choice, g?.id ?? dlg.groupId, fmt, g)
         if (!p) return null
         const fit = cap ? tx('Plass til {t} tekster og {i} bilder', { t: cap.texts, i: cap.images }) : ''
         return { key, choice, name, theme, desc, fit, warn: false, doc: p.stored.doc, page: p, group: g }
@@ -124,6 +124,11 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       out = forPick(other, dlg.mode === 'add' ? (existing ?? groupFor(other, other.ref.name, fmt.k)) : null)
     } else if (tab === 'same') {
       out = cur.pages.filter((p) => p.id !== page?.id).map((p) => make({ kind: 'copy', pageId: p.id, content: dlg.mode === 'add' && withContent }, tx('Som «{name}»', { name: p.name }), themeOfPage(cur, p)?.name ?? tx('Uten mal'), dlg.mode === 'add' ? tx(withContent ? 'Kopi med innhold' : 'Samme layout, tomt innhold') : tx('Samme layout som siden'), null, null))
+    } else if (tab === 'custom' && dlg.mode === 'add') {
+      // «Egen side»: fri side i kampanjens identitet (bakgrunn og pynt, ingen malinnhold), hvor som helst i kampanjen
+      const near = dlg.at != null ? cur.pages[dlg.at - 1] ?? null : cur.pages.at(-1) ?? null
+      const r = c.makeCustomPage(fmt, near)
+      out = r ? [{ id: 'egen', key: 'custom', choice: { kind: 'blank' }, name: tx('Egen side'), theme: tx('Kampanjens identitet'), desc: tx('Fri side med kampanjens bakgrunn, skrift og pynt – du lager innholdet selv.'), fit: '', warn: false, doc: r.page.stored.doc, page: r.page, group: r.group }] : []
     } else if (tab === 'blank' && dlg.mode === 'add') out = [make({ kind: 'blank' }, tx('Blank side'), tx('Uten mal'), tx('Tom side du fyller selv.'), null, null)]
     const list = out.filter((x): x is Opt => !!x)
     for (const o of list) pool.current.set(o.key, o)
@@ -149,12 +154,12 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
   const cmpOpts = cmp.map((k) => pool.current.get(k)).filter((x): x is Opt => !!x)
   const confirm = () => {
     if (!chosen) return
-    if (dlg.mode === 'add' && chosen.page) c.addPage(chosen.page, chosen.group ?? null)
+    if (dlg.mode === 'add' && chosen.page) c.addPage(chosen.page, chosen.group ?? null, dlg.at)
     else if (dlg.mode === 'change' && chosen.result) c.changeLayout(dlg.pageId, chosen.result)
   }
   const tabs: [Tab, Phrase, boolean][] = [
     ['group', 'Gruppens mal', !!home], ['campaign', 'Kampanjens andre maler', others.length > 0], ['other', 'Annen mal', true],
-    ['same', 'Samme som side …', true], ['blank', 'Blank', dlg.mode === 'add'],
+    ['same', 'Samme som side …', true], ['custom', 'Egen side', dlg.mode === 'add'], ['blank', 'Blank', dlg.mode === 'add'],
   ]
   const label = dlg.mode === 'add' ? tx('Legg til side') : tx('Endre layout')
   const phLabel = tx('Bilde')
@@ -202,7 +207,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
         <div className={s.optGrid} data-cs-options="" onMouseLeave={() => setHov(null)}>
           {list.length === 0 && <p className={s.note}>{tx('Ingen layouter passer søket.')}</p>}
           {list.map((o) => (
-            <div key={o.key} className={s.opt} data-cs-opt={o.choice.kind === 'theme' ? o.choice.layoutId : o.choice.kind === 'template' ? TPL_LAYOUT : choiceKey(o.choice)} aria-selected={sel === o.key} onMouseEnter={() => setHov(o.key)} {...(hov === o.key ? { 'data-cs-opt-hover': '' } : {})} {...(isActive(o) ? { 'data-cs-opt-active': '' } : {})}>
+            <div key={o.key} className={s.opt} data-cs-opt={o.id ?? (o.choice.kind === 'theme' ? o.choice.layoutId : o.choice.kind === 'template' ? TPL_LAYOUT : choiceKey(o.choice))} aria-selected={sel === o.key} onMouseEnter={() => setHov(o.key)} {...(hov === o.key ? { 'data-cs-opt-hover': '' } : {})} {...(isActive(o) ? { 'data-cs-opt-active': '' } : {})}>
               {isActive(o) && <span className={s.activeBadge}>{tx('Aktiv nå')}</span>}
               <button type="button" className={s.optPick} aria-pressed={sel === o.key} aria-current={isActive(o) || undefined} onClick={() => pick(o)} onFocus={() => setHov(o.key)} data-cs-opt-pick="">
                 <span className={s.optThumb}><DocPreview doc={o.doc} max={150} label={phLabel} media={media} lazy /></span>

@@ -44,6 +44,8 @@ export interface Theme {
    * Mangler = tekstfargen (som før). Ligger utenfor Photos tre farger, så den settes etter fargevalget.
    */
   panel?: string | null
+  /** Kampanjens røde tråd (thread.ts): sidens egen identitet (malens) før tråden ble lagt over. */
+  of?: Theme | null
 }
 
 export const THEMES: readonly Theme[] = [

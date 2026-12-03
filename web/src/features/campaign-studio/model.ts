@@ -59,6 +59,8 @@ export interface Group {
   id: string
   name: string
   themeId: string | null
+  /** «Egne sider»: sider brukeren lager fritt (ikke fra en mal), i kampanjens identitet. */
+  custom?: boolean
   format?: string | null
   tpl?: TplRef | null
   theme?: Theme | null
@@ -74,7 +76,30 @@ export function themeIn(c: Pick<Campaign, 'groups'> | null | undefined, id: stri
 /** Temaet en side har (sidens egen identitet, ellers gruppens). */
 export const themeOfPage = (c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'layout'>): Theme | null => themeIn(c, p.layout?.themeId, p.layout?.theme)
 
-export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[] }
+export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[]; thread?: Thread | null }
+
+/** Kampanjens røde tråd: hovedmalen (gruppe) og hva som er felles. Se thread.ts. */
+export interface Thread {
+  /** Gruppen (malen) den felles identiteten hentes fra. */
+  lead: string
+  fonts: boolean
+  /** 'accent' = felles aksentfarge (sidens bakgrunn og tekst beholdes), 'all' = alle farger fra hovedmalen. */
+  colors: 'none' | 'accent' | 'all'
+  /** Felles grafiske detaljer (bånd, rammer, hjørner) fra hovedmalen. */
+  deco: boolean
+  /** Felles luft (marger). */
+  rhythm: boolean
+}
+
+export const DEFAULT_THREAD = (lead: string): Thread => ({ lead, fonts: true, colors: 'accent', deco: true, rhythm: true })
+
+export function cleanThread(x: unknown): Thread | null {
+  if (!x || typeof x !== 'object') return null
+  const r = x as Record<string, unknown>
+  if (typeof r.lead !== 'string' || !r.lead) return null
+  const colors = r.colors === 'none' || r.colors === 'all' ? r.colors : 'accent'
+  return { lead: r.lead.slice(0, 40), fonts: r.fonts !== false, colors, deco: r.deco !== false, rhythm: r.rhythm !== false }
+}
 
 export interface Campaign {
   v: 1
@@ -83,8 +108,10 @@ export interface Campaign {
   folder: string | null
   cat: string | null
   event: EventInfo
-  /** Gruppene i rekkefølge (minst én). */
+  /** Gruppene (minst én): hvilken mal (identitet) sidene har – ikke hvor de står. Rekkefølgen er `pages`. */
   groups: Group[]
+  /** Kampanjens røde tråd (thread.ts): felles skrift, farger, pynt og luft fra én mal; null/mangler = av. */
+  thread?: Thread | null
   pages: Page[]
   versions: Version[]
   rev: number
@@ -107,9 +134,8 @@ export function normalizeOrder<T extends Pick<Campaign, 'groups' | 'pages'>>(c: 
   const ids = new Set(groups.map((g) => g.id))
   const first = (groups[0] as Group).id
   const pages = c.pages.map((p) => (p.groupId && ids.has(p.groupId) ? p : { ...p, groupId: first }))
-  const ix = new Map(groups.map((g, i) => [g.id, i]))
-  const sorted = pages.map((p, i) => ({ p, i })).sort((a, b) => (ix.get(a.p.groupId as string) ?? 0) - (ix.get(b.p.groupId as string) ?? 0) || a.i - b.i).map((x) => x.p)
-  return { ...c, groups, pages: sorted }
+  // rekkefølgen er fri (2026-12): sider fra ulike maler og egne sider kan stå om hverandre; gruppen er bare identiteten
+  return { ...c, groups, pages }
 }
 
 export const MAX_AUTO = 10
@@ -228,7 +254,7 @@ export function fillPage(p: Page, e: EventInfo): Page {
 
 /** Ny versjon av sidene og informasjonen (uten skisser: de lages på nytt ved åpning). Eldste automatiske kastes over taket. */
 export function addVersion(c: Campaign, kind: 'auto' | 'manual', name: string | null, now = Date.now()): Campaign {
-  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })) }
+  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
   const all = [...c.versions, v]
   const autos = all.filter((x) => x.kind === 'auto')
   const manual = all.filter((x) => x.kind === 'manual')
@@ -241,7 +267,7 @@ export function restoreVersion(c: Campaign, id: string, now = Date.now()): Campa
   const v = c.versions.find((x) => x.id === id)
   if (!v) return c
   const before = addVersion(c, 'auto', 'Før gjenoppretting', now)
-  return normalizeOrder({ ...before, event: { ...v.event }, groups: v.groups?.length ? structuredClone(v.groups) : before.groups, pages: structuredClone(v.pages) })
+  return normalizeOrder({ ...before, event: { ...v.event }, groups: v.groups?.length ? structuredClone(v.groups) : before.groups, pages: structuredClone(v.pages), thread: v.thread ? { ...v.thread } : null })
 }
 
 // ---------- lagring ----------
@@ -301,7 +327,7 @@ function cleanRef(x: unknown): TplRef | null {
 }
 
 /** Et lagret tema (øyeblikksbilde av malens identitet). Ugyldige felt får trygge verdier; uten farger = ikke et tema. */
-export function cleanTheme(x: unknown): Theme | null {
+export function cleanTheme(x: unknown, depth = 0): Theme | null {
   if (!isRec(x) || typeof x.id !== 'string' || !Array.isArray(x.colors) || x.colors.length !== 3 || !x.colors.every((c) => typeof c === 'string' && HEX.test(c))) return null
   const f = isRec(x.fonts) ? x.fonts : {}
   const fs = (v: unknown, d: string) => (typeof v === 'string' && v ? v.slice(0, 80) : d)
@@ -323,6 +349,7 @@ export function cleanTheme(x: unknown): Theme | null {
     ...(isRec(x.fill) ? { fill: x.fill as unknown as NonNullable<Theme['fill']> } : {}),
     ...(tplDeco.length ? { tplDeco } : {}),
     ...(typeof x.panel === 'string' && HEX.test(x.panel) ? { panel: x.panel.toLowerCase() } : {}),
+    ...(depth < 1 && isRec(x.of) ? (() => { const of = cleanTheme(x.of, depth + 1); return of ? { of } : {} })() : {}),
   }
 }
 
@@ -343,7 +370,7 @@ function cleanGroups(x: unknown): Group[] {
       theme = null
     }
     const tplDoc = validDoc(g.tplDoc) ? (g.tplDoc as PdDoc) : null
-    return [{ id: g.id.slice(0, 40), name: str(g.name, 80) || 'Gruppe', themeId, ...(fmt ? { format: fmt } : {}), ...(tpl ? { tpl } : {}), ...(theme ? { theme } : {}), ...(tplDoc ? { tplDoc } : {}) }]
+    return [{ id: g.id.slice(0, 40), name: str(g.name, 80) || 'Gruppe', themeId, ...(g.custom === true ? { custom: true } : {}), ...(fmt ? { format: fmt } : {}), ...(tpl ? { tpl } : {}), ...(theme ? { theme } : {}), ...(tplDoc ? { tplDoc } : {}) }]
   }).slice(0, 30)
 }
 
@@ -354,7 +381,8 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
     ? input.versions.flatMap((v): Version[] => {
         if (!isRec(v) || typeof v.id !== 'string' || !Array.isArray(v.pages)) return []
         const groups = cleanGroups(v.groups)
-        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}) }]
+        const th = cleanThread(v.thread)
+        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}) }]
       })
     : []
   // eldre kampanjer (uten grupper): én gruppe uten tema med alle sidene
@@ -362,6 +390,7 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
   const value: Campaign = normalizeOrder({
     v: 1, id: input.id.slice(0, 40), name: str(input.name, 120) || 'Kampanje', folder: str(input.folder, 60) || null, cat: str(input.cat, 60) || null,
     event: cleanEvent(input.event), groups: groups.length ? groups : [defaultGroup()], pages, versions, rev: Number(input.rev) || 0, created: Number(input.created) || 0, updated: Number(input.updated) || 0,
+    ...(cleanThread(input.thread) ? { thread: cleanThread(input.thread) } : {}),
   })
   return { ok: true, value }
 }

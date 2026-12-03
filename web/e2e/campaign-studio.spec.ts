@@ -167,6 +167,11 @@ async function newFromTemplate(page: Page, name: string, total: number, tpl = 'b
 
 const kinds = async (page: Page) => page.locator('[data-cs-page] [data-cs-page-kind]').allInnerTexts()
 const groupPages = (page: Page, g: string) => page.locator(`[data-cs-group="${g}"] [data-cs-page]`)
+/** Oversikten «Etter mal» (gruppene); standard er «Forløp» (kampanjens rekkefølge). */
+async function byTemplate(page: Page) {
+  const b = page.locator('[data-cs-view-groups]')
+  if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click()
+}
 
 interface SLayer { id: string; type: string; font?: string; color?: string; text?: string; src?: string | null; x: number; y: number }
 interface SPage { id: string; name: string; groupId: string; stored: { doc: { bg: string; layers: SLayer[] } }; layout?: { themeId: string | null; layoutId: string | null; source: string; slots: Record<string, string> } }
@@ -309,6 +314,7 @@ test('«+»-flisen har samme størrelse som sidekortene, med få og mange sider'
   test.setTimeout(120_000)
   for (const n of [1, 10]) {
     await newFromTemplate(page, `Flis ${n}`, n)
+    await byTemplate(page)
     const plus = page.locator('[data-cs-plus]')
     await expect(plus).toHaveCount(1)
     expect(await page.locator('[data-cs-group] ol > li').last().getAttribute('data-cs-plus')).not.toBeNull()
@@ -323,6 +329,7 @@ test('legg til side: gruppens mal som standard, annen mal gir egen gruppe; ingen
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(120_000)
   await newFromTemplate(page, 'Velger', 3)
+  await byTemplate(page)
   await page.locator('[data-cs-plus] button').click()
   const dlg = page.getByRole('dialog', { name: 'Legg til side' })
   await expect(dlg.locator('[data-cs-tab="group"]')).toHaveAttribute('aria-selected', 'true')
@@ -433,6 +440,7 @@ test('bytt mal for én side endrer ikke de andre; flytt til gruppe; angre', asyn
   const gd = page.getByRole('dialog', { name: 'Ny gruppe' })
   await gal(gd, 'builtin:hav')
   await gd.locator('[data-cs-group-ok]').click()
+  await byTemplate(page)
   await page.locator('[data-cs-plus="Rolig blå"] button').click()
   const ld = page.getByRole('dialog', { name: 'Legg til side' })
   await ld.locator('[data-cs-opt="info"] [data-cs-opt-pick]').click()
@@ -503,6 +511,7 @@ test('eldre kampanje (uten grupper og layoutinformasjon) åpnes og kan få layou
   await page.reload()
   await page.locator('[data-cs-campaign="Gammel kampanje"] button').first().click()
   await expect(pages(page)).toHaveCount(2)
+  await byTemplate(page)
   await expect(page.locator('[data-cs-group] [data-cs-group-info]')).toContainText('Uten mal · 2 sider')
   await pages(page).nth(0).locator('[data-cs-layout]').click()
   const dlg = page.getByRole('dialog', { name: 'Endre layout' })
@@ -691,4 +700,80 @@ test('Photo-mal som kampanjegrunnlag: 1, 3, 5 og 10 sider i malens identitet', a
     expect(c.groups[0]?.tpl?.kind).toBe('library')
     if (n >= 3) expect(new Set(c.pages.map((p) => p.layout?.layoutId ?? p.layout?.source)).size).toBeGreaterThan(1)
   }
+})
+
+// ---------- fri rekkefølge, egne sider og rød tråd (2026-12) ----------
+
+/** Legger til en side fra layoutvelgeren (åpnet av `open`): «Annen mal» (innebygd mal) eller «Egen side». */
+async function addFrom(page: Page, open: () => Promise<void>, what: { tpl?: string; custom?: boolean }) {
+  await open()
+  const dlg = page.getByRole('dialog', { name: 'Legg til side' })
+  if (what.custom) {
+    await dlg.locator('[data-cs-tab="custom"]').click()
+    await dlg.locator('[data-cs-opt="egen"] [data-cs-opt-pick]').click()
+  } else {
+    await dlg.locator('[data-cs-tab="other"]').click()
+    await gal(dlg, what.tpl as string)
+    await dlg.locator('[data-cs-opt="tekstside"] [data-cs-opt-pick]').click()
+  }
+  await dlg.locator('[data-cs-pick-ok]').click()
+  await expect(dlg).toHaveCount(0)
+}
+
+test('forløp: Mal A → egen side → Mal C → Mal B → egen side; rød tråd over alle; lagring, gjenåpning og angre', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  test.setTimeout(240_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await newFromTemplate(page, 'Forløp', 1, 'builtin:klassisk')
+  await expect(page.locator('[data-cs-view-seq]')).toHaveAttribute('aria-pressed', 'true')
+  const plusEnd = () => page.locator('[data-cs-seq-plus] button').click()
+  // Mal B og Mal C sist, deretter en egen side sist og en egen side rett etter Mal A
+  await addFrom(page, plusEnd, { tpl: 'builtin:hav' })
+  await addFrom(page, plusEnd, { tpl: 'builtin:ungdom' })
+  await addFrom(page, plusEnd, { custom: true })
+  await addFrom(page, () => pages(page).nth(0).locator('[data-cs-insert]').click(), { custom: true })
+  // Mal C før Mal B: flytt Ungdom (nå nr. 4) én plass fram
+  await pages(page).nth(3).locator('[data-cs-up]').click()
+  const k = (await kinds(page)).map((x) => x.split(' · ')[0])
+  expect(k[0]).toBe('Klassisk kirke')
+  expect((await kinds(page))[1]).toContain('Egen side')
+  expect(k[2]).toBe('Ungdom')
+  expect(k[3]).toBe('Rolig blå')
+  expect((await kinds(page))[4]).toContain('Egen side')
+  await shot(page, 'forlop-uten-trad')
+
+  // rød tråd med Klassisk kirke som hovedmal: forhåndsvisningen, så bruk
+  await page.locator('[data-cs-thread-open]').click()
+  const td = page.getByRole('dialog', { name: 'Rød tråd' })
+  await expect(td.locator('[data-cs-thread-preview] canvas')).toHaveCount(10)
+  await shot(page, 'rod-trad-dialog')
+  await td.locator('[data-cs-thread-ok]').click()
+  await expect(page.locator('[data-cs-thread-open]')).toHaveAttribute('data-cs-thread-open', 'on')
+  const c = await stored(page, 'Forløp')
+  const lead = c.groups.find((g) => g.tpl?.id === 'klassisk')!
+  expect((c as unknown as { thread: { lead: string } }).thread.lead).toBe(lead.id)
+  // alle tekstene i alle sidene (også fra andre maler) har hovedmalens skrift
+  const leadFonts = new Set(c.pages[0]!.stored.doc.layers.filter((L) => L.type === 'text').map((L) => L.font))
+  for (const p of c.pages) for (const L of p.stored.doc.layers.filter((x) => x.type === 'text')) expect(leadFonts.has(L.font!), `${p.name}: ${L.font}`).toBe(true)
+  // sidene beholder sin egen layout og bakgrunn (ikke like): Ungdom og Rolig blå har fortsatt hver sin bakgrunn
+  expect(new Set(c.pages.map((p) => p.stored.doc.bg)).size).toBeGreaterThan(1)
+  await shot(page, 'forlop-med-trad')
+
+  // lagret: samme rekkefølge og tråd etter omlasting
+  await page.reload()
+  await page.locator('[data-cs-campaign="Forløp"] button').first().click()
+  expect((await kinds(page)).map((x) => x.split(' · ')[0])).toEqual(k.map((x, i) => (i === 0 ? x : x)))
+  await expect(page.locator('[data-cs-thread-open]')).toHaveAttribute('data-cs-thread-open', 'on')
+  // av igjen (kan angres)
+  await page.locator('[data-cs-thread-open]').click()
+  await page.getByRole('dialog', { name: 'Rød tråd' }).locator('[data-cs-thread-off]').click()
+  await expect(page.locator('[data-cs-thread-open]')).toHaveAttribute('data-cs-thread-open', 'off')
+  await page.locator('[data-cs-undo]').click()
+  await expect(page.locator('[data-cs-thread-open]')).toHaveAttribute('data-cs-thread-open', 'on')
+  // editoren: sidene i forløpets rekkefølge
+  await pages(page).nth(1).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-cs-rail]').nth(1)).toHaveAttribute('aria-current', 'true')
+  expect(errors).toEqual([])
 })

@@ -12,6 +12,7 @@ import {
   type Campaign, type EventInfo, type EventKey, type Group, type Page, type UpdateItem,
 } from './model'
 import { applyTheme, type Kept, type RemapResult } from './remap'
+import { customPage, groupTheme as groupThemeOf, ownTheme, threadPage, threadPages, type Thread } from './thread'
 import type { Phrase, Vars } from './texts'
 
 export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
@@ -25,7 +26,8 @@ export type Dialog =
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
-  | { kind: 'picker'; mode: 'add'; groupId: string }
+  | { kind: 'picker'; mode: 'add'; groupId: string; /** plass i kampanjen (indeks); mangler = sist */ at?: number }
+  | { kind: 'thread' }
   | { kind: 'picker'; mode: 'change'; pageId: string; quick?: boolean }
   | { kind: 'theme'; pageIds: string[]; groupId: string | null }
   | { kind: 'moveGroup'; pageIds: string[] }
@@ -234,7 +236,7 @@ export class CampaignController {
 
   private snap(): Snap {
     const c = this.s.cur
-    return { pages: c?.pages ?? [], groups: c?.groups ?? [] }
+    return { pages: c?.pages ?? [], groups: c?.groups ?? [], thread: c?.thread ?? null }
   }
 
   private syncHist(): void {
@@ -249,12 +251,14 @@ export class CampaignController {
     const cur = this.s.cur
     if (!cur) return
     const before = this.snap()
-    const next = normalizeOrder(fn(cur))
+    let next = normalizeOrder(fn(cur))
     let t: readonly string[] | 'all' = touched
     if (t !== 'all') {
       const had = new Set(cur.pages.map((p) => p.id))
       t = [...new Set([...t, ...next.pages.filter((p) => !had.has(p.id)).map((p) => p.id)])]
     }
+    // kampanjens røde tråd følger med på sidene endringen gjelder (nye sider, ny mal, ny gruppe …)
+    if (next.thread || cur.thread) next = { ...next, pages: threadPages(next, next.thread, t === 'all' ? undefined : new Set(t)).pages }
     this.history.push({ snap: before, touched: t, label })
     const was = this.page(this.s.active)?.stored
     this.update(() => next)
@@ -270,7 +274,7 @@ export class CampaignController {
 
   private restoreTo(snap: Snap): void {
     const was = this.page(this.s.active)?.stored
-    this.update((c) => ({ ...c, groups: snap.groups, pages: snap.pages }))
+    this.update((c) => ({ ...c, groups: snap.groups, pages: snap.pages, ...('thread' in snap ? { thread: snap.thread ?? null } : {}) }))
     const ids = new Set(snap.pages.map((p) => p.id))
     this.set({ sel: this.s.sel.filter((x) => ids.has(x)), active: this.s.active && ids.has(this.s.active) ? this.s.active : null })
     this.syncHist()
@@ -335,7 +339,7 @@ export class CampaignController {
   }
 
   /** Ny side fra layoutvelgeren (tema + layout, annen mal, kopi eller blank) – nøyaktig den som ble forhåndsvist. */
-  addPage(p: Page, group?: Group | null): void {
+  addPage(p: Page, group?: Group | null, at?: number): void {
     const cur = this.s.cur
     if (!cur) return
     if (cur.pages.length + 1 > MAX_PAGES) {
@@ -344,16 +348,57 @@ export class CampaignController {
     }
     // en annen mal: siden kommer i en (ny) gruppe med malens identitet
     const add = group && !cur.groups.some((g) => g.id === group.id) ? [group] : []
-    this.commit('ny side', [p.id], (c) => ({ ...c, groups: [...c.groups, ...add], pages: [...c.pages, p] }))
+    // på plassen brukeren valgte (mellom to sider), ellers sist
+    this.commit('ny side', [p.id], (c) => {
+      const pages = [...c.pages]
+      pages.splice(at == null ? pages.length : Math.max(0, Math.min(pages.length, at)), 0, p)
+      return { ...c, groups: [...c.groups, ...add], pages }
+    })
     this.set({ dialog: null })
     this.flash('Lagt til: {name}', { name: p.name })
   }
 
   /** Lager en side fra et valg i velgeren (samme funksjon som forhåndsvisningen bruker). */
-  makePage(choice: Choice, groupId: string, f: Format): Page | null {
+  makePage(choice: Choice, groupId: string, f: Format, pending?: Group | null): Page | null {
     const cur = this.s.cur
     if (!cur) return null
-    return makePage(choice, f, { groupId, event: cur.event, pages: cur.pages, groups: cur.groups })
+    const groups = pending && !cur.groups.some((g) => g.id === pending.id) ? [...cur.groups, pending] : cur.groups
+    const p = makePage(choice, f, { groupId, event: cur.event, pages: cur.pages, groups })
+    // med tråden: forhåndsvisningen er siden slik den blir (tråden lagt over)
+    return p && cur.thread ? threadPage({ groups }, p, cur.thread).page : p
+  }
+
+  /** Gruppen for egne sider (lages ved behov, ikke lagret før en side legges til). */
+  customGroup(): Group {
+    const c = this.s.cur
+    return c?.groups.find((g) => g.custom) ?? { id: uid('g'), name: 'Egne sider', themeId: null, custom: true }
+  }
+
+  /**
+   * «Egen side»: fri side i kampanjens identitet (hovedmalen med tråden, ellers identiteten til siden ved siden av, ellers
+   * første mal). Ikke bundet til noen mal; plasseres hvor som helst.
+   */
+  makeCustomPage(f: Format, near?: Page | null): { page: Page; group: Group } | null {
+    const c = this.s.cur
+    if (!c) return null
+    const g = this.customGroup()
+    const groups = c.groups.some((x) => x.id === g.id) ? c.groups : [...c.groups, g]
+    const base = (c.thread ? groupThemeOf(c, c.thread.lead) : null) ?? (near ? ownTheme(c, near) : null) ?? c.pages.map((p) => ownTheme(c, p)).find((t) => !!t) ?? null
+    return { page: customPage({ groups }, base, c.thread, f, g.id), group: g }
+  }
+
+  /** Slår kampanjens røde tråd på, endrer den eller slår den av (null). Alle sidene oppdateres; kan angres. */
+  setThread(t: Thread | null): void {
+    const cur = this.s.cur
+    if (!cur) return
+    let n = 0
+    this.commit(t ? 'rød tråd' : 'rød tråd av', 'all', (c) => {
+      const r = threadPages({ groups: c.groups, pages: c.pages }, t)
+      n = r.changed
+      return { ...c, thread: t, pages: r.pages }
+    })
+    this.set({ dialog: null })
+    this.flash(t ? 'Rød tråd på {n} sider.' : 'Rød tråd av: {n} sider har fått malens egen identitet igjen.', { n })
   }
 
   /**
@@ -522,7 +567,8 @@ export class CampaignController {
         const p = pages[i]
         const j = i + dir
         const q = pages[j]
-        if (!p || !q || !ids.includes(p.id) || ids.includes(q.id) || groupOf(c, p).id !== groupOf(c, q).id) continue
+        // fri rekkefølge i hele kampanjen (sider fra ulike maler og egne sider om hverandre)
+        if (!p || !q || !ids.includes(p.id) || ids.includes(q.id)) continue
         pages[i] = q
         pages[j] = p
       }
