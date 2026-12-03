@@ -763,9 +763,13 @@ export class CampaignController {
     }
     // kampanjens røde tråd følger med på sidene endringen gjelder (nye sider, ny mal, ny gruppe …)
     if (next.thread || cur.thread) next = { ...next, pages: threadPages(next, next.thread, t === 'all' ? undefined : new Set(t)).pages }
-    this.history.push({ snap: before, touched: t, label })
+    const step = { snap: before, touched: t, label }
+    this.history.push(step)
     const was = this.page(this.s.active)?.stored
     this.update(() => next)
+    // S-P-07: hva steget etterlot, så en senere angring ser om sidene er redigert etterpå
+    const tset = t === 'all' ? null : new Set(t)
+    ;(step as { after?: ReadonlyMap<string, unknown> }).after = new Map((this.s.cur?.pages ?? []).filter((p) => !tset || tset.has(p.id)).map((p) => [p.id, p.stored]))
     this.syncHist()
     this.reloadIfActive(was)
   }
@@ -786,10 +790,15 @@ export class CampaignController {
   }
 
   undo(): void {
+    // S-P-07: er sidene steget gjelder, redigert etterpå (i editoren), tas tilstanden vare på som beskyttet versjon før
+    // angringen – ellers kunne redigeringen gått tapt for godt når en ny endring tømmer «gjør om»
+    const last = this.history.undo.at(-1)
+    const edited = !!last?.after && [...last.after].some(([id, st]) => { const p = this.page(id); return !!p && p.stored !== st })
+    if (edited) this.update((c) => addVersion(c, 'auto', `Før angring: ${last?.label ?? ''}`.slice(0, 80), Date.now(), { keep: true }))
     const r = this.history.back(this.snap())
     if (!r) return
     this.restoreTo(r.snap)
-    this.flash('Angret: {what}', { what: r.label })
+    this.flash(edited ? 'Angret: {what}. Det du redigerte etterpå, er lagret som beskyttet versjon (Versjoner …).' : 'Angret: {what}', { what: r.label })
   }
 
   redo(): void {

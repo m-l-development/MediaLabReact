@@ -114,6 +114,7 @@ export const EN = {
   'Kampanjen kunne ikke åpnes.': 'The campaign could not be opened.',
   'Kampanjen er kopiert.': 'The campaign has been copied.',
   'Kunne ikke lagre. Nettleseren kan være full.': 'Could not save. The browser storage may be full.',
+  'Angret: {what}. Det du redigerte etterpå, er lagret som beskyttet versjon (Versjoner …).': 'Undone: {what}. What you edited afterwards is saved as a protected version (Versions …).',
   'Høyst {n} sider i en kampanje. Kopien er ikke laget.': 'At most {n} pages in a campaign. The copy has not been made.',
   'Kampanjen har {k} sider etter sammenslåingen (anbefalt høyst {n}). Ingen sider er fjernet.': 'The campaign has {k} pages after merging (recommended at most {n}). No pages have been removed.',
   'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner kampanjen. Prøv igjen, eller eksporter.': 'Could not save. The changes are kept in the browser and offered the next time you open the campaign. Try again, or export.',

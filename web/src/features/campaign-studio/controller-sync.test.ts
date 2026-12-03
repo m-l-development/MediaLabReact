@@ -310,3 +310,27 @@ describe('S-P-06: aldri stille sletting av sider', () => {
     expect((await stored(svc, id)).doc.pages).toHaveLength(63)
   })
 })
+
+describe('S-P-07: angre etter redigering i editoren', () => {
+  it('det som angres bort, tas vare på som beskyttet versjon', async () => {
+    const { t1, svc, id } = await twoTabs('none', 2)
+    const pid = t1.s.cur!.pages[0]!.id
+    t1.commit('ny layout', [pid], (c) => ({ ...c, pages: c.pages.map((p) => (p.id === pid ? { ...p, name: 'Etter layout' } : p)) }))
+    // editoren lagrer siden etterpå (som PhotoWorkspace gjør)
+    const st = t1.page(pid)!.stored
+    await t1.pageStore().save(pid, { ...st, doc: { ...st.doc, name: 'Redigert i editoren', layers: [...st.doc.layers, { id: 'ny', type: 'shape' } as never] } })
+    t1.undo()
+    expect(t1.s.cur!.pages[0]!.name).not.toBe('Etter layout')
+    const v = t1.s.cur!.versions.find((x) => x.name?.startsWith('Før angring'))
+    expect(v?.keep).toBe(true)
+    await t1.flush()
+    const saved = (await stored(svc, id)).doc.versions.find((x) => x.name?.startsWith('Før angring'))!
+    const pages = await versionPages(saved, svc.chunks)
+    expect(pages[0]!.stored.doc.layers.some((l) => l.id === 'ny')).toBe(true)
+    // uten redigering etterpå: ingen ekstra versjon
+    t1.commit('ny layout', [pid], (c) => ({ ...c, pages: c.pages.map((p) => (p.id === pid ? { ...p, name: 'Igjen' } : p)) }))
+    const n = t1.s.cur!.versions.length
+    t1.undo()
+    expect(t1.s.cur!.versions.length).toBe(n)
+  })
+})
