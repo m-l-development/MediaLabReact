@@ -7,10 +7,14 @@ import { expect, test, type Page } from '@playwright/test'
  */
 const pages = (page: Page) => page.locator('[data-cs-page]')
 
+/** Det testene leser fra appens moduler og lager (modulene hentes fra dev-serveren og er utypet her). */
+interface TL { id: string; type: string; text: string; font: string; weight: number; size: number; arc?: number }
+interface TDoc { w: number; h: number; layers: TL[] }
+interface SEnv { tool: string; doc: { name: string; pages: { name: string; binds: Record<string, string>; stored: { doc: TDoc } }[] } }
+
 /** Måler tekstlagene på de lagrede sidene med ekte fonter: lag utenfor lerretet. */
 async function outside(page: Page, name: string) {
   return page.evaluate(async (nm) => {
-    const M = await import('/app/src/features/photo-design/engine/model.ts' as string)
     const LY = await import('/app/src/features/photo-design/engine/layout.ts' as string)
     const FL = await import('/app/src/shared/fonts/loader.ts' as string)
     for (const d of (await indexedDB.databases()).filter((x) => x.name?.startsWith('medialab@'))) {
@@ -20,9 +24,9 @@ async function outside(page: Page, name: string) {
         r.onerror = () => rej(r.error)
       })
       if (!db.objectStoreNames.contains('projects')) continue
-      const all = await new Promise<{ tool: string; doc: { name: string; pages: { name: string; binds: Record<string, string>; stored: { doc: { w: number; h: number; layers: { id: string; type: string; text: string; font: string; weight: number; size: number }[] } } }[] } }[]>((res) => {
+      const all = await new Promise<SEnv[]>((res) => {
         const r = db.transaction('projects').objectStore('projects').getAll()
-        r.onsuccess = () => res(r.result as never)
+        r.onsuccess = () => res(r.result as SEnv[])
       })
       db.close()
       const c = all.find((e) => e.tool === 'campaign-studio' && e.doc.name === nm)?.doc
@@ -35,11 +39,10 @@ async function outside(page: Page, name: string) {
           if (L.type !== 'text' || !p.binds[L.id]) continue
           await FL.loadFont(L.font, L.weight)
           n++
-          const b = LY.bounds([L as never])
+          const b = LY.bounds([L])
           if (b.x0 < -1 || b.x1 > doc.w + 1 || b.y0 < -1 || b.y1 > doc.h + 1) bad.push(`${p.name}: «${L.text}» ${L.size}px ${Math.round(b.x0)}…${Math.round(b.x1)}`)
         }
       }
-      void M
       return { n, bad, sizes: c.pages.map((p) => p.stored.doc.layers.filter((L) => L.type === 'text' && p.binds[L.id]).map((L) => `${L.text}:${L.size}`).join(' | ')) }
     }
     throw new Error('ikke funnet')
@@ -92,26 +95,26 @@ test('F-06: alle Photo-malene og layoutene med lange og korte titler (ekte fonte
     const TH = await import('/app/src/features/campaign-studio/themes.ts' as string)
     const RM = await import('/app/src/features/campaign-studio/remap.ts' as string)
     const FL = await import('/app/src/shared/fonts/loader.ts' as string)
-    const lib = (await import('/app/src/features/photo-design/engine/templates/photos.json' as string)).default as { id: string; doc: never }[]
+    const lib = (await import('/app/src/features/photo-design/engine/templates/photos.json' as string)).default as { id: string; doc: TDoc }[]
     const E = CM.EMPTY_EVENT
     const events = [
       { ...E, title: 'Vårkonsert REV', date: 'Søndag 25. april', time: '18:00', place: 'Nordre kirke' },
       { ...E, title: 'Stor sommerfest med konsert, grilling og leker for hele familien 2027', date: 'Lørdag 12. juni og søndag 13. juni', time: '11:00–16:00', place: 'Menighetshuset og parken bak kirken, Storgata 1' },
       { ...E, title: 'Fest', date: '1/5', time: '18', place: 'Kirka' },
     ]
-    const docs: { k: string; doc: { w: number; h: number; layers: { id: string; type: string; font: string; weight: number; size: number; text: string; arc?: number }[] } }[] = []
+    const docs: { k: string; doc: TDoc }[] = []
     const story = M.FORMATS.find((f: { k: string }) => f.k === 'story')!
     for (const t of lib) {
       docs.push({ k: t.id, doc: structuredClone(t.doc) })
-      docs.push({ k: `${t.id}/story`, doc: RM.templateBuilt(structuredClone(t.doc), story, 'library:' + t.id).doc as never })
+      docs.push({ k: `${t.id}/story`, doc: RM.templateBuilt(structuredClone(t.doc), story, 'library:' + t.id).doc as TDoc })
     }
-    for (const L of CL.LAYOUTS as never[]) for (const f of M.FORMATS.filter((x: { k: string }) => ['sq', 'story', 'wide'].includes(x.k))) docs.push({ k: `${L.id}/${f.k}`, doc: CL.buildPageFull(TH.THEMES[0]!, L, f).doc as never })
+    for (const L of CL.LAYOUTS as { id: string }[]) for (const f of M.FORMATS.filter((x: { k: string }) => ['sq', 'story', 'wide'].includes(x.k))) docs.push({ k: `${L.id}/${f.k}`, doc: CL.buildPageFull(TH.THEMES[0], L, f).doc as TDoc })
     // fontene først, så målingen er med ekte fonter
     const fonts = new Map<string, { font: string; weight: number }>()
     for (const d of docs) for (const L of d.doc.layers) if (L.type === 'text') fonts.set(`${L.font}|${L.weight}`, { font: L.font, weight: L.weight })
     await FL.loadFonts([...fonts.values()])
     await document.fonts.ready
-    const inside = (L: never, d: { w: number; h: number }) => {
+    const inside = (L: TL, d: { w: number; h: number }) => {
       const b = LY.bounds([L])
       return b.x0 >= -1 && b.y0 >= -1 && b.x1 <= d.w + 1 && b.y1 <= d.h + 1
     }
@@ -120,16 +123,17 @@ test('F-06: alle Photo-malene og layoutene med lange og korte titler (ekte fonte
     let same = 0
     const bad: string[] = []
     for (const d of docs) for (const e of events) {
-      const p = CM.fillPage(CM.newPage(structuredClone(d.doc) as never, 'Side'), e)
+      const p = CM.fillPage(CM.newPage(structuredClone(d.doc), 'Side'), e) as { binds: Record<string, string>; stored: { doc: TDoc } }
       for (const id of Object.keys(p.binds)) {
         const A = d.doc.layers.find((L) => L.id === id)
-        const B = p.stored.doc.layers.find((L: { id: string }) => L.id === id) as { size: number; text: string }
+        const B = p.stored.doc.layers.find((L) => L.id === id)
+        if (!B) continue
         if (!A || A.type !== 'text' || A.arc) continue
         n++
         if (B.size < A.size) shrunk++
         else same++
         if (B.size > A.size) bad.push(`${d.k}: større`)
-        if (inside(A as never, d.doc) && !inside(B as never, d.doc)) bad.push(`${d.k}: «${B.text.slice(0, 30)}» ${B.size}px utenfor`)
+        if (inside(A, d.doc) && !inside(B, d.doc)) bad.push(`${d.k}: «${B.text.slice(0, 30)}» ${B.size}px utenfor`)
       }
     }
     return { docs: docs.length, n, shrunk, same, bad: bad.slice(0, 20), nbad: bad.length }

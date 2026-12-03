@@ -137,7 +137,7 @@ function clampIn(L: PdLayer, w: number, h: number): PdLayer | null {
  * plassnøkkelen som `park:<rolle>:<n>` (opprinnelig rolle og nummer) og sin `base`. remapInto setter dem inn igjen når
  * en senere layout har plass; applyTheme behandler dem som brukerlag (restyles og flyttes ikke). I dag parkeres bilder.
  */
-export const isParked = (key: string | undefined): key is string => !!key && key.startsWith('park:')
+export const isParked = (key: string | undefined): boolean => !!key && key.startsWith('park:')
 const unpark = (key: string): string => key.slice(5)
 
 /** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
@@ -162,7 +162,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   for (const L of old.layers) {
     const key = info.slots[L.id]
     // Q-01: parkert bilde (`park:image:n`) er fortsatt sidens bilde og får plass igjen når layouten har en
-    if (isParked(key) && L.type === 'image' && roleOf(unpark(key)) === 'image') {
+    if (key && isParked(key) && L.type === 'image' && roleOf(unpark(key)) === 'image') {
       images.push({ L, n: keyNo(unpark(key)), parked: true })
       continue
     }
