@@ -182,6 +182,8 @@ export interface Deps {
   isolate?(src: string, apply: (png: Blob, name: string) => void): void
   /** Menighetens felles kategorier (null uten ConnectHub). */
   shared: SharedSetup<{ cats: unknown[] }> | null
+  /** Beskjed mellom faner i samme nettleser om at kategoriene (grunnoppsettene) er lagret. */
+  catsBus?: { post(): void; listen(fn: () => void): () => void } | undefined
   /** Deler et lokalt bilde i Fellesmappe. → `ch:<id>`. */
   shareImage(src: string): Promise<string>
   /** Send mal til et medlem i menigheten (TB-09177E); mangler uten ConnectHub. */
@@ -325,7 +327,6 @@ export class ThumbController {
   private autoTimer: ReturnType<typeof setTimeout> | undefined
   private autoBusy = false
   private autoWarned = false
-  private sharedAt = 0
   private sharedTimer: ReturnType<typeof setTimeout> | undefined
   private refMap = new Map<string, string>()
   private sizeKey = ''
@@ -338,6 +339,7 @@ export class ThumbController {
   private offImg: (() => void) | null = null
   private offStyled: (() => void) | null = null
   private stopShared: (() => void) | null = null
+  private offBus: (() => void) | null = null
   private now: () => number
   private quiet = false
   private lastLoc = ''
@@ -350,6 +352,7 @@ export class ThumbController {
   constructor(deps: Deps) {
     this.d = deps
     this.now = deps.now ?? Date.now
+    this.offBus = deps.catsBus?.listen(() => void this.reloadCats()) ?? null
     const st = deps.storage
     const lm = st.get(LAYOUT_KEY)
     const custom = (() => {
@@ -406,6 +409,7 @@ export class ThumbController {
     this.offImg?.()
     this.offStyled?.()
     this.stopShared?.()
+    this.offBus?.()
     // en lagret endring som ventet på å bli sendt til menigheten, sendes nå – før ble den forkastet, og neste åpning
     // hentet menighetens eldre grunnoppsett tilbake (og la det over det lokale)
     if (this.syncQueued) void this.syncShared()
@@ -499,12 +503,17 @@ export class ThumbController {
       // menighetens versjon er den samme som endringen bygde på: den lokale versjonen er den nyeste og sendes på nytt.
       // Har noen andre lagret i mellomtiden, gjelder menighetens versjon som før.
       const mark = this.unsynced()
-      const mine = !!mark && mark.church === (sh.church?.id ?? '') && mark.v === sh.version
+      // endret mens menighetens versjon ble hentet: brukerens lagring er den nyeste (ellers ble den overskrevet stille)
+      const mine = this.editedEarly || (!!mark && mark.church === (sh.church?.id ?? '') && mark.v === sh.version)
+      this.editedEarly = false
       if (!mine) {
-        if (mark) this.setUnsynced(null)
+        if (mark) {
+          this.setUnsynced(null)
+          // ingen stille tap: brukeren får vite at den lokale endringen ikke kom med
+          if (mark.church === (sh.church?.id ?? '')) this.flash('Endringene dine i grunnoppsettet nådde ikke menigheten før noen andre lagret. Du ser nå menighetens versjon.')
+        }
         if (data) this.applyShared(data, true)
-      }
-      this.sharedAt = this.now()
+      } else if (!mark) this.setUnsynced({ church: sh.church?.id ?? '', v: sh.version })
       this.set({ sharedReady: true, sharedExists: !!data })
       this.stopShared = sh.watch()
       if (mine) void this.syncShared()
@@ -515,7 +524,6 @@ export class ThumbController {
 
   /** Nyere felles kategorier fra menigheten (egne kategorier med maler beholdes til de deles). */
   applyShared(data: { cats?: unknown }, initial: boolean): void {
-    this.sharedAt = this.now()
     const raw = Array.isArray(data.cats) ? data.cats.slice(0, 30) : []
     const shared = raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
     const ids = new Set(shared.map((c) => c.id))
@@ -814,14 +822,20 @@ export class ThumbController {
     })
     if (!changed) return this.s.cats
     this.set({ cats: out })
-    await this.d.repo.saveCats(out).catch(() => undefined)
+    await this.d.repo.saveCats(out).then(() => this.d.catsBus?.post(), () => undefined)
     return out
   }
 
   /** Endringen er lagret lokalt; den sendes til menigheten etter en kort pause (raske endringer samles). */
   private queueShared() {
     const sh = this.d.shared
-    if (!sh || !this.s.sharedReady || this.now() - this.sharedAt < 800) return
+    if (!sh) return
+    // menighetens versjon hentes fortsatt: endringen huskes og sendes når den er hentet (før ble den forkastet og
+    // deretter overskrevet av menighetens versjon). Like etter en endring fra menigheten sendes den også (før: forkastet).
+    if (!this.s.sharedReady) {
+      if (sh.available) this.editedEarly = true
+      return
+    }
     // merket står til menigheten har bekreftet lagringen (se initShared)
     this.syncSeq++
     if (!this.unsynced()) this.setUnsynced({ church: sh.church?.id ?? '', v: sh.version })
@@ -855,6 +869,7 @@ export class ThumbController {
 
   private syncQueued = false
   private syncSeq = 0
+  private editedEarly = false
 
   private unsynced(): { church: string; v: number } | null {
     try {
@@ -892,11 +907,28 @@ export class ThumbController {
     return this.s.tpls.filter((t) => t.catId === id)
   }
 
-  private persistCats(cats: Category[]): Promise<void> {
+  private persistCats(cats: Category[]): Promise<boolean> {
     this.set({ cats })
     if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()
-    return this.d.repo.saveCats(cats).catch(() => this.flash('Klarte ikke å lagre.'))
+    return this.d.repo.saveCats(cats).then(
+      () => {
+        this.d.catsBus?.post()
+        return true
+      },
+      () => {
+        this.flash('Klarte ikke å lagre.')
+        return false
+      },
+    )
+  }
+
+  /** En annen fane har lagret kategoriene (grunnoppsett): les dem på nytt, så skisse og «Ny mal» følger med. */
+  private async reloadCats(): Promise<void> {
+    const cats = await this.d.repo.loadCats().catch(() => null)
+    if (!this.alive || !cats || !this.s.ready) return
+    this.set({ cats })
+    if (this.s.newOpen) void this.genReady(this.shown)
   }
 
   private async persistTpls(tpls: Template[]): Promise<Template[]> {
@@ -997,8 +1029,10 @@ export class ThumbController {
     if (!c || !ref) return
     const doc = clone(ref)
     const lid = this.s.layoutId || 'main'
-    await this.persistCats(this.s.cats.map((x) => (x.id !== c.id ? x : lid === 'main' ? { ...x, baseDoc: doc } : { ...x, layouts: (x.layouts ?? []).map((y) => (y.id === lid ? { ...y, doc } : y)) })))
+    const ok = await this.persistCats(this.s.cats.map((x) => (x.id !== c.id ? x : lid === 'main' ? { ...x, baseDoc: doc } : { ...x, layouts: (x.layouts ?? []).map((y) => (y.id === lid ? { ...y, doc } : y)) })))
     if (!this.alive) return
+    // feilet lagringen, står «Klarte ikke å lagre.» igjen og endringen er fortsatt ulagret
+    if (!ok) return
     if (this.s.doc === ref) this.set({ dirty: false })
     if (!quiet) this.flash('Grunnoppsettet er lagret. Nye maler starter herfra.')
   }

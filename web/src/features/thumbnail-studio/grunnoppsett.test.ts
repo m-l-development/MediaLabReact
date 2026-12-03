@@ -19,9 +19,17 @@ function baseDoc(x: number, y: number): Doc {
 
 const tplOf = (id: string, d: Doc): Template => ({ id, catId: 'sunday', name: 'Ferdig ' + id, doc: d, thumb: 'data:x', updated: 1 })
 
+/** Falsk BroadcastChannel: alle faner i samme «nettleser» får beskjeden, unntatt avsenderen. */
+type Bus = { post(): void; listen(fn: () => void): () => void }
+function busPair(): [Bus, Bus] {
+  const fns: (() => void)[] = [() => undefined, () => undefined]
+  const mk = (i: number): Bus => ({ post: () => fns[1 - i]?.(), listen: (fn) => { fns[i] = fn; return () => { fns[i] = () => undefined } } })
+  return [mk(0), mk(1)]
+}
+
 type FakeShared = { available: boolean; church: { id: string }; version: number; exists: boolean; saved: unknown[]; data: { cats: unknown[] } | null; load: () => Promise<unknown>; save: (d: unknown, delay?: number) => Promise<boolean>; watch: () => () => void; stop: () => void }
 
-function kit(opts: { cats?: Category[]; tpls?: Template[]; shared?: FakeShared; store?: Map<string, string>; shareImage?: (src: string) => Promise<string> } = {}) {
+function kit(opts: { cats?: Category[]; tpls?: Template[]; shared?: FakeShared; store?: Map<string, string>; shareImage?: (src: string) => Promise<string>; repo?: { loadCats: () => Promise<Category[] | null>; saveCats: (c: Category[]) => Promise<void> }; bus?: Bus } = {}) {
   let n = 0
   const renders: string[] = []
   const savedCats: Category[][] = []
@@ -36,7 +44,16 @@ function kit(opts: { cats?: Category[]; tpls?: Template[]; shared?: FakeShared; 
         return `blob:skisse-${++n}#${pos(d)}`
       },
     },
-    repo: { loadCats: async () => opts.cats ?? null, listTpls: async () => opts.tpls ?? [], saveTpls: async (l: Template[]) => l, saveCats: async (c: Category[]) => void savedCats.push(clone(c)) },
+    repo: {
+      loadCats: opts.repo?.loadCats ?? (async () => opts.cats ?? null),
+      listTpls: async () => opts.tpls ?? [],
+      saveTpls: async (l: Template[]) => l,
+      saveCats: async (c: Category[]) => {
+        savedCats.push(clone(c))
+        if (opts.repo) await opts.repo.saveCats(c)
+      },
+    },
+    ...(opts.bus ? { catsBus: opts.bus } : {}),
     shareImage: opts.shareImage ?? (async () => 'ch:00000000-0000-4000-8000-000000000009'),
     confirm: () => true, prompt: () => null, t: (p: string) => p, onLocation: () => undefined,
     shared: opts.shared ?? null,
@@ -173,7 +190,6 @@ describe('Thumbnail Studio – grunnoppsettet felles for menigheten (testdata, f
     const k = kit({ cats: [cat(baseDoc(810, 440))], shared: sh })
     await start(k)
     await vi.waitFor(() => expect(k.c.s.sharedReady).toBe(true))
-    ;(k.c as unknown as { sharedAt: number }).sharedAt = 0
     await editAndSave(k, 40, 30)
     k.c.dispose()
     await vi.waitFor(() => expect(sh.saved).toHaveLength(1))
@@ -219,7 +235,6 @@ describe('Thumbnail Studio – grunnoppsettet felles for menigheten (testdata, f
     const k = kit({ cats: [cat(baseDoc(810, 440))], shared: sh, shareImage })
     await start(k)
     await vi.waitFor(() => expect(k.c.s.sharedReady).toBe(true))
-    ;(k.c as unknown as { sharedAt: number }).sharedAt = 0
     await editAndSave(k, 11, 11, L('image', { id: 'foto', src: 'm:lokal-1', x: 0, y: 0, w: 10, h: 10 }))
     // synken starter og venter på opplastingen …
     await vi.waitFor(() => expect(shareImage).toHaveBeenCalledTimes(1), { timeout: 3000 })
@@ -231,5 +246,86 @@ describe('Thumbnail Studio – grunnoppsettet felles for menigheten (testdata, f
     expect(now.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 22, y: 22 })
     expect(now.layers.find((l) => l.id === 'foto')).toMatchObject({ src: 'ch:00000000-0000-4000-8000-000000000009' })
     await vi.waitFor(() => expect(logoIn(sh.saved.at(-1))).toMatchObject({ x: 22, y: 22 }), { timeout: 3000 })
+  })
+})
+
+describe('Thumbnail Studio – ingen lagring av grunnoppsettet forsvinner stille', () => {
+  it('lokal lagring feiler: ingen «lagret»-melding, endringen står som ulagret og brukeren får beskjed', async () => {
+    const k = kit({ cats: [cat(baseDoc(810, 440))], repo: { loadCats: async () => [cat(baseDoc(810, 440))], saveCats: async () => { throw new Error('full') } } })
+    await start(k)
+    k.c.editBase('main')
+    const d = clone(k.c.s.doc as Doc)
+    ;(k.c as unknown as { set: (p: object) => void }).set({ doc: d, dirty: true })
+    await k.c.saveBase()
+    expect(k.c.s.dirty).toBe(true)
+    expect(k.c.s.msg).toMatchObject({ p: 'Klarte ikke å lagre.' })
+  })
+
+  it('flere raske lagringer og så lukking av verktøyet: siste versjon når menigheten', async () => {
+    const sh = fakeShared(sharedCats(baseDoc(810, 440)), 1)
+    const k = kit({ cats: [cat(baseDoc(810, 440))], shared: sh })
+    await start(k)
+    await vi.waitFor(() => expect(k.c.s.sharedReady).toBe(true))
+    for (const v of [10, 20, 30]) await editAndSave(k, v, v)
+    k.c.dispose()
+    await vi.waitFor(() => expect(sh.saved.length).toBeGreaterThan(0))
+    expect(logoIn(sh.saved.at(-1))).toMatchObject({ x: 30, y: 30 })
+  })
+
+  it('lagring like etter en endring fra menigheten sendes også (ble forkastet før, innen 800 ms)', async () => {
+    const sh = fakeShared(sharedCats(baseDoc(810, 440)), 1)
+    const k = kit({ cats: [cat(baseDoc(810, 440))], shared: sh })
+    await start(k)
+    await vi.waitFor(() => expect(k.c.s.sharedReady).toBe(true))
+    k.c.applyShared(sharedCats(baseDoc(500, 500)), false)
+    await editAndSave(k, 44, 44)
+    await vi.waitFor(() => expect(sh.saved.length).toBe(1), { timeout: 3000 })
+    expect(logoIn(sh.saved[0])).toMatchObject({ x: 44, y: 44 })
+  })
+
+  it('lagret mens menighetens versjon ble hentet: brukerens lagring beholdes og sendes', async () => {
+    const sh = fakeShared(sharedCats(baseDoc(810, 440)), 2)
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((ok) => { release = ok })
+    const load = sh.load
+    sh.load = async () => { await gate; return load() }
+    const k = kit({ cats: [cat(baseDoc(810, 440))], shared: sh })
+    await start(k)
+    expect(k.c.s.sharedReady).toBe(false)
+    await editAndSave(k, 66, 66)
+    release()
+    await vi.waitFor(() => expect(sh.saved.length).toBe(1), { timeout: 3000 })
+    expect(logoIn(sh.saved[0])).toMatchObject({ x: 66, y: 66 })
+    expect(k.c.cat()?.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 66, y: 66 })
+  })
+
+  it('lokal endring tapte mot en annens lagring: brukeren får beskjed', async () => {
+    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3 })]])
+    const sh = fakeShared(sharedCats(baseDoc(500, 500)), 4)
+    const k = kit({ cats: [cat(baseDoc(40, 30))], shared: sh, store })
+    await start(k)
+    await vi.waitFor(() => expect(k.c.s.msg).toMatchObject({ p: 'Endringene dine i grunnoppsettet nådde ikke menigheten før noen andre lagret. Du ser nå menighetens versjon.' }))
+  })
+
+  it('to faner: B ser A sin lagring (skisse og ny mal), og B sin neste lagring overskriver den ikke', async () => {
+    let disk: Category[] = [cat(baseDoc(810, 440))]
+    const repo = { loadCats: async () => clone(disk), saveCats: async (c: Category[]) => { disk = clone(c) } }
+    const [busA, busB] = busPair()
+    const A = kit({ repo, bus: busA })
+    const B = kit({ repo, bus: busB })
+    await start(A)
+    await start(B)
+    expect(await openNew(B)).toContain('#810,440')
+    await editAndSave(A, 40, 30)
+    const CB = () => B.c.cat() as Category
+    await vi.waitFor(() => expect(B.c.previewOf(CB(), 'base:main')).toContain('#40,30'), { timeout: 3000 })
+    const o = B.c.newList(CB()).find((x) => x.k === 'base:main')
+    if (!o) throw new Error('base')
+    B.c.pickNew(CB(), o)
+    expect(B.c.s.doc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 40, y: 30 })
+    // B endrer noe annet i kategoriene (nytt navn på grunnoppsettet): A sin versjon står
+    B.c.setCat('sunday', { baseName: 'Søndag' })
+    await vi.waitFor(() => expect(disk[0]?.baseName).toBe('Søndag'))
+    expect(disk[0]?.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 40, y: 30 })
   })
 })

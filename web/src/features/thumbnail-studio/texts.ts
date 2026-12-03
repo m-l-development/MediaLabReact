@@ -271,6 +271,7 @@ export const EN = {
   'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.': 'Couldn\'t remove the background. Try another image or a newer browser.',
   'Klarte ikke å lage sikkerhetskopien.': 'Couldn\'t create the backup.',
   'Klarte ikke å lagre.': 'Couldn\'t save.',
+  'Endringene dine i grunnoppsettet nådde ikke menigheten før noen andre lagret. Du ser nå menighetens versjon.': 'Your changes to the base setup did not reach the church before someone else saved. You now see the church version.',
   'Klarte ikke å lagre. Lagringsplassen kan være full.': 'Couldn\'t save. Storage may be full.',
   'Klarte ikke å lese bildet. Prøv JPG eller PNG.': 'Couldn\'t read the image. Try JPG or PNG.',
   'Klikk for å legge til, eller dra over et lag for å koble det til': 'Click to add, or drag onto a layer to link it',

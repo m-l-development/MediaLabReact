@@ -142,6 +142,17 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       get shared() {
         return shared
       },
+      // andre faner med Thumbnail Studio for samme bruker leser grunnoppsettene på nytt etter en lagring her
+      catsBus: typeof BroadcastChannel === 'undefined' ? undefined : (() => {
+        const ch = new BroadcastChannel('ml-thumbstudio-cats:' + String(userId ?? ''))
+        return {
+          post: () => ch.postMessage('cats'),
+          listen: (fn: () => void) => {
+            ch.onmessage = () => fn()
+            return () => ch.close()
+          },
+        }
+      })(),
       async shareImage(src) {
         const church = shared?.church
         if (!church) throw new Error('church')

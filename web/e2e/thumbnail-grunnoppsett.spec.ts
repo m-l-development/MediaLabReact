@@ -166,3 +166,63 @@ test('grunnoppsettet: skissen under «Start fra» og ny mal følger siste lagred
   expect(sunday?.baseDoc?.layers.filter((l) => l.hidden)).toHaveLength(3)
   expect(errors).toEqual([])
 })
+
+test('grunnoppsettet: to faner, omlasting og navigering rett etter lagring', async ({ page, context }, info) => {
+  test.slow()
+  test.skip(info.project.name === 'mobil', 'samme kode på mobil – flyten testes på PC')
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/app/thumbnail-studio?cat=sunday')
+  await expect(page.getByRole('heading', { level: 1, name: 'Søndagsmøte' })).toBeVisible()
+  await openNew(page)
+  const s0 = await shares(card(page).locator('img'))
+  await closeNew(page)
+
+  // Fane B har «Ny mal» åpen med skissen av det opprinnelige grunnoppsettet
+  const b = await context.newPage()
+  b.on('pageerror', (e) => errors.push(e.message))
+  await b.goto('/app/thumbnail-studio?cat=sunday')
+  await expect(b.getByRole('heading', { level: 1, name: 'Søndagsmøte' })).toBeVisible()
+  await openNew(b)
+  expect(Math.abs((await shares(card(b).locator('img'))).white - s0.white)).toBeLessThan(0.01)
+
+  // Fane A lagrer (navnet skjules) og laster siden på nytt med en gang
+  await page.bringToFront()
+  await page.getByRole('button', { name: 'Rediger grunnoppsett' }).click()
+  await dock(page, 'layers')
+  await page.getByRole('button', { name: 'Skjul laget' }).first().click()
+  await page.getByRole('button', { name: 'Lagre grunnoppsett' }).click()
+  await expect(page.getByText('Grunnoppsettet er lagret. Nye maler starter herfra.')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('[data-ts-view="edit"]')).toBeVisible()
+  await page.getByRole('button', { name: /Søndagsmøte/ }).first().click()
+  await openNew(page)
+  const sa = await shares(card(page).locator('img'))
+  expect(sa.white).toBeLessThan(s0.white * 0.5)
+  await closeNew(page)
+
+  // Fane B: skissen oppdateres uten omlasting, og ny mal starter fra A sin versjon
+  await b.bringToFront()
+  await expect.poll(async () => (await shares(card(b).locator('img'))).white, { timeout: 30_000 }).toBeLessThan(s0.white * 0.5)
+  await card(b).click()
+  await expect(b.locator('[data-ts-view="edit"]')).toBeVisible()
+  await dock(b, 'layers')
+  await expect(b.getByRole('button', { name: 'Vis laget' })).toHaveCount(1)
+  await b.close()
+
+  // Fane A: ny lagring (lysene også) og navigering bort straks etter, så tilbake
+  await page.getByRole('button', { name: 'Rediger grunnoppsett' }).click()
+  await dock(page, 'layers')
+  await page.getByRole('button', { name: /^(Skjul|Vis) laget$/ }).nth(3).click()
+  await page.getByRole('button', { name: /^(Skjul|Vis) laget$/ }).nth(4).click()
+  await page.getByRole('button', { name: 'Lagre grunnoppsett' }).click()
+  await expect(page.getByText('Grunnoppsettet er lagret. Nye maler starter herfra.')).toBeVisible()
+  await page.goto('/app/')
+  await page.goto('/app/thumbnail-studio?cat=sunday')
+  await expect(page.getByRole('heading', { level: 1, name: 'Søndagsmøte' })).toBeVisible()
+  await openNew(page)
+  const sc = await shares(card(page).locator('img'))
+  expect(sc.yellow).toBeLessThan(sa.yellow * 0.3)
+  await shot(page, info, '5-to-faner-og-navigering')
+  expect(errors).toEqual([])
+})
