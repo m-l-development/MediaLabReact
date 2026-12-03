@@ -1,6 +1,7 @@
 import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
 import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import { carryCrop, type Dims } from '../../shared/image/focus'
 import { adaptFormat } from './adapt'
 import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, themeDeco, type Built, type Role } from './layouts'
 import type { EventKey, PageLayout, SlotBase } from './model'
@@ -10,7 +11,7 @@ import { schemeOf, themeBg2, themeById, type Theme } from './themes'
  * Innholdet flyttes mellom layouter (remapLayout) og temaer (applyTheme) uten at noe går tapt:
  * - tekster går til plasser med samme rolle (overskrift → overskrift, brødtekst → brødtekst i rekkefølge), ellers til
  *   en beslektet rolle; tekster uten plass beholdes nederst i det sikre området og meldes;
- * - bilder går til bildeplassene i rekkefølge (bildet og justeringene beholdes, utsnittet nullstilles); bilder uten plass
+ * - bilder går til bildeplassene i rekkefølge (bildet, justeringene, zoom og motivpunkt beholdes); bilder uten plass
  *   beholdes som små bilder nederst og meldes;
  * - lag brukeren har lagt til selv (ikke fra layouten), beholdes og trekkes inn på flaten;
  * - egne endringer (font, farge, størrelse, plassering) sammenlignes med temaets verdier (`base`) og beholdes.
@@ -131,8 +132,14 @@ function clampIn(L: PdLayer, w: number, h: number): PdLayer | null {
   return dx || dy ? { ...L, x: L.x + dx, y: L.y + dy } : null
 }
 
-/** Flytter innholdet til en ferdig bygget side (`built`): tema + layout, eller en annen mal. Rent. */
-export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, built: Built): RemapResult {
+/** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
+export interface RemapOpts { dims?: ((src: string) => Dims | null | undefined) | null }
+
+/**
+ * Flytter innholdet til en ferdig bygget side (`built`): tema + layout, eller en annen mal. Rent.
+ * Bildene beholder zoom og motivpunkt (F-03): utsnittet regnes om til det nye feltets form (carryCrop).
+ */
+export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, built: Built, opt: RemapOpts = {}): RemapResult {
   const info = layoutOf(old, oldLayout)
   const { w, h } = built.doc
   const m = marginOf(built.doc, built.theme)
@@ -226,7 +233,9 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     }
     ii++
     const O = im.L
-    const I: ImageLayer = { ...O, x: N.x, y: N.y, w: N.w, h: N.h, rot: 0, cz: 1, cx: 0, cy: 0, cshape: N.cshape ?? 'rect', radii: N.radii ?? null, poly: null }
+    // tom plass: midtstilt som før; med bilde: samme zoom og motivpunkt i det nye feltet
+    const crop = O.src ? carryCrop(O, { w: N.w, h: N.h }, opt.dims) : { cz: 1, cx: 0, cy: 0 }
+    const I: ImageLayer = { ...O, x: N.x, y: N.y, w: N.w, h: N.h, rot: 0, ...crop, cshape: N.cshape ?? 'rect', radii: N.radii ?? null, poly: null }
     take.set(N.id, I)
     moved.push(O.id)
     slots[O.id] = built.info.slots[N.id] as string
@@ -281,11 +290,11 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
  * Ny layout for en side (samme eller nytt format): siden bygges på nytt fra tema + layout, og innholdet flyttes inn.
  * Tekstene er de samme (ikke skrevet om), bildene beholdes, og det som ikke får plass, beholdes og meldes.
  */
-export function remapLayout(page: { stored: { doc: PdDoc }; layout?: PageLayout | null }, theme: Theme | null, layoutId: string, format: Pick<Format, 'w' | 'h'>): RemapResult {
+export function remapLayout(page: { stored: { doc: PdDoc }; layout?: PageLayout | null }, theme: Theme | null, layoutId: string, format: Pick<Format, 'w' | 'h'>, opt: RemapOpts = {}): RemapResult {
   const L = layoutById(layoutId)
   if (!L) throw new Error('layout')
   const old = page.stored.doc
-  return remapInto(old, layoutOf(old, page.layout), buildPageFull(theme, L, format))
+  return remapInto(old, layoutOf(old, page.layout), buildPageFull(theme, L, format), opt)
 }
 
 /**
