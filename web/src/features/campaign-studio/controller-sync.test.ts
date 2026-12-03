@@ -334,3 +334,14 @@ describe('S-P-07: angre etter redigering i editoren', () => {
     expect(t1.s.cur!.versions.length).toBe(n)
   })
 })
+
+describe('S-P-11: grensen i commit', () => {
+  it('en strukturell endring som ville gitt over 60 sider, avvises; ingen side kuttes', async () => {
+    const { t1, svc, id } = await twoTabs('none', 60)
+    t1.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, { ...c.pages[0]!, id: 'ekstra' }] }))
+    expect(t1.s.cur!.pages).toHaveLength(60)
+    expect(t1.s.toast?.p).toBe('Høyst {n} sider i en kampanje.')
+    await t1.flush()
+    expect((await stored(svc, id)).doc.pages).toHaveLength(60)
+  })
+})

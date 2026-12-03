@@ -73,8 +73,8 @@ test.describe('Photo i to faner (S-P-03)', () => {
     await expect(dlg).toBeVisible()
     await expect(dlg.getByRole('button', { name: 'Lukk' })).toHaveCount(0)
     const st = await photoProjects(p1)
-    expect(st['Uten navn']).toEqual(['Fra fane 1'])
-    expect(st['Uten navn (min versjon)']).toEqual(['Fra fane 2'])
+    expect(st['Instagram 1:1']).toEqual(['Fra fane 1'])
+    expect(st['Instagram 1:1 (min versjon)']).toEqual(['Fra fane 2'])
   })
 
   for (const choice of ['both', 'mine', 'theirs'] as const) {
@@ -83,7 +83,7 @@ test.describe('Photo i to faner (S-P-03)', () => {
       const { p1, p2, dlg } = await conflictTabs(context)
       await dlg.locator(`[data-pd-conflict-pick="${choice}"]`).click()
       await expect(dlg).toHaveCount(0)
-      const want = choice === 'both' ? { 'Uten navn': ['Fra fane 1'], 'Uten navn (min versjon)': ['Fra fane 2'] } : choice === 'mine' ? { 'Uten navn': ['Fra fane 2'] } : { 'Uten navn': ['Fra fane 1'] }
+      const want = choice === 'both' ? { 'Instagram 1:1': ['Fra fane 1'], 'Instagram 1:1 (min versjon)': ['Fra fane 2'] } : choice === 'mine' ? { 'Instagram 1:1': ['Fra fane 2'] } : { 'Instagram 1:1': ['Fra fane 1'] }
       await expect.poll(() => photoProjects(p1)).toEqual(want)
       // editoren i fane 2 viser riktig innhold etterpå
       const shown = await p2.evaluate(`(() => { const c = ${CTL}; return c.s.doc.layers.filter((l) => l.type === 'text').map((l) => l.text) })()`)
@@ -95,7 +95,7 @@ test.describe('Photo i to faner (S-P-03)', () => {
     test.setTimeout(120_000)
     const { p1, p2 } = await conflictTabs(context)
     await p2.close({ runBeforeUnload: true })
-    await expect.poll(() => photoProjects(p1)).toEqual({ 'Uten navn': ['Fra fane 1'], 'Uten navn (min versjon)': ['Fra fane 2'] })
+    await expect.poll(() => photoProjects(p1)).toEqual({ 'Instagram 1:1': ['Fra fane 1'], 'Instagram 1:1 (min versjon)': ['Fra fane 2'] })
   })
 })
 

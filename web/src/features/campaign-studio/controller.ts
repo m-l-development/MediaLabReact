@@ -756,6 +756,12 @@ export class CampaignController {
     if (!cur) return
     const before = this.snap()
     let next = normalizeOrder(fn(cur))
+    // S-P-06/S-P-11: ingen strukturell endring får legge kampanjen over grensen (gjenoppretting av en eldre versjon
+    // unntatt: den skal kunne hentes tilbake som den var)
+    if (label !== 'gjenopprettet versjon' && next.pages.length > MAX_PAGES && next.pages.length > cur.pages.length) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return
+    }
     let t: readonly string[] | 'all' = touched
     if (t !== 'all') {
       const had = new Set(cur.pages.map((p) => p.id))
