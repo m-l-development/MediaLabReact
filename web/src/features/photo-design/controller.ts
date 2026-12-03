@@ -6,6 +6,7 @@ import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
 import { replaceCrop } from '../../shared/image/focus'
+import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, SHAPES, shapeLayer, targetSlot, textLayer, uid,
@@ -188,11 +189,6 @@ const SHAPE_AR: Record<string, number> = { rect: 0.625, rounded: 0.625, arrow: 0
 const DEFAULT_CATS = ['Søndagsmøte', 'Kveldsbibelskole', 'Ungdomsmøte']
 /** «Kveldsbibelskole» er Livets Ord-standard: bare for menigheter som fantes før (churches.legacy_defaults). */
 const defaultCats = (legacy: boolean | undefined) => DEFAULT_CATS.filter((c) => legacy !== false || c !== 'Kveldsbibelskole')
-/** Filnavn uten filtype (samme regel som før): aksenter fjernes (å → a), andre tegn enn a–z/0–9 (også æ, ø, «:») blir «-», små bokstaver. Tomt → «bilde». */
-export function fileSlug(name: string): string {
-  return String(name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
-}
-
 export const PAL = ['#ffffff', '#000000', '#111111', '#e9e7e2', '#f5b82c', '#e4411f', '#c0392b', '#1d2a3a', '#0495c0', '#2a9d8f', '#7b3fe4', '#e84393']
 
 const parse = <T>(s: string | null, d: T): T => {

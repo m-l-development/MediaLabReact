@@ -249,3 +249,62 @@ test('F-03/N-02/N-01: utsnittet følger med ved layoutbytte, formatbytte og bild
   console.info(`[N-01 e2e] filnavn: ${names.join(', ')} (sider: ${c2.pages.map((p) => p.name).join(', ')})`)
   expect(errors).toEqual([])
 })
+
+/** Filnavnene i en ZIP (sentralkatalogen). */
+function zipNames(file: string): string[] {
+  const b = fs.readFileSync(file)
+  const e = b.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+  const n = b.readUInt16LE(e + 10)
+  let o = b.readUInt32LE(e + 16)
+  const out: string[] = []
+  for (let i = 0; i < n; i++) {
+    const nl = b.readUInt16LE(o + 28)
+    out.push(b.subarray(o + 46, o + 46 + nl).toString('utf8'))
+    o += 46 + nl + b.readUInt16LE(o + 30) + b.readUInt16LE(o + 32)
+  }
+  return out
+}
+
+test('N-01 (QA Q-03/Q-04): sider med appens standardnavn får unike og like filnavn i editoren og i kampanje-ZIP-en', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  test.setTimeout(300_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const NAME = 'Like navn'
+  await page.goto('/app/campaign-studio')
+  await page.locator('[data-cs-new]').click()
+  const nd = page.getByRole('dialog', { name: 'Ny kampanje' })
+  await nd.locator('[data-cs-name]').fill(NAME)
+  await gal(nd, 'builtin:klassisk')
+  await nd.locator('[data-cs-count="3"]').click()
+  for (let i = 0; i < 3; i++) await nd.locator(`[data-cs-plan-row="${i}"] [data-cs-row-opt="delt"]`).click()
+  await nd.locator('[data-cs-create-pages]').click()
+  await expect(pages(page)).toHaveCount(3)
+  const c = await stored(page, NAME)
+  const pageNames = c.pages.map((p) => p.name)
+  console.info(`[Q-03 e2e] sidenavn: ${pageNames.join(' | ')}`)
+  expect(new Set(pageNames).size).toBeLessThan(3) // appens egne navn er like (utgangspunktet for Q-03)
+
+  // enkeltfil fra editoren, side for side
+  const editor: string[] = []
+  for (let i = 0; i < 3; i++) {
+    await pages(page).nth(i).locator('[data-cs-edit]').click()
+    await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+    editor.push((await save(page, info, `ed-${i}.png`)).name)
+    await page.locator('[data-cs-pages]').click()
+    await expect(page.locator('[data-cs-view="campaign"]')).toBeVisible()
+  }
+  // kampanjeeksporten (alle sider, PNG) i én ZIP
+  await page.locator('[data-cs-export]').click()
+  const dlg = page.getByRole('dialog', { name: 'Eksporter kampanjen' })
+  await dlg.locator('[data-cs-exp="png"]').click()
+  const dl = page.waitForEvent('download', { timeout: 180_000 })
+  await dlg.locator('[data-cs-exp-run]').click()
+  const z = info.outputPath('kampanje.zip')
+  await (await dl).saveAs(z)
+  const zip = zipNames(z)
+  console.info(`[Q-03/Q-04 e2e] editor: ${editor.join(', ')}; ZIP: ${zip.join(', ')}`)
+  expect(new Set(editor).size).toBe(3)
+  expect(zip).toEqual(editor)
+  expect(errors).toEqual([])
+})

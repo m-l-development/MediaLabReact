@@ -20,6 +20,7 @@ import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
 import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
+import { exportBase } from './export-names'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -403,7 +404,9 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
         await p.open(id)
         p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
         const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
-        if (b) out.push({ name: `${pg.name}.${fmt}`, blob: b })
+        // samme navn som eksport fra editoren (exportBases: unikt i kampanjen; PDF som editorens «-trykk.pdf»)
+        const base = exportBase(c.s.cur?.pages ?? [], id) ?? 'side'
+        if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${fmt}`, blob: b })
       }
       if (!out.length) c.flash('Eksporten feilet.')
       else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
@@ -623,8 +626,8 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 if (r) r(p)
               },
               onHome: () => void leaveEditor(),
-              // N-01: eksport fra editoren heter som siden (Story 1, Story 2 …), ikke som formatet
-              fileBase: (id) => c.page(id)?.name ?? null,
+              // N-01: eksport fra editoren heter som siden (unikt i kampanjen, samme navn som i kampanjeeksporten)
+              fileBase: (id) => exportBase(c.s.cur?.pages ?? [], id),
             }} />
           </div>
         </div>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { listZip } from '../../shared/lib/unzip'
 import { ZipWriter } from '../../shared/lib/zip'
-import { fileSlug, PhotoController, type PDeps } from './controller'
+import { fileSlug } from '../../shared/export/filename'
+import { PhotoController, type PDeps } from './controller'
 import { newDoc } from './engine/model'
 
 /** N-01: eksport fra editoren i Campaign heter som siden, ikke som dokumentet (formatnavnet). */
