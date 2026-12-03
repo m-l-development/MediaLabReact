@@ -33,6 +33,8 @@ import { encode, encodeResult, extOf, type ExportType } from '../../shared/expor
 import { exportQueue } from '../../shared/export/queue'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
 import { tr, type Phrase, type Vars } from './texts'
+import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
+import { pdLossy } from './engine/text-convert'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -960,12 +962,28 @@ export class PhotoController {
     return ts
   }
 
-  /** Fontpopupen: ny stil (lagres uendret). Eldre lag: verdiene som nå ligger i stilen, tas bort fra laget. */
+  /**
+   * Fontpopupen og tekstverktøylinjen: ny stil (samme vei for begge, én tilstand).
+   * - Lag med stil: stilen lagres uendret; `weight`/`italic` på laget følger stilen (N-03).
+   * - Eldre lag (T1): endres bare størrelse, justering, linje-/bokstavavstand, fet eller kursiv, skrives det til lagets
+   *   egne felt (grunnlinjen `bl` og bokstavavstanden følger størrelsen). Laget forblir eldre; `bl`, slitt tekst,
+   *   forløp, skygger, bakgrunnsboks og bue står urørt. Ellers konverteres laget som før (verdiene som nå ligger i
+   *   stilen, tas bort); ville det miste noe (T3), spørres brukeren først (Avbryt = ingen endring).
+   */
   setTextStyle(id: string, ts: TextStyle): void {
+    const L0 = this.s.doc?.layers.find((l) => l.id === id)
+    if (L0?.type === 'text' && !L0.textStyle) {
+      const lp = legacyPatch(L0, this.textStyleOf(L0), ts, { lsPx: true, valign: false })
+      if (lp) {
+        if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
+        return
+      }
+      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+    }
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
-      return { ...clear, textStyle: ts } as Partial<PdLayer>
+      return { ...clear, ...styleWeight(ts), textStyle: ts } as Partial<PdLayer>
     }, 'ts:' + id)
   }
 

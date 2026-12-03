@@ -15,6 +15,7 @@ import { activeFilters, blurScale, drawOverlays, loadGrain, pixelFilter, REF_W }
 import { normalizeStyle } from '../../../components/fontpicker/TextStyle.jsx'
 import type { FontEntry } from '../../../components/fontpicker/FontPicker.jsx'
 import { lastStyled, styledLayers, thumbSpec } from './styled'
+import { fontLoads } from '../../../components/text/legacy-style'
 
 /**
  * Tegning av et dokument på et lerret (samme resultat som dagens app). `s` = skala fra 1920 × 1080,
@@ -840,7 +841,8 @@ export function ensureFonts(doc: Doc): Promise<unknown> {
   // og kornruten til filtrene (F10 Korn, F13 Papir), så eksporten får kornet med
   const texts = doc.layers.filter((l): l is TextLayer => l.type === 'text')
   return Promise.all([
-    loadFonts(texts.map((l) => ({ font: l.font, weight: l.weight, italic: !!l.italic }))),
+    // N-03: lag med fontpopupens stil laster også stilens tykkelse/kursiv (lagets egne felt kan være eldre)
+    loadFonts(texts.flatMap((l) => fontLoads(l))),
     // fonter i en annen bredde (Archivo 78 % …) lastes som egne familier
     ...texts.filter((l) => l.stretch && l.stretch !== 100).map((l) => loadStretch(l.font, l.stretch ?? 100, l.weight, !!l.italic)),
     loadGrain(),

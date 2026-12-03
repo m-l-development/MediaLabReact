@@ -15,6 +15,7 @@ import { PROJECT_SCHEMA, type PdEntry } from './repo'
 import { SuggestDialog } from './SuggestPanel'
 import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
 import { TemplateProfileSwitch } from '../brand/TemplateProfileSwitch'
+import { fontLoads } from '../../components/text/legacy-style'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -49,7 +50,7 @@ const fontsDone = new Set<string>()
 const finalDocs = new Set<string>()
 function fontsLoaded(d: PdDoc): boolean {
   try {
-    return [...d.layers, ...(d.back?.layers ?? [])].every((l) => l.type !== 'text' || fontReady(l.font, l.weight, !!l.italic))
+    return [...d.layers, ...(d.back?.layers ?? [])].every((l) => l.type !== 'text' || fontLoads(l).every((f) => fontReady(f.font, f.weight, f.italic)))
   } catch {
     return false
   }

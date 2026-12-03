@@ -15,6 +15,7 @@ import { StyledLayers } from '../../../components/fontpicker/styled-raster'
 import { styledSpec } from '../../../components/fontpicker/styled-layer'
 import { DEFAULT_PALETTE } from '../../../components/fontpicker/app-fonts'
 import type { FontEntry } from '../../../components/fontpicker/FontPicker.jsx'
+import { fontLoads } from '../../../components/text/legacy-style'
 
 type G = CanvasRenderingContext2D
 
@@ -1006,7 +1007,8 @@ export async function pdStyledReady(d: PdDoc, scale: number, M: Media): Promise<
 export function docFonts(d: PdDoc): Promise<unknown> {
   const texts = [...d.layers, ...(d.back?.layers ?? [])].filter((l): l is TextLayer => l.type === 'text')
   return Promise.all([
-    loadFonts(texts.map((l) => ({ font: l.font, weight: l.weight, italic: !!l.italic }))),
+    // N-03: lag med fontpopupens stil laster også stilens tykkelse/kursiv (lagets egne felt kan være eldre)
+    loadFonts(texts.flatMap((l) => fontLoads(l))),
     ...texts.filter((l) => l.stretch && l.stretch !== 100).map((l) => loadStretch(l.font, l.stretch ?? 100, l.weight, !!l.italic)),
     loadGrain(),
     ...texts.filter((l) => (l.grunge ?? 0) > 0).map((l) => loadGrunge(l.grunge ?? 0)),

@@ -1,6 +1,8 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import AppFontPicker from '../../components/fontpicker/AppFontPicker'
+import { fontEntry } from '../../components/fontpicker/app-fonts'
+import TextQuickBar from '../../components/text/TextQuickBar'
 import TextLiveField from '../../components/text/TextLiveField'
 import { typoOf } from '../../components/text/typo'
 import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -286,10 +288,14 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
               {/* fontpopupen (components/fontpicker): font, verktøylinjen (fet, kursiv, understrek, størrelse, linje- og
                   bokstavavstand), plassering, retning, roter, speilvend, former, ordsky og effekter – samme popup som overalt */}
               <div data-fontpop="">
-                <AppFontPicker font={L.font} stretch={L.stretch} onFont={(p) => c.setTextFont(L.id, p)} onPreview={(f) => c.previewFont(L.id, f)}
+                <AppFontPicker fit font={L.font} stretch={L.stretch} onFont={(p) => c.setTextFont(L.id, p)} onPreview={(f) => c.previewFont(L.id, f)}
                   text={L.text} textStyle={c.textStyleOf(L)} onTextStyleChange={(ts) => c.setTextStyle(L.id, ts)} color={L.color}
                   onColor={(v) => P({ color: v })} backgroundRef={c.designImage()} resolveImage={(r) => c.M.media.get(r)?.url || null}
                   storeImage={(b) => c.storeFillImage(b)} baseSize={L.size} label="Font" />
+                {/* størrelse, fet, kursiv, understrek og gjennomstreking uten popupen – samme stil og samme vei som popupen */}
+                <div style={{ marginTop: 8 }}>
+                  <TextQuickBar style={c.textStyleOf(L)} font={fontEntry(L.font, L.stretch)} baseSize={L.size} onChange={(ts) => c.setTextStyle(L.id, ts)} />
+                </div>
               </div>
               <ColorPick val={L.color} label={tx('Tekstfarge')} cmyk={S.adv} set={(v) => c.setCol(L, 'color', v, 'tcolor')} />
               <Toggle label={tx('Store bokstaver')} on={L.upper} onClick={() => P({ upper: !L.upper })} />

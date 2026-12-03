@@ -15,7 +15,8 @@ import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
-import { legacyClear, thumbTextStyle } from './engine/styled'
+import { legacyClear, thumbLossy, thumbTextStyle } from './engine/styled'
+import { legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import type { Phrase, Vars } from './texts'
@@ -1412,11 +1413,25 @@ export class ThumbController {
     })
   }
 
-  /** Fontpopupen: ny stil for tekstlaget (lagres uendret). Eldre lag får verdiene sine flyttet inn i stilen første gang. */
+  /**
+   * Fontpopupen og tekstverktøylinjen: ny stil for tekstlaget (samme vei for begge, én tilstand).
+   * - Lag med stil: stilen lagres uendret; `weight`/`italic` på laget følger stilen (N-03).
+   * - Eldre lag (T1): endres bare størrelse, plassering, linje-/bokstavavstand, fet eller kursiv, skrives det til lagets
+   *   egne felt – laget forblir eldre, og malens øvrige egenskaper står urørt. Ellers konverteres laget som før; ville
+   *   konverteringen miste noe (T3), spørres brukeren først (Avbryt = ingen endring).
+   */
   setTextStyle(id: string, ts: TextStyle): void {
     const l = this.layer(id)
     if (!l || l.type !== 'text') return
-    this.setL(id, { ...legacyClear(l), textStyle: ts }, 'ts:' + id)
+    if (!l.textStyle) {
+      const lp = legacyPatch(l, thumbTextStyle(l), ts, { lsPx: false, valign: true })
+      if (lp) {
+        if (Object.keys(lp).length) this.setL(id, lp as LayerPatch, 'ts:' + id)
+        return
+      }
+      if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+    }
+    this.setL(id, { ...legacyClear(l), ...styleWeight(ts), textStyle: ts }, 'ts:' + id)
   }
 
   /** Stilen popupen viser for laget (eldre lag: lagets egne verdier). */
@@ -1446,10 +1461,12 @@ export class ThumbController {
     if (!l || l.type !== 'text') return
     const patch: LayerPatch = { ...p }
     if (!l.textStyle) {
-      const w2 = this.weights(p.font)
-      patch.weight = w2.includes(l.weight) ? l.weight : (w2[Math.min(3, w2.length - 1)] ?? 400)
+      // eldre lag tegnes med lagets tykkelse: nærmeste tykkelse fonten har, med samme fet-status (F-17; før: tilfeldig
+      // nr. 4 i listen). Kursiv bare når fonten har ekte kursiv (ingen simulering). Størrelse, avstand, farge osv. urørt.
+      patch.weight = nearestWeight(l.weight, [...this.weights(p.font)])
       if (l.italic && !hasSnitt(p.font, 'i')) patch.italic = false
     }
+    // lag med stil: bare font og bredde endres; fet/kursiv i stilen beholdes og tegnes når fonten har snittet
     this.setL(id, patch)
   }
 

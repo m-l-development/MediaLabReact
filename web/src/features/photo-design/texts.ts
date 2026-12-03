@@ -310,6 +310,7 @@ export const EN = {
   'Drømmeslør': 'Dream veil',
   'Du er frakoblet. Første gang må AI-modellen lastes ned.': 'You\'re offline. The AI model has to be downloaded the first time.',
   'Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?': 'You have unsaved changes. Save them before going back?',
+  'Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text comes from a template and has properties (for example position, worn texture, gradient, shadows or background box) that change or cannot be kept with this change. Continue? You can undo afterwards.',
   'Du har ingen egne forhåndsvalg ennå.': 'You have no custom presets yet.',
   'Dupliser': 'Duplicate',
   'Effekter': 'Effects',
