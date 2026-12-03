@@ -200,8 +200,21 @@ describe('Photo Design – malfarger (tre farger og roller)', () => {
     expect(c2.schemeFor('bold')?.k).toBe('wbl')
   })
 
-  it('eldre lagret palett («photodesign.palette») blir til fellesfarger', () => {
-    const m = new Map<string, string>([['photodesign.palette', 'wg']])
+  it('2026-12: et lagret fellesfargevalg nullstilles én gang – malenes originale design er standard', () => {
+    const m = new Map<string, string>([['photodesign.scheme', JSON.stringify({ k: 'custom', c: ['#111111', '#ffffff', '#888888'], r: [0, 1, 2] })], ['photodesign.tplschemes', JSON.stringify({ photo: null })]])
+    const storage = { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v), remove: (k: string) => void m.delete(k) }
+    const c = new PhotoController({ storage, t: (p: string) => p } as unknown as PDeps)
+    expect(c.s.scheme).toBe(null)
+    expect(m.get('photodesign.scheme')).toBe('null')
+    // egne farger per mal røres ikke
+    expect(m.get('photodesign.tplschemes')).toBe(JSON.stringify({ photo: null }))
+    // et nytt valg etterpå beholdes
+    c.setScheme({ k: 'custom', c: ['#123456', '#ffffff', '#ff8800'], r: [0, 1, 2] })
+    expect(new PhotoController({ storage, t: (p: string) => p } as unknown as PDeps).s.scheme?.c).toEqual(['#123456', '#ffffff', '#ff8800'])
+  })
+
+  it('eldre lagret palett («photodesign.palette») blir til fellesfarger (etter nullstillingen)', () => {
+    const m = new Map<string, string>([['photodesign.palette', 'wg'], ['photodesign.scheme.original-2026-12', '1']])
     const storage = { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v), remove: (k: string) => void m.delete(k) }
     expect(new PhotoController({ storage, t: (p: string) => p } as unknown as PDeps).s.scheme?.k).toBe('wg')
   })

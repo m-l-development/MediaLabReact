@@ -195,8 +195,18 @@ const parse = <T>(s: string | null, d: T): T => {
   }
 }
 
+const SCHEME_RESET = 'photodesign.scheme.original-2026-12'
+
 /** Lagrede malfarger (eldre «photodesign.palette» = en ferdig kombinasjon). */
 function loadScheme(st: PDeps['storage']): Scheme | null {
+  // 2026-12: malenes originale design er standard. Et fellesfargevalg som er lagret fra før (f.eks. «Menighetens
+  // profil» eller et mørkt tema) farget om alle malene; det nullstilles én gang. Egne farger per mal og prosjektene
+  // røres ikke, og du kan velge farger igjen.
+  if (!st.get(SCHEME_RESET)) {
+    st.set(SCHEME_RESET, '1')
+    if (st.get('photodesign.scheme') != null || st.get('photodesign.palette') != null) st.set('photodesign.scheme', 'null')
+    return null
+  }
   const v = parse<unknown>(st.get('photodesign.scheme'), undefined)
   if (v !== undefined) return validScheme(v) ? v : null
   const old = st.get('photodesign.palette')

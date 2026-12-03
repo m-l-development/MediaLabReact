@@ -20,6 +20,7 @@ import { SuggestDialog } from './SuggestPanel'
 import { useServices } from '../../app/services'
 import { brandLogoId, brandTextFont } from '../../domain/brand'
 import { useBrandProfile } from '../brand/useBrandProfile'
+import { useTemplateProfile } from '../brand/useTemplateProfile'
 import { PAL, type Interaction, type PhotoController, type PState, type Pt } from './controller'
 import { isEdited } from './engine/batch'
 import { BLEED, dims, LOOKS, SHAPES, type PdDoc, type PdLayer } from './engine/model'
@@ -404,6 +405,8 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
   const { files } = useServices()
   const { profile } = useBrandProfile()
   const brandLogo = brandLogoId(profile)
+  // fonten nye tekster får fra profilen: bare når malprofilen er på (logoen settes inn bare når du ber om det)
+  const tplProfile = useTemplateProfile().profile
   const insertBrandLogo = async () => {
     if (!brandLogo) return
     const b = await files.blob(brandLogo).catch(() => null)
@@ -429,7 +432,7 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
       <span className={s.eyebrowSm}>{tx('Legg til')}</span>
       {group('Innhold', [
         ['Bilde', () => pickFile(), 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5h.01', undefined, 'Velg et bilde fra enheten'],
-        ['Tekst', () => c.addText({ font: brandTextFont(profile) }), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
+        ['Tekst', () => c.addText({ font: brandTextFont(tplProfile) }), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
         ['QR-kode', () => c.addQr(), 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z', undefined, 'QR-kode til en nettside, e-post, telefon, SMS eller tekst'],
         ['Logo', () => c.ui({ logoOpen: !S.logoOpen }), 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z', S.logoOpen, 'Velg menighetens logo'],
       ])}

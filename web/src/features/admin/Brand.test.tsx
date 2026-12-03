@@ -23,7 +23,7 @@ describe('Merkevareprofil i Admin', () => {
     fireEvent.click(save)
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('church_settings_save', {
       p_church: 'c1', p_scope: 'brand:profile', p_version: 0,
-      p_data: expect.objectContaining({ v: 1, logo: null, guide: 'Varm og enkel tone.', fonts: { heading: 'Inter', body: null }, colors: expect.objectContaining({ primary: '#123456' }) }),
+      p_data: expect.objectContaining({ v: 1, logo: null, templates: false, guide: 'Varm og enkel tone.', fonts: { heading: 'Inter', body: null }, colors: expect.objectContaining({ primary: '#123456' }) }),
     }))
   })
 
@@ -34,5 +34,19 @@ describe('Merkevareprofil i Admin', () => {
     expect((document.querySelector('[data-ch-brand-guide]') as HTMLTextAreaElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: /Lagre profilen|Opprett profilen/ })).toBe(null)
     expect(screen.getByRole('link', { name: 'Merkevareprofil' })).toBeTruthy()
+    // malprofilen (sentral): vises som av, og kan ikke endres av et vanlig medlem
+    expect(document.querySelector('[data-ch-brand-templates]')?.getAttribute('data-ch-brand-templates')).toBe('off')
+    expect((document.querySelector('[data-ch-brand-templates-on]') as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('Admin: malprofilen er AV som standard og kan slås PÅ for hele menigheten (lagres i profilen)', async () => {
+    const prof = { v: 1, logo: null, colors: { primary: '#aa0000', secondary: '#00aa00', accent: '#0000aa', dark: '#000000', light: '#ffffff' }, fonts: { heading: null, body: null }, guide: '' }
+    const { data } = setupAdmin(ADM, { hash: '#/menigheter/c1/merkevare', sections, rpc: (fn) => (fn === 'church_settings_get' ? { data: prof, version: 3, can_admin: true, can_edit: true } : fn === 'church_settings_save' ? { version: 4 } : undefined) })
+    await screen.findByRole('button', { name: 'Lagre profilen' })
+    expect(document.querySelector('[data-ch-brand-templates]')?.getAttribute('data-ch-brand-templates')).toBe('off')
+    fireEvent.click(screen.getByLabelText('På – bruk menighetens designprofil der det er relevant'))
+    await waitFor(() => expect(document.querySelector('[data-ch-brand-templates]')?.getAttribute('data-ch-brand-templates')).toBe('on'))
+    fireEvent.click(screen.getByRole('button', { name: 'Lagre profilen' }))
+    await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('church_settings_save', expect.objectContaining({ p_scope: 'brand:profile', p_version: 3, p_data: expect.objectContaining({ templates: true }) })))
   })
 })

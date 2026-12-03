@@ -10,6 +10,8 @@ export interface BrandProfileState {
   churchId: string | null
   /** Profilen, eller null når menigheten ikke har en (eller den ikke kan hentes). */
   profile: BrandProfile | null
+  /** Admin eller Designer i menigheten (kan endre profilen og malprofilen sentralt). */
+  canEdit: boolean
   loading: boolean
   service: BrandService
   reload: () => Promise<BrandProfile | null>
@@ -30,5 +32,5 @@ export function useBrandProfile(churchId?: string | null): BrandProfileState {
     if (id) void brandCache.load(service, id)
   }, [service, id])
   const reload = useCallback(() => (id ? brandCache.load(service, id, true) : Promise.resolve(null)), [service, id])
-  return { churchId: id, profile: entry?.profile ?? null, loading: !!id && !entry, service, reload }
+  return { churchId: id, profile: entry?.profile ?? null, canEdit: !!entry?.canEdit, loading: !!id && !entry, service, reload }
 }

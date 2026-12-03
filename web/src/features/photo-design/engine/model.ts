@@ -105,7 +105,7 @@ interface Base {
 
 /** Fargefeltene et lag kan ha. */
 /** Malens opprinnelige farger på laget: tekst/flate/strek, markering bak tekst, toning på bilder og fargen i hver skygge. */
-export interface TplColors { color?: string; fill?: string; fill2?: string | null; strokeC?: string; barColor?: string; tint?: string | null; sh?: string[] }
+export interface TplColors { color?: string; fill?: string; fill2?: string | null; strokeC?: string; barColor?: string; tint?: string | null; sh?: string[]; /** Fargestoppene i gradientene (`paint`), i rekkefølge. */ pst?: string[] }
 
 /** Malfarger: tre farger og hvilken som er bakgrunn, tekst og støttefarge (indekser i c). k = ferdig kombinasjon eller «custom». */
 export interface Scheme { k: string; c: [string, string, string]; r: [number, number, number] }

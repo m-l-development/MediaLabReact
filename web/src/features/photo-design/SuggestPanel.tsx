@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { brandTrio, type BrandProfile } from '../../domain/brand'
+import type { BrandProfile } from '../../domain/brand'
+import { brandScheme as brandSchemeOf } from './engine/palette'
 import { useLang } from '../../shared/i18n/i18n'
 import { churchYear } from '../../shared/suggest/church-year'
 import { suggest, type ReasonKey, type Scored } from '../../shared/suggest/rank'
 import { KINDS, loadPhotoCatalog, OCCASIONS, STYLES, type CatalogEntry, type Kind, type Occasion, type Style } from '../../shared/suggest/tags'
 import { useTx, type Phrase, type Tx } from '../../shared/suggest/texts'
 import pick from '../../shared/templates/TemplatePicker.module.css'
-import { useBrandProfile } from '../brand/useBrandProfile'
+import { useTemplateProfile } from '../brand/useTemplateProfile'
 import { FORMATS, type PdDoc, type Scheme } from './engine/model'
 import { docFonts, render } from './engine/render'
 import { brandFonts, fontsOf, libTags, suggestionDoc, tplScheme, type FontPair } from './engine/suggest'
@@ -47,7 +48,8 @@ const WHY_L: Partial<Record<ReasonKey, Phrase>> = {
 }
 
 /** Profilens farger som Photos fargevalg (samme som «Menighetens profil» i fargevelgeren). */
-const brandScheme = (p: BrandProfile): Scheme => ({ k: 'custom', c: brandTrio(p), r: [0, 1, 2] })
+// skånsomt (palette.ts): malens bakgrunn og nøytrale farger beholdes, de mettede fargene får profilens farger
+const brandScheme = (p: BrandProfile): Scheme => brandSchemeOf(p.colors)
 
 function Preview({ doc, label }: { doc: PdDoc; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -117,7 +119,8 @@ export function SuggestPanel({ mode, format = null, onUse, onColors, onFonts, da
   const [fmt, setFmt] = useState<string>(startFmt)
   const [style, setStyle] = useState<Style | null>(null)
   const [brandOn, setBrandOn] = useState(true)
-  const { profile } = useBrandProfile()
+  // malprofilen (av som standard): forslagene får menighetens farger og fonter bare når den er på
+  const { profile } = useTemplateProfile()
   const [data, setData] = useState<{ lib: LibPhoto[]; cat: CatalogEntry[] } | null>(null)
   useEffect(() => {
     let live = true

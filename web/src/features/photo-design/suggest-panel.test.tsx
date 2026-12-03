@@ -46,15 +46,24 @@ describe('Photo Design: designforslag', () => {
     expect(document.querySelector('[data-suggest-brand]')).toBe(null)
   }, 30000)
 
-  it('med profil: vises i profilens farger og fonter (på som standard), og kan slås av', async () => {
+  it('med profil, men malprofil AV (standard): forslagene vises i malenes egne farger, uten profilvalg', async () => {
     const prof = { ...defaultBrand(), colors: { primary: '#102030', secondary: '#00aa00', accent: '#ffcc00', dark: '#000000', light: '#fafafa' } }
+    const p = setup({ data: prof, version: 1 }, { mode: 'new' })
+    const use = await screen.findAllByRole('button', { name: 'Bruk forslaget' }, { timeout: 20000 })
+    expect(document.querySelector('[data-suggest-brand]')).toBe(null)
+    fireEvent.click(use[0] as HTMLElement)
+    expect(p.onUse.mock.calls[0]?.[0].scheme ?? null).toBe(null)
+  }, 30000)
+
+  it('med profil og malprofil PÅ: vises i profilens farger og fonter, og kan slås av', async () => {
+    const prof = { ...defaultBrand(), colors: { primary: '#102030', secondary: '#00aa00', accent: '#ffcc00', dark: '#000000', light: '#fafafa' }, templates: true }
     const p = setup({ data: prof, version: 1 }, { mode: 'new' })
     const box = await screen.findByRole('checkbox', { name: 'Vis i menighetens farger' }, { timeout: 20000 })
     expect((box as HTMLInputElement).checked).toBe(true)
     const use = await screen.findAllByRole('button', { name: 'Bruk forslaget' }, { timeout: 20000 })
     expect(screen.queryByRole('button', { name: 'Bare farger' })).toBe(null)
     fireEvent.click(use[0] as HTMLElement)
-    expect(p.onUse.mock.calls[0]?.[0].scheme).toEqual({ k: 'custom', c: ['#102030', '#fafafa', '#ffcc00'], r: [0, 1, 2] })
+    expect(p.onUse.mock.calls[0]?.[0].scheme).toEqual({ k: 'brand', c: ['#102030', '#00aa00', '#ffcc00'], r: [0, 1, 2] })
     fireEvent.click(box)
     fireEvent.click((await screen.findAllByRole('button', { name: 'Bruk forslaget' }))[0] as HTMLElement)
     expect(p.onUse.mock.calls[1]?.[0].scheme ?? null).toBe(null)

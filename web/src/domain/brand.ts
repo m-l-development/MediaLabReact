@@ -18,6 +18,12 @@ export interface BrandProfile {
   colors: Record<BrandColorKey, string>
   fonts: { heading: string | null; body: string | null }
   guide: string
+  /**
+   * Malprofil (sentral, for hele menigheten): om profilen skal brukes på malene (fargevalget «Menighetens profil»,
+   * designforslag, font på nye tekster). false = av: malene beholder sitt originale design (standard). Bare Admin og
+   * Designer kan endre den (samme lagring som resten av profilen). Mangler i eldre profiler = av.
+   */
+  templates: boolean
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -29,6 +35,7 @@ export const DEFAULT_BRAND: BrandProfile = {
   colors: { primary: '#1d4ed8', secondary: '#0f766e', accent: '#f59e0b', dark: '#111827', light: '#f9fafb' },
   fonts: { heading: null, body: null },
   guide: '',
+  templates: false,
 }
 
 export const defaultBrand = (): BrandProfile => ({ ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors }, fonts: { ...DEFAULT_BRAND.fonts } })
@@ -47,6 +54,7 @@ export function brandErrors(v: unknown): string[] {
   if (!f || typeof f !== 'object') out.push('fonts')
   else for (const k of ['heading', 'body'] as const) if (f[k] !== null && !(typeof f[k] === 'string' && fontByName(f[k]))) out.push('fonts.' + k)
   if (typeof p.guide !== 'string' || p.guide.length > BRAND_GUIDE_MAX) out.push('guide')
+  if ('templates' in p && typeof p.templates !== 'boolean') out.push('templates')
   return out
 }
 
@@ -70,6 +78,7 @@ export function parseBrand(v: unknown): BrandProfile | null {
     colors: Object.fromEntries(BRAND_COLOR_KEYS.map((k) => [k, typeof c[k] === 'string' && HEX.test(c[k]) ? c[k].toLowerCase() : d.colors[k]])) as BrandProfile['colors'],
     fonts: { heading: font(f.heading), body: font(f.body) },
     guide: typeof p.guide === 'string' ? p.guide.slice(0, BRAND_GUIDE_MAX) : '',
+    templates: p.templates === true,
   }
 }
 

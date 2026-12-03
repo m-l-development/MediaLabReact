@@ -165,6 +165,16 @@ export function BrandCard({ church }: { church: Church }) {
           <span className="ch-muted">{draft.guide.length} / {BRAND_GUIDE_MAX}</span>
         </Field>
 
+        {/* egen fieldset (ikke Field/label): radioknapper i en ytre <label> ville alltid velge den første */}
+        <fieldset className="ch-field" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend style={{ padding: 0 }}><span>{t('Malprofil')}</span></legend>
+          <div role="radiogroup" aria-label={t('Malprofil')} data-ch-brand-templates={draft.templates ? 'on' : 'off'} style={{ display: 'grid', gap: 6 }}>
+            <label className="ch-row" style={{ gap: 8 }}><input type="radio" name="ch-brand-templates" checked={!draft.templates} disabled={!canEdit} onChange={() => set({ templates: false })} data-ch-brand-templates-off="" />{t('Av – bruk malenes originale design (standard)')}</label>
+            <label className="ch-row" style={{ gap: 8 }}><input type="radio" name="ch-brand-templates" checked={draft.templates} disabled={!canEdit} onChange={() => set({ templates: true })} data-ch-brand-templates-on="" />{t('På – bruk menighetens designprofil der det er relevant')}</label>
+          </div>
+          <span className="ch-muted">{t('Gjelder hele menigheten: fargevalget «Menighetens profil», designforslag og font på nye tekster. Malene endres aldri automatisk, og hver bruker kan slå profilen av for seg selv. Bare Admin og Designer kan endre denne innstillingen.')}</span>
+        </fieldset>
+
         {row.at && <p className="ch-muted">{t('Sist endret')} {fmt(row.at)}{row.by ? ' · ' + row.by : ''}</p>}
         {err && <p className="ch-note warn" role="alert">{err}</p>}
         {canEdit && (

@@ -13,6 +13,8 @@ import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { PROJECT_SCHEMA, type PdEntry } from './repo'
 import { SuggestDialog } from './SuggestPanel'
+import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
+import { TemplateProfileSwitch } from '../brand/TemplateProfileSwitch'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -276,7 +278,12 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
       {sugOpen && <SuggestDialog mode="new" format={{ w, h }} onClose={() => setSugOpen(false)} onUse={(d) => { setSugOpen(false); c.createSuggested(d) }} />}
       {libOpen && (
         <TemplatePicker title={tx('Ny mal')} lead={tx('Velg hvordan den nye malen skal starte.')} onClose={() => setLibOpen(false)}
-          head={<ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />}
+          head={<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {/* malenes originale design er standard; ett klikk tar bort et fargevalg */}
+            <OriginalDesignButton on={S.scheme == null} onClick={() => c.setScheme(null)} />
+            <ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />
+            <TemplateProfileSwitch />
+          </div>}
           startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl"
           start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> }]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger. Fargene øverst gjelder alle malene; en mal du har gitt egne farger i editoren, beholder dem.')} cancelLabel={tx('Avbryt')}

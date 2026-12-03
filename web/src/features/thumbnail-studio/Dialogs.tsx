@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { ThemePicker } from '../../shared/templates/ThemePicker'
+import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ToolId } from '../../domain/tool'
@@ -51,7 +52,11 @@ export function NewDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }
   return (
     <TemplatePicker title={title} onClose={() => c.closeNew()}
       lead={tx(S.newMode === 'apply' ? 'Velg et nytt oppsett. Personbilde, navn, tema og egne bilder blir med over. Du kan angre etterpå.' : 'Velg hvordan den nye malen skal starte.')}
-      head={<ThemePicker value={c.theme()} onChange={(v) => c.setTheme(v)} std={COMBOS[0]?.sw as [string, string, string]} />}
+      head={<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        {/* malenes originale design er standard; ett klikk tar bort et fargevalg */}
+        <OriginalDesignButton on={!c.theme() || c.theme()?.k === 'default'} onClick={() => c.setTheme(null)} />
+        <ThemePicker value={c.theme()} onChange={(v) => c.setTheme(v)} std={COMBOS[0]?.sw as [string, string, string]} />
+      </div>}
       // «Ny mal»: kategoriens grunnoppsett og blank (egne maler står på kategorisiden)
       startLabel={tx('Start fra')}
       start={c.newList(cat).map((o) => {

@@ -1,10 +1,9 @@
 'use no memo'
 import { useEffect, useRef, useState } from 'react'
-import { assignRole, liveScheme, lowContrast, ORDERS, paletteOf, ROLES, rolesOf, schemeOfTheme, STARTER, themeOf, type Role } from './engine/palette'
+import { assignRole, BRAND_K, brandScheme, liveScheme, lowContrast, ORDERS, paletteOf, ROLES, rolesOf, schemeOfTheme, STARTER, themeOf, type Role } from './engine/palette'
 import type { Scheme } from './engine/model'
 import { ThemePicker } from '../../shared/templates/ThemePicker'
-import { brandTrio } from '../../domain/brand'
-import { useBrandProfile } from '../brand/useBrandProfile'
+import { useTemplateProfile } from '../brand/useTemplateProfile'
 import type { Phrase, Tx } from './texts'
 import s from './PhotoDesign.module.css'
 
@@ -119,10 +118,11 @@ export function ColorBar({ value, onChange, tx, scope }: { value: Scheme | null;
   const cur = value ?? null
   const edit = cur ?? STARTER
   // «Menighetens profil» (L3): fargene fra merkevareprofilen som et vanlig fargevalg (egne farger). Vises bare når
-  // menigheten har en profil, og brukes bare når du velger den.
-  const { profile } = useBrandProfile()
-  const brand: Scheme | null = profile ? { k: 'custom', c: brandTrio(profile), r: [0, 1, 2] } : null
-  const brandOn = !!brand && cur?.k === 'custom' && ROLES.every((r) => rolesOf(cur)[r] === rolesOf(brand)[r])
+  // malprofilen er på (sentralt eller for deg – av som standard), og brukes bare når du velger den.
+  const { profile } = useTemplateProfile()
+  // skånsomt: malens bakgrunn og nøytrale farger beholdes, bare de mettede fargene får profilens farger (palette.ts)
+  const brand: Scheme | null = profile ? brandScheme(profile.colors) : null
+  const brandOn = !!brand && cur?.k === BRAND_K && brand.c.every((x, i) => cur.c[i] === x)
   const withColor = (i: number, v: string): Scheme => {
     const c = [...edit.c] as Scheme['c']
     c[i] = v

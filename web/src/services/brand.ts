@@ -56,7 +56,7 @@ export function createBrandService(settings: ChurchSettingsService): BrandServic
  * Felles hurtigbuffer per menighet, så flere verktøy og komponenter (fargevalget på startsiden og i editoren) deler
  * én henting. Oppdateres når profilen lagres her; hentes ellers på nytt etter et minutt.
  */
-type Entry = { profile: BrandProfile | null; at: number }
+type Entry = { profile: BrandProfile | null; at: number; /** Admin eller Designer (kan endre profilen og malprofilen sentralt). */ canEdit: boolean }
 const entries = new Map<string, Entry>()
 const pending = new Map<string, Promise<BrandProfile | null>>()
 const subs = new Set<() => void>()
@@ -65,8 +65,8 @@ const emit = () => { for (const f of subs) f() }
 export const brandCache = {
   TTL: 60_000,
   peek: (churchId: string): Entry | undefined => entries.get(churchId),
-  put(churchId: string, profile: BrandProfile | null): void {
-    entries.set(churchId, { profile, at: Date.now() })
+  put(churchId: string, profile: BrandProfile | null, canEdit?: boolean): void {
+    entries.set(churchId, { profile, at: Date.now(), canEdit: canEdit ?? entries.get(churchId)?.canEdit ?? false })
     emit()
   },
   load(svc: BrandService, churchId: string, force = false): Promise<BrandProfile | null> {
@@ -75,7 +75,7 @@ export const brandCache = {
     const p0 = pending.get(churchId)
     if (p0) return p0
     const p = svc.get(churchId).then(
-      (r) => { brandCache.put(churchId, r.profile); return r.profile },
+      (r) => { brandCache.put(churchId, r.profile, r.canEdit); return r.profile },
       () => { brandCache.put(churchId, e?.profile ?? null); return e?.profile ?? null },
     ).finally(() => pending.delete(churchId))
     pending.set(churchId, p)
