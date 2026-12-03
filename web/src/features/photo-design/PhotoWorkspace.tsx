@@ -123,7 +123,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         async upload(blob, name) {
           const ch = activeChurch(me())?.id
           if (!ch) throw new Error('church')
-          const f = await files.upload(await fitUpload(blob, name), { churchId: ch, folder: 'bilder' })
+          const f = await files.upload(await fitUpload(blob, name, { keepAlpha: true }), { churchId: ch, folder: 'bilder' })
           return 'ch:' + f.id
         },
         blob: (ref) => (ref.startsWith('ch:') ? files.blob(ref.slice(3)) : Promise.resolve(null)),

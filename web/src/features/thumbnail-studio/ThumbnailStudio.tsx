@@ -146,7 +146,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         const church = shared?.church
         if (!church) throw new Error('church')
         const blob = await assets.open(M_ID(src))
-        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`), { churchId: church.id, folder: 'bilder' })
+        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`, { keepAlpha: true }), { churchId: church.id, folder: 'bilder' })
         return `ch:${f.id}`
       },
       // send mal til et medlem (TB-09177E): samme menighet som grunnoppsettene
