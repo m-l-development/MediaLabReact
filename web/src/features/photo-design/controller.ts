@@ -1171,7 +1171,7 @@ export class PhotoController {
     const rx = ox * Math.cos(a) - oy * Math.sin(a)
     const ry = ox * Math.sin(a) + oy * Math.cos(a)
     this.M.masks.delete(L.id)
-    this.patchL(L.id, { src, mask: null, w: bw * s, h: bh * s, x: L.x + rx, y: L.y + ry, cz: 1, cx: 0, cy: 0 })
+    this.patchL(L.id, { src, mask: null, w: bw * s, h: bh * s, x: L.x + rx, y: L.y + ry, cz: 1, cx: 0, cy: 0, focus: null, srcW: bw, srcH: bh })
     this.flash('Tomme kanter er fjernet.')
   }
 
@@ -1180,7 +1180,7 @@ export class PhotoController {
     const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
     if (!L || L.type !== 'image' || !E) return
     const k = Math.max(L.w, L.h) / Math.max(E.w, E.h)
-    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0 })
+    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0, focus: null, srcW: E.w, srcH: E.h })
   }
 
   /**
@@ -1243,7 +1243,7 @@ export class PhotoController {
       return
     }
     const s = Math.min((doc.w * 0.8) / E.w, (doc.h * 0.8) / E.h, 1e9)
-    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s }))
+    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s, srcW: E.w, srcH: E.h }))
   }
 
   /** Et bilde som deles inn når ingen prosjekt er åpent: lag et tomt prosjekt først. */
@@ -2390,14 +2390,15 @@ export class PhotoController {
     const P = this.s.pano
     if (!P) return
     const src = await this.d.putImage(blob, 'Panorama')
-    this.M.media.set(src, await loadImg(blob))
+    const PE = await loadImg(blob)
+    this.M.media.set(src, PE)
     if (!this.s.doc) {
       // nytt prosjekt: lerretet får panoramaets størrelse (lengste side høyst 12 000 px), bildet fyller det
       const k = Math.min(1, 12000 / Math.max(size.w, size.h))
       const W = Math.max(1, Math.round(size.w * k)), H = Math.max(1, Math.round(size.h * k))
       const d = tplDoc(W, H, 'blank', this.schemeFor('blank'), this.now())
       d.name = this.d.t('Panorama')
-      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe })]
+      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe, srcW: PE.w, srcH: PE.h })]
       this.set({ pano: null })
       this.openDoc(d, null, true)
       return
@@ -2407,11 +2408,11 @@ export class PhotoController {
       if (L.type === 'image' && L.src && L.src !== src) dropCaches(this.M.media.get(L.src))
       // samme høyde i laget; bredden følger det nye forholdet
       const h = L.type === 'image' ? L.h : 600
-      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0 })
+      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0, focus: null, srcW: PE.w, srcH: PE.h })
     } else {
       const doc = this.s.doc
       const sc = Math.min((doc.w * 0.9) / size.w, (doc.h * 0.9) / size.h)
-      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe }))
+      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe, srcW: PE.w, srcH: PE.h }))
     }
     this.set({ pano: null })
     this.flash('Panoramaet er lagt inn.')
