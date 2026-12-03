@@ -217,6 +217,30 @@ const ADV_KEY = 'thumbstudio.advanced'
 const LAYOUT_KEY = 'thumbstudio.layout'
 const CUSTOM_KEY = 'thumbstudio.layoutCustom'
 const CLIP_KEY = 'thumbstudio.clip'
+/**
+ * Grunnoppsett som er lagret lokalt, men ennå ikke bekreftet lagret hos menigheten: `{ church, v }` der `v` er
+ * menighetsversjonen endringen bygde på. Ved oppstart beholdes da den lokale (nyere) versjonen i stedet for å bli
+ * overskrevet av menighetens eldre kopi.
+ */
+const UNSYNCED_KEY = 'thumbstudio.catsUnsynced'
+
+/** Innholdsavtrykk av et lagret dokument (huskes per objekt; lagrede grunnoppsett byttes ut, de endres ikke på stedet). */
+const sigs = new WeakMap<object, string>()
+export function docSig(d: Doc): string {
+  let v = sigs.get(d)
+  if (v) return v
+  const s = JSON.stringify(d)
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i)
+    a = Math.imul(a ^ ch, 0x01000193)
+    b = Math.imul(b ^ ch, 0x5bd1e995) ^ (b >>> 13)
+  }
+  v = (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36)
+  sigs.set(d, v)
+  return v
+}
 export const PANELS: readonly PanelKey[] = ['add', 'layers', 'canvas', 'props']
 export const PRESETS: Record<string, ColumnLayout> = {
   std: { cols: [['add', 'layers'], ['canvas'], ['props']], tabs: [false, false, false] },
@@ -382,6 +406,9 @@ export class ThumbController {
     this.offImg?.()
     this.offStyled?.()
     this.stopShared?.()
+    // en lagret endring som ventet på å bli sendt til menigheten, sendes nå – før ble den forkastet, og neste åpning
+    // hentet menighetens eldre grunnoppsett tilbake (og la det over det lokale)
+    if (this.syncQueued) void this.syncShared()
   }
 
   // ---------- oppstart ----------
@@ -468,10 +495,19 @@ export class ThumbController {
     try {
       const data = await sh.load()
       if (!this.alive) return
-      if (data) this.applyShared(data, true)
+      // En lokal lagring som ikke rakk fram til menigheten (verktøyet lukket, siden lastet på nytt, nettfeil), og
+      // menighetens versjon er den samme som endringen bygde på: den lokale versjonen er den nyeste og sendes på nytt.
+      // Har noen andre lagret i mellomtiden, gjelder menighetens versjon som før.
+      const mark = this.unsynced()
+      const mine = !!mark && mark.church === (sh.church?.id ?? '') && mark.v === sh.version
+      if (!mine) {
+        if (mark) this.setUnsynced(null)
+        if (data) this.applyShared(data, true)
+      }
       this.sharedAt = this.now()
       this.set({ sharedReady: true, sharedExists: !!data })
       this.stopShared = sh.watch()
+      if (mine) void this.syncShared()
     } catch {
       this.flash('Menighetens grunnoppsett kunne ikke hentes. Du ser ditt eget oppsett på denne enheten.')
     }
@@ -490,6 +526,8 @@ export class ThumbController {
       for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
     }
     this.set({ cats })
+    // «Ny mal» står åpen: grunnoppsett som er endret, får ny skisse straks (nøkkelen følger innholdet)
+    if (this.s.newOpen) void this.genReady(this.shown)
     void this.d.repo.saveCats(cats).catch(() => undefined)
     if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
   }
@@ -726,77 +764,109 @@ export class ThumbController {
     }
   }
 
+  /**
+   * Lokale bilder (m:, db:) i grunnoppsettene lastes opp til menighetens filer én gang (refMap), og referansene byttes
+   * ut i de GJELDENDE kategoriene etter opplastingen. Før ble resultatet bygd på kategoriene fra da opplastingen startet,
+   * så et grunnoppsett brukeren lagret mens bildene ble lastet opp, ble overskrevet av den eldre versjonen.
+   */
   private async uploadLocalRefs(cats: Category[]): Promise<Category[]> {
-    let changed = false
-    const conv = async (v: string): Promise<string> => {
-      if (!v.startsWith('m:') && !v.startsWith('db:')) return v
-      const have = this.refMap.get(v)
-      if (have) return have
-      const ref = await this.d.shareImage(v)
-      this.refMap.set(v, ref)
-      await this.d.images.load(ref)
-      return ref
+    const local = (v: string | null | undefined): v is string => !!v && (v.startsWith('m:') || v.startsWith('db:'))
+    const refsOf = (doc: Doc | null | undefined): string[] => {
+      if (!doc) return []
+      const out: string[] = []
+      for (const l of doc.layers) {
+        if (l.type === 'image' && local(l.src)) out.push(l.src)
+        if (l.type === 'text' && local(l.fillSrc)) out.push(l.fillSrc)
+      }
+      if (local(doc.bg.src)) out.push(doc.bg.src)
+      return out
     }
-    const convDoc = async (doc: Doc | null | undefined): Promise<Doc | null> => {
+    for (const c of cats) {
+      for (const v of [...refsOf(c.baseDoc), ...(c.layouts ?? []).flatMap((l) => refsOf(l.doc))]) {
+        if (this.refMap.has(v)) continue
+        const ref = await this.d.shareImage(v)
+        this.refMap.set(v, ref)
+        await this.d.images.load(ref)
+      }
+    }
+    // referansene settes inn i kategoriene slik de er NÅ (et dokument uten noe å bytte beholdes uendret)
+    let changed = false
+    const has = (v: string | null | undefined): v is string => local(v) && this.refMap.has(v)
+    const swap = (doc: Doc | null | undefined): Doc | null => {
       if (!doc) return doc ?? null
+      if (!doc.layers.some((l) => (l.type === 'image' && has(l.src)) || (l.type === 'text' && has(l.fillSrc))) && !has(doc.bg.src)) return doc
+      changed = true
       const d = clone(doc)
       for (const l of d.layers) {
-        if (l.type === 'image' && l.src && !l.src.startsWith('ch:') && !l.src.startsWith('asset:')) {
-          const n = await conv(l.src)
-          if (n !== l.src) {
-            l.src = n
-            l.orig = null
-            changed = true
-          }
+        if (l.type === 'image' && has(l.src)) {
+          l.src = this.refMap.get(l.src) as string
+          l.orig = null
         }
-        if (l.type === 'text' && l.fillSrc && !l.fillSrc.startsWith('ch:')) {
-          const n = await conv(l.fillSrc)
-          if (n !== l.fillSrc) {
-            l.fillSrc = n
-            changed = true
-          }
-        }
+        if (l.type === 'text' && has(l.fillSrc)) l.fillSrc = this.refMap.get(l.fillSrc) as string
       }
-      if (d.bg.src && !d.bg.src.startsWith('ch:')) {
-        const n = await conv(d.bg.src)
-        if (n !== d.bg.src) {
-          d.bg = { ...d.bg, src: n, orig: null }
-          changed = true
-        }
-      }
+      if (has(d.bg.src)) d.bg = { ...d.bg, src: this.refMap.get(d.bg.src) as string, orig: null }
       return d
     }
-    const out: Category[] = []
-    for (const c of cats) {
-      const layouts = []
-      for (const l of c.layouts ?? []) layouts.push({ ...l, doc: (await convDoc(l.doc)) ?? l.doc })
-      out.push({ ...c, baseDoc: await convDoc(c.baseDoc), ...(c.layouts ? { layouts } : {}) })
-    }
-    if (changed) {
-      this.set({ cats: out })
-      await this.d.repo.saveCats(out).catch(() => undefined)
-    }
+    const out = this.s.cats.map((c) => {
+      const baseDoc = swap(c.baseDoc)
+      const layouts = c.layouts?.map((l) => ({ ...l, doc: swap(l.doc) ?? l.doc }))
+      return { ...c, baseDoc, ...(layouts ? { layouts } : {}) }
+    })
+    if (!changed) return this.s.cats
+    this.set({ cats: out })
+    await this.d.repo.saveCats(out).catch(() => undefined)
     return out
   }
 
+  /** Endringen er lagret lokalt; den sendes til menigheten etter en kort pause (raske endringer samles). */
   private queueShared() {
     const sh = this.d.shared
     if (!sh || !this.s.sharedReady || this.now() - this.sharedAt < 800) return
+    // merket står til menigheten har bekreftet lagringen (se initShared)
+    this.syncSeq++
+    if (!this.unsynced()) this.setUnsynced({ church: sh.church?.id ?? '', v: sh.version })
     clearTimeout(this.sharedTimer)
-    this.sharedTimer = setTimeout(async () => {
-      let cats = this.s.cats
-      try {
-        cats = await this.uploadLocalRefs(cats)
-      } catch {
-        this.flash('Et bilde i grunnoppsettet kunne ikke deles. Det vises bare på denne enheten.')
-      }
-      const first = !sh.exists
-      const ok = await sh.save(this.sharedData(cats), 0)
-      if (ok && first && sh.exists) {
-        this.set({ sharedExists: true })
-        this.flash('Grunnoppsettet er nå felles for menigheten. Andre i menigheten ser endringene.')
-      }
-    }, 900)
+    this.syncQueued = true
+    this.sharedTimer = setTimeout(() => void this.syncShared(), 900)
+  }
+
+  /** Sender kategoriene (med grunnoppsettene) til menigheten. */
+  private async syncShared(): Promise<void> {
+    const sh = this.d.shared
+    if (!sh) return
+    this.syncQueued = false
+    clearTimeout(this.sharedTimer)
+    const seq = this.syncSeq
+    let cats = this.s.cats
+    try {
+      cats = await this.uploadLocalRefs(cats)
+    } catch {
+      this.flash('Et bilde i grunnoppsettet kunne ikke deles. Det vises bare på denne enheten.')
+    }
+    const first = !sh.exists
+    const ok = await sh.save(this.sharedData(cats), 0)
+    // ingen nyere endring i mellomtiden: menigheten har den nyeste versjonen
+    if (ok && seq === this.syncSeq) this.setUnsynced(null)
+    if (ok && first && sh.exists) {
+      this.set({ sharedExists: true })
+      this.flash('Grunnoppsettet er nå felles for menigheten. Andre i menigheten ser endringene.')
+    }
+  }
+
+  private syncQueued = false
+  private syncSeq = 0
+
+  private unsynced(): { church: string; v: number } | null {
+    try {
+      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown } | null
+      return r && typeof r.church === 'string' && typeof r.v === 'number' ? { church: r.church, v: r.v } : null
+    } catch {
+      return null
+    }
+  }
+
+  private setUnsynced(m: { church: string; v: number } | null): void {
+    this.d.storage.set(UNSYNCED_KEY, m ? JSON.stringify(m) : '')
   }
 
   // ---------- meldinger og lagring ----------
@@ -824,6 +894,7 @@ export class ThumbController {
 
   private persistCats(cats: Category[]): Promise<void> {
     this.set({ cats })
+    if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()
     return this.d.repo.saveCats(cats).catch(() => this.flash('Klarte ikke å lagre.'))
   }
@@ -1074,6 +1145,8 @@ export class ThumbController {
 
   /** Nye skisser legges inn samlet én gang per bilde (ikke én oppdatering av hele dialogen per skisse). */
   private putPrev(key: string, base: string, img: string): void {
+    // en ny versjon av et grunnoppsett: skissene av de eldre versjonene fjernes (de skal aldri vises igjen)
+    this.dropStale(base)
     this.pend[key] = img
     if (img && img !== PREV_ERR) this.lastPrev.set(base, img)
     if (img.startsWith('blob:')) {
@@ -1200,12 +1273,48 @@ export class ThumbController {
 
 
   previewOf(c: Category, k: string): string | undefined {
-    return this.readyPreviewOf({ key: k + ':' + c.id })
+    return this.readyPreviewOf({ key: this.startKey(c, k) })
   }
 
-  /** Grunnoppsettene i «Ny mal» som elementer i skissekøen (nøkkel per kategori). */
+  /**
+   * Skissenøkkelen for et kort under «Start fra». For et grunnoppsett inneholder den et avtrykk av nøyaktig det
+   * dokumentet `layoutDoc` (og dermed «Ny mal») bruker. En lagret endring – fra editoren, «Tilbakestill», ny standard
+   * eller menigheten – gir derfor en ny nøkkel og en ny skisse; den gamle skissen kan ikke vises for en nyere versjon.
+   */
+  startKey(c: Category, k: string): string {
+    if (!k.startsWith('base:')) return k + ':' + c.id
+    const id = k.slice(5)
+    const own = id !== 'main' ? (c.layouts ?? []).find((x) => x.id === id)?.doc : null
+    const src = own ?? c.baseDoc ?? null
+    return k + ':' + c.id + '@' + (src ? docSig(src) : 'std-' + c.base)
+  }
+
+  /** Grunnoppsettene i «Ny mal» som elementer i skissekøen (nøkkel per kategori og versjon). */
   private baseItems(c: Category): { key: string; doc: () => Doc }[] {
-    return this.layoutsOf(c).map((l) => ({ key: 'base:' + l.id + ':' + c.id, doc: () => this.layoutDoc(c, l.id) }))
+    return this.layoutsOf(c).map((l) => ({ key: this.startKey(c, 'base:' + l.id), doc: () => this.layoutDoc(c, l.id) }))
+  }
+
+  /** Skisser av eldre versjoner av samme grunnoppsett fjernes (og blob-adressene frigjøres) når en nyere er laget. */
+  private dropStale(cur: string): void {
+    const at = cur.indexOf('@')
+    if (!cur.startsWith('base:') || at < 0) return
+    const pre = cur.slice(0, at + 1)
+    const old = (k: string) => k.startsWith(pre) && k.split('|')[0] !== cur
+    const urls = new Set<string>()
+    for (const [k, v] of this.lastPrev) {
+      if (!old(k)) continue
+      urls.add(v)
+      this.lastPrev.delete(k)
+    }
+    for (const k of Object.keys(this.pend)) if (old(k)) delete this.pend[k]
+    const stale = Object.entries(this.s.previews).filter(([k]) => old(k))
+    for (const [, v] of stale) urls.add(v)
+    if (stale.length) this.set((st) => ({ previews: Object.fromEntries(Object.entries(st.previews).filter(([k]) => !old(k))) }))
+    for (const u of urls) {
+      if (!u.startsWith('blob:')) continue
+      URL.revokeObjectURL(u)
+      this.blobs = this.blobs.filter((b) => b !== u)
+    }
   }
 
   private async genPrev(c: Category) {
