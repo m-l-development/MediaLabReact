@@ -9,7 +9,7 @@
 --   3) Kjør dette skriptet.
 -- Kontroll før: select count(*) from public.dropbox_links;
 begin;
-revoke all on function public.dropbox_status() from authenticated;
+-- (drop function fjerner også rettighetene; en egen revoke ville feilet ved ny kjøring når funksjonen alt er borte)
 drop function if exists public.dropbox_status();
 drop function if exists public.dropbox_link_delete(text, text);
 drop function if exists public.dropbox_link_get(text, text);
