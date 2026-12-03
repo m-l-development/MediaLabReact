@@ -2,7 +2,7 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
 import { idle } from '../../shared/lib/idle'
-import type { SharedSetup } from '../../services/shared-setup'
+import { merge3, same, type SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
@@ -225,6 +225,10 @@ const CLIP_KEY = 'thumbstudio.clip'
  * overskrevet av menighetens eldre kopi.
  */
 const UNSYNCED_KEY = 'thumbstudio.catsUnsynced'
+/** Sist sette versjon av menighetens kategorier (versjon og data): grunnlaget for sammenslåing ved oppstart. */
+const SEEN_KEY = 'thumbstudio.catsSeen'
+/** En versjon som tapte en sammenslåing og ikke fikk plass som eget grunnoppsett (tas vare på på enheten). */
+const CONFLICT_KEY = 'thumbstudio.catsConflict'
 
 /** Innholdsavtrykk av et lagret dokument (huskes per objekt; lagrede grunnoppsett byttes ut, de endres ikke på stedet). */
 const sigs = new WeakMap<object, string>()
@@ -499,36 +503,146 @@ export class ThumbController {
     try {
       const data = await sh.load()
       if (!this.alive) return
-      // En lokal lagring som ikke rakk fram til menigheten (verktøyet lukket, siden lastet på nytt, nettfeil), og
-      // menighetens versjon er den samme som endringen bygde på: den lokale versjonen er den nyeste og sendes på nytt.
-      // Har noen andre lagret i mellomtiden, gjelder menighetens versjon som før.
-      const mark = this.unsynced()
-      // endret mens menighetens versjon ble hentet: brukerens lagring er den nyeste (ellers ble den overskrevet stille)
-      const mine = this.editedEarly || (!!mark && mark.church === (sh.church?.id ?? '') && mark.v === sh.version)
-      this.editedEarly = false
-      if (!mine) {
-        if (mark) {
-          this.setUnsynced(null)
-          // ingen stille tap: brukeren får vite at den lokale endringen ikke kom med
-          if (mark.church === (sh.church?.id ?? '')) this.flash('Endringene dine i grunnoppsettet nådde ikke menigheten før noen andre lagret. Du ser nå menighetens versjon.')
-        }
-        if (data) this.applyShared(data, true)
-      } else if (!mark) this.setUnsynced({ church: sh.church?.id ?? '', v: sh.version })
+      // Lagringer som ikke er bekreftet hos menigheten (verktøyet lukket, siden lastet på nytt, nettfeil, eller lagret
+      // før menighetens versjon var hentet), står i merket «ikke synket» med versjonen de bygde på. De legges aldri
+      // stille under menighetens versjon: uendret menighet → den lokale sendes; endret → slås sammen (adoptShared).
+      this.adoptShared(data, true)
       this.set({ sharedReady: true, sharedExists: !!data })
       this.stopShared = sh.watch()
-      if (mine) void this.syncShared()
     } catch {
       this.flash('Menighetens grunnoppsett kunne ikke hentes. Du ser ditt eget oppsett på denne enheten.')
     }
   }
 
+  /** Menighetens kategorier som `Category[]` (samme rensing som før). */
+  private churchCats(data: { cats?: unknown } | null): Category[] {
+    const raw = Array.isArray(data?.cats) ? data.cats.slice(0, 30) : []
+    return raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
+  }
+
+  /**
+   * Menighetens versjon kommer inn (ved oppstart eller fra en annen bruker). Uten ulagrede/usynkede lokale endringer
+   * gjelder den som før. Med slike endringer: har menigheten ikke endret seg siden de ble gjort, gjelder den lokale og
+   * sendes; ellers slås de sammen element for element (merge3), og der begge har endret samme grunnoppsett, beholdes
+   * den nyeste lagringen og den andre legges til som eget grunnoppsett i kategorien – ingenting forsvinner stille.
+   */
+  private adoptShared(data: { cats?: unknown } | null, initial: boolean): void {
+    const sh = this.d.shared
+    const church = sh?.church?.id ?? ''
+    const mark = this.unsynced()
+    const mine = !!mark && mark.church === church
+    if (!sh || !mine) {
+      if (mark) this.setUnsynced(null)
+      if (data) this.applyShared(data, initial)
+      if (sh && data) this.setSeen(sh.version, data)
+      return
+    }
+    if (!data || mark.v === sh.version) {
+      // ingen andre har lagret siden: den lokale versjonen er den nyeste
+      this.queueSync()
+      return
+    }
+    const seen = this.seen()
+    const base = seen && seen.church === church && seen.v === mark.v ? this.churchCats(seen.data) : null
+    const theirs = this.churchCats(data)
+    // nyeste lagring vinner der begge har endret det samme (klokkeslett: lokal lagring mot menighetens updated_at)
+    const theirAt = Date.parse(sh.info?.at ?? '') || 0
+    const mineWins = mark.at > theirAt
+    const merged = this.mergeCats(base, this.s.cats, theirs, mineWins)
+    this.set({ cats: merged.cats })
+    for (const c of merged.cats) {
+      if (c.baseDoc) void this.d.images.loadAll(c.baseDoc)
+      for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
+    }
+    if (this.s.newOpen) void this.genReady(this.shown)
+    void this.d.repo.saveCats(merged.cats).then(() => this.d.catsBus?.post(), () => this.flash('Klarte ikke å lagre.'))
+    this.setSeen(sh.version, data)
+    // det sammenslåtte bygger på menighetens nåværende versjon og sendes
+    this.setUnsynced({ church, v: sh.version, at: mark.at })
+    this.queueSync()
+    if (merged.conflict) {
+      if (merged.lost) {
+        try {
+          this.d.storage.set(CONFLICT_KEY, JSON.stringify(merged.lost))
+        } catch {
+          // lagringsplassen er full: meldingen sier fortsatt fra
+        }
+        this.flash('Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen, men kategorien har ikke plass til den andre versjonen. Den er tatt vare på på denne enheten.')
+      } else this.flash('Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen. Der begge endret det samme, er den andre versjonen lagt til som eget grunnoppsett i kategorien.')
+    } else if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+  }
+
+  /**
+   * Tre-veis sammenslåing av kategoriene (samme regler som felles oppsett ellers, merge3). For hver kategori der begge
+   * har endret samme grunnoppsett ulikt, legges taperens versjon til som et eget grunnoppsett (høyst 5 per kategori);
+   * er det ikke plass, returneres den i `lost` (tas vare på lokalt).
+   */
+  private mergeCats(base0: Category[] | null, mine: Category[], theirs0: Category[], mineWins: boolean): { cats: Category[]; conflict: boolean; lost: Category[] | null } {
+    // sammenlignes i menighetens form (bare ch:-bilder, uten asset:-lag), så lokale bildereferanser ikke ser ut som endringer
+    const norm = (l: readonly Category[]) => this.churchCats(this.sharedData(l))
+    const base = base0 ? norm(base0) : null
+    const theirs = norm(theirs0)
+    const mineN = norm(mine)
+    const winN = mineWins ? mineN : theirs
+    const loseN = mineWins ? theirs : mineN
+    const m = merge3(base ? { cats: base } : null, { cats: loseN }, { cats: winN })
+    // der resultatet er min versjon, brukes det lokale objektet (med lokale bilder som lastes opp ved neste synk)
+    const out = ((m.data.cats as Category[] | undefined) ?? []).map((c) => {
+      const n = mineN.find((x) => x.id === c.id)
+      const o = mine.find((x) => x.id === c.id)
+      return n && o && same(c, n) ? o : c
+    })
+    const loserOrig = mineWins ? theirs : mine
+    const label = this.d.t(mineWins ? 'menighetens versjon' : 'din versjon')
+    let conflict = m.conflicts.length > 0
+    const lost: Category[] = []
+    const docsOf = (c: Category) => [{ id: 'main', name: c.baseName || this.d.t('Grunnoppsett'), doc: c.baseDoc ?? null }, ...(c.layouts ?? []).map((l) => ({ id: l.id, name: l.name, doc: l.doc }))]
+    const docIn = (c: Category | undefined, id: string) => (c ? (docsOf(c).find((x) => x.id === id)?.doc ?? null) : null)
+    const cats = out.map((w) => {
+      const lN = loseN.find((x) => x.id === w.id)
+      const lO = loserOrig.find((x) => x.id === w.id)
+      if (!lN || !lO) return w
+      const wN = winN.find((x) => x.id === w.id)
+      const bC = base?.find((x) => x.id === w.id)
+      const extra: { id: string; name: string; doc: Doc }[] = []
+      for (const ld of docsOf(lN)) {
+        if (!ld.doc) continue
+        const wd = docIn(wN, ld.id)
+        const bd = docIn(bC, ld.id)
+        // taperen har ikke endret dette grunnoppsettet, eller vinneren har det samme: ingenting går tapt
+        if (wd && same(ld.doc, wd)) continue
+        if (bC && bd && same(ld.doc, bd)) continue
+        const orig = docIn(lO, ld.id) ?? ld.doc
+        conflict = true
+        extra.push({ id: 'l' + uid(), name: `${ld.name} (${label})`.slice(0, 40), doc: clone(orig) })
+      }
+      if (!extra.length) return w
+      const room = Math.max(0, 4 - (w.layouts ?? []).length)
+      if (extra.length > room) lost.push(lO)
+      return { ...w, layouts: [...(w.layouts ?? []), ...extra.slice(0, room)] }
+    })
+    return { cats, conflict, lost: lost.length ? lost : null }
+  }
+
   /** Nyere felles kategorier fra menigheten (egne kategorier med maler beholdes til de deles). */
-  applyShared(data: { cats?: unknown }, initial: boolean): void {
-    const raw = Array.isArray(data.cats) ? data.cats.slice(0, 30) : []
-    const shared = raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
+  applyShared(data: { cats?: unknown }, initial: boolean, merged = false): void {
+    // en annen brukers versjon mens det finnes usynkede lokale endringer: slås sammen i stedet for å legges over
+    if (!initial && !merged && this.unsynced()) return this.adoptShared(data, false)
+    const shared = this.churchCats(data)
     const ids = new Set(shared.map((c) => c.id))
     const keep = this.s.cats.filter((c) => !ids.has(c.id) && this.s.tpls.some((t) => t.catId === c.id))
-    const cats = shared.concat(keep)
+    let cats = shared.concat(keep)
+    // SharedSetup har slått sammen ved samtidig lagring (merged): det vi sendte og tapte, legges til som eget oppsett
+    let lostMine = false
+    if (merged && this.lastSent) {
+      const seen = this.seen()
+      const r = this.mergeCats(seen ? this.churchCats(seen.data) : null, this.lastSent, cats, false)
+      const added = r.cats.some((c, i) => (c.layouts ?? []).length !== (cats[i]?.layouts ?? []).length)
+      if (added) {
+        cats = r.cats
+        lostMine = true
+      }
+    }
     for (const c of cats) {
       if (c.baseDoc) void this.d.images.loadAll(c.baseDoc)
       for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
@@ -536,10 +650,14 @@ export class ThumbController {
     this.set({ cats })
     // «Ny mal» står åpen: grunnoppsett som er endret, får ny skisse straks (nøkkelen følger innholdet)
     if (this.s.newOpen) void this.genReady(this.shown)
+    if (lostMine) {
+      // kopien er en ny endring: lagres lokalt og sendes
+      void this.persistCats(cats)
+      return
+    }
     void this.d.repo.saveCats(cats).catch(() => undefined)
-    if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+    if (!initial && !merged) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
   }
-
   private sharedDoc(doc: Doc | null | undefined): Doc | null {
     if (!doc) return null
     const ok = (v: string | null | undefined) => (typeof v === 'string' && v.startsWith('ch:') ? v : null)
@@ -826,19 +944,36 @@ export class ThumbController {
     return out
   }
 
+  /**
+   * En lokal endring av kategoriene (grunnoppsett) skal til menigheten. Merket «ikke synket» skrives FØR den lokale
+   * lagringen (og dermed før «lagret» vises), med menighetsversjonen endringen bygger på: den kjente versjonen når
+   * menighetens versjon er hentet, ellers den sist sette (eller -1 = ukjent). Merket overlever lukking og omlasting.
+   */
+  private markUnsynced(): void {
+    const sh = this.d.shared
+    if (!sh?.available) return
+    const church = sh.church?.id ?? ''
+    const m = this.unsynced()
+    if (m && m.church === church) {
+      this.setUnsynced({ ...m, at: this.now() })
+      return
+    }
+    const seen = this.seen()
+    const v = this.s.sharedReady ? sh.version : seen && seen.church === church ? seen.v : -1
+    this.setUnsynced({ church, v, at: this.now() })
+  }
+
   /** Endringen er lagret lokalt; den sendes til menigheten etter en kort pause (raske endringer samles). */
   private queueShared() {
     const sh = this.d.shared
     if (!sh) return
-    // menighetens versjon hentes fortsatt: endringen huskes og sendes når den er hentet (før ble den forkastet og
-    // deretter overskrevet av menighetens versjon). Like etter en endring fra menigheten sendes den også (før: forkastet).
-    if (!this.s.sharedReady) {
-      if (sh.available) this.editedEarly = true
-      return
-    }
-    // merket står til menigheten har bekreftet lagringen (se initShared)
     this.syncSeq++
-    if (!this.unsynced()) this.setUnsynced({ church: sh.church?.id ?? '', v: sh.version })
+    // menighetens versjon hentes fortsatt: merket er skrevet, og initShared tar det når hentingen er ferdig
+    if (!this.s.sharedReady) return
+    this.queueSync()
+  }
+
+  private queueSync() {
     clearTimeout(this.sharedTimer)
     this.syncQueued = true
     this.sharedTimer = setTimeout(() => void this.syncShared(), 900)
@@ -858,9 +993,17 @@ export class ThumbController {
       this.flash('Et bilde i grunnoppsettet kunne ikke deles. Det vises bare på denne enheten.')
     }
     const first = !sh.exists
-    const ok = await sh.save(this.sharedData(cats), 0)
-    // ingen nyere endring i mellomtiden: menigheten har den nyeste versjonen
-    if (ok && seq === this.syncSeq) this.setUnsynced(null)
+    const data = this.sharedData(cats)
+    this.lastSent = cats
+    const ok = await sh.save(data, 0)
+    if (ok) {
+      this.setSeen(sh.version, sh.base ?? data)
+      const m = this.unsynced()
+      // ingen nyere endring i mellomtiden: menigheten har den nyeste versjonen. Ellers bygger de nyere endringene nå på
+      // versjonen vi nettopp lagret (før: merket sto på den gamle versjonen, og neste oppstart la menighetens over).
+      if (seq === this.syncSeq) this.setUnsynced(null)
+      else if (m) this.setUnsynced({ ...m, v: sh.version })
+    }
     if (ok && first && sh.exists) {
       this.set({ sharedExists: true })
       this.flash('Grunnoppsettet er nå felles for menigheten. Andre i menigheten ser endringene.')
@@ -869,19 +1012,37 @@ export class ThumbController {
 
   private syncQueued = false
   private syncSeq = 0
-  private editedEarly = false
+  private lastSent: Category[] | null = null
 
-  private unsynced(): { church: string; v: number } | null {
+  private unsynced(): { church: string; v: number; at: number } | null {
     try {
-      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown } | null
-      return r && typeof r.church === 'string' && typeof r.v === 'number' ? { church: r.church, v: r.v } : null
+      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown; at?: unknown } | null
+      return r && typeof r.church === 'string' && typeof r.v === 'number' ? { church: r.church, v: r.v, at: typeof r.at === 'number' ? r.at : 0 } : null
     } catch {
       return null
     }
   }
 
-  private setUnsynced(m: { church: string; v: number } | null): void {
+  private setUnsynced(m: { church: string; v: number; at: number } | null): void {
     this.d.storage.set(UNSYNCED_KEY, m ? JSON.stringify(m) : '')
+  }
+
+  /** Sist sette versjon hos menigheten (versjon og data), grunnlaget for sammenslåing ved oppstart. */
+  private seen(): { church: string; v: number; data: { cats?: unknown } } | null {
+    try {
+      const r = JSON.parse(this.d.storage.get(SEEN_KEY) || 'null') as { church?: unknown; v?: unknown; data?: unknown } | null
+      return r && typeof r.church === 'string' && typeof r.v === 'number' && r.data && typeof r.data === 'object' ? { church: r.church, v: r.v, data: r.data as { cats?: unknown } } : null
+    } catch {
+      return null
+    }
+  }
+
+  private setSeen(v: number, data: { cats?: unknown }): void {
+    try {
+      this.d.storage.set(SEEN_KEY, JSON.stringify({ church: this.d.shared?.church?.id ?? '', v, data }))
+    } catch {
+      // full lagringsplass: sammenslåing ved oppstart får da ukjent grunnlag (alt som er ulikt, regnes som endret)
+    }
   }
 
   // ---------- meldinger og lagring ----------
@@ -908,6 +1069,8 @@ export class ThumbController {
   }
 
   private persistCats(cats: Category[]): Promise<boolean> {
+    // merket «ikke synket» skrives før den lokale lagringen, så en lukking/omlasting aldri mister endringen stille
+    this.markUnsynced()
     this.set({ cats })
     if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()

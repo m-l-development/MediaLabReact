@@ -200,7 +200,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     const makeShared = (m: typeof me) => {
       if (!churchSettings.available() || shared) return
       shared = new SharedSetup<{ cats: unknown[] }>(churchSettings, m, 'thumbstudio:cats', {
-        onRemote: (d) => c.applyShared(d, false),
+        onRemote: (d, info) => c.applyShared(d, false, info.merged),
         onStatus: (st) => {
           if (st.state !== 'saving' && st.state !== 'saved') c.flashRaw(t(st.text, st.fields ? { fields: st.fields } : undefined))
         },

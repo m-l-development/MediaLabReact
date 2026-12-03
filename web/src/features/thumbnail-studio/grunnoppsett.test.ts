@@ -141,7 +141,7 @@ describe('Thumbnail Studio – grunnoppsettet under «Start fra»', () => {
     const C = k.c.cat() as Category
     expect(k.c.startKey(C, 'base:main')).toBe(k.c.startKey({ ...C, baseDoc: clone(C.baseDoc as Doc) }, 'base:main'))
     // bare skissen av siste versjon er igjen
-    expect(Object.keys(k.c.s.previews).filter((x) => x.startsWith('base:main:sunday@'))).toHaveLength(1)
+    await vi.waitFor(() => expect(Object.keys(k.c.s.previews).filter((x) => x.startsWith('base:main:sunday@'))).toHaveLength(1))
   })
 
   it('tilbakestill til standard og fargetema gir også riktig skisse', async () => {
@@ -208,14 +208,33 @@ describe('Thumbnail Studio – grunnoppsettet felles for menigheten (testdata, f
     expect(await openNew(k)).toContain('#40,30')
   })
 
-  it('omlasting før synk, men en annen har lagret i mellomtiden: menighetens versjon gjelder (som før)', async () => {
-    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3 })]])
+  it('omlasting før synk, men en annen har lagret senere: menighetens versjon gjelder, min versjon blir eget grunnoppsett', async () => {
+    // merket er eldre enn menighetens lagring (at: 1 mot updated_at nå): den andre lagringen er nyest
+    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3, at: 1 })]])
     const sh = fakeShared(sharedCats(baseDoc(500, 500)), 4)
+    ;(sh as unknown as { info: object }).info = { at: new Date().toISOString() }
     const k = kit({ cats: [cat(baseDoc(40, 30))], shared: sh, store })
     await start(k)
-    expect(k.c.cat()?.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 500, y: 500 })
-    expect(sh.saved).toHaveLength(0)
-    expect(store.get('thumbstudio.catsUnsynced')).toBe('')
+    const C = k.c.cat() as Category
+    expect(C.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 500, y: 500 })
+    const copy = (C.layouts ?? []).find((l) => l.name.includes('din versjon'))
+    expect(copy?.doc.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 40, y: 30 })
+    // det sammenslåtte (med kopien) sendes, og merket tømmes når menigheten har bekreftet
+    await vi.waitFor(() => expect(sh.saved.length).toBe(1), { timeout: 3000 })
+    await vi.waitFor(() => expect(store.get('thumbstudio.catsUnsynced')).toBe(''))
+  })
+
+  it('omlasting før synk, min lagring er nyest: min versjon gjelder, menighetens blir eget grunnoppsett', async () => {
+    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3, at: Date.now() })]])
+    const sh = fakeShared(sharedCats(baseDoc(500, 500)), 4)
+    ;(sh as unknown as { info: object }).info = { at: new Date(Date.now() - 60_000).toISOString() }
+    const k = kit({ cats: [cat(baseDoc(40, 30))], shared: sh, store })
+    await start(k)
+    const C = k.c.cat() as Category
+    expect(C.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 40, y: 30 })
+    expect((C.layouts ?? []).find((l) => l.name.includes('menighetens versjon'))?.doc.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 500, y: 500 })
+    await vi.waitFor(() => expect(sh.saved.length).toBe(1), { timeout: 3000 })
+    expect(logoIn(sh.saved[0])).toMatchObject({ x: 40, y: 30 })
   })
 
   it('endring fra menigheten mens «Ny mal» er åpen: skissen oppdateres', async () => {
@@ -299,12 +318,12 @@ describe('Thumbnail Studio – ingen lagring av grunnoppsettet forsvinner stille
     expect(k.c.cat()?.baseDoc?.layers.find((l) => l.id === 'logo')).toMatchObject({ x: 66, y: 66 })
   })
 
-  it('lokal endring tapte mot en annens lagring: brukeren får beskjed', async () => {
-    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3 })]])
+  it('lokal endring og en annens lagring på samme grunnoppsett: brukeren får beskjed om sammenslåingen', async () => {
+    const store = new Map<string, string>([['thumbstudio.catsUnsynced', JSON.stringify({ church: 'ch-test', v: 3, at: 1 })]])
     const sh = fakeShared(sharedCats(baseDoc(500, 500)), 4)
     const k = kit({ cats: [cat(baseDoc(40, 30))], shared: sh, store })
     await start(k)
-    await vi.waitFor(() => expect(k.c.s.msg).toMatchObject({ p: 'Endringene dine i grunnoppsettet nådde ikke menigheten før noen andre lagret. Du ser nå menighetens versjon.' }))
+    await vi.waitFor(() => expect(k.c.s.msg).toMatchObject({ p: 'Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen. Der begge endret det samme, er den andre versjonen lagt til som eget grunnoppsett i kategorien.' }))
   })
 
   it('to faner: B ser A sin lagring (skisse og ny mal), og B sin neste lagring overskriver den ikke', async () => {
