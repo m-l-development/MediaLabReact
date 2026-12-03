@@ -6,6 +6,7 @@ import type { SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import type { ThumbRemote, ThumbReport } from './repo'
+import { rescueClear, rescueGet, rescuePut } from '../cloud-projects/rescue'
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
@@ -856,9 +857,14 @@ export class ThumbController {
       if (this.alive) this.set({ tpls: saved })
       const rep = this.d.repo.takeReport?.() ?? null
       if (rep && this.alive) this.afterPersist(rep, saved)
+      // lagret: nødlagringen trengs ikke lenger
+      for (const t of tpls) rescueClear(`ts.${t.id}`)
+      rescueClear('ts.new')
       return saved
     } catch {
-      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+      // S-P-04: lagringen feilet – malen som er åpen, tas vare på i nødlageret og tilbys neste gang
+      if (this.rescueNow(true)) this.flash('Klarte ikke å lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner malen.')
+      else this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
       return tpls
     }
   }
@@ -1063,8 +1069,35 @@ export class ThumbController {
     }
   }
 
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /** Ulagrede endringer i malen som er åpen, skrives synkront til nettleserens nødlager. → false = ingenting / ikke plass. */
+  rescueNow(force = false): boolean {
+    const S = this.s
+    if (S.view !== 'edit' || !S.doc || S.baseEdit || (!S.dirty && !force)) return false
+    return rescuePut(`ts.${S.tplId ?? 'new'}`, { doc: S.doc, name: S.tplName, catId: S.catId, tplId: S.tplId })
+  }
+
+  /** Tilbyr ulagrede endringer i en mal fra forrige økt (nyere enn det som er lagret). */
+  private offerRescue(t: Template | null): void {
+    const key = `ts.${t?.id ?? 'new'}`
+    const r = rescueGet<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>(key)
+    if (!r || !r.data.doc || !Array.isArray(r.data.doc.layers)) return
+    if (t && r.at <= t.updated) {
+      rescueClear(key)
+      return
+    }
+    if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+      rescueClear(key)
+      return
+    }
+    this.set((s) => ({ doc: r.data.doc, tplName: r.data.name || s.tplName, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
+    this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+  }
+
   openTpl(t: Template): void {
     this.enterEdit(clone(t.doc), t.id, t.name)
+    this.offerRescue(t)
     this.set({ sharedEdit: null })
   }
 

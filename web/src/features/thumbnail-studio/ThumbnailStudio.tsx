@@ -271,7 +271,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       }
     }
     window.addEventListener('beforeunload', before)
-    return () => window.removeEventListener('beforeunload', before)
+    // S-P-04: lukking/omlasting: ulagrede endringer i nødlageret (tilbys når malen åpnes igjen)
+    const hide = () => {
+      c.rescueNow()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('beforeunload', before)
+      window.removeEventListener('pagehide', hide)
+    }
   }, [c])
 
   // Tastatur (samme snarveier som dagens app) og innliming av bilder
