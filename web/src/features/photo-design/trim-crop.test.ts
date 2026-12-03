@@ -111,3 +111,21 @@ describe('F-26: mellomlageret i visningen har nok piksler for beskårne bilder',
     expect(v).toBe(4096)
   })
 })
+
+describe('S-P-05: masken (penselarbeid) går ikke tapt ved «Fjern tomme kanter» og Angre', () => {
+  it('maske → trim → angre → gjør om: masken og maskenøkkelen er der hele tiden', async () => {
+    const { c, L } = setup({ mask: 'mk1' })
+    const M = (c as unknown as { M: { masks: Map<string, { c: unknown; v: number }> } }).M
+    const canvas = { width: 2000, height: 434 }
+    M.masks.set('logo', { c: canvas, v: 3 })
+    await c.trimEdges()
+    expect(L().mask).toBe('mk1')
+    expect(M.masks.get('logo')?.c).toBe(canvas)
+    c.undo()
+    expect(L().mask).toBe('mk1')
+    expect(M.masks.get('logo')?.c).toBe(canvas)
+    c.redo()
+    expect(L().mask).toBe('mk1')
+    expect(M.masks.get('logo')?.c).toBe(canvas)
+  })
+})
