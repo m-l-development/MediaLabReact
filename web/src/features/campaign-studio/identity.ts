@@ -1,0 +1,320 @@
+import { bounds } from '../photo-design/engine/layout'
+import { uid, type Format, type PdDoc, type PdLayer, type ShapeLayer, type TextLayer } from '../photo-design/engine/model'
+import { adaptFormat } from './adapt'
+import { isLandscape, marginOf, type LayoutVariant, type Role } from './layouts'
+
+/**
+ * Malidentitet (F-04, steg 1): hva i en Photo-mal som er malens grafiske identitet og hva som er innhold.
+ *
+ * Maldataene har ikke noe rollefelt (779 av 938 former heter bare «Form»), så rollen leses av geometri og egenskaper.
+ * Klassene (samme regler som målingen i plan/malidentitet/klassifiser.cjs, så tallene i planen kan etterprøves):
+ * - `bg`       dekker hele flaten (flat farge, gradient, korn eller mønster)
+ * - `decor`    annen grafikk (kant, fri eller sentral pynt: sol, åser, sirkler …)
+ * - `ornament` tekst som er grafikk: bare symboler, kontur uten fyll eller svært gjennomsiktig
+ * - `bound`    grafikk som hører til innholdet: flate bak tekst, ramme/bakside rundt bilde, strek inntil tekst
+ * - `display`  innholdstekst i plakatstørrelse (≥ 20 % av korteste side): identiteten ligger i selve teksten
+ * - `text`     vanlig innholdstekst
+ * - `image`    bildefelt
+ *
+ * `bg`, `decor` og `ornament` er malens grafikk og blir underlaget (`underlayOf`); resten er innhold. Klassifiseringen er
+ * ren (ingen sideeffekter) og endrer aldri malen. Ingenting her er koblet til layoutene ennå (steg 4–6).
+ */
+
+export type LayerClass = 'bg' | 'decor' | 'ornament' | 'bound' | 'display' | 'text' | 'image'
+export type LayerSub =
+  | 'flat' | 'gradient' | 'gradient2' | 'korn' | 'monster' | 'annet'
+  | 'edge' | 'free' | 'central'
+  | 'symbol' | 'kontur' | 'gjennomsiktig'
+  | 'flate-bak-tekst' | 'bilderamme' | 'strek-ved-tekst'
+/**
+ * Merking av lag der klassen er usikker (malidentitet.md §1 og §5):
+ * - `tvetydig-tall-eller-ord`: ornament med bokstaver/tall (f.eks. konturtallet «27» i 047) – pynt eller en dato?
+ * - `bakgrunnsbilde`: bildet dekker hele flaten – innhold, men bærer identiteten
+ * - `sentral`: pynt midt på flaten (sol, åser) – pynt, men styrer hvor innholdet kan stå
+ * - `form-som-bakgrunn`: en fri form/klippet form som dekker flaten bare med sin omsluttende boks (bølge, åser)
+ * - `tekst-effekt`: innholdstekst med gradient, skygge, slitt kant eller fri bane (identitet i typografien)
+ * - `skjult`: laget er skjult i malen
+ */
+export type LayerFlag = 'tvetydig-tall-eller-ord' | 'bakgrunnsbilde' | 'sentral' | 'form-som-bakgrunn' | 'tekst-effekt' | 'skjult'
+
+export interface Box4 { x0: number; y0: number; x1: number; y1: number }
+export interface LayerInfo {
+  /** Indeks i malens lagliste (0 = nederst). */
+  index: number
+  cls: LayerClass
+  sub: LayerSub | null
+  flags: LayerFlag[]
+  /** Omsluttende boks i dokumentpiksler (rotasjon tatt med). */
+  box: Box4
+}
+
+/** Klassene som er malens grafikk (underlaget); resten er innhold som layouten flytter. */
+export const IDENTITY_CLASSES: ReadonlySet<LayerClass> = new Set(['bg', 'decor', 'ornament'])
+export const isContentClass = (c: LayerClass): boolean => !IDENTITY_CLASSES.has(c)
+/** Flaggene som gjør klassen usikker (QA-listen). `tekst-effekt` og `skjult` er bare opplysninger. */
+export const UNCERTAIN_FLAGS: ReadonlySet<LayerFlag> = new Set(['tvetydig-tall-eller-ord', 'bakgrunnsbilde', 'sentral', 'form-som-bakgrunn'])
+export const isUncertain = (i: LayerInfo): boolean => i.flags.some((f) => UNCERTAIN_FLAGS.has(f))
+
+const HEX = /^#[0-9a-f]{6}$/i
+const ALNUM = /[\p{L}\p{N}]/u
+const area = (b: Box4): number => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0)
+const inter = (a: Box4, b: Box4): number =>
+  area({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) })
+const contains = (b: Box4, x: number, y: number): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1
+const hasPaint = (L: { paint?: unknown[] | null }): boolean => !!L.paint?.length
+
+/** Klassen til hvert lag i malen, i lagrekkefølge. Alle lag får en klasse. */
+export function classifyLayers(doc: PdDoc): LayerInfo[] {
+  const W = doc.w
+  const H = doc.h
+  const mn = Math.min(W, H)
+  const res: (Omit<LayerInfo, 'cls'> & { cls: LayerClass | null })[] = doc.layers.map((L, index) => ({ index, cls: null, sub: null, flags: L.hidden ? ['skjult'] : [], box: bounds([L]) }))
+  // første runde: bakgrunn, bilder og tekst
+  for (const r of res) {
+    const L = doc.layers[r.index] as PdLayer
+    const b = r.box
+    const full = b.x0 <= W * 0.02 && b.y0 <= H * 0.02 && b.x1 >= W * 0.98 && b.y1 >= H * 0.98
+    if (L.type === 'image') {
+      r.cls = 'image'
+      if (full) r.flags.push('bakgrunnsbilde')
+      continue
+    }
+    if (L.type === 'text') {
+      const symOnly = !ALNUM.test(String(L.text))
+      const outline = !HEX.test(L.color) && !hasPaint(L) && (L.strokeW || 0) > 0
+      const ghost = (L.op ?? 1) < 0.5
+      if (symOnly || outline || ghost) {
+        r.cls = 'ornament'
+        r.sub = symOnly ? 'symbol' : outline ? 'kontur' : 'gjennomsiktig'
+        if (!symOnly) r.flags.push('tvetydig-tall-eller-ord')
+        continue
+      }
+      r.cls = L.size >= mn * 0.2 ? 'display' : 'text'
+      if (hasPaint(L) || L.shadows?.length || L.grunge || L.arc) r.flags.push('tekst-effekt')
+      continue
+    }
+    if (full) {
+      r.cls = 'bg'
+      const S = L as ShapeLayer
+      r.sub = L.name === 'Korn' ? 'korn' : hasPaint(S) ? 'gradient' : S.pat ? 'monster' : HEX.test(S.fill ?? '') ? (S.fill2 ? 'gradient2' : 'flat') : 'annet'
+      if (L.type === 'shape' && (S.kind === 'path' || S.path || S.poly)) r.flags.push('form-som-bakgrunn')
+    }
+  }
+  // andre runde: former (og lys/effekter) som ikke dekker flaten – innholdsgrafikk eller pynt
+  const contentTexts = res.filter((r) => r.cls === 'text' || r.cls === 'display')
+  const imgs = res.filter((r) => r.cls === 'image')
+  for (const r of res) {
+    if (r.cls) continue
+    const L = doc.layers[r.index] as PdLayer
+    const b = r.box
+    const a = area(b)
+    const mid = (t: Box4): [number, number] => [(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2]
+    const underText = a <= W * H * 0.45 && contentTexts.some((t) => contains(b, ...mid(t.box)))
+    const withImg = imgs.some((i) => {
+      const o = inter(i.box, b)
+      return o >= a * 0.5 || o >= area(i.box) * 0.5
+    })
+    const bw = b.x1 - b.x0
+    const bh = b.y1 - b.y0
+    const thin = Math.min(bw, bh) <= mn * 0.012 && Math.max(bw, bh) < Math.max(W, H) * 0.6
+    const near = (t: Box4) => b.x1 >= t.x0 - mn * 0.05 && b.x0 <= t.x1 + mn * 0.05 && b.y1 >= t.y0 - mn * 0.05 && b.y0 <= t.y1 + mn * 0.05
+    const rule = thin && contentTexts.some((t) => near(t.box))
+    if (underText || withImg || rule) {
+      r.cls = 'bound'
+      r.sub = underText ? 'flate-bak-tekst' : withImg ? 'bilderamme' : 'strek-ved-tekst'
+      continue
+    }
+    r.cls = 'decor'
+    const edge = b.x0 <= W * 0.01 || b.y0 <= H * 0.01 || b.x1 >= W * 0.99 || b.y1 >= H * 0.99
+    const cx = L.x / W
+    const cy = L.y / H
+    const central = cx > 0.2 && cx < 0.8 && cy > 0.2 && cy < 0.8 && a >= W * H * 0.03
+    r.sub = central ? 'central' : edge ? 'edge' : 'free'
+    if (central) r.flags.push('sentral')
+  }
+  return res as LayerInfo[]
+}
+
+// ---------- underlaget: malens egen side minus innholdet ----------
+
+export interface UnderLayer {
+  layer: PdLayer
+  cls: LayerClass
+  sub: LayerSub | null
+  /** Indeks i malens lagliste. */
+  src: number
+  /** Lå over innhold i malen (f.eks. korn eller et kantbånd øverst): legges over layoutens lag. */
+  top: boolean
+}
+export interface Underlay {
+  /** Malens dokument i formatet `f` med bare grafikken (bg, decor, ornament) – bakgrunnsfarge, gradient, fyll og vignett som malen. */
+  doc: PdDoc
+  /** Lagene i `doc.layers`, i samme rekkefølge, med klasse og plass i malen. */
+  layers: UnderLayer[]
+}
+
+/**
+ * Malens grafikk som underlag i formatet `f`: alle `bg`-, `decor`- og `ornament`-lag nøyaktig som i malen (maling, mønster,
+ * stier, hjørner, skygger, korn, blandingsmodus og rekkefølge), innholdslagene (tekst, plakattekst, bilder og
+ * innholdsgrafikk) tatt ut. I malens eget format er lagene identiske med malens (bare nye lag-ID-er). I andre formater
+ * tilpasses hele malen med `adaptFormat` (samme vei som malens egen komposisjon), og underlaget plukkes ut etterpå.
+ * Merk: til `changeFormat` skalerer `paint`, `radii` og `tile` (steg 2) står gradientene på feil sted i andre formater.
+ */
+export function underlayOf(doc: PdDoc, f: Pick<Format, 'w' | 'h'>): Underlay {
+  const info = classifyLayers(doc)
+  const same = f.w === doc.w && f.h === doc.h
+  const src: PdDoc = same ? doc : adaptFormat(doc, f)
+  let seenContent = false
+  const layers: UnderLayer[] = []
+  for (const i of info) {
+    if (isContentClass(i.cls)) {
+      seenContent = true
+      continue
+    }
+    const L = structuredClone(src.layers[i.index]) as PdLayer
+    L.id = uid('l')
+    layers.push({ layer: L, cls: i.cls, sub: i.sub, src: i.index, top: seenContent })
+  }
+  const out: PdDoc = { ...structuredClone({ ...src, layers: [] as PdLayer[] }), w: f.w, h: f.h, layers: layers.map((u) => u.layer) }
+  return { doc: out, layers }
+}
+
+// ---------- malens rollestiler (grunnlag for steg C) ----------
+
+/** Overskriftsstil fra malen: tekstlaget (kopi) og størrelsen som andel av korteste side. */
+export interface TextRoleStyle { layer: TextLayer; src: number; size: number }
+/** Form fra malens innholdsgrafikk (kopi) og størrelsen som andel av flaten (w, h). */
+export interface ShapeRoleStyle { layer: ShapeLayer; src: number; w: number; h: number }
+export interface RoleStyles {
+  /** Malens største innholdstekst (font, vekt, versaler, sperring, kontur, maling, skygger). */
+  heading: TextRoleStyle | null
+  /** Alle plakattekster, største først. */
+  display: TextRoleStyle[]
+  /** Største flate bak tekst (panel, pille). */
+  panel: ShapeRoleStyle | null
+  /** Lengste strek ved tekst. */
+  rule: ShapeRoleStyle | null
+  /** Største ramme/bakside rundt et bilde. */
+  frame: ShapeRoleStyle | null
+}
+
+/**
+ * Malens rollestiler, utledet av klassifiseringen: overskriften (største innholdstekst), plakattekstene og formene til
+ * flater, streker og bilderammer. Rene kopier av malens lag – layoutene (steg C) bestemmer hva som brukes.
+ * Vekten leses fra `weight`; når F-05 sin `textWeight()` er på plass, skal steg C lese vekten derfra.
+ */
+export function roleStylesOf(doc: PdDoc): RoleStyles {
+  const info = classifyLayers(doc).filter((i) => !(doc.layers[i.index] as PdLayer).hidden)
+  const mn = Math.min(doc.w, doc.h)
+  const text = (i: LayerInfo): TextRoleStyle => {
+    const L = doc.layers[i.index] as TextLayer
+    return { layer: structuredClone(L), src: i.index, size: L.size / mn }
+  }
+  const shape = (i: LayerInfo): ShapeRoleStyle | null => {
+    const L = doc.layers[i.index] as PdLayer
+    if (L.type !== 'shape') return null
+    return { layer: structuredClone(L), src: i.index, w: (i.box.x1 - i.box.x0) / doc.w, h: (i.box.y1 - i.box.y0) / doc.h }
+  }
+  const texts = info.filter((i) => (i.cls === 'text' || i.cls === 'display') && String((doc.layers[i.index] as TextLayer).text).trim())
+  const bySize = [...texts].sort((a, b) => (doc.layers[b.index] as TextLayer).size - (doc.layers[a.index] as TextLayer).size || a.index - b.index)
+  const pick = (sub: LayerSub, by: (i: LayerInfo) => number): ShapeRoleStyle | null => {
+    const c = info.filter((i) => i.cls === 'bound' && i.sub === sub && (doc.layers[i.index] as PdLayer).type === 'shape').sort((a, b) => by(b) - by(a) || a.index - b.index)
+    return c[0] ? shape(c[0]) : null
+  }
+  return {
+    heading: bySize[0] ? text(bySize[0]) : null,
+    display: bySize.filter((i) => i.cls === 'display').map(text),
+    panel: pick('flate-bak-tekst', (i) => area(i.box)),
+    rule: pick('strek-ved-tekst', (i) => Math.max(i.box.x1 - i.box.x0, i.box.y1 - i.box.y0)),
+    frame: pick('bilderamme', (i) => area(i.box)),
+  }
+}
+
+// ---------- kollisjon: dekker malens pynt layoutens innholdsplasser? ----------
+
+const CONTENT_TEXT: ReadonlySet<Role> = new Set(['heading', 'sub', 'body', 'meta', 'quote', 'label'])
+/** Største tillatte dekning per plass: overskrift 10 %, annen tekst 15 %, bilde 30 % (malidentitet.md §2). */
+export const COLLISION_LIMITS = { heading: 0.1, text: 0.15, image: 0.3 } as const
+/** Rutenettet målingen gjøres i (40 × 40, som i planen). */
+export const COLLISION_GRID = 40
+
+export interface SlotCollision { key: string; role: Role; cov: number; lim: number }
+export interface Collision {
+  /** Ingen innholdsplass dekkes mer enn grensen. */
+  fits: boolean
+  /** Største dekning/grense (≤ 1 = kollisjonsfri). */
+  worst: number
+  slots: SlotCollision[]
+}
+
+/** Rutenett over flaten: 1 der malens pynt og ornamenter (ikke bakgrunnen) ligger. Rammer uten fyll teller bare langs kanten. */
+function decorMask(u: Underlay): Uint8Array {
+  const N = COLLISION_GRID
+  const { w, h } = u.doc
+  const g = new Uint8Array(N * N)
+  for (const x of u.layers) {
+    if (x.cls !== 'decor' && x.cls !== 'ornament') continue
+    const L = x.layer
+    if (L.hidden) continue
+    const b = bounds([L])
+    const S = L.type === 'shape' ? L : null
+    const ring = !!S && !HEX.test(S.fill) && !hasPaint(S) && !S.pat && (S.strokeW || 0) > 0
+    for (let yi = 0; yi < N; yi++) for (let xi = 0; xi < N; xi++) {
+      const px = ((xi + 0.5) / N) * w
+      const py = ((yi + 0.5) / N) * h
+      if (!contains(b, px, py)) continue
+      if (ring && S) {
+        const d = Math.min(px - b.x0, b.x1 - px, py - b.y0, b.y1 - py)
+        if (d > Math.max(S.strokeW * 2, w / N)) continue
+      }
+      g[yi * N + xi] = 1
+    }
+  }
+  return g
+}
+
+/** Plassens boks i dokumentpiksler, som `buildPageFull` (malbaserte temaer har luft 1). Null = plassen brukes ikke i formatet. */
+function slotBox(def: LayoutVariant['slots'][number], f: Pick<Format, 'w' | 'h'>): Box4 | null {
+  const box = isLandscape(f) && def.l !== undefined ? def.l : def.p
+  if (!box) return null
+  const m = marginOf(f, null)
+  if (def.bleedBox) return { x0: Math.max(m, box.x * f.w), y0: box.y * f.h, x1: Math.min(f.w - m, (box.x + box.w) * f.w), y1: (box.y + box.h) * f.h }
+  if (def.bleed) return { x0: box.x * f.w, y0: box.y * f.h, x1: (box.x + box.w) * f.w, y1: (box.y + box.h) * f.h }
+  const S = { x0: m, y0: m, w: f.w - 2 * m, h: f.h - 2 * m }
+  return { x0: S.x0 + box.x * S.w, y0: S.y0 + box.y * S.h, x1: S.x0 + (box.x + box.w) * S.w, y1: S.y0 + (box.y + box.h) * S.h }
+}
+
+/**
+ * Hvor mye malens pynt (decor og ornament i underlaget) dekker hver innholdsplass i layouten, målt i et 40 × 40-rutenett
+ * i formatet `f`. Layouten er kollisjonsfri når ingen overskrift dekkes > 10 %, ingen annen tekst > 15 % og ingen
+ * bildeplass > 30 %. Former måles med omsluttende boks (frie former og runde hjørner regnes som hele boksen).
+ * `under` bør være laget for `f` (`underlayOf(doc, f)`).
+ */
+export function collides(layout: LayoutVariant, under: Underlay, f: Pick<Format, 'w' | 'h'>): Collision {
+  const N = COLLISION_GRID
+  // rutenettet er i andeler av flaten: er underlaget laget for et annet format, måles det strukket forholdsmessig
+  const mask = decorMask(under)
+  const count: Record<string, number> = {}
+  const slots: SlotCollision[] = []
+  let worst = 0
+  for (const def of layout.slots) {
+    const n = count[def.role] ?? 0
+    count[def.role] = n + 1
+    const isText = CONTENT_TEXT.has(def.role)
+    if (!isText && def.role !== 'image') continue
+    const b = slotBox(def, f)
+    if (!b) continue
+    let cells = 0
+    let hit = 0
+    for (let yi = 0; yi < N; yi++) for (let xi = 0; xi < N; xi++) {
+      if (!contains(b, ((xi + 0.5) / N) * f.w, ((yi + 0.5) / N) * f.h)) continue
+      cells++
+      if (mask[yi * N + xi]) hit++
+    }
+    const cov = cells ? hit / cells : 0
+    const lim = def.role === 'heading' ? COLLISION_LIMITS.heading : isText ? COLLISION_LIMITS.text : COLLISION_LIMITS.image
+    worst = Math.max(worst, cov / lim)
+    slots.push({ key: `${def.role}:${n}`, role: def.role, cov, lim })
+  }
+  return { fits: worst <= 1, worst, slots }
+}
