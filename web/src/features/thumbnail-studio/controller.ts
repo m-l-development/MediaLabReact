@@ -2336,9 +2336,10 @@ export class ThumbController {
     this.set({ cropId: null })
   }
 
+  /** «Fjern tomme kanter» i beskjæringsdialogen: innenfor rammen som står i dialogen nå (F-27). */
   cropTrim(): void {
     const l = this.layer(this.s.cropId)
-    const t = l?.type === 'image' ? this.d.renderer.alphaBox(l.src) : null
+    const t = l?.type === 'image' ? this.d.renderer.alphaBox(l.src, this.s.cropBox) : null
     if (t) this.set({ cropBox: t })
     else this.flash('Bildet har ingen gjennomsiktige kanter å fjerne.')
   }
@@ -2346,7 +2347,8 @@ export class ThumbController {
   trim(id: string): void {
     const l = this.layer(id)
     if (!l || l.type !== 'image' || !l.src) return
-    const b = this.d.renderer.alphaBox(l.src)
+    // F-27: innenfor lagets gjeldende beskjæring (før ble hele originalen trimmet, og beskjæringen forsvant)
+    const b = this.d.renderer.alphaBox(l.src, { cL: l.cL, cT: l.cT, cR: l.cR, cB: l.cB })
     if (!b) {
       this.flash('Bildet har ingen gjennomsiktige kanter å fjerne.')
       return
