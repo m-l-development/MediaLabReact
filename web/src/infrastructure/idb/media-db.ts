@@ -2,7 +2,7 @@ import type { Asset } from '../../domain/asset'
 import type { AssetId, ContentHash } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { AssetRepository } from '../../services/assets/types'
-import type { ProjectRepository } from '../../services/projects/types'
+import { revMatches, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
 import { openDatabase, request, transactionDone } from './idb'
 
 /**
@@ -108,6 +108,24 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
   return {
     async put(project) {
       await request(store('readwrite').put(project))
+    },
+    putIf(project, expectedRev) {
+      // Lesing og skriving i samme readwrite-transaksjon, koblet med tilbakekall (ingen await imellom: nettleseren,
+      // særlig Safari, lukker transaksjonen når den går tom for forespørsler). To faner kan derfor ikke begge «vinne».
+      return new Promise<PutIfResult>((resolve, reject) => {
+        let result: PutIfResult = { ok: true }
+        const tx = db.transaction(STORES.projects, 'readwrite')
+        const s = tx.objectStore(STORES.projects)
+        const get = s.get(project.id) as IDBRequest<ProjectEnvelope | undefined>
+        get.onsuccess = () => {
+          const current = get.result
+          if (revMatches(current, expectedRev)) s.put(project)
+          else result = { ok: false, current }
+        }
+        tx.oncomplete = () => resolve(result)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
     },
     async get(id) {
       return request(store('readonly').get(id) as IDBRequest<ProjectEnvelope | undefined>)

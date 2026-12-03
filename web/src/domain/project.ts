@@ -1,6 +1,6 @@
 import { isUuid, type AssetId, type ProjectId } from './ids'
 import { isToolId, type ToolId } from './tool'
-import { array, literal, number, object, optional, refine, string, unknownValue, type Validation } from './validation'
+import { array, literal, nullable, number, object, optional, refine, string, unknownValue, type Validation, type Validator } from './validation'
 
 /** Konvolutt rundt alle prosjekter, uavhengig av verktøy. Se docs/media-model.md §6. */
 export interface ProjectEnvelope<TDoc = unknown> {
@@ -18,6 +18,25 @@ export interface ProjectEnvelope<TDoc = unknown> {
   /** Alle assets dokumentet refererer til (for opprydding, eksport og «i bruk»-kontroll). */
   assets: AssetId[]
   legacy?: { source: string; id: string }
+  /**
+   * Lagringsrevisjon for samtidighetskontroll (mangler = 0). `saveIfRev` skriver bare hvis lagret revisjon er den
+   * prosjektet ble bygd på, og setter den til forventet + 1. Samme regel som skyens `cloud_projects.version` (CH050).
+   */
+  rev?: number
+  /** Kobling til et skyprosjekt (tas i bruk når skylagring finnes). `syncedRev` = lokal `rev` da den sist ble synkronisert. */
+  cloud?: ProjectCloudLink
+}
+
+export interface ProjectCloudLink { id: string; version: number; churchId: string | null; syncedRev: number }
+
+const revNumber = refine(number, (n) => Number.isInteger(n) && n >= 0, 'må være et heltall ≥ 0')
+
+/** Valgfritt felt som aldri gjør et prosjekt uleselig: en ugyldig verdi droppes (som før feltet fantes). */
+function lenient<T>(inner: Validator<T>): Validator<T | undefined> {
+  return (input, path) => {
+    const r = inner(input, path)
+    return r.ok ? r : { ok: true, value: undefined }
+  }
 }
 
 const envelope = object({
@@ -33,6 +52,8 @@ const envelope = object({
   doc: unknownValue,
   assets: array(refine(string, isUuid, 'ugyldig asset-ID')),
   legacy: optional(object({ source: string, id: string })),
+  rev: lenient(revNumber),
+  cloud: lenient(object({ id: string, version: revNumber, churchId: nullable(string), syncedRev: revNumber })),
 })
 
 export function validateEnvelope(input: unknown): Validation<ProjectEnvelope> {
@@ -41,6 +62,9 @@ export function validateEnvelope(input: unknown): Validation<ProjectEnvelope> {
   if (r.value.updatedAt < r.value.createdAt) return { ok: false, errors: ['prosjekt.updatedAt: er før createdAt'] }
   return { ok: true, value: r.value as ProjectEnvelope }
 }
+
+/** Revisjonen et prosjekt er lagret med (eldre prosjekter uten feltet = 0). */
+export const revOf = (p: Pick<ProjectEnvelope, 'rev'> | null | undefined): number => p?.rev ?? 0
 
 /** Én migrering løfter et dokument fra versjon n til n + 1. */
 export type Migration = (doc: unknown) => unknown
