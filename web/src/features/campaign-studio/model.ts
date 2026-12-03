@@ -322,6 +322,7 @@ export function cleanTheme(x: unknown): Theme | null {
     ...(isRec(x.vig) ? { vig: { on: true, amt: n(x.vig.amt, 0.55), size: n(x.vig.size, 0.5), color: typeof x.vig.color === 'string' ? x.vig.color : '#000000', top: !!x.vig.top } } : {}),
     ...(isRec(x.fill) ? { fill: x.fill as unknown as NonNullable<Theme['fill']> } : {}),
     ...(tplDeco.length ? { tplDeco } : {}),
+    ...(typeof x.panel === 'string' && HEX.test(x.panel) ? { panel: x.panel.toLowerCase() } : {}),
   }
 }
 

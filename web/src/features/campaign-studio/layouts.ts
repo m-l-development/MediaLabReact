@@ -481,6 +481,8 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
     slots[d.layer.id] = d.key
   }
   const onImg = t?.tone === 'mørk' ? C.text : C.inv
+  // flater (mørke/tonede paneler) som får temaets flatefarge (`panel`) etter fargevalget
+  const surfaces = new Set<string>()
   for (const def of layout.slots) {
     const box = land && def.l !== undefined ? def.l : def.p
     if (!box) continue
@@ -506,6 +508,7 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
     } else if (def.role === 'panel') {
       const fill = def.fill === 'accent' ? C.acc : C.text
       L = shapeLayer({ id: uid('s'), name: def.name ?? 'Flate', x: cx, y: cy, w: bw, h: bh, fill, op: def.fill === 'tint' ? 0.06 : 1, radius: Math.round(Math.min(bw, bh) * (def.radius ?? 0)) })
+      if (def.fill !== 'accent') surfaces.add(L.id)
     } else if (def.role === 'rule') {
       const rw = Math.min(bw, mn * 0.14)
       const rh = Math.max(3, Math.round(mn * 0.006))
@@ -527,7 +530,7 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
     doc.layers.push(d.layer)
     slots[d.layer.id] = d.key
   }
-  const out = t ? applyScheme(doc, schemeOf(t)) : doc
+  const out = t ? paintPanels(applyScheme(doc, schemeOf(t)), surfaces, t) : doc
   // malens egen gradient (samme farger som i malen)
   if (t?.bg2 && t.bg === 'gradient') out.bg2 = t.bg2
   const base: Record<string, SlotBase> = {}
@@ -536,6 +539,38 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
     if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
   }
   return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
+}
+
+/**
+ * Temaets flatefarge (`panel`: malens store fargefelt) på layoutens mørke/tonede paneler, og lesbar tekst på dem.
+ * Photos fargevalg har bare tre farger, så dette gjøres etterpå. Uten `panel` er siden uendret (tekstfargen, som før).
+ * `keep` = tekstlag som ikke skal få ny farge (brukeren har endret fargen selv).
+ */
+export function paintPanels(d: PdDoc, surfaces: ReadonlySet<string>, t: Theme, keep?: (id: string) => boolean): PdDoc {
+  const panel = t.panel
+  if (!panel || !surfaces.size) return d
+  const layers = d.layers.map((L) => (L.type === 'shape' && surfaces.has(L.id) ? { ...L, fill: panel, op: (L.op ?? 1) < 0.5 ? 0.12 : L.op } : L))
+  const cand = [t.colors[0], t.colors[1], t.colors[2], '#ffffff', '#111111']
+  layers.forEach((L, i) => {
+    if (L.type !== 'text' || keep?.(L.id)) return
+    // øverste malte flate (dekkende) under tekstens midtpunkt
+    for (let j = i - 1; j >= 0; j--) {
+      const P = layers[j] as PdLayer
+      if (P.type === 'text' || P.type === 'glow' || P.type === 'fx' || P.hidden) continue
+      if (Math.abs(L.x - P.x) > P.w / 2 || Math.abs(L.y - P.y) > P.h / 2) continue
+      if (P.type === 'shape' && surfaces.has(P.id) && (P.op ?? 1) >= 0.5 && Math.abs(lumaOf(L.color) - lumaOf(panel)) < 70) {
+        const best = cand.reduce((a, b) => (Math.abs(lumaOf(b) - lumaOf(panel)) > Math.abs(lumaOf(a) - lumaOf(panel)) ? b : a))
+        layers[i] = { ...L, color: best }
+      }
+      break
+    }
+  })
+  return { ...d, layers }
+}
+const lumaOf = (h: string): number => {
+  if (!/^#[0-9a-f]{6}$/i.test(h)) return 0
+  const n = parseInt(h.slice(1), 16)
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)
 }
 
 export const buildPage = (t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }): PdDoc => buildPageFull(t, layout, f, content).doc

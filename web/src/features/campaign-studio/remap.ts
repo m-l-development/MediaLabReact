@@ -2,7 +2,7 @@ import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
 import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { adaptFormat } from './adapt'
-import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, roleOf, themeDeco, type Built, type Role } from './layouts'
+import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, themeDeco, type Built, type Role } from './layouts'
 import type { EventKey, PageLayout, SlotBase } from './model'
 import { schemeOf, themeBg2, themeById, type Theme } from './themes'
 
@@ -310,6 +310,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
   const base: Record<string, SlotBase> = { ...info.base }
   const slots: Record<string, string> = { ...info.slots }
   const out: PdLayer[] = []
+  const painted = new Set<string>()
   for (const S of sch.layers) {
     const O = byId.get(S.id) as PdLayer
     const key = info.slots[S.id]
@@ -356,8 +357,13 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
       base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}) }
       continue
     }
-    out.push(S)
-    if (b) base[S.id] = { ...baseOf(S), ...(b.color != null && baseOf(O).color !== b.color ? { color: b.color } : {}) }
+    // flatene (paneler) får det nye temaets flatefarge, hvis brukeren ikke har farget dem selv
+    const F = freshBy.get(key)
+    const P = role === 'panel' && S.type === 'shape' && O.type === 'shape' && F?.type === 'shape' && (!b || b.color == null || O.fill === b.color)
+      ? { ...S, fill: F.fill, op: F.op } : S
+    if (P !== S) painted.add(P.id)
+    out.push(P)
+    if (b) base[S.id] = { ...baseOf(P), ...(b.color != null && baseOf(O).color !== b.color ? { color: b.color } : {}) }
   }
   // temaets pynt (fargelagt med temaet)
   const deco = themeDeco(theme, doc)
@@ -372,7 +378,11 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
   })
   const firstUser = out.findIndex((L) => !slots[L.id])
   const layers = [...bottom, ...(firstUser < 0 ? out : out.slice(0, firstUser)), ...top, ...(firstUser < 0 ? [] : out.slice(firstUser))]
-  const next: PdDoc = { ...sch, layers }
+  // lesbar tekst på flatene i temaets flatefarge (bare tekst brukeren ikke har farget selv)
+  const userColor = (id: string): boolean => { const O = byId.get(id); const b = info.base[id]; return !O || O.type !== 'text' || (b?.color != null && O.color !== b.color) }
+  const painted2 = paintPanels({ ...sch, layers }, painted, theme, userColor)
+  for (const L of painted2.layers) if (L.type === 'text' && base[L.id] && base[L.id]!.color !== L.color && !userColor(L.id)) base[L.id] = { ...base[L.id]!, color: L.color }
+  const next: PdDoc = { ...sch, layers: painted2.layers }
   // bakgrunnens stil: bare hvis den fortsatt er slik forrige tema laget den
   if ((doc.bg2 ?? null) === themeBg2(oldTheme)) {
     const g = themeBg2(theme)
