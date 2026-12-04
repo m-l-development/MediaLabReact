@@ -257,3 +257,39 @@ describe('Thumbnail: popup/verktøylinje på eldre tekstlag (T1, snudd fra SNUR)
     c.dispose()
   })
 })
+
+describe('Q2T-03: Photo tegner aldri falsk fet/kursiv', () => {
+  it('fontbytte på eldre lag gir snittet fonten har; lagrede lag med snitt fonten mangler tegnes uten simulering', async () => {
+    const { workspace: w, close } = await createWorkspace(null, { factory: new IDBFactory(), blobCloneable: true })
+    try {
+      const c = photoCtl(new PdRepo(w.projects))
+      c.createLib(photoLib.find((x) => x.id === '001') as LibPhoto)
+      const get = (lid: string) => (c.s.doc as PdDoc).layers.find((L) => L.id === lid) as TextLayer
+      const L0 = (c.s.doc as PdDoc).layers.find((x): x is TextLayer => x.type === 'text' && !x.textStyle && /BLI MED/.test(x.text)) as TextLayer
+      expect(L0.weight).toBeGreaterThanOrEqual(600)
+      c.setTextStyle(L0.id, popup(c.textStyleOf(L0), { italic: true }))
+      const before = get(L0.id)
+      c.setTextFont(L0.id, { font: 'Anton', stretch: 100 })
+      const a = get(L0.id)
+      expect({ weight: a.weight, italic: a.italic }).toEqual({ weight: 400, italic: false })
+      for (const k of changedKeys(before, a)) expect(['font', 'italic', 'stretch', 'weight'], k).toContain(k)
+      for (const k of ['size', 'lh', 'ls', 'color', 'align', 'bl'] as const) expect(a[k], k).toEqual(before[k])
+      const ts = normalizeStyle(c.textStyleOf(a))
+      expect({ bold: ts.bold, italic: ts.italic }).toEqual({ bold: false, italic: false })
+      // tilbake til en font med snittene: brukeren slår dem på igjen (ingen skjult tilstand)
+      c.setTextFont(L0.id, { font: 'Montserrat', stretch: 100 })
+      expect(get(L0.id).weight).toBe(400)
+      c.dispose?.()
+    } finally {
+      close()
+    }
+  })
+
+  it('pdFont/textStyleOf: lagret Anton 700 kursiv (eldre dokument) tegnes som Anton 400 uten kursiv; ukjent font som lagret', async () => {
+    const { pdFont, pdFace } = await import('./photo-design/engine/model')
+    const L = { ...(photoLib.find((x) => x.id === '001')!.doc.layers.find((x) => x.type === 'text') as TextLayer), font: 'Anton', weight: 700, italic: true, stretch: 100 }
+    expect(pdFont(L)).toMatch(/^400 \d+px "Anton"/)
+    expect(pdFace({ font: 'Oswald', weight: 900 })).toEqual({ weight: 700, italic: false })
+    expect(pdFace({ font: 'Ukjent Font', weight: 800, italic: true })).toEqual({ weight: 800, italic: true })
+  })
+})

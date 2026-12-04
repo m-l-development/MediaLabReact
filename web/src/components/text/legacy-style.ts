@@ -80,6 +80,14 @@ export function styleWeight(ts: Partial<TextStyle> | null | undefined): { weight
   return { weight: s.weight || (s.bold ? 700 : 400), italic: !!s.italic }
 }
 
+/**
+ * Snittet et eldre tekstlag faktisk tegnes med (Q2T-03): nærmeste tykkelse fonten har (samme fet-status) og kursiv bare
+ * når fonten har ekte kursiv – nettleseren skal aldri lage falsk fet eller kursiv. Ukjente fonter: som lagret.
+ */
+export function realFace(weight: number, italic: boolean, have: number[] | null, hasItalic: boolean): { weight: number; italic: boolean } {
+  return { weight: have ? nearestWeight(weight, have) : weight, italic: italic && hasItalic }
+}
+
 /** Nærmeste tykkelse fonten har, helst med samme «fet»-status (F-17). Lista tom = beholdes. */
 export function nearestWeight(want: number, have: number[]): number {
   if (!have.length || have.includes(want)) return want
