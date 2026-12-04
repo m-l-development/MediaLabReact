@@ -53,12 +53,15 @@ export function dbError(e) {
   if (code === 'CH041') return { status: 409, error: 'username_taken' };                 // brukernavnet er i bruk
   if (code === 'CH031') return { status: 413, error: 'logo_too_large' };             // logo over 10 MB
   if (code === 'CH050') return { status: 409, error: 'project_conflict' };           // skyprosjektet er endret et annet sted (eldre versjon)
-  if (code === 'CH051') return { status: 413, error: 'project_too_large' };          // skyprosjektet er over 2 MB
+  if (code === 'CH051') return { status: 413, error: 'project_too_large' };          // skjelett eller del over 1 MB, eller prosjektet over 16 MB
   if (code === 'CH052') return { status: 409, error: 'project_limit' };              // høyst 200 skyprosjekter per bruker
   if (code === 'CH053') return { status: 409, error: 'version_limit' };              // høyst 50 navngitte versjoner per prosjekt
-  if (code === 'CH054') return { status: 413, error: 'cloud_quota_user' };           // brukerens skyprosjekter har nådd 25 MB
-  if (code === 'CH055') return { status: 413, error: 'cloud_quota_church' };         // menighetens delte skyprosjekter har nådd 100 MB
-  if (code === 'CH056') return { status: 507, error: 'cloud_quota_total' };          // skylagringen for prosjekter er full (200 MB totalt)
+  if (code === 'CH054') return { status: 413, error: 'cloud_quota_user' };           // brukerens skyprosjekter har nådd 25 MB (papirkurven teller)
+  if (code === 'CH055') return { status: 413, error: 'cloud_quota_church' };         // menighetens delte skyprosjekter har nådd 60 MB
+  if (code === 'CH056') return { status: 507, error: 'cloud_quota_total' };          // vernet: databasen er over 420 MB
+  if (code === 'CH057') return { status: 413, error: 'cloud_quota_owner' };          // eierens skykvote er full (en annen enn eieren lagrer)
+  if (code === 'CH058') return { status: 409, error: 'parts_missing' };              // skyprosjektet mangler deler (send dem og prøv igjen)
+  if (code === 'CH059') return { status: 409, error: 'keep_limit' };                 // høyst 30 beskyttede versjoner per prosjekt
   if (code === '22023' || code === '23514' || code === '22P02') return { status: 400, error: 'invalid' };
   return { status: 502, error: 'backend_error' };
 }
