@@ -525,6 +525,7 @@ export const EN = {
   'Kunne ikke lage PDF.': 'Could not create the PDF.',
   'Kunne ikke lage sikkerhetskopi.': 'Could not create a backup.',
   'Kunne ikke lagre. Nettleseren kan være full.': 'Could not save. The browser storage may be full.',
+  'Endringene kolliderte med en nyere lagring og er hentet tilbake som en egen kopi. Lagre for å beholde den.': 'The changes conflicted with a newer save and have been brought back as a separate copy. Save to keep it.',
   'Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?': 'There are changes that were not saved ({when}). Do you want to bring them back?',
   'Endringene er hentet tilbake. Lagre for å beholde dem.': 'The changes have been brought back. Save to keep them.',
   'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner prosjektet. Prøv å lagre igjen, eller eksporter.': 'Could not save. The changes are kept in the browser and offered the next time you open the project. Try saving again, or export.',

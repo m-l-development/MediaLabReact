@@ -271,6 +271,8 @@ export const EN = {
   'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.': 'Couldn\'t remove the background. Try another image or a newer browser.',
   'Klarte ikke å lage sikkerhetskopien.': 'Couldn\'t create the backup.',
   'Klarte ikke å lagre.': 'Couldn\'t save.',
+  'Endringene kolliderte med en nyere lagring og er hentet tilbake som en ny mal. Lagre for å beholde den.': 'The changes conflicted with a newer save and have been brought back as a new template. Save to keep it.',
+  'Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?': 'There is a new template that was not saved ({when}). Do you want to bring it back?',
   'Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?': 'There are changes to the template that were not saved ({when}). Do you want to bring them back?',
   'Endringene er hentet tilbake. Lagre for å beholde dem.': 'The changes have been brought back. Save to keep them.',
   'Klarte ikke å lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner malen.': 'Could not save. The changes are kept in the browser and offered the next time you open the template.',

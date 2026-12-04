@@ -120,7 +120,7 @@ describe('PdRepo i to faner', () => {
 
 describe('nødlager (S-P-04)', () => {
   it('skriv, les og tøm; full kvote gir false', () => {
-    expect(rescuePut('t.x', { a: 1 }, 5)).toBe(true)
+    expect(rescuePut('t.x', { a: 1 }, undefined, 5)).toBe(true)
     expect(rescueGet<{ a: number }>('t.x')).toEqual({ at: 5, data: { a: 1 } })
     rescueClear('t.x')
     expect(rescueGet('t.x')).toBeNull()

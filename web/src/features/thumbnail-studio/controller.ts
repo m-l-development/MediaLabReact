@@ -6,7 +6,11 @@ import type { SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import type { ThumbRemote, ThumbReport } from './repo'
-import { rescueClear, rescueGet, rescuePut } from '../cloud-projects/rescue'
+import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { mergeThumb } from './merge'
+
+/** Signaturen nødlageret sammenligner med (malens innhold og navn). */
+const tsSig = (doc: Doc, name: string): string => sigOf({ doc, name })
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
@@ -324,6 +328,8 @@ export class ThumbController {
   private offImg: (() => void) | null = null
   private offStyled: (() => void) | null = null
   private unwatch: (() => void) | null = null
+  /** Siste persistTpls feilet (QL-03). */
+  private persistFailed = false
   private stopShared: (() => void) | null = null
   private now: () => number
   private quiet = false
@@ -436,6 +442,7 @@ export class ThumbController {
       }
       const t = loc.tpl ? this.s.tpls.find((x) => x.id === loc.tpl && x.catId === c.id) : null
       if (t) this.enterEdit(clone(t.doc), t.id, t.name)
+      else this.offerNewRescue(c.id)
     } finally {
       this.quiet = false
       this.location(true)
@@ -851,17 +858,23 @@ export class ThumbController {
   }
 
   private async persistTpls(tpls: Template[]): Promise<Template[]> {
+    this.persistFailed = false
     this.set({ tpls })
     try {
       const saved = await this.d.repo.saveTpls(tpls)
       if (this.alive) this.set({ tpls: saved })
       const rep = this.d.repo.takeReport?.() ?? null
       if (rep && this.alive) this.afterPersist(rep, saved)
-      // lagret: nødlagringen trengs ikke lenger
-      for (const t of tpls) rescueClear(`ts.${t.id}`)
-      rescueClear('ts.new')
+      // QL-01: en nødlagret mal slettes bare når nøyaktig det innholdet nå er lagret (andre maler røres ikke)
+      // … og bare denne fanens egne oppføringer (QL-05)
+      for (const t of saved) {
+        const sig = tsSig(t.doc, t.name)
+        rescueClearIf(rescueKey(`ts.${t.id}`), sig)
+        rescueClearIf(rescueKey('ts.new'), sig)
+      }
       return saved
     } catch {
+      this.persistFailed = true
       // S-P-04: lagringen feilet – malen som er åpen, tas vare på i nødlageret og tilbys neste gang
       if (this.rescueNow(true)) this.flash('Klarte ikke å lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner malen.')
       else this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
@@ -940,6 +953,7 @@ export class ThumbController {
   openCat(id: string): void {
     this.set({ view: 'cat', catId: id, editCats: false })
     this.location()
+    this.offerNewRescue(id)
     void this.loadSharedTpls()
     void this.loadInbox()
   }
@@ -1056,9 +1070,11 @@ export class ThumbController {
 
   // ---------- maler ----------
 
-  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false): void {
+  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
     this.bmCat = null
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
+    // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
+    if (!baseEdit && !noOffer) this.offerRescue(tplId)
     void ensureFonts(doc)
     void this.d.images.loadAll(doc)
     this.location()
@@ -1075,29 +1091,76 @@ export class ThumbController {
   rescueNow(force = false): boolean {
     const S = this.s
     if (S.view !== 'edit' || !S.doc || S.baseEdit || (!S.dirty && !force)) return false
-    return rescuePut(`ts.${S.tplId ?? 'new'}`, { doc: S.doc, name: S.tplName, catId: S.catId, tplId: S.tplId })
+    const name = String(S.tplName || '')
+    // QL-05: egen nøkkel per fane; grunnlaget (malen slik fanen sist leste eller lagret den) følger med
+    const base = S.tplId ? (S.tpls.find((t) => t.id === S.tplId) ?? null) : null
+    return rescuePut(rescueKey(`ts.${S.tplId ?? 'new'}`), { doc: S.doc, name, catId: S.catId, tplId: S.tplId, base: base ? { doc: base.doc, name: base.name } : null }, tsSig(S.doc, name))
   }
 
-  /** Tilbyr ulagrede endringer i en mal fra forrige økt (nyere enn det som er lagret). */
-  private offerRescue(t: Template | null): void {
-    const key = `ts.${t?.id ?? 'new'}`
-    const r = rescueGet<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>(key)
-    if (!r || !r.data.doc || !Array.isArray(r.data.doc.layers)) return
-    if (t && r.at <= t.updated) {
+  /**
+   * Tilbyr ulagrede endringer i malen som nettopp ble åpnet (alle veier inn i editoren: fra listen, etter omlasting,
+   * ny mal). Er nøyaktig det innholdet allerede lagret, ryddes oppføringen stille; ellers spørres brukeren.
+   */
+  private offerRescue(tplId: string | null): void {
+    type R = { doc: Doc; name: string; catId: string | null; tplId: string | null; base?: { doc: Doc; name: string } | null }
+    for (const { key, r } of rescueEntries<R>(`ts.${tplId ?? 'new'}`)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      const t = tplId ? this.s.tpls.find((x) => x.id === tplId) : null
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (t && r.sig && r.sig === tsSig(t.doc, t.name)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const cur = this.s.doc
+      let doc = r.data.doc
+      let name = r.data.name || this.s.tplName
+      let asCopy = false
+      if (cur && r.data.base && t) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en ny mal (kopi)
+        const m = mergeThumb({ ...r.data.base, catId: t.catId, thumb: '' }, { doc: r.data.doc, name: r.data.name, catId: t.catId, thumb: '' }, { doc: cur, name: this.s.tplName, catId: t.catId, thumb: '' })
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.tpl.doc
+          name = m.tpl.name
+        }
+      }
+      if (asCopy) {
+        this.set({ tplId: null, tplName: `${name} (gjenopprettet)`.slice(0, 60), doc, hist: [], fut: [], dirty: true })
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en ny mal. Lagre for å beholde den.')
+      } else {
+        this.set((s) => ({ doc, tplName: name, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      // endringene står nå i editoren (og nødlagres på nytt av denne fanen hvis den lukkes før lagring)
       rescueClear(key)
       return
     }
-    if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+  }
+
+  /** QL-02: en ny mal som aldri ble lagret, men tatt vare på da fanen ble lukket, tilbys når kategorien åpnes. */
+  private offerNewRescue(catId: string): void {
+    if (this.s.view === 'edit') return
+    for (const { key, r } of rescueEntries<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>('ts.new')) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      if (r.data.catId && r.data.catId !== catId && this.s.cats.some((k) => k.id === r.data.catId)) continue
+      if (!this.d.confirm('Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      this.enterEdit(clone(r.data.doc), null, r.data.name || '', false, true)
+      this.set({ dirty: true })
+      this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
       rescueClear(key)
       return
     }
-    this.set((s) => ({ doc: r.data.doc, tplName: r.data.name || s.tplName, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
-    this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
   }
 
   openTpl(t: Template): void {
     this.enterEdit(clone(t.doc), t.id, t.name)
-    this.offerRescue(t)
     this.set({ sharedEdit: null })
   }
 
@@ -1435,9 +1498,16 @@ export class ThumbController {
     }
     const idx = tpls.findIndex((t) => t.id === id)
     const saved = await this.persistTpls(tpls)
+    // QL-03: feilet lagringen, er malen ikke lagret: ingen «Malen er lagret», og den er fortsatt ulagret
+    if (this.persistFailed) return
     const finalId = saved[idx]?.id ?? id
     if (!this.alive) return
     this.set((s) => ({ tplId: finalId, tplName: name, dirty: s.doc === ref ? false : s.dirty, save: quiet ? s.save : false }))
+    // hele tilstanden denne fanen viser, er lagret: fanens egen nødlagring for malen er overflødig
+    if (this.s.doc === ref) {
+      rescueClear(rescueKey(`ts.${finalId}`))
+      if (mode === 'new' || id !== finalId) rescueClear(rescueKey('ts.new'))
+    }
     this.location(true)
     if (!quiet) this.flash('Malen er lagret.')
   }

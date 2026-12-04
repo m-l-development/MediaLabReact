@@ -156,7 +156,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }
       if (!(repo instanceof PdRepo)) return
       // S-P-04: et nytt prosjekt som aldri ble lagret, men tatt vare på da fanen ble lukket
-      void c.offerRescue('pd.new', 0)
+      void c.offerRescue('pd.new', null)
       const n = await importLegacyPhoto(userId, assets, repo).catch(() => {
         c.flash('Prosjektene fra forrige versjon kunne ikke hentes nå. De ligger urørt og prøves igjen neste gang du åpner verktøyet.')
         return 0

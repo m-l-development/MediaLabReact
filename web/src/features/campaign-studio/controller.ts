@@ -21,7 +21,11 @@ import { same } from '../../shared/lib/merge3'
 import { applyDraftPlan, mergeCampaign, mergeVersions, planDraft, settleDrafts, snapshot, type Conflict, type DraftPlan, type MergeChoice, type MergeResult } from './merge'
 import { applyExternalized, encodeVersion, externalize, inlineVersions, referencedChunks, versionBase, versionPages } from './version-chunks'
 import { sweepChunks } from '../../services/projects/chunk-store'
-import { rescueClear, rescueGet, rescuePut } from '../cloud-projects/rescue'
+import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+
+/** Signaturen nødlageret sammenligner med: innholdet (uten skisser og masker; maskene følger nøklene i lagene). */
+const pageSig = (p: Page): string => sigOf({ ...p, stored: { ...p.stored, thumb: '', tpl: null, masks: undefined } })
+const csSig = (c: Campaign): string => sigOf({ name: c.name, folder: c.folder, cat: c.cat, event: c.event, groups: c.groups, thread: c.thread ?? null, pages: c.pages.map(pageSig) })
 import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
@@ -397,7 +401,9 @@ export class CampaignController {
         // endret mens lagringen pågikk: lagres i neste runde
         this.dirty = this.s.cur !== c
         if (this.dirty) this.queueSave()
-        else rescueClear(`cs.${saved.id}`)
+        // QL-01/QL-05: bare denne fanens oppføring, og bare når nøyaktig det innholdet nå er lagret
+        if (!this.dirty) rescueClear(rescueKey(`cs.${saved.id}`))
+        else rescueClearIf(rescueKey(`cs.${saved.id}`), csSig(saved.doc))
         this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
         return
       } catch (e) {
@@ -442,47 +448,61 @@ export class CampaignController {
     if (editor) c = { ...c, pages: c.pages.map((p) => (p.id === editor.pageId ? { ...p, stored: { ...editor.stored, tpl: null } } : p)) }
     const base = new Map((this.base?.pages ?? []).map((p) => [p.id, p]))
     const changed = c.pages.filter((p) => base.get(p.id) !== p).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } }))
-    return rescuePut(`cs.${env.id}`, {
-      baseRev: this.baseRev, order: c.pages.map((p) => p.id), baseIds: [...base.keys()], changed,
+    // grunnlaget for hver endrede side (signatur), så endringene kan legges inn der ingen andre har endret siden
+    const baseSigs: Record<string, string> = {}
+    for (const p of changed) { const b = base.get(p.id); if (b) baseSigs[p.id] = pageSig(b) }
+    // QL-05: egen nøkkel per fane
+    return rescuePut(rescueKey(`cs.${env.id}`), {
+      baseRev: this.baseRev, order: c.pages.map((p) => p.id), baseIds: [...base.keys()], changed, baseSigs,
       name: c.name, folder: c.folder, cat: c.cat, event: c.event, groups: c.groups, thread: c.thread ?? null,
-    })
+    }, csSig(this.normalized(c)))
   }
 
   /** Tilbyr ulagrede endringer fra forrige økt (lukket fane, omlasting, lagringsfeil) når kampanjen åpnes. */
   private offerRescue(env: ProjectEnvelope<Campaign>): void {
-    const key = `cs.${env.id}`
-    const r = rescueGet<{ baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }>(key)
-    if (!r || !Array.isArray(r.data.order) || !Array.isArray(r.data.changed)) return
-    if (r.at <= env.updatedAt) {
-      rescueClear(key)
-      return
-    }
-    const ask = typeof window !== 'undefined' ? window.confirm(`Det finnes endringer i kampanjen som ikke ble lagret (${new Date(r.at).toLocaleString()}). Vil du hente dem tilbake?`) : false
-    if (!ask) {
-      rescueClear(key)
-      return
-    }
-    const d = r.data
-    this.update((c) => {
-      const byId = new Map(c.pages.map((p) => [p.id, p]))
-      const changed = new Map(d.changed.map((p) => [p.id, p]))
-      let pages: Page[]
-      if (d.baseRev === revOf(env)) {
-        // ingen andre har lagret siden: tilstanden gjenskapes nøyaktig
-        pages = d.order.map((id) => changed.get(id) ?? byId.get(id)).filter((p): p is Page => !!p)
-      } else {
-        // andre har lagret imellom: ingenting fjernes; endrede sider legges inn rett etter som «(gjenopprettet)»
-        pages = [...c.pages]
-        for (const p of d.changed) {
-          const i = pages.findIndex((x) => x.id === p.id)
-          if (i < 0) pages.push(p)
-          else pages.splice(i + 1, 0, copyPage(p, `${p.name} (gjenopprettet)`))
-        }
+    type D = { baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; baseSigs?: Record<string, string>; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }
+    let first = true
+    // alle oppføringer for kampanjen, fra alle faner og økter (QL-05)
+    for (const { key, r } of rescueEntries<D>(`cs.${env.id}`)) {
+      const d = r.data
+      if (!Array.isArray(d.order) || !Array.isArray(d.changed)) continue
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (r.sig && r.sig === csSig(env.doc)) {
+        rescueClear(key)
+        continue
       }
-      const gids = new Set(c.groups.map((g) => g.id))
-      return { ...c, name: d.name ?? c.name, folder: d.folder ?? c.folder, cat: d.cat ?? c.cat, event: d.event ?? c.event, thread: d.thread ?? c.thread ?? null, groups: [...c.groups, ...(d.groups ?? []).filter((g) => !gids.has(g.id))], pages }
-    })
-    this.flash('Endringene er hentet tilbake.')
+      const ask = typeof window !== 'undefined' ? window.confirm(`Det finnes endringer i kampanjen som ikke ble lagret (${new Date(r.at).toLocaleString()}). Vil du hente dem tilbake?`) : false
+      if (!ask) {
+        rescueClear(key)
+        continue
+      }
+      const exact = first && d.baseRev === revOf(env)
+      this.update((c) => {
+        const byId = new Map(c.pages.map((p) => [p.id, p]))
+        const changed = new Map(d.changed.map((p) => [p.id, p]))
+        let pages: Page[]
+        if (exact) {
+          // ingen andre har lagret siden: tilstanden gjenskapes nøyaktig
+          pages = d.order.map((id) => changed.get(id) ?? byId.get(id)).filter((p): p is Page => !!p)
+        } else {
+          // andre har lagret imellom: ingenting fjernes. En side ingen andre har endret, får endringene; en side som
+          // også er endret der, beholdes og får min versjon rett etter som «(gjenopprettet)»
+          pages = [...c.pages]
+          for (const p of d.changed) {
+            const i = pages.findIndex((x) => x.id === p.id)
+            if (i < 0) pages.push(p)
+            else if (d.baseSigs?.[p.id] && pageSig(pages[i] as Page) === d.baseSigs[p.id]) pages[i] = p
+            else if (pageSig(pages[i] as Page) !== pageSig(p)) pages.splice(i + 1, 0, copyPage(p, `${p.name} (gjenopprettet)`))
+          }
+        }
+        const gids = new Set(c.groups.map((g) => g.id))
+        return { ...c, name: d.name ?? c.name, folder: d.folder ?? c.folder, cat: d.cat ?? c.cat, event: d.event ?? c.event, thread: d.thread ?? c.thread ?? null, groups: [...c.groups, ...(d.groups ?? []).filter((g) => !gids.has(g.id))], pages }
+      })
+      // endringene står nå i kampanjen (og lagres; lukkes fanen før det, nødlagres de på nytt av denne fanen)
+      rescueClear(key)
+      first = false
+      this.flash('Endringene er hentet tilbake.')
+    }
   }
 
   /** Kampanjen slik den blir lagret (samme kontroll som ved lesing), så sammenligningen med grunnlaget blir rettferdig. */

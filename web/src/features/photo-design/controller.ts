@@ -27,7 +27,10 @@ import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
 import { mergePd } from './merge'
-import { rescueClear, rescueGet, rescuePut } from '../cloud-projects/rescue'
+import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+
+/** Signaturen nødlageret sammenligner med: dokumentet uten tidsstempel og visningsside. */
+const pdSig = (d: PdDoc): string => sigOf({ ...d, updated: undefined, side: undefined })
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
@@ -429,7 +432,7 @@ export class PhotoController {
         this.queueSave()
       } else {
         this.openDoc(s.doc, id, false)
-        await this.offerRescue(`pd.${id}`, s.doc.updated ?? 0)
+        await this.offerRescue(`pd.${id}`, s)
       }
     } catch {
       if (this.alive) {
@@ -453,7 +456,10 @@ export class PhotoController {
   rescueNow(force = false): boolean {
     const d = this.s.doc
     if (!this.standalone || !d || this.s.view !== 'edit' || (!this.dirty && !force)) return false
-    return rescuePut(`pd.${this.s.projectId ?? 'new'}`, { doc: d, masks: this.masksSync(d), projectId: this.s.projectId })
+    // QL-05: egen nøkkel per fane; grunnlaget (det fanen bygde på) følger med, så endringene kan slås sammen senere
+    const id = this.s.projectId
+    const base = id ? (this.d.repo.baseOf?.(id)?.doc ?? null) : null
+    return rescuePut(rescueKey(`pd.${id ?? 'new'}`), { doc: d, masks: this.masksSync(d), projectId: id, base }, pdSig(syncBatch(d)))
   }
 
   /** Det som er åpent i editoren, synkront (for nødlagring i Campaign ved pagehide). */
@@ -463,28 +469,58 @@ export class PhotoController {
     return { doc: d, masks: this.masksSync(d), thumb: '', tpl: null }
   }
 
-  /** Tilbyr ulagrede endringer fra forrige økt (nyere enn det som er lagret). */
-  async offerRescue(key: string, savedAt: number): Promise<boolean> {
+  /**
+   * Tilbyr ulagrede endringer fra forrige økt. Er nøyaktig det innholdet allerede lagret (`saved`), ryddes oppføringen
+   * stille (QL-01: aldri på grunnlag av tidspunkt, bare innhold); ellers spørres brukeren.
+   */
+  async offerRescue(base: string, saved: PdStored | null): Promise<boolean> {
     if (!this.standalone) return false
-    const r = rescueGet<{ doc: PdDoc; masks: Record<string, string>; projectId: string | null }>(key)
-    if (!r || !r.data.doc || !Array.isArray(r.data.doc.layers)) return false
-    if (r.at <= savedAt) {
+    let took = false
+    // alle oppføringer for prosjektet, fra alle faner og økter (QL-05)
+    for (const { key, r } of rescueEntries<{ doc: PdDoc; masks: Record<string, string>; projectId: string | null; base?: PdDoc | null }>(base)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (saved && r.sig && r.sig === pdSig(saved.doc)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const mine: PdStored = { doc: r.data.doc, masks: r.data.masks ?? {}, thumb: '', tpl: null }
+      // det editoren viser nå (det lagrede, eller det som alt er hentet inn)
+      const cur = this.s.view === 'edit' && this.s.doc ? { doc: this.s.doc, masks: this.masksSync(this.s.doc), thumb: '', tpl: null } : saved
+      let doc = mine.doc
+      let masks = mine.masks
+      let asCopy = false
+      if (cur && r.data.base) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en egen kopi
+        const m = mergePd({ doc: r.data.base, masks: { ...cur.masks, ...mine.masks }, thumb: '', tpl: null }, mine, cur)
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.stored.doc
+          masks = m.stored.masks
+        }
+      } else if (cur && !r.data.base && pdSig(cur.doc) !== pdSig(mine.doc) && took) asCopy = true
+      await this.loadMedia(doc, masks)
+      if (!this.alive) return took
+      if (asCopy) {
+        this.openDoc({ ...doc, id: uid('p'), name: `${doc.name || 'Uten navn'} (gjenopprettet)` }, null, true)
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en egen kopi. Lagre for å beholde den.')
+      } else {
+        if (this.s.view !== 'edit') this.openDoc(doc, r.data.projectId ?? null, false)
+        else this.set({ doc })
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      this.dirty = true
+      this.set({ saved: { kind: 'unsaved' } })
+      this.queueSave()
+      // endringene står nå i editoren (og nødlagres på nytt av denne fanen hvis den lukkes før lagring)
       rescueClear(key)
-      return false
+      took = true
     }
-    if (!this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
-      rescueClear(key)
-      return false
-    }
-    await this.loadMedia(r.data.doc, r.data.masks ?? {})
-    if (!this.alive) return false
-    if (this.s.view !== 'edit') this.openDoc(r.data.doc, r.data.projectId ?? null, false)
-    else this.set({ doc: r.data.doc })
-    this.dirty = true
-    this.set({ saved: { kind: 'unsaved' } })
-    this.queueSave()
-    this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
-    return true
+    return took
   }
 
   /** Laster de ferdige malene (startsiden). */
@@ -614,9 +650,15 @@ export class PhotoController {
       const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
       this.dirty = false
-      // lagret: nødlagringen trengs ikke lenger
-      rescueClear(`pd.${before ?? 'new'}`)
-      rescueClear(`pd.${id}`)
+      // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
+      // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
+      // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
+      // fanen selv viser); ellers ryddes den bare ved nøyaktig samme innhold.
+      const sig = pdSig(doc)
+      for (const k of [rescueKey(`pd.${before ?? 'new'}`), rescueKey(`pd.${id}`)]) {
+        if (this.s.doc === d) rescueClear(k)
+        else rescueClearIf(k, sig)
+      }
       const out = this.d.repo.outcome?.() ?? null
       if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
       if (out && this.alive) await this.afterSave(out, d, stored)

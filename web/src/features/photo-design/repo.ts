@@ -84,6 +84,8 @@ export interface PdStore {
   watch?(fn: (m: PdRemote) => void): () => void
   /** Er det lagret en nyere revisjon enn den denne fanen bygde på? (null = slettet) */
   newer?(id: string): Promise<boolean | null>
+  /** Det denne fanen sist leste eller lagret (grunnlaget for sammenslåing av nødlagrede endringer). */
+  baseOf?(id: string): PdStored | null
   /** Konfliktvalg: «Bruk mine» lagrer mine over originalen og sletter kopien; «Bruk deres» sletter kopien. */
   resolve?(o: Extract<PdSaveOutcome, { kind: 'conflict' }>, choice: 'both' | 'mine' | 'theirs', mine: PdStored): Promise<string>
 }
@@ -119,6 +121,12 @@ export class PdRepo implements PdStore {
     const env = await this.projects.open(PROJECT_SCHEMA, id as ProjectId)
     this.envs.set(env.id, env)
     return structuredClone(env.doc)
+  }
+
+  /** Det prosjektet denne fanen sist leste eller lagret (grunnlaget for sammenslåing av nødlagrede endringer). */
+  baseOf(id: string): PdStored | null {
+    const e = this.envs.get(id)
+    return e ? e.doc : null
   }
 
   outcome(): PdSaveOutcome | null {
