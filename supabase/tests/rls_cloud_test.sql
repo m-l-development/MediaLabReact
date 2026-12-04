@@ -496,6 +496,11 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0e
 select ch_test.err('Sky: etter tilbaketrekking har Menighetsbrukeren ikke tilgang', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
 select ch_test.cnt('Sky: personlig «Kan redigere» gjelder fortsatt etter at hele menigheten er trukket tilbake', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'role' = 'editor'$q$, 1);
+select ch_test.err('Sky: redigerer slipper gjennom tilgangskontrollen ved gjenoppretting (stopper ved 30 beskyttede, CH059)', $q$select public.cloud_project_restore((select id from tcp where k = 'p1'), (select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før gjenoppretting'), 11)$q$, 'CH059');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
+select ch_test.ok('Sky: eier sletter en beskyttet versjon', $q$select public.cloud_project_version_delete((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Beskyttet fyll 1'))$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: redigerer gjenoppretter en versjon (atomisk, med «Før gjenoppretting»)', $q$select 1 where public.cloud_project_restore((select id from tcp where k = 'p1'), (select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før gjenoppretting' limit 1), 11) ->> 'kept_version_id' is not null$q$, 1);
 
 -- ---------- Kvoter (CH054 eier, CH057 annen, CH055 menighet, CH056 vern, CH051 logisk) ----------
 -- Grensene settes lavt (app.cloud_limits() og app.cloud_db_bytes() erstattes i transaksjonen, som rulles tilbake).
