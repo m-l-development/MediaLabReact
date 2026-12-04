@@ -12,3 +12,4 @@ try {
 } catch (e) {
   console.log('SQL-feil:', e.message, e.position ? '(posisjon ' + e.position + ')' : '');
 }
+try { const s = [...await db.exec((await import('node:fs')).readFileSync(new URL('../../supabase/tests/rls_cloud_test.sql', import.meta.url), 'utf8'))].reverse().find((x) => x.rows?.[0]?.resultat).rows[0].resultat; console.log('sky: bestått', s.bestatt, 'feilet', s.feilet); for (const f of s.feil) console.log(' ✖', f.test, '—', f.info); if (s.feilet) process.exitCode = 1; } catch (e) { console.log('SQL-feil (sky):', e.message, e.position ? '(posisjon ' + e.position + ')' : ''); process.exitCode = 1; }
