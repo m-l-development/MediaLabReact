@@ -127,6 +127,8 @@ test.describe('regresjonsport: gjengivelse', () => {
     // kjøringens hasher, til sammenligning mellom kjøringer (determinisme) og til ny fasit
     const rows = Object.fromEntries(now.map((c) => [c.key, toRow(c)]))
     fs.writeFileSync(info.outputPath('render-hashes.json'), JSON.stringify(rows))
+    // delta-kjøring (e2e-regresjon/delta.sh): hashene til en fast fil, så to trær kan sammenlignes direkte
+    if (process.env.REG_HASH_OUT) fs.writeFileSync(process.env.REG_HASH_OUT, JSON.stringify(rows))
     if (process.env.REG_RUN_DIR) {
       fs.mkdirSync(process.env.REG_RUN_DIR, { recursive: true })
       fs.writeFileSync(path.join(process.env.REG_RUN_DIR, `${env}-${Date.now()}.json`), JSON.stringify(rows))
