@@ -20,6 +20,7 @@ import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
 import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
+import { exportBase } from './export-names'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -158,16 +159,21 @@ function blankDoc(f: Format): PdDoc {
   return { id: 'p' + Math.random().toString(36).slice(2, 10), name: f.l, w: f.w, h: f.h, bg: '#ffffff', layers: [], created: now, updated: now }
 }
 
-function FormatDialog({ c, tx, pageId }: { c: CampaignController; tx: Tx; pageId: string }) {
+function FormatDialog({ c, tx, pageId, media }: { c: CampaignController; tx: Tx; pageId: string; media: MediaCache }) {
   const p = c.page(pageId)
   if (!p) return null
   const d = p.stored.doc
+  // F-03: størrelsen på sidens lastede bilder (eldre lag uten srcW/srcH), så motivpunktet følger med til det nye formatet
+  const dims = (src: string) => {
+    const E = media.media.get(src)
+    return E ? { w: E.w, h: E.h } : null
+  }
   return (
     <Modal label={tx('Nytt format')} onClose={() => c.set({ dialog: null })} wide>
       <p className={s.note}>{tx('Designet tilpasses det nye formatet (plassering, tekststørrelse og marger) som en ny side. Originalsiden endres ikke, og den nye siden kan redigeres fritt.')}</p>
       <div className={s.fmtGrid}>
         {FORMATS.filter((f) => !(f.w === d.w && f.h === d.h)).map((f) => (
-          <button key={f.k} type="button" className={s.fmtBtn} onClick={() => c.addFormat(pageId, f)} data-cs-to={f.k}>
+          <button key={f.k} type="button" className={s.fmtBtn} onClick={() => c.addFormat(pageId, f, dims)} data-cs-to={f.k}>
             <span className={s.fmtBox} style={{ aspectRatio: `${f.w} / ${f.h}` }} />
             <span>{tx(f.l as Phrase)}</span><small>{f.w} × {f.h}</small>
           </button>
@@ -398,7 +404,9 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
         await p.open(id)
         p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
         const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
-        if (b) out.push({ name: `${pg.name}.${fmt}`, blob: b })
+        // samme navn som eksport fra editoren (exportBases: unikt i kampanjen; PDF som editorens «-trykk.pdf»)
+        const base = exportBase(c.s.cur?.pages ?? [], id) ?? 'side'
+        if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${fmt}`, blob: b })
       }
       if (!out.length) c.flash('Eksporten feilet.')
       else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
@@ -618,6 +626,8 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
                 if (r) r(p)
               },
               onHome: () => void leaveEditor(),
+              // N-01: eksport fra editoren heter som siden (unikt i kampanjen, samme navn som i kampanjeeksporten)
+              fileBase: (id) => exportBase(c.s.cur?.pages ?? [], id),
             }} />
           </div>
         </div>
@@ -628,7 +638,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'theme' && <ThemeDialog c={c} tx={tx} media={media} pageIds={S.dialog.pageIds} groupId={S.dialog.groupId} />}
       {S.dialog?.kind === 'moveGroup' && <MoveGroupDialog c={c} tx={tx} pageIds={S.dialog.pageIds} />}
       {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}
-      {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} />}
+      {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} media={media} />}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}

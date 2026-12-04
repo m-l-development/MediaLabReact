@@ -526,11 +526,14 @@ export class CampaignController {
     })
   }
 
-  /** Samme design i et annet format: kopi av siden, tilpasset formatet (originalen er urørt). */
-  addFormat(pageId: string, f: Format): void {
+  /**
+   * Samme design i et annet format: kopi av siden, tilpasset formatet (originalen er urørt). Bildene beholder
+   * motivpunktet (F-03); `dims` gir størrelsen på lastede bilder for eldre lag uten srcW/srcH.
+   */
+  addFormat(pageId: string, f: Format, dims?: (src: string) => { w: number; h: number } | null): void {
     const p = this.page(pageId)
     if (!p) return
-    const doc = adaptFormat(p.stored.doc, f)
+    const doc = adaptFormat(p.stored.doc, f, { dims: dims ?? null })
     const np: Page = { ...copyPage(p, `${p.name.replace(/\s+–\s+[^–]+$/, '')} – ${f.l}`), stored: { ...structuredClone(p.stored), doc: { ...doc, id: uid('p') }, thumb: '' } }
     this.commit('nytt format', [np.id], (c) => {
       const i = c.pages.findIndex((x) => x.id === pageId)
