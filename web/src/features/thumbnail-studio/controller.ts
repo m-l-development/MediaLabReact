@@ -6,7 +6,7 @@ import type { SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import type { ThumbRemote, ThumbReport } from './repo'
-import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 import { mergeThumb } from './merge'
 
 /** Signaturen nødlageret sammenligner med (malens innhold og navn). */
@@ -1137,8 +1137,8 @@ export class ThumbController {
         this.set((s) => ({ doc, tplName: name, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
         this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
       }
-      // endringene står nå i editoren (og nødlagres på nytt av denne fanen hvis den lukkes før lagring)
-      rescueClear(key)
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `ts.${this.s.tplId ?? 'new'}`)
       return
     }
   }
@@ -1156,7 +1156,7 @@ export class ThumbController {
       this.enterEdit(clone(r.data.doc), null, r.data.name || '', false, true)
       this.set({ dirty: true })
       this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
-      rescueClear(key)
+      rescueAdopt(key, 'ts.new')
       return
     }
   }

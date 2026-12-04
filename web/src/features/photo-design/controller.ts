@@ -27,7 +27,7 @@ import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
 import { mergePd } from './merge'
-import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 
 /** Signaturen nødlageret sammenligner med: dokumentet uten tidsstempel og visningsside. */
 const pdSig = (d: PdDoc): string => sigOf({ ...d, updated: undefined, side: undefined })
@@ -518,8 +518,8 @@ export class PhotoController {
       this.dirty = true
       this.set({ saved: { kind: 'unsaved' } })
       this.queueSave()
-      // endringene står nå i editoren (og nødlagres på nytt av denne fanen hvis den lukkes før lagring)
-      rescueClear(key)
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `pd.${this.s.projectId ?? 'new'}`)
       took = true
     }
     return took

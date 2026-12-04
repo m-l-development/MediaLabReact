@@ -21,7 +21,7 @@ import { same } from '../../shared/lib/merge3'
 import { applyDraftPlan, mergeCampaign, mergeVersions, planDraft, settleDrafts, snapshot, type Conflict, type DraftPlan, type MergeChoice, type MergeResult } from './merge'
 import { applyExternalized, encodeVersion, externalize, inlineVersions, referencedChunks, versionBase, versionPages } from './version-chunks'
 import { sweepChunks } from '../../services/projects/chunk-store'
-import { rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 
 /** Signaturen nødlageret sammenligner med: innholdet (uten skisser og masker; maskene følger nøklene i lagene). */
 const pageSig = (p: Page): string => sigOf({ ...p, stored: { ...p.stored, thumb: '', tpl: null, masks: undefined } })
@@ -498,8 +498,8 @@ export class CampaignController {
         const gids = new Set(c.groups.map((g) => g.id))
         return { ...c, name: d.name ?? c.name, folder: d.folder ?? c.folder, cat: d.cat ?? c.cat, event: d.event ?? c.event, thread: d.thread ?? c.thread ?? null, groups: [...c.groups, ...(d.groups ?? []).filter((g) => !gids.has(g.id))], pages }
       })
-      // endringene står nå i kampanjen (og lagres; lukkes fanen før det, nødlagres de på nytt av denne fanen)
-      rescueClear(key)
+      // endringene står nå i kampanjen, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `cs.${env.id}`)
       first = false
       this.flash('Endringene er hentet tilbake.')
     }

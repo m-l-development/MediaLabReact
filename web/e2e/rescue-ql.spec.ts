@@ -180,38 +180,37 @@ test.describe('Campaign', () => {
 })
 
 test.describe('QL-07: nettleserens tilbake lagrer editoren', () => {
-  test('Campaign: tekst i sideeditoren, så Tilbake → teksten er i IDB', async ({ page }) => {
+  // QA B-1: kampanje → applenke til forsiden → Tilbake → åpne kampanjen → skriv i sideeditoren → Fram (popstate)
+  test('Campaign: tekst i sideeditoren, så Fram (popstate) → teksten er i IDB', async ({ page }) => {
     test.setTimeout(180_000)
     dialogs(page)
-    await page.goto('/app/')
-    await page.locator('a[href*="campaign-studio"]').first().click()
-    await page.locator('[data-cs-new]').click()
-    const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
-    await dlg.locator('[data-cs-mode="blank"]').click()
-    await dlg.locator('[data-cs-name]').fill('Tilbake')
-    await dlg.locator('[data-cs-create]').click()
+    await csNew(page, 'Tilbake')
+    await page.locator('[data-cs-back]').click()
+    await page.locator('a[href="/app/"]').first().click()
+    await page.goBack()
+    await csOpen(page, 'Tilbake', false)
     await page.locator('[data-cs-page]').first().locator('[data-cs-edit]').click()
     await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
     await page.getByRole('button', { name: 'Tekst', exact: true }).click()
-    await page.locator('textarea[data-pd-text]').fill('Før tilbake')
+    await page.locator('textarea[data-pd-text]').fill('Før fram')
     await page.waitForTimeout(300)
-    await page.goBack()
-    await expect.poll(() => campaigns(page).then((x) => x[0]?.raw.includes('Før tilbake')), { timeout: 15_000 }).toBe(true)
+    await page.goForward()
+    await expect.poll(() => campaigns(page).then((x) => x[0]?.raw.includes('Før fram')), { timeout: 15_000 }).toBe(true)
   })
 
-  test('Photo: ulagret tekst, så Tilbake → teksten er i IDB', async ({ page }) => {
+  // QA B-2: Photo uten autolagring, samme vei
+  test('Photo: ulagret tekst, så Fram (popstate) → teksten er i IDB', async ({ page }) => {
     test.setTimeout(180_000)
     dialogs(page)
-    await page.goto('/app/')
-    await page.locator('a[href*="photo-design"]').first().click()
-    await page.locator('[data-pd-lib-open]').click()
-    await page.locator('[data-tpl-picker] [data-tpl="blank"]').click()
-    await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
-    await page.getByRole('button', { name: 'Tekst', exact: true }).click()
-    await page.locator('textarea[data-pd-text]').fill('Photo før tilbake')
-    await page.waitForTimeout(300)
+    await photoNew(page, 'Lagret P')
+    await page.locator('a[href="/app/"]').first().click()
     await page.goBack()
-    await expect.poll(() => photoTexts(page).then((x) => Object.values(x).flat()), { timeout: 15_000 }).toContain('Photo før tilbake')
+    await page.locator('[data-pd-projects] button[class*="projThumb"]').first().click()
+    await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
+    await page.evaluate(`(() => { const c = ${PD}; const L = c.s.doc.layers.find((l) => l.type === 'text'); c.patchL(L.id, { text: 'Photo før fram' }) })()`)
+    await page.waitForTimeout(300)
+    await page.goForward()
+    await expect.poll(() => photoTexts(page).then((x) => Object.values(x).flat()), { timeout: 15_000 }).toEqual(['Photo før fram'])
   })
 
   test('Thumbnail: ulagret endring i en lagret mal, så Tilbake → endringen er i IDB', async ({ page }) => {

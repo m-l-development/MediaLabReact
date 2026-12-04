@@ -106,3 +106,14 @@ export function rescueEntries<T>(base: string): { key: string; r: Rescue<T> }[] 
   }
   return out.sort((a, b) => b.r.at - a.r.at)
 }
+
+/**
+ * Oppføringen er tatt inn i editoren, men ennå ikke lagret: den flyttes til denne fanens nøkkel for dokumentet (`base`)
+ * i stedet for å slettes, så den overlever til innholdet faktisk er lagret (da rydder fanen sin egen nøkkel).
+ */
+export function rescueAdopt(key: string, base: string): void {
+  const target = rescueKey(base)
+  if (key === target) return
+  const r = rescueGet(key)
+  if (r && rescuePut(target, r.data, r.sig, r.at)) rescueClear(key)
+}
