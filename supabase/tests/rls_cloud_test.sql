@@ -474,6 +474,29 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Sky: utmeldt medlem har ikke tilgang', $q$select public.cloud_project_get((select id from tcp where k = 'p3'))$q$, '42501');
 select ch_test.err('Sky: utmeldt medlem ser ikke det delte prosjektet heller', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
 
+-- ---------- Andre enn eieren: papirkurv, forlate, eierskifte; Admin trekker tilbake deling ----------
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-f1","aal":"aal1"}';
+select ch_test.err('Sky: annen menighet kan ikke tømme fra papirkurven', $q$select public.cloud_project_purge((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke gjenopprette fra papirkurven', $q$select public.cloud_project_undelete((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke forlate', $q$select public.cloud_project_leave((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke gi tilgang', $q$select public.cloud_project_member_set((select id from tcp where k = 'p1'), '00000000-0000-4000-8000-0000000000f1', null, 'viewer')$q$, '42501');
+select ch_test.err('Sky: annen menighet kan ikke gi prosjektet bort', $q$select public.cloud_project_transfer((select id from tcp where k = 'p1'), '00000000-0000-4000-8000-0000000000f1')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.err('Sky: redigerer kan ikke tømme fra papirkurven', $q$select public.cloud_project_purge((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.cnt('Sky: redigerer henter en versjon med skjelett og hash-liste', $q$select 1 where public.cloud_project_version_get((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før gjenoppretting')) ? 'parts'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+select ch_test.err('Sky: Admin kan ikke tømme fra papirkurven', $q$select public.cloud_project_purge((select id from tcp where k = 'p1'))$q$, '42501');
+select ch_test.err('Sky: Admin kan ikke gi prosjektet bort', $q$select public.cloud_project_transfer((select id from tcp where k = 'p1'), '00000000-0000-4000-8000-0000000000e3')$q$, '42501');
+select ch_test.ok('Sky: Admin trekker tilbake en persons tilgang', $q$select public.cloud_project_member_set((select id from tcp where k = 'p1'), (select id from tcp where k = 'parish'), null, null)$q$);
+select ch_test.cnt('Sky: Admin trekker tilbake delingen med hele menigheten', $q$select 1 where public.cloud_project_share((select id from tcp where k = 'p1'), false) ->> 'shared' = 'false'$q$, 1);
+set local role postgres;
+select ch_test.cnt('Sky: Admins tilbaketrekking er loggført', $q$select 1 from public.audit_logs where target_id = (select id::text from tcp where k = 'p1') and ((action = 'cloud.unshare' and meta ->> 'by_admin' = 'true') or (action = 'cloud.member.remove' and meta ->> 'by_admin' = 'true'))$q$, 2);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0e0e0e0e-0000-4000-8000-0000000000ee","aal":"aal1"}';
+select ch_test.err('Sky: etter tilbaketrekking har Menighetsbrukeren ikke tilgang', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
+select ch_test.cnt('Sky: personlig «Kan redigere» gjelder fortsatt etter at hele menigheten er trukket tilbake', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'role' = 'editor'$q$, 1);
+
 -- ---------- Kvoter (CH054 eier, CH057 annen, CH055 menighet, CH056 vern, CH051 logisk) ----------
 -- Grensene settes lavt (app.cloud_limits() og app.cloud_db_bytes() erstattes i transaksjonen, som rulles tilbake).
 -- Testmenighet Q er ny, så menighetens forbruk starter på 0. Kvote 1 og 2 er medlemmer, Kvote Admin er Admin.
