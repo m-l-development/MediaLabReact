@@ -2,7 +2,7 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
 import { idle } from '../../shared/lib/idle'
-import { merge3, same, type SharedSetup } from '../../services/shared-setup'
+import { same, type SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
@@ -78,6 +78,8 @@ export interface State {
   sendFor: { tpl: Template; peers: Peer[] | null; busy: boolean } | null
   /** Menighetens delte maler (null = ikke hentet / ikke tilgjengelig). */
   sharedTpls: SharedTpl[] | null
+  /** Versjoner som ble tatt vare på ved en konflikt (se KeptVersion). */
+  kept: KeptVersion[]
   /** Malen fra menigheten som er åpnet i editoren («Oppdater for menigheten» lagrer tilbake). */
   sharedEdit: { id: string; name: string } | null
   /** «Behold»: egne maler der en nyere versjon av den delte malen er skjult (mal-id → versjon). */
@@ -316,6 +318,12 @@ interface Drag {
 export const PREV_ERR = 'err:'
 
 /** En ferdig mal i det samlede biblioteket (oppsett eller designsamlingen). */
+/** Usynket lokal endring av kategoriene: versjonen den bygde på, når, og kategoriene som er endret (med «før»). */
+interface Unsynced { church: string; v: number; at: number; edits: Record<string, Category | null> }
+
+/** En versjon av et grunnoppsett som tapte en konflikt og ikke fikk plass i kategorien (tas vare på på enheten). */
+export interface KeptVersion { id: string; at: number; catId: string; catName: string; name: string; doc: Doc }
+
 export interface ReadyTpl { id: string; key: string; name: string; desc: string; cat: string; order: number; doc: () => Doc; lib?: LibTemplate }
 
 export class ThumbController {
@@ -372,7 +380,7 @@ export class ThumbController {
       baseEdit: false, layoutId: 'main', sel: null, multi: [], barSel: null, hist: [], fut: [], gx: [], gy: [], msg: null, ai: null, maskEdit: null,
       exp: false, expRes: '1080', expFmt: 'png', expT: false, expBusy: false, expSize: null, save: false, logoOpen: false, shapeOpen: false,
       libOpen: false, busyImg: false, zoom: 1, cropId: null, cropBox: { cL: 0, cT: 0, cR: 0, cB: 0 }, narrow: false,
-      autoSave: st.get(AUTO_KEY) === '1', adv: st.get(ADV_KEY) === '1', autoAt: '', newOpen: false, newMode: 'new', newPal: 'default', newCustom: null, libCat: LIB_CATS[0], lib: null, palOpen: false, previews: {},
+      autoSave: st.get(AUTO_KEY) === '1', adv: st.get(ADV_KEY) === '1', autoAt: '', newOpen: false, newMode: 'new', newPal: 'default', newCustom: null, libCat: LIB_CATS[0], lib: null, palOpen: false, previews: {}, kept: [],
       ctx: null, viewMenu: false, layoutMode: lm === 'custom' && !custom ? 'std' : (lm ?? 'std'), customLayout: custom, lcOpen: false,
       lcDraft: null, colTab: {}, addColor: null, dropOn: null, backupBusy: false, sharedReady: false, sharedExists: false, picker: null, tick: 0, fontPreview: null,
     })
@@ -440,6 +448,7 @@ export class ThumbController {
     }
     if (!this.alive) return
     this.set({ ready: true, cats: cats ?? clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base))), tpls })
+    this.set({ kept: this.loadKept() })
     void this.loadInbox()
     this.restore(loc)
     void this.initShared()
@@ -503,9 +512,8 @@ export class ThumbController {
     try {
       const data = await sh.load()
       if (!this.alive) return
-      // Lagringer som ikke er bekreftet hos menigheten (verktøyet lukket, siden lastet på nytt, nettfeil, eller lagret
-      // før menighetens versjon var hentet), står i merket «ikke synket» med versjonen de bygde på. De legges aldri
-      // stille under menighetens versjon: uendret menighet → den lokale sendes; endret → slås sammen (adoptShared).
+      // Ingen synk før menighetens versjon er hentet og forsont med det som er lagret lokalt (adoptShared). Lokale
+      // lagringer gjort i mellomtiden står i merket «ikke synket» og forsones her.
       this.adoptShared(data, true)
       this.set({ sharedReady: true, sharedExists: !!data })
       this.stopShared = sh.watch()
@@ -520,18 +528,21 @@ export class ThumbController {
     return raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
   }
 
+  /** Kategoriene i menighetens form (bare ch:-bilder, uten asset:-lag): grunnlaget for alle sammenligninger. */
+  private norm(cats: readonly Category[]): Category[] {
+    return this.churchCats(this.sharedData(cats))
+  }
+
   /**
-   * Menighetens versjon kommer inn (ved oppstart eller fra en annen bruker). Uten ulagrede/usynkede lokale endringer
-   * gjelder den som før. Med slike endringer: har menigheten ikke endret seg siden de ble gjort, gjelder den lokale og
-   * sendes; ellers slås de sammen element for element (merge3), og der begge har endret samme grunnoppsett, beholdes
-   * den nyeste lagringen og den andre legges til som eget grunnoppsett i kategorien – ingenting forsvinner stille.
+   * Menighetens versjon kommer inn (ved oppstart, fra en annen bruker, eller sammenslått av SharedSetup). Uten usynkede
+   * lokale endringer gjelder den som før. Med slike: er menigheten uendret siden de ble gjort, gjelder den lokale og
+   * sendes. Ellers forsones de kategori for kategori (reconcile) – bare kategoriene brukeren faktisk har endret.
    */
   private adoptShared(data: { cats?: unknown } | null, initial: boolean): void {
     const sh = this.d.shared
     const church = sh?.church?.id ?? ''
     const mark = this.unsynced()
-    const mine = !!mark && mark.church === church
-    if (!sh || !mine) {
+    if (!sh || !mark || mark.church !== church) {
       if (mark) this.setUnsynced(null)
       if (data) this.applyShared(data, initial)
       if (sh && data) this.setSeen(sh.version, data)
@@ -542,107 +553,121 @@ export class ThumbController {
       this.queueSync()
       return
     }
-    const seen = this.seen()
-    const base = seen && seen.church === church && seen.v === mark.v ? this.churchCats(seen.data) : null
     const theirs = this.churchCats(data)
-    // nyeste lagring vinner der begge har endret det samme (klokkeslett: lokal lagring mot menighetens updated_at)
     const theirAt = Date.parse(sh.info?.at ?? '') || 0
-    const mineWins = mark.at > theirAt
-    const merged = this.mergeCats(base, this.s.cats, theirs, mineWins)
-    this.set({ cats: merged.cats })
-    for (const c of merged.cats) {
+    const r = this.reconcile(theirs, this.s.cats, mark.edits, mark.at > theirAt)
+    this.set({ cats: r.cats })
+    for (const c of r.cats) {
       if (c.baseDoc) void this.d.images.loadAll(c.baseDoc)
       for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
     }
     if (this.s.newOpen) void this.genReady(this.shown)
-    void this.d.repo.saveCats(merged.cats).then(() => this.d.catsBus?.post(), () => this.flash('Klarte ikke å lagre.'))
+    void this.d.repo.saveCats(r.cats).then(() => this.d.catsBus?.post(), () => this.flash('Klarte ikke å lagre.'))
     this.setSeen(sh.version, data)
-    // det sammenslåtte bygger på menighetens nåværende versjon og sendes
-    this.setUnsynced({ church, v: sh.version, at: mark.at })
-    this.queueSync()
-    if (merged.conflict) {
-      if (merged.lost) {
-        try {
-          this.d.storage.set(CONFLICT_KEY, JSON.stringify(merged.lost))
-        } catch {
-          // lagringsplassen er full: meldingen sier fortsatt fra
-        }
-        this.flash('Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen, men kategorien har ikke plass til den andre versjonen. Den er tatt vare på på denne enheten.')
-      } else this.flash('Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen. Der begge endret det samme, er den andre versjonen lagt til som eget grunnoppsett i kategorien.')
-    } else if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+    if (r.kept.length) this.keep(r.kept)
+    // det som nå avviker fra menighetens versjon, er brukerens (forsonte) endringer: de sendes
+    // (lokale kategorier med maler som ikke er delt, holdes utenfor som før)
+    const edits = Object.fromEntries(Object.entries(this.editsBetween(theirs, r.cats)).filter(([id]) => id in mark.edits || theirs.some((c) => c.id === id)))
+    if (Object.keys(edits).length) {
+      this.setUnsynced({ church, v: sh.version, at: mark.at, edits })
+      this.queueSync()
+    } else this.setUnsynced(null)
+    // én melding vises som vanlig; flere settes sammen, så ingen av dem skjules
+    const [one] = r.notes
+    if (r.notes.length === 1 && one) this.flash(one.p, one.v)
+    else if (r.notes.length) this.flashRaw(r.notes.map((x) => this.d.t(x.p, x.v)).join(' '))
+    else if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
   }
 
   /**
-   * Tre-veis sammenslåing av kategoriene (samme regler som felles oppsett ellers, merge3). For hver kategori der begge
-   * har endret samme grunnoppsett ulikt, legges taperens versjon til som et eget grunnoppsett (høyst 5 per kategori);
-   * er det ikke plass, returneres den i `lost` (tas vare på lokalt).
+   * Forsoning av menighetens kategorier (`theirs`) med de lokale (`mine`). Bare kategorier i `edits` (endret lokalt
+   * siden sist synk; verdien er kategorien slik den var før endringen, i menighetens form, eller null = fantes ikke):
+   * - uendret hos menigheten siden «før» → den lokale gjelder;
+   * - slettet hos menigheten → kategorien gjenopprettes med de lokale endringene (og brukeren får vite det);
+   * - slettet lokalt, men endret hos menigheten → beholdes (og brukeren får vite det);
+   * - endret begge steder → den nyeste lagringen gjelder, og hvert grunnoppsett den andre har endret ulikt, legges
+   *   til som eget grunnoppsett; er det ikke plass, tas det vare på på enheten (listet på kategorisiden).
+   * Alle andre kategorier er menighetens. Lokale kategorier med maler som ikke er delt ennå, beholdes som før.
    */
-  private mergeCats(base0: Category[] | null, mine: Category[], theirs0: Category[], mineWins: boolean): { cats: Category[]; conflict: boolean; lost: Category[] | null } {
-    // sammenlignes i menighetens form (bare ch:-bilder, uten asset:-lag), så lokale bildereferanser ikke ser ut som endringer
-    const norm = (l: readonly Category[]) => this.churchCats(this.sharedData(l))
-    const base = base0 ? norm(base0) : null
-    const theirs = norm(theirs0)
-    const mineN = norm(mine)
-    const winN = mineWins ? mineN : theirs
-    const loseN = mineWins ? theirs : mineN
-    const m = merge3(base ? { cats: base } : null, { cats: loseN }, { cats: winN })
-    // der resultatet er min versjon, brukes det lokale objektet (med lokale bilder som lastes opp ved neste synk)
-    const out = ((m.data.cats as Category[] | undefined) ?? []).map((c) => {
-      const n = mineN.find((x) => x.id === c.id)
-      const o = mine.find((x) => x.id === c.id)
-      return n && o && same(c, n) ? o : c
-    })
-    const loserOrig = mineWins ? theirs : mine
-    const label = this.d.t(mineWins ? 'menighetens versjon' : 'din versjon')
-    let conflict = m.conflicts.length > 0
-    const lost: Category[] = []
+  private reconcile(theirs: Category[], mine: Category[], edits: Record<string, Category | null>, mineWins: boolean): { cats: Category[]; kept: KeptVersion[]; notes: { p: Phrase; v?: Vars }[] } {
+    const notes: { p: Phrase; v?: Vars }[] = []
+    const kept: KeptVersion[] = []
+    const ids = new Set(theirs.map((c) => c.id))
+    const out: Category[] = theirs.slice()
+    for (const c of mine) if (!ids.has(c.id) && !(c.id in edits) && this.s.tpls.some((t) => t.catId === c.id)) out.push(c)
     const docsOf = (c: Category) => [{ id: 'main', name: c.baseName || this.d.t('Grunnoppsett'), doc: c.baseDoc ?? null }, ...(c.layouts ?? []).map((l) => ({ id: l.id, name: l.name, doc: l.doc }))]
-    const docIn = (c: Category | undefined, id: string) => (c ? (docsOf(c).find((x) => x.id === id)?.doc ?? null) : null)
-    const cats = out.map((w) => {
-      const lN = loseN.find((x) => x.id === w.id)
-      const lO = loserOrig.find((x) => x.id === w.id)
-      if (!lN || !lO) return w
-      const wN = winN.find((x) => x.id === w.id)
-      const bC = base?.find((x) => x.id === w.id)
-      const extra: { id: string; name: string; doc: Doc }[] = []
-      for (const ld of docsOf(lN)) {
-        if (!ld.doc) continue
-        const wd = docIn(wN, ld.id)
-        const bd = docIn(bC, ld.id)
-        // taperen har ikke endret dette grunnoppsettet, eller vinneren har det samme: ingenting går tapt
-        if (wd && same(ld.doc, wd)) continue
-        if (bC && bd && same(ld.doc, bd)) continue
-        const orig = docIn(lO, ld.id) ?? ld.doc
-        conflict = true
-        extra.push({ id: 'l' + uid(), name: `${ld.name} (${label})`.slice(0, 40), doc: clone(orig) })
+    const docIn = (c: Category | null | undefined, id: string) => (c ? (docsOf(c).find((x) => x.id === id)?.doc ?? null) : null)
+    const eq = (a: unknown, b: unknown) => same(a ?? null, b ?? null)
+    let copies = 0
+    for (const id of Object.keys(edits)) {
+      const B = edits[id] ?? null
+      const Mo = mine.find((c) => c.id === id) ?? null
+      const M = Mo ? (this.norm([Mo])[0] ?? null) : null
+      const T = theirs.find((c) => c.id === id) ?? null
+      const at = out.findIndex((c) => c.id === id)
+      if (!Mo && !T) continue
+      if (!Mo && T) {
+        // slettet her: står ved lag hvis menigheten ikke har endret kategorien siden
+        if (B && eq(T, B)) out.splice(at, 1)
+        else notes.push({ p: 'Kategorien «{name}» ble ikke slettet, fordi en annen i menigheten har endret den.', v: { name: T.name } })
+        continue
       }
-      if (!extra.length) return w
-      const room = Math.max(0, 4 - (w.layouts ?? []).length)
-      if (extra.length > room) lost.push(lO)
-      return { ...w, layouts: [...(w.layouts ?? []), ...extra.slice(0, room)] }
-    })
-    return { cats, conflict, lost: lost.length ? lost : null }
+      if (Mo && !T) {
+        out.push(Mo)
+        if (B) notes.push({ p: 'Kategorien «{name}» var slettet av en annen i menigheten, men du hadde endringer i den som ikke var sendt. Den er gjenopprettet med endringene dine. Slett den igjen hvis den ikke skal være med.', v: { name: Mo.name } })
+        continue
+      }
+      if (!Mo || !M || !T) continue
+      if (eq(M, T) || (B && eq(T, B))) {
+        out[at] = Mo
+        continue
+      }
+      if (B && eq(M, B)) continue
+      // endret begge steder: den nyeste gjelder, og den andres avvikende grunnoppsett tas vare på
+      const winner = mineWins ? Mo : T
+      const loserN = mineWins ? T : M
+      const loserO = mineWins ? T : Mo
+      const winN = mineWins ? M : T
+      const label = this.d.t(mineWins ? 'menighetens versjon' : 'din versjon')
+      const extra: { id: string; name: string; doc: Doc }[] = []
+      for (const ld of docsOf(loserN)) {
+        if (!ld.doc) continue
+        if (eq(ld.doc, docIn(winN, ld.id))) continue
+        if (B && eq(ld.doc, docIn(B, ld.id))) continue
+        extra.push({ id: 'l' + uid(), name: `${ld.name} (${label})`.slice(0, 40), doc: clone(docIn(loserO, ld.id) ?? ld.doc) })
+      }
+      const room = Math.max(0, 4 - (winner.layouts ?? []).length)
+      const fit = extra.slice(0, room)
+      for (const e of extra.slice(room)) kept.push({ id: uid(), at: this.now(), catId: id, catName: winner.name, name: e.name, doc: e.doc })
+      copies += fit.length
+      out[at] = fit.length ? { ...winner, layouts: [...(winner.layouts ?? []), ...fit] } : winner
+    }
+    if (copies) notes.push({ p: 'Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen: den nyeste lagringen gjelder, og den andre versjonen er lagt til som eget grunnoppsett i kategorien ({n}).', v: { n: copies } })
+    if (kept.length) notes.push({ p: '{n} versjoner av grunnoppsettet fikk ikke plass i kategorien. De er tatt vare på på denne enheten og står under «Tatt vare på» på kategorisiden.', v: { n: kept.length } })
+    return { cats: out, kept, notes }
+  }
+
+  /** Kategoriene som avviker mellom `base` (menighetens form) og `cats`, med versjonen fra `base` (null = fantes ikke). */
+  private editsBetween(base: Category[], cats: readonly Category[]): Record<string, Category | null> {
+    const n = this.norm(cats)
+    const out: Record<string, Category | null> = {}
+    for (const c of n) {
+      const b = base.find((x) => x.id === c.id) ?? null
+      if (!b || !same(b, c)) out[c.id] = b
+    }
+    for (const b of base) if (!n.some((c) => c.id === b.id)) out[b.id] = b
+    return out
   }
 
   /** Nyere felles kategorier fra menigheten (egne kategorier med maler beholdes til de deles). */
   applyShared(data: { cats?: unknown }, initial: boolean, merged = false): void {
-    // en annen brukers versjon mens det finnes usynkede lokale endringer: slås sammen i stedet for å legges over
-    if (!initial && !merged && this.unsynced()) return this.adoptShared(data, false)
+    void merged
+    // usynkede lokale endringer (også når SharedSetup har slått sammen ved samtidig lagring): forsones, legges ikke over
+    if (!initial && this.unsynced()) return this.adoptShared(data, false)
     const shared = this.churchCats(data)
     const ids = new Set(shared.map((c) => c.id))
     const keep = this.s.cats.filter((c) => !ids.has(c.id) && this.s.tpls.some((t) => t.catId === c.id))
-    let cats = shared.concat(keep)
-    // SharedSetup har slått sammen ved samtidig lagring (merged): det vi sendte og tapte, legges til som eget oppsett
-    let lostMine = false
-    if (merged && this.lastSent) {
-      const seen = this.seen()
-      const r = this.mergeCats(seen ? this.churchCats(seen.data) : null, this.lastSent, cats, false)
-      const added = r.cats.some((c, i) => (c.layouts ?? []).length !== (cats[i]?.layouts ?? []).length)
-      if (added) {
-        cats = r.cats
-        lostMine = true
-      }
-    }
+    const cats = shared.concat(keep)
     for (const c of cats) {
       if (c.baseDoc) void this.d.images.loadAll(c.baseDoc)
       for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
@@ -650,14 +675,81 @@ export class ThumbController {
     this.set({ cats })
     // «Ny mal» står åpen: grunnoppsett som er endret, får ny skisse straks (nøkkelen følger innholdet)
     if (this.s.newOpen) void this.genReady(this.shown)
-    if (lostMine) {
-      // kopien er en ny endring: lagres lokalt og sendes
-      void this.persistCats(cats)
+    void this.d.repo.saveCats(cats).catch(() => undefined)
+    if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+  }
+
+  // ---------- versjoner som ble tatt vare på ved en konflikt ----------
+
+  /** Tatt vare på (fikk ikke plass som eget grunnoppsett) for en kategori. */
+  keptOf(catId: string | null): KeptVersion[] {
+    return this.s.kept.filter((k) => k.catId === catId)
+  }
+
+  private keep(list: KeptVersion[]): void {
+    const all = [...this.s.kept, ...list]
+    this.set({ kept: all })
+    this.saveKept(all)
+  }
+
+  private saveKept(all: KeptVersion[]): void {
+    try {
+      this.d.storage.set(CONFLICT_KEY, JSON.stringify(all))
+    } catch {
+      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+    }
+  }
+
+  private loadKept(): KeptVersion[] {
+    try {
+      const r = JSON.parse(this.d.storage.get(CONFLICT_KEY) || '[]') as unknown
+      if (!Array.isArray(r)) return []
+      const out: KeptVersion[] = []
+      for (const x of r as Record<string, unknown>[]) {
+        // eldre form (e70fbd6): hele kategorier som tapte – hvert grunnoppsett blir én oppføring
+        if (x && typeof x.id === 'string' && 'base' in x && !('catId' in x)) {
+          const c = cleanCategory(x, () => null)
+          if (!c) continue
+          if (c.baseDoc) out.push({ id: uid(), at: 0, catId: c.id, catName: c.name, name: c.baseName || this.d.t('Grunnoppsett'), doc: c.baseDoc })
+          for (const l of c.layouts ?? []) out.push({ id: uid(), at: 0, catId: c.id, catName: c.name, name: l.name, doc: l.doc })
+          continue
+        }
+        const doc = cleanDoc(x?.doc, () => null)
+        if (x && typeof x.id === 'string' && typeof x.catId === 'string' && doc) out.push({ id: x.id, at: Number(x.at) || 0, catId: x.catId, catName: String(x.catName ?? ''), name: String(x.name ?? ''), doc })
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
+  /** Legger en versjon som ble tatt vare på, inn igjen som eget grunnoppsett i kategorien. */
+  restoreKept(k: KeptVersion): void {
+    const c = this.s.cats.find((x) => x.id === k.catId)
+    if (!c) {
+      this.flash('Kategorien finnes ikke lenger. Lag en ny kategori, så kan du legge versjonen inn der.')
       return
     }
-    void this.d.repo.saveCats(cats).catch(() => undefined)
-    if (!initial && !merged) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+    if ((c.layouts ?? []).length >= 4) {
+      this.flash('Høyst 5 grunnoppsett per kategori. Slett et først.')
+      return
+    }
+    void this.persistCats(this.s.cats.map((x) => (x.id === c.id ? { ...x, layouts: [...(x.layouts ?? []), { id: 'l' + uid(), name: k.name.slice(0, 40), doc: clone(k.doc) }] } : x))).then((ok) => {
+      if (!ok) return
+      const rest = this.s.kept.filter((x) => x.id !== k.id)
+      this.set({ kept: rest })
+      this.saveKept(rest)
+      this.flash('Versjonen er lagt til som eget grunnoppsett i kategorien.')
+    })
   }
+
+  dropKept(k: KeptVersion): void {
+    if (!this.d.confirm('Slette den lagrede versjonen «{name}»? Den kan ikke hentes tilbake.', { name: k.name })) return
+    const rest = this.s.kept.filter((x) => x.id !== k.id)
+    this.set({ kept: rest })
+    this.saveKept(rest)
+  }
+
   private sharedDoc(doc: Doc | null | undefined): Doc | null {
     if (!doc) return null
     const ok = (v: string | null | undefined) => (typeof v === 'string' && v.startsWith('ch:') ? v : null)
@@ -949,18 +1041,27 @@ export class ThumbController {
    * lagringen (og dermed før «lagret» vises), med menighetsversjonen endringen bygger på: den kjente versjonen når
    * menighetens versjon er hentet, ellers den sist sette (eller -1 = ukjent). Merket overlever lukking og omlasting.
    */
-  private markUnsynced(): void {
+  private markUnsynced(before: readonly Category[], after: readonly Category[]): void {
     const sh = this.d.shared
     if (!sh?.available) return
     const church = sh.church?.id ?? ''
-    const m = this.unsynced()
-    if (m && m.church === church) {
-      this.setUnsynced({ ...m, at: this.now() })
-      return
-    }
+    const old = this.unsynced()
+    const m = old && old.church === church ? old : null
     const seen = this.seen()
-    const v = this.s.sharedReady ? sh.version : seen && seen.church === church ? seen.v : -1
-    this.setUnsynced({ church, v, at: this.now() })
+    const known = seen && seen.church === church ? this.churchCats(seen.data) : null
+    // «før» for en kategori: menighetens sist sette versjon (hvis kjent), ellers slik den var lokalt før endringen
+    const nb = this.norm(before)
+    const na = this.norm(after)
+    const edits = { ...(m?.edits ?? {}) }
+    for (const id of new Set([...nb.map((c) => c.id), ...na.map((c) => c.id)])) {
+      if (id in edits) continue
+      const b = nb.find((c) => c.id === id) ?? null
+      const a = na.find((c) => c.id === id) ?? null
+      if (b && a && same(a, b)) continue
+      edits[id] = known ? (known.find((c) => c.id === id) ?? null) : b
+    }
+    const v = m ? m.v : this.s.sharedReady ? sh.version : seen && seen.church === church ? seen.v : -1
+    this.setUnsynced({ church, v, at: this.now(), edits })
   }
 
   /** Endringen er lagret lokalt; den sendes til menigheten etter en kort pause (raske endringer samles). */
@@ -994,7 +1095,6 @@ export class ThumbController {
     }
     const first = !sh.exists
     const data = this.sharedData(cats)
-    this.lastSent = cats
     const ok = await sh.save(data, 0)
     if (ok) {
       this.setSeen(sh.version, sh.base ?? data)
@@ -1002,7 +1102,7 @@ export class ThumbController {
       // ingen nyere endring i mellomtiden: menigheten har den nyeste versjonen. Ellers bygger de nyere endringene nå på
       // versjonen vi nettopp lagret (før: merket sto på den gamle versjonen, og neste oppstart la menighetens over).
       if (seq === this.syncSeq) this.setUnsynced(null)
-      else if (m) this.setUnsynced({ ...m, v: sh.version })
+      else if (m) this.setUnsynced({ ...m, v: sh.version, edits: this.editsBetween(this.norm(cats), this.s.cats) })
     }
     if (ok && first && sh.exists) {
       this.set({ sharedExists: true })
@@ -1012,18 +1112,23 @@ export class ThumbController {
 
   private syncQueued = false
   private syncSeq = 0
-  private lastSent: Category[] | null = null
 
-  private unsynced(): { church: string; v: number; at: number } | null {
+  private unsynced(): Unsynced | null {
     try {
-      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown; at?: unknown } | null
-      return r && typeof r.church === 'string' && typeof r.v === 'number' ? { church: r.church, v: r.v, at: typeof r.at === 'number' ? r.at : 0 } : null
+      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown; at?: unknown; edits?: unknown } | null
+      if (!r || typeof r.church !== 'string' || typeof r.v !== 'number') return null
+      // eldre merke uten «edits» (e70fbd6): alle lokale kategorier regnes som endret, med ukjent «før»
+      const edits: Record<string, Category | null> = {}
+      if (r.edits && typeof r.edits === 'object') {
+        for (const [id, c] of Object.entries(r.edits as Record<string, unknown>)) edits[id] = c ? cleanCategory(c, () => null) : null
+      } else for (const c of this.s.cats) edits[c.id] = null
+      return { church: r.church, v: r.v, at: typeof r.at === 'number' ? r.at : 0, edits }
     } catch {
       return null
     }
   }
 
-  private setUnsynced(m: { church: string; v: number; at: number } | null): void {
+  private setUnsynced(m: Unsynced | null): void {
     this.d.storage.set(UNSYNCED_KEY, m ? JSON.stringify(m) : '')
   }
 
@@ -1070,7 +1175,7 @@ export class ThumbController {
 
   private persistCats(cats: Category[]): Promise<boolean> {
     // merket «ikke synket» skrives før den lokale lagringen, så en lukking/omlasting aldri mister endringen stille
-    this.markUnsynced()
+    this.markUnsynced(this.s.cats, cats)
     this.set({ cats })
     if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()

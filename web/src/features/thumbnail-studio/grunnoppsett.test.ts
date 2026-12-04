@@ -323,7 +323,7 @@ describe('Thumbnail Studio – ingen lagring av grunnoppsettet forsvinner stille
     const sh = fakeShared(sharedCats(baseDoc(500, 500)), 4)
     const k = kit({ cats: [cat(baseDoc(40, 30))], shared: sh, store })
     await start(k)
-    await vi.waitFor(() => expect(k.c.s.msg).toMatchObject({ p: 'Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen. Der begge endret det samme, er den andre versjonen lagt til som eget grunnoppsett i kategorien.' }))
+    await vi.waitFor(() => expect(k.c.s.msg).toMatchObject({ p: 'Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen: den nyeste lagringen gjelder, og den andre versjonen er lagt til som eget grunnoppsett i kategorien ({n}).' }))
   })
 
   it('to faner: B ser A sin lagring (skisse og ny mal), og B sin neste lagring overskriver den ikke', async () => {
