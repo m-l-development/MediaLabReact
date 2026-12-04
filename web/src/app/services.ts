@@ -68,8 +68,28 @@ export function createServices(router: Router): Services {
     dev: import.meta.env.DEV,
     present: (me) => presentTestRole(me),
   })
-  return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), cloudProjects: createCloudProjectsService(data), router }
-  return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), ...(client ? { dropbox: createDropboxService(() => auth.accessToken()) } : {}), router }
+  // NY-1: her sto det to `return` etter hverandre (flettefeil). Den andre, med `dropbox`, ble aldri kjørt, så Dropbox var
+  // alltid skjult og `resolveDropboxRef` fikk aldri en tjeneste. Nå én retur med både `cloudProjects` og `dropbox`.
+  // Dropbox lages bare med backend; uten oppsett på serveren gir `status()` configured: false, og alt skjules som før.
+  return {
+    auth,
+    community: createCommunityService(data),
+    files: createFilesService(data, () => auth.accessToken()),
+    churchSettings: createChurchSettings(data),
+    loopDisk: createLoopDiskService(data),
+    feedback: createFeedbackService(data),
+    shares: createSharesService(data),
+    account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }),
+    requests: createRequestService(),
+    requestInbox: createRequestInbox(data, () => auth.accessToken()),
+    mail: createMailService(data, () => auth.accessToken()),
+    admin: createAdminService(data, () => auth.accessToken()),
+    collab: createCollabService(data, () => auth.accessToken()),
+    parish: createParishService(data, () => auth.accessToken()),
+    cloudProjects: createCloudProjectsService(data),
+    ...(client ? { dropbox: createDropboxService(() => auth.accessToken()) } : {}),
+    router,
+  }
 }
 
 export const ServicesContext = createContext<Services | null>(null)
