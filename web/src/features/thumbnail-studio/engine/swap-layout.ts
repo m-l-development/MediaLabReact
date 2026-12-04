@@ -1,15 +1,18 @@
 import { carryCrop, type Dims } from '../../../shared/image/focus'
+import { base, BASE_KEYS, layout } from './layouts'
 import { clone, H, uid, W, type Doc, type ImageLayer, type Layer, type ParkKey } from './model'
 
 /**
  * «Bytt oppsett» (S-T-01): det nye oppsettet `nd` tar over flaten, men ingenting brukeren har laget forsvinner.
  *
- * - Oppsettets lag (bakgrunnspynt, tomme felt, rollene) byttes. Et lag regnes som oppsettets når det er merket
- *   fortsatt har samme type, plassering og tekst som da oppsettet ble lagt inn (`Doc.layoutSigs`, settes her), eller –
- *   i eldre dokumenter uten `layoutSigs` – som et lag i et kjent oppsett (`known`). Et oppsettlag brukeren har flyttet,
- *   endret størrelse på eller skrevet om, regnes som brukerens og beholdes; en kopi (ny ID) likeså.
- * - Alle andre lag er brukerens (egne logoer, bilder, tekster, streker, former, lys, QR) og beholdes uendret øverst,
- *   trukket inn på lerretet hvis de ligger utenfor.
+ * - Oppsettets lag (bakgrunnspynt, tomme felt, rollene) byttes. Et lag slettes bare når det er *bevist* at det kommer fra
+ *   oppsettet: lag-ID-en står i `Doc.layoutSigs` (settes når malen lages og ved hvert bytte) og laget har fortsatt samme
+ *   type, plassering og tekst. Eldre dokumenter uten `layoutSigs`: `opt.legacy` (bevist av kalleren: samme ID som i
+ *   grunnoppsettet, eller én-til-én-treff mot dokumentets eget oppsett). En signatur alene sletter aldri noe. Et oppsettlag
+ *   brukeren har flyttet, endret størrelse på eller skrevet om, regnes som brukerens og beholdes; en kopi (ny ID) likeså.
+ * - Alle andre lag er brukerens (egne logoer, bilder, tekster, streker, former, lys, QR) og beholdes uendret – samme
+ *   posisjon (også delvis utenfor lerretet) og omtrent samme plass i lagrekkefølgen mot oppsettets lag.
+ * - Et bilde i et av oppsettets bildefelt (ID i `layoutSigs`) er et feltbilde også etter beskjæring, panorering og zoom.
  * - Bilder brukeren har lagt i oppsettets bildefelt, går til ledige felt i det nye oppsettet med beskjæring, justeringer,
  *   filtre og utsnitt (F-03: samme zoom og motivpunkt i kildebildet, `carryCrop`). Bilder uten ledig felt blir liggende
  *   der de var, markert `park: 'image'`, og settes inn igjen når et senere oppsett har et ledig felt.
@@ -30,6 +33,10 @@ export interface SwapOpts {
    * bildefeltets standardutsnitt (null for andre lag), så et urørt utsnitt ikke regnes som brukerens.
    */
   known?: ReadonlyMap<string, Fit | null> | null
+  /** Eldre dokument uten `layoutSigs`: lag som er bevist å komme fra dokumentets eget oppsett (lag-ID → signatur). */
+  legacy?: Readonly<Record<string, string>> | null
+  /** Kategorienes egne grunnoppsett (for `legacySigs` når `legacy` ikke er gitt). */
+  bases?: readonly Doc[] | null
 }
 
 export interface SwapReport {
@@ -102,12 +109,43 @@ function intoField(o: ImageLayer, n: ImageLayer, d: Fit | null, opt: SwapOpts): 
   return out
 }
 
-/** Trekker laget inn på lerretet (når det får plass), ellers uendret. */
-function clampIn<T extends Layer>(l: T): T {
-  let { x, y } = l
-  if (l.w <= W) x = Math.min(Math.max(x, 0), W - l.w)
-  if (l.h <= H) y = Math.min(Math.max(y, 0), H - l.h)
-  return x === l.x && y === l.y ? l : { ...l, x, y }
+/**
+ * Eldre dokument uten `layoutSigs`: lagene som bevislig kommer fra dokumentets EGET oppsett (lag-ID → signatur).
+ * - Grunnoppsettets lag har faste ID-er (b0 …): samme ID og samme signatur som laget i et grunnoppsett (`bases` +
+ *   de innebygde).
+ * - Standardoppsett (`cur.lay`): én-til-én mot oppsettets lag, i lagrekkefølge (et innlimt duplikat ligger over
+ *   originalen og blir derfor ikke tatt). «Kategori …» byttes med kategorinavnet når malen lages, så der kreves samme
+ *   ramme og samme tekst etter «Kategori».
+ * Ellers ingenting: da slettes ingen lag (de blir liggende som brukerens).
+ */
+export function legacySigs(cur: Pick<Doc, 'layers' | 'lay'>, bases: readonly Doc[] = []): Record<string, string> {
+  const out: Record<string, string> = {}
+  const docs = [...BASE_KEYS.map((k) => base(k)), ...bases]
+  for (const l of cur.layers) {
+    if (!/^b\d+$/.test(l.id)) continue
+    const k = sigOf(l)
+    if (docs.some((d) => d.layers.some((m) => m.id === l.id && sigOf(m) === k))) out[l.id] = k
+  }
+  if (cur.lay) {
+    const geo = (l: Layer) => sigOf({ ...l, text: '' } as Layer)
+    for (const m of layout(cur.lay).layers) {
+      const cat = m.type === 'text' && String(m.text).startsWith('Kategori')
+      const rest = cat ? String((m as { text: string }).text).slice(8) : ''
+      const hit = cur.layers.find((l) => {
+        if (l.id in out || l.type !== m.type) return false
+        if (!cat) return sigOf(l) === sigOf(m)
+        const t = String((l as { text?: string }).text ?? '')
+        return geo(l) === geo(m) && t.endsWith(rest) && t.length > rest.length
+      })
+      if (hit) out[hit.id] = sigOf(hit)
+    }
+  }
+  return out
+}
+
+/** `layoutSigs` for et dokument som akkurat er laget fra et oppsett: alle lagene hører til oppsettet. */
+export function sigsOf(d: Pick<Doc, 'layers'>): Record<string, string> {
+  return Object.fromEntries(d.layers.map((l) => [l.id, sigOf(l)]))
 }
 
 /** Personbildet som liten flis nederst til høyre (samme form som feltet, så utsnittet er det samme). */
@@ -121,10 +159,12 @@ function tile(o: ImageLayer): ImageLayer {
 export function swapLayout(cur: Doc, ndIn: Doc, opt: SwapOpts = {}): { doc: Pick<Doc, 'bg' | 'vig' | 'layers' | 'lay' | 'slots'> & { layoutSigs: Record<string, string> }; report: SwapReport } {
   const nd = clone(ndIn)
   const report: SwapReport = { kept: 0, placed: 0, parkedImages: 0, parkedRoles: [], restored: [] }
-  const ls = cur.layoutSigs
-  const isLayout = (l: Layer): boolean => (ls ? ls[l.id] === sigOf(l) : !!opt.known?.has(sigOf(l)))
+  const ls: Readonly<Record<string, string>> = cur.layoutSigs ?? opt.legacy ?? legacySigs(cur, opt.bases ?? [])
+  const inLayout = (l: Layer): boolean => Object.prototype.hasOwnProperty.call(ls, l.id)
+  const isLayout = (l: Layer): boolean => inLayout(l) && ls[l.id] === sigOf(l)
   const own = (src: string | null | undefined) => !!src && !src.startsWith('asset:')
-  const def = (l: Layer): Fit | null => opt.known?.get(sigOf(l)) ?? null
+  // feltets standardutsnitt: fra feltets opprinnelige signatur (også når bildet er beskåret og rammen endret)
+  const def = (l: Layer): Fit | null => opt.known?.get(inLayout(l) ? (ls[l.id] as string) : sigOf(l)) ?? null
 
   // det gamle dokumentet sortert
   let person: ImageLayer | null = null
@@ -142,7 +182,7 @@ export function swapLayout(cur: Doc, ndIn: Doc, opt: SwapOpts = {}): { doc: Pick
       parkedPersons.push(l)
     } else if ((l.park === 'name' || l.park === 'theme') && l.type === 'text') {
       parkedTexts[l.park].push(l)
-    } else if (l.type === 'image' && own(l.src) && (l.park === 'image' || isLayout(l))) {
+    } else if (l.type === 'image' && own(l.src) && (l.park === 'image' || inLayout(l))) {
       fieldImgs.push({ L: l, parked: l.park === 'image' })
     } else if (!isLayout(l)) {
       user.push(l)
@@ -184,7 +224,7 @@ export function swapLayout(cur: Doc, ndIn: Doc, opt: SwapOpts = {}): { doc: Pick
       if (String(src.text || '').trim()) layers[i] = { ...b, text: src.text }
       if (src === pts[0]) report.restored.push(r)
     } else if (src && src.type === 'text' && String(src.text || '').trim()) {
-      extra.push(clampIn({ ...src, role: null, park: r }))
+      extra.push({ ...src, role: null, park: r })
       if (src === a) report.parkedRoles.push(r)
     }
     // tekst som var lagt til side og ikke er brukt nå (rollen har fått ny tekst): blir liggende
@@ -200,29 +240,42 @@ export function swapLayout(cur: Doc, ndIn: Doc, opt: SwapOpts = {}): { doc: Pick
       report.placed++
       if (parked) report.restored.push('image')
     } else {
-      extra.push(clampIn({ ...o, role: null, park: 'image' }))
+      extra.push({ ...o, role: null, park: 'image' })
       if (!parked) report.parkedImages++
     }
   })
-  // brukerlag: uendret, øverst
-  for (const l of user) {
-    extra.unshift(clampIn(l))
-    report.kept++
+  // brukerlag: uendret (samme posisjon), og omtrent samme plass i lagrekkefølgen: andelen av de øvrige lagene som lå
+  // under laget før, gir plassen blant det nye oppsettets lag (nederst forblir nederst, øverst forblir øverst)
+  report.kept = user.length
+  const userIds = new Set(user.map((l) => l.id))
+  const others = cur.layers.length - user.length
+  const frac = new Map<string, number>()
+  let below = 0
+  for (const l of cur.layers) {
+    if (userIds.has(l.id)) frac.set(l.id, others ? below / others : 1)
+    else below++
   }
-  // rekkefølge: brukerlag i opprinnelig rekkefølge, så det som er lagt til side
-  const order = new Map(cur.layers.map((l, i) => [l.id, i]))
-  const users = extra.filter((l) => !l.park).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
-  const parked = extra.filter((l) => !!l.park)
   // samme ID som et lag i det nye oppsettet (f.eks. grunnoppsettets b0 …): ny ID, og lenkene følger med
   const taken = new Set(layers.map((l) => l.id))
   const ren = new Map<string, string>()
-  const kept = [...users, ...parked].map((l) => {
+  const fresh = (l: Layer): Layer => {
     if (!taken.has(l.id)) return l
     const id = uid()
     ren.set(l.id, id)
     return { ...l, id }
-  })
-  const all = [...layers, ...kept.map((l) => (l.link && ren.has(l.link) ? { ...l, link: ren.get(l.link) as string } : l))]
+  }
+  const at = new Map<number, Layer[]>()
+  for (const l of user) {
+    const pos = Math.round((frac.get(l.id) ?? 1) * layers.length)
+    at.set(pos, [...(at.get(pos) ?? []), fresh(l)])
+  }
+  const merged: Layer[] = []
+  for (let i = 0; i <= layers.length; i++) {
+    merged.push(...(at.get(i) ?? []))
+    if (i < layers.length) merged.push(layers[i] as Layer)
+  }
+  // det som er lagt til side, øverst (synlig)
+  const all = [...merged, ...extra.map(fresh)].map((l) => (l.link && ren.has(l.link) ? { ...l, link: ren.get(l.link) as string } : l))
   const ids = new Set(all.map((l) => l.id))
   const out = all.map((l) => (l.link && !ids.has(l.link) ? { ...l, link: null } : l))
   const layoutSigs = Object.fromEntries(layers.map((l) => [l.id, sigOf(l)]))

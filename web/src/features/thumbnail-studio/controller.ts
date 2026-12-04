@@ -9,7 +9,7 @@ import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
 import { base, BASE_KEYS, layout, LAYOUT_KEYS, type BaseKey } from './engine/layouts'
-import { sigOf, swapLayout } from './engine/swap-layout'
+import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library'
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
@@ -1231,7 +1231,10 @@ export class ThumbController {
     }
     const n = this.tplsOf(c.id).length + 1
     this.set({ newOpen: false })
-    this.enterEdit(o.doc(), null, `${c.name} ${n}`)
+    // S-T-01: oppsettets lag merkes når malen lages, så «Bytt oppsett» bare bytter lag som bevislig er oppsettets
+    const d = o.doc()
+    d.layoutSigs = sigsOf(d)
+    this.enterEdit(d, null, `${c.name} ${n}`)
   }
 
   /**
@@ -1246,7 +1249,7 @@ export class ThumbController {
       const e = this.d.images.get(src)
       return e ? { w: e.img.naturalWidth, h: e.img.naturalHeight } : null
     }
-    const { doc: n, report: r } = swapLayout(cur, nd, { dims, known: this.layoutLayers() })
+    const { doc: n, report: r } = swapLayout(cur, nd, { dims, known: this.layoutLayers(), bases: this.s.cats.flatMap((c) => [c.baseDoc, ...(c.layouts ?? []).map((x) => x?.doc)]).filter((x): x is Doc => !!x) })
     this.edit((d) => {
       d.bg = n.bg
       d.vig = n.vig

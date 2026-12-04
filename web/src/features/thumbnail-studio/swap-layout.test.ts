@@ -3,7 +3,7 @@ import { ThumbController, type Deps } from './controller'
 import { cleanDoc } from './engine/backup'
 import { base, layout, LAYOUT_KEYS } from './engine/layouts'
 import { emptyDoc, H, L, W, type Doc, type ImageLayer, type Layer } from './engine/model'
-import { sigOf, swapLayout } from './engine/swap-layout'
+import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 
 /**
  * S-T-01: «Bytt oppsett» skal ikke miste noe brukeren har laget. Egne lag (bilde, logo med trim, tekst, strek, form,
@@ -35,6 +35,7 @@ function userLayers(): Layer[] {
 /** Grunnoppsettet (Søndagsmøte) med person (beskåret), navn og brukerens lag. */
 function start(): Doc {
   const d = base('sunday')
+  d.layoutSigs = sigsOf(d)
   const p = d.layers.find((l) => l.role === 'person') as ImageLayer
   Object.assign(p, { src: 'm:person', cB: 0.3, bri: 12 })
   const n = d.layers.find((l) => l.role === 'name')
@@ -88,6 +89,7 @@ describe('S-T-01: Bytt oppsett beholder brukerens lag', () => {
 
   it('bilder i bildefelt: til ledige felt med beskjæring, justeringer og samme motivpunkt; overskudd lagt til side og tilbake', () => {
     const cur = layout('promoframe')
+    cur.layoutSigs = sigsOf(cur)
     const f = cur.layers.find((l) => l.type === 'image' && !l.role) as ImageLayer
     Object.assign(f, { src: 'm:felt', cT: 0.1, cB: 0.1, sat: -30, zoom: 1.5, px: 0.2, py: 0.1, filters: [{ id: 'F01', amt: 40 }] })
     // til et oppsett uten frie bildefelt: bildet blir liggende (park), ikke borte
@@ -135,11 +137,46 @@ describe('S-T-01: Bytt oppsett beholder brukerens lag', () => {
     expect(new Set(doc.layers.map((l) => l.id)).size).toBe(doc.layers.length)
   })
 
-  it('lag utenfor lerretet trekkes inn', () => {
+  it('D2: eget lag delvis utenfor lerretet beholder posisjonen', () => {
     const cur = start()
-    cur.layers.push(L('text', { id: 'ute', text: 'ute', x: 1900, y: 1070, w: 200, h: 60 }))
+    cur.layers.push(L('shape', { id: 'ute', x: -150, y: -100, w: 400, h: 300 }))
     const t = byId(apply(cur, layout('speaker')).doc, 'ute')!
-    expect(inside(t)).toBe(true)
+    expect([t.x, t.y]).toEqual([-150, -100])
+  })
+
+  it('D3: eget lag nederst blir liggende under oppsettets lag; eget lag øverst blir øverst', () => {
+    const cur = start()
+    const bg = L('image', { id: 'egenbunn', src: 'm:bakgrunn', x: 0, y: 0, w: W, h: H, fit: 'cover' }) as Layer
+    cur.layers.unshift(bg)
+    for (const k of ['sundayverse', 'speaker', 'promoframe']) {
+      const d = apply(cur, layout(k)).doc
+      expect(d.layers[0]?.id, k).toBe('egenbunn')
+      // brukerens øverste lag (QR) ligger fortsatt over alle oppsettets lag
+      const qr = d.layers.findIndex((l) => l.id === 'u-qr')
+      const lastLayout = Math.max(...d.layers.map((l, i) => (d.layoutSigs?.[l.id] ? i : -1)))
+      expect(qr, k).toBeGreaterThan(lastLayout)
+    }
+  })
+
+  it('D5: eget lag med samme type, plassering og tekst som et lag i et kjent oppsett slettes ikke (eldre mal uten layoutSigs)', () => {
+    const cur = base('sunday')
+    // limt inn fra en mal laget fra et annet oppsett: samme plassering, ny ID
+    const glow = layout('speaker').layers.find((l) => l.type === 'glow')!
+    const txt = layout('speaker').layers.find((l) => l.type === 'text' && !l.role)!
+    cur.layers.push({ ...glow, id: 'limtglow' }, { ...txt, id: 'limttekst' })
+    expect(known.has(sigOf(glow))).toBe(true)
+    // bare grunnoppsettets b-lag er bevist (samme ID som i grunnoppsettet)
+    const legacy = Object.fromEntries(cur.layers.filter((l) => /^b\d+$/.test(l.id)).map((l) => [l.id, sigOf(l)]))
+    for (const k of ['speaker', 'sundayverse', 'promoframe']) {
+      const d = swapLayout(cur, layout(k), { dims, known, legacy }).doc
+      expect(d.layers.some((l) => l.id === 'limtglow' || (l.type === 'glow' && sigOf(l) === sigOf(glow) && !d.layoutSigs[l.id])), k).toBe(true)
+      expect(JSON.stringify(d.layers), k).toContain(String((txt as { text: string }).text))
+      // grunnoppsettets egne lys er byttet (ikke doble)
+      expect(d.layers.some((l) => l.id === 'b0'), k).toBe(false)
+    }
+    // uten noe bevis (tomt legacy) slettes ingenting som ikke har rolle
+    const none = swapLayout(cur, layout('speaker'), { dims, known, legacy: {} }).doc
+    for (const l of cur.layers.filter((x) => !x.role && x.type !== 'image')) expect(none.layers.some((m) => m.id === l.id || sigOf(m) === sigOf(l)), l.id).toBe(true)
   })
 
   it('sikkerhetskopi bevarer park, focus og layoutSigs', () => {
@@ -164,6 +201,36 @@ describe('S-T-01: i controlleren (ett angresteg, melding)', () => {
     ;(c as unknown as { set: (p: object) => void }).set({ ready: true, cats: [{ id: 'sunday', name: 'Søndag', desc: '', base: 'sunday' }] as never, tpls: [] })
     return c
   }
+  it('D1: bilde i felt beskåret med applyCropTo (rammen endres) går til et ledig felt i det nye oppsettet', () => {
+    const c = kit()
+    c.pickNew({ id: 'sunday', name: 'Søndag', desc: '', base: 'sunday' } as never, { doc: () => layout('panelthree') })
+    const slot = c.s.doc!.layers.find((l) => l.type === 'image' && !l.role) as ImageLayer
+    ;(c as unknown as { setL: (id: string, p: object) => void }).setL(slot.id, { src: 'm:felt' })
+    const before = { x: slot.x, y: slot.y, w: slot.w, h: slot.h }
+    c.applyCropTo(slot.id, { cL: 0.2, cT: 0, cR: 0, cB: 0.1 })
+    const cropped = c.s.doc!.layers.find((l) => l.id === slot.id) as ImageLayer
+    expect([cropped.x, cropped.y, cropped.w, cropped.h]).not.toEqual([before.x, before.y, before.w, before.h])
+    c.applyLayout(layout('panelfour'))
+    const d = c.s.doc!
+    const img = d.layers.find((l) => l.type === 'image' && l.src === 'm:felt') as ImageLayer
+    expect(img).toBeTruthy()
+    expect(img.cL).toBeCloseTo(0.2, 9)
+    expect(img.cB).toBeCloseTo(0.1, 9)
+    // i et av det nye oppsettets felt (rammen er feltets), ikke liggende igjen som eget lag
+    expect(d.layoutSigs?.[img.id]).toBe(sigOf(img))
+    expect(img.park ?? null).toBeNull()
+  })
+
+  it('D4: eldre mal fra «Person og tittel» (Kategori = kategorinavnet): ingen kategoritekst blir liggende igjen', () => {
+    const c = kit()
+    ;(c as unknown as { set: (p: object) => void }).set({ catId: 'sunday' })
+    const d = layout('speaker')
+    for (const l of d.layers) if (l.type === 'text' && String(l.text).startsWith('Kategori')) l.text = 'Søndag' + l.text.slice(8)
+    c.enterEdit(d, null, 'Eldre')
+    c.applyLayout(layout('sundayverse'))
+    expect(JSON.stringify(c.s.doc!.layers)).not.toContain('"Søndag"')
+  })
+
   it('bytt, angre og gjør om; meldingen forteller hva som er beholdt og lagt til side', () => {
     const c = kit()
     c.enterEdit(start(), null, 'Test')
