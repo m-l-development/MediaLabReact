@@ -210,6 +210,33 @@ export async function hashCase(c: Case, o: { layerScale?: number; png?: boolean;
 }
 
 /** Skisse (skala 0,25) som data-URL, for avvikskartet. */
+/**
+ * Rasteriseringsprobe: fast tekst i noen av appens fonter (egne lerret, gråtone på hvit og hvit på mørk), hashet.
+ * Lagres i fasiten per miljø. Avviker den, tegner nettleseren tekst annerledes enn da fasiten ble laget (skjerm-,
+ * ClearType- eller nettleserinnstillinger), og porten stopper med «INKOMPATIBELT MILJØ» i stedet for å liste
+ * hundrevis av tekstavvik.
+ */
+export async function probe(): Promise<string> {
+  const fonts = ['Archivo', 'Montserrat', 'Anton', 'Oswald', 'Playfair Display']
+  await Promise.all([document.fonts.ready, ...fonts.map((f) => document.fonts.load(`400 40px "${f}"`, 'ÆØÅ æøå Hg'))])
+  const c = mkCanvas(900, 60 * fonts.length * 2)
+  const g = c.getContext('2d') as CanvasRenderingContext2D
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, c.width, c.height / 2)
+  g.fillStyle = '#111111'
+  g.fillRect(0, c.height / 2, c.width, c.height / 2)
+  fonts.forEach((f, i) => {
+    for (const [dark, y0] of [[true, 0], [false, c.height / 2]] as const) {
+      g.fillStyle = dark ? '#222222' : '#f0f0f0'
+      g.font = `${i % 2 ? 700 : 400} ${18 + i * 7}px "${f}"`
+      g.fillText('Søndag 08 NOVEMBER – Hg æøå 0123', 10.3, y0 + 45 + i * 60)
+    }
+  })
+  const hsh = await pxHash(c)
+  free(c)
+  return hsh
+}
+
 export async function sketch(c: Case): Promise<string> {
   const cv = await draw(c, c.doc, 0.25)
   const u = cv.toDataURL('image/png')

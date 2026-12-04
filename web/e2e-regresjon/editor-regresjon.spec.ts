@@ -25,6 +25,7 @@ interface Harness {
   cases(R: unknown[]): Promise<{ key: string; kind: Kind }[]>
   hashCase(c: unknown, o: { layerScale?: number; layerPx?: boolean }): Promise<CaseHash>
   diffMap(a: string, b: string): Promise<{ url: string; share: number; maxD: number }>
+  probe(): Promise<string>
   classify(a: string, b: string): Promise<{ verdict: 'lik' | 'ufarlig' | 'reell'; ulike: number; overTerskel: number; maksAvvik: number; maksFlate: number }>
   thumbShift(from: number, to: number): Promise<{ total: number; items: Shift[] }>
 }
@@ -134,6 +135,8 @@ test.describe('regresjonsport: gjengivelse', () => {
       fs.writeFileSync(path.join(process.env.REG_RUN_DIR, `${env}-${Date.now()}.json`), JSON.stringify(rows))
     }
 
+    const probe = await page.evaluate(async () => ((await import('/app/src/test/regresjon/harness.ts' as string)) as Harness).probe())
+    console.log(`REG ${env}: rasteriseringsprobe ${probe}`)
     const all: Baseline = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as Baseline : { meta: {}, env: {} }
     if (UPDATE) {
       let commit = ''
@@ -143,6 +146,7 @@ test.describe('regresjonsport: gjengivelse', () => {
         // uten git: fasiten får ingen commit
       }
       all.meta[env] = `${new Date().toISOString().slice(0, 10)} ${commit} ${page.context().browser()?.version() ?? ''}`.trim()
+      all.meta[env + '#probe'] = probe
       // med REG_ONLY oppdateres bare de valgte dokumentene
       all.env[env] = ONLY ? { ...(all.env[env] ?? {}), ...rows } : rows
       // ett dokument per linje, så endringer i fasiten kan leses i git diff
@@ -154,6 +158,10 @@ test.describe('regresjonsport: gjengivelse', () => {
     const base = all.env[env]
     // uten fasit for miljøet FEILER porten (en hoppet-over test kan forveksles med bestått). Ingen hopp, ingen unntak.
     if (!base) throw new Error(`REGRESJONSPORTEN ER IKKE KJØRT: ingen fasit for «${env}» i fixtures/render-baseline.json (finnes: ${Object.keys(all.env).join(', ') || 'ingen'}). Lag fasit på grunnlags-commiten (ikke på en endret branch) med REG_UPDATE=1, eller kjør i et miljø med fasit.`)
+    // fasit fra et annet tekstmiljø: stopp tydelig (ikke hundrevis av tekstavvik som ser ut som endringer i malene)
+    const want = all.meta[env + '#probe']
+    if (!want) throw new Error(`REGRESJONSPORTEN ER IKKE KJØRT: fasiten for «${env}» mangler rasteriseringsprobe. Lag fasit på nytt fra connecthub a66e711 med REG_UPDATE=1.`)
+    if (want !== probe) throw new Error(`INKOMPATIBELT MILJØ: tekstrasteriseringen her (probe ${probe}) er ikke den fasiten ble laget med (${want}). Avvik i tekstlag ville ikke vist endringer i malene. Bruk e2e-regresjon/delta.sh (grunnlag og tre i samme miljø), eller lag fasit på nytt fra connecthub a66e711.`)
     const { bad, lines } = compare(base as Record<string, Row>, now)
     fs.writeFileSync(info.outputPath('avvik.json'), JSON.stringify(bad, null, 2))
     if (bad.length && refDir) {
