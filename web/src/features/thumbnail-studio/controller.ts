@@ -390,6 +390,8 @@ export class ThumbController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
     // malskissene (blob:-adresser) frigjøres når verktøyet lukkes – før ble de liggende i minnet til siden ble lastet på nytt
     for (const b of this.blobs) URL.revokeObjectURL(b)

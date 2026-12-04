@@ -683,7 +683,13 @@ export class CampaignController {
     }
     if (m.id !== this.env.id) return
     if (m.type === 'removed') {
-      if (!this.unsaved) this.deletedElsewhere()
+      // C-11: ulagret tekst i den innebygde editoren teller også: den hentes inn først, og da lagres kampanjen på nytt
+      // (brukeren spørres om den skal beholdes eller slettes igjen) i stedet for at fanen går stille til oversikten
+      void (async () => {
+        await this.editorSync?.().catch(() => undefined)
+        if (!this.unsaved) this.deletedElsewhere()
+        else await this.flush()
+      })()
       return
     }
     if (this.baseRev !== null && m.rev <= this.baseRev) return
@@ -831,6 +837,12 @@ export class CampaignController {
     const r = this.history.forward(this.snap())
     if (!r) return
     this.restoreTo(r.snap)
+    // C-9: også et gjort-om-steg husker sidene det etterlot, så en senere angring ser redigering etterpå (S-P-07)
+    const st = this.history.undo.at(-1) as { touched: readonly string[] | 'all'; after?: ReadonlyMap<string, unknown> } | undefined
+    if (st) {
+      const tset = st.touched === 'all' ? null : new Set(st.touched)
+      st.after = new Map((this.s.cur?.pages ?? []).filter((p) => !tset || tset.has(p.id)).map((p) => [p.id, p.stored]))
+    }
     this.flash('Gjort om: {what}', { what: r.label })
   }
 

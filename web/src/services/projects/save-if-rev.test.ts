@@ -145,3 +145,14 @@ describe('putIf / saveIfRev', () => {
     expect(copy.id).not.toBe(p.id as ProjectId)
   })
 })
+
+describe('A-2: «i bruk» leser innholdet, ikke bare den lagrede listen', () => {
+  it('et prosjekt med tom assets-liste (lagret før S-P-08), men bildet i dokumentet, regnes som bruker', async () => {
+    const { repo } = await setup()
+    const asset = '0000000a-0000-4000-8000-000000000000'
+    const p = { format: 'medialab.project', formatVersion: 1, id: crypto.randomUUID(), tool: 'photo-design', schemaVersion: 1, name: 'Gammel', createdAt: 1, updatedAt: 1, scope: 'personal', assets: [], doc: { title: 'x', layers: [{ textStyle: { effect: { type: 'imagefill', image: `m:${asset}` } } }] } }
+    await repo.put(p as unknown as ProjectEnvelope)
+    expect(await repo.usedBy(asset as AssetId)).toEqual([p.id])
+    expect(await repo.usedBy('0000000b-0000-4000-8000-000000000000' as AssetId)).toEqual([])
+  })
+})

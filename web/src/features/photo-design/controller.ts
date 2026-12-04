@@ -281,6 +281,8 @@ export class PhotoController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
     this.unwatch?.()
     clearTimeout(this.svT)

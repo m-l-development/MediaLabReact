@@ -222,8 +222,11 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
       })
     },
     async usedBy(assetId) {
-      const rows = await request(store('readonly').index('assets').getAll(assetId) as IDBRequest<ProjectEnvelope[]>)
-      return rows.map((p) => p.id)
+      // A-2/S-P-08: den lagrede `assets`-listen kan være ufullstendig (prosjekter lagret før S-P-08 mangler f.eks.
+      // bildefyll i tekst). Derfor leses selve innholdet i alle prosjekter: lag, fyll, gruppemaler, versjoner i dokumentet
+      // og versjonsmanifestenes `assets`. Brukes bare før et bilde slettes, så kostnaden er akseptabel.
+      const rows = await request(store('readonly').getAll() as IDBRequest<ProjectEnvelope[]>)
+      return rows.filter((p) => (p.assets ?? []).includes(assetId) || JSON.stringify(p.doc ?? null).includes(assetId)).map((p) => p.id)
     },
   }
 }

@@ -436,7 +436,17 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       if (p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty) await p.saveNow().catch(() => undefined)
       await c.flush()
     }
-    registerLifecycle({ save: saveAll, isBusy: () => !!c.s.busy, dispose: () => c.dispose() })
+    registerLifecycle({
+      save: saveAll, isBusy: () => !!c.s.busy,
+      // QL-07: lukkes verktøyet uten at vakten har lagret (f.eks. annen vei ut), tas editorens og kampanjens ulagrede
+      // endringer vare på i nødlageret før opprydding
+      dispose: () => {
+        const p = photoRef.current
+        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
+        c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+        c.dispose()
+      },
+    })
     // lukking av fanen/omlasting (pagehide): endringene skrives først synkront til nødlageret (tilbys ved neste
     // åpning), deretter lagres de vanlig så langt nettleseren rekker
     const hide = () => {

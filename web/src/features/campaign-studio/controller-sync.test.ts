@@ -345,3 +345,36 @@ describe('S-P-11: grensen i commit', () => {
     expect((await stored(svc, id)).doc.pages).toHaveLength(60)
   })
 })
+
+describe('QA-funn C-9 og C-11', () => {
+  it('C-9: angre → gjør om → rediger → angre: redigeringen tas vare på som beskyttet versjon', async () => {
+    const { t1 } = await twoTabs('none', 2)
+    const pid = t1.s.cur!.pages[0]!.id
+    t1.commit('ny layout', [pid], (c) => ({ ...c, pages: c.pages.map((p) => (p.id === pid ? { ...p, name: 'Layout' } : p)) }))
+    t1.undo()
+    t1.redo()
+    const st = t1.page(pid)!.stored
+    await t1.pageStore().save(pid, { ...st, doc: { ...st.doc, layers: [...st.doc.layers, { id: 'etter-redo', type: 'shape' } as never] } })
+    t1.undo()
+    const v = t1.s.cur!.versions.find((x) => x.name?.startsWith('Før angring'))
+    expect(v?.keep).toBe(true)
+    expect(v?.pages[0]?.stored.doc.layers.some((l) => l.id === 'etter-redo')).toBe(true)
+  })
+
+  it('C-11: kampanjen slettes i en annen fane mens editoren har ulagret tekst: teksten lagres på nytt, og brukeren spørres', async () => {
+    const { t1, t2, svc, id } = await twoTabs('bus', 2)
+    const pid = t2.s.cur!.pages[0]!.id
+    t2.edit(pid)
+    // editoren har ulagret tekst; editorSync legger den inn i kampanjen
+    t2.setEditorSync(async () => {
+      const st = t2.page(pid)!.stored
+      await t2.pageStore().save(pid, { ...st, doc: { ...st.doc, name: 'Ulagret i editoren' } })
+      t2.setEditorSync(null)
+    })
+    await t1.close()
+    await t1.remove(id)
+    await vi.waitFor(() => expect(t2.s.dialog).toEqual({ kind: 'deleted' }))
+    expect(t2.s.view).not.toBe('home')
+    await vi.waitFor(async () => expect((await stored(svc, id)).doc.pages[0]!.stored.doc.name).toBe('Ulagret i editoren'))
+  })
+})

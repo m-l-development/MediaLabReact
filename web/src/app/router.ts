@@ -87,7 +87,20 @@ export function createRouter(base = DEFAULT_BASE, win: Window = window): Router 
   const route = createStore<Route>(read())
   let guard: ((next: Route) => boolean | Promise<boolean>) | null = null
 
-  const onPop = () => route.set(read())
+  // QL-07: nettleserens tilbake/fram går gjennom samme vakt (lagring av verktøyet) før visningen byttes. Adressen er
+  // allerede endret av nettleseren; vakten kan ikke stoppe byttet, men arbeidet lagres først.
+  let popSeq = 0
+  const onPop = () => {
+    const target = read()
+    const n = ++popSeq
+    if (!guard || sameRoute(target, route.get())) {
+      route.set(target)
+      return
+    }
+    void Promise.resolve(guard(target)).catch(() => true).then(() => {
+      if (n === popSeq) route.set(read())
+    })
+  }
   win.addEventListener('popstate', onPop)
 
   return {
