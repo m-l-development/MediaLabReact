@@ -386,10 +386,15 @@ describe('F-09: funn fra uavhengig kontroll', () => {
     const f = fmt('sq')
     const r = remapLayout(full('forside-bilde', f), T, 'redaksjonell', f)
     const S = r.doc.layers.find((L): L is TextLayer => L.type === 'text' && !!r.info.base[L.id]?.fresh && /^(sub|body|meta):/.test(r.info.slots[L.id] ?? ''))!
-    for (const c of [{ italic: true }, { rot: 5 }, { op: 0.5 }, { align: 'right' }, { upper: !S.upper }, { locked: true }, { shadow: 12 }]) {
+    for (const c of [{ italic: true }, { rot: 5 }, { op: 0.5 }, { align: 'right' }, { upper: !S.upper }, { locked: true }, { shadow: 12 },
+      { textStyle: { bold: true } }, { paint: [{ t: 'solid' }] }, { fillSrc: 'blob:x' }, { stretch: 80 }, { grunge: 0.3 }, { arc: 300 }, { bar: true }, { justify: true }, { strokeW: 4, strokeC: '#ff0000' }] as object[]) {
       const doc = { ...r.doc, layers: r.doc.layers.map((L) => (L.id === S.id ? ({ ...L, ...c } as PdLayer) : L)) }
       expect(remapLayout({ stored: { doc }, layout: r.info }, T, 'sitat', f).doc.layers.some((L) => L.id === S.id), JSON.stringify(c)).toBe(true)
     }
+    // avtrykket får plass i det lagrede grunnlaget (cleanLayout kutter ved 200 tegn)
+    for (const b of Object.values(r.info.base)) expect((b.fmt ?? '').length).toBeLessThan(200)
+    // uendret: ryddes fortsatt
+    expect(remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, 'sitat', f).doc.layers.some((L) => L.id === S.id)).toBe(false)
   })
 
   it('formatbytte: ingenting dobles, eksempeltekster ryddes fortsatt, og brukerens tekst beholder feltet', () => {
