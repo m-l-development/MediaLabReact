@@ -2,6 +2,7 @@ import { FORMATS, newDoc, uid, type Format, type ImageLayer, type PdDoc } from '
 import { adaptFormat } from './adapt'
 import { buildPageFull, defaultSequence, layoutById, TPL_LAYOUT } from './layouts'
 import { copyPage, eventValue, fillPage, formatOf, newPage, themeOfPage, type EventInfo, type Group, type Page, type PageLayout } from './model'
+import { identityOpts, underlayEnabled } from './identity'
 import { templateBuilt } from './remap'
 import type { Theme, TplRef } from './themes'
 
@@ -11,7 +12,7 @@ import type { Theme, TplRef } from './themes'
  * (ingenting lages før du bekrefter).
  */
 export type Choice =
-  | { kind: 'theme'; theme: Theme | null; layoutId: string }
+  | { kind: 'theme'; theme: Theme | null; layoutId: string; /** malens dokument: siden får malens underlag (F-04, bak flagg) */ under?: PdDoc | null }
   | { kind: 'template'; key: string; name: string; doc: PdDoc; theme?: Theme | null }
   | { kind: 'copy'; pageId: string; content: boolean }
   | { kind: 'blank' }
@@ -29,7 +30,7 @@ export const pickKey = (p: Pick<TplPick, 'ref'> | null | undefined): string => (
 /** Valget for en layout-ID i en mals identitet (TPL_LAYOUT = malens egen komposisjon). */
 export function choiceFor(p: TplPick, layoutId: string): Choice {
   if (layoutId === TPL_LAYOUT && p.doc) return { kind: 'template', key: pickKey(p), name: p.ref.name, doc: p.doc, theme: p.theme }
-  return { kind: 'theme', theme: p.theme, layoutId: layoutId === TPL_LAYOUT ? 'forside-bilde' : layoutId }
+  return { kind: 'theme', theme: p.theme, layoutId: layoutId === TPL_LAYOUT ? 'forside-bilde' : layoutId, ...(p.doc && underlayEnabled() ? { under: p.doc } : {}) }
 }
 
 /** Gruppe for en mal (identiteten lagres som øyeblikksbilde, så gruppen virker selv om malen slettes). */
@@ -49,16 +50,17 @@ export function pickOfGroup(g: Group | null | undefined, builtin: (id: string) =
 }
 
 /** Side fra tema + layout med arrangementsinformasjonen satt inn (tekstene måles med innholdet). */
-function themedPage(t: Theme | null, layoutId: string, f: Pick<Format, 'w' | 'h'>, e: EventInfo, groupId: string, source: PageLayout['source'] = 'theme'): Page | null {
+function themedPage(t: Theme | null, layoutId: string, f: Pick<Format, 'w' | 'h'>, e: EventInfo, groupId: string, source: PageLayout['source'] = 'theme', under?: PdDoc | null): Page | null {
   const lay = layoutById(layoutId)
   if (!lay) return null
-  const probe = buildPageFull(t, lay, f)
+  const opts = under ? identityOpts(under, f) : undefined
+  const probe = buildPageFull(t, lay, f, undefined, opts)
   const texts: Record<string, string> = {}
   for (const [id, k] of Object.entries(probe.binds)) {
     const v = eventValue(e, k)
     if (v) texts[probe.info.slots[id] as string] = v
   }
-  const b = Object.keys(texts).length ? buildPageFull(t, lay, f, { texts }) : probe
+  const b = Object.keys(texts).length ? buildPageFull(t, lay, f, { texts }, opts) : probe
   const p = newPage(b.doc, lay.name, { groupId, layout: { ...b.info, source } })
   const applied: Record<string, string> = {}
   for (const [id, k] of Object.entries(b.binds)) {
@@ -69,7 +71,7 @@ function themedPage(t: Theme | null, layoutId: string, f: Pick<Format, 'w' | 'h'
 }
 
 export function makePage(choice: Choice, f: Format, o: { groupId: string; event: EventInfo; pages?: readonly Page[]; groups?: readonly Group[] }): Page | null {
-  if (choice.kind === 'theme') return themedPage(choice.theme, choice.layoutId, f, o.event, o.groupId)
+  if (choice.kind === 'theme') return themedPage(choice.theme, choice.layoutId, f, o.event, o.groupId, 'theme', choice.under)
   if (choice.kind === 'template') {
     const b = templateBuilt(choice.doc, f, choice.key, choice.name)
     return fillPage(newPage(b.doc, choice.name, { groupId: o.groupId, layout: { ...b.info, source: 'template', themeId: choice.theme?.id ?? null } }), o.event)

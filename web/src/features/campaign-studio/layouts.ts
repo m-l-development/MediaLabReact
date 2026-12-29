@@ -1,6 +1,7 @@
 import { applyScheme } from '../photo-design/engine/palette'
 import { glowLayer, imageLayer, shapeLayer, textBox, textLayer, uid, type Format, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import type { EventKey, PageLayout, SlotBase } from './model'
+import type { RoleStyles, Underlay } from './identity'
 import { schemeOf, type Theme } from './themes'
 
 /**
@@ -460,7 +461,13 @@ export function baseOf(L: PdLayer, text?: boolean): SlotBase {
  * Bygger en side fra tema + layout i formatet `f`. `content.texts` (plassnøkkel → tekst) erstatter plassholdertekstene.
  * Rent: samme inndata gir samme oppsett (bare ID-ene er nye).
  */
-export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }): Built {
+/**
+ * Malidentitet (F-04, bak flagg – se identity.ts `underlayEnabled`): `under` = malens egen grafikk (underlaget) i formatet,
+ * `roles` = malens rollestiler (overskrift, flater, streker). Mangler begge = siden bygges som før.
+ */
+export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null }
+
+export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }, opts?: BuildOpts): Built {
   const { w, h } = f
   const now = Date.now()
   const land = isLandscape(f)
@@ -475,7 +482,8 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   const boxes: Built['boxes'] = {}
   const binds: Record<string, EventKey> = {}
   const count: Record<string, number> = {}
-  const deco = themeDeco(t, f)
+  // malunderlaget erstatter temaets tilnærmede pynt (tplDeco) med malens egne lag
+  const deco = opts?.under ? [] : themeDeco(t, f)
   for (const d of deco.filter((x) => !x.top)) {
     doc.layers.push(d.layer)
     slots[d.layer.id] = d.key
@@ -533,12 +541,80 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   const out = t ? paintPanels(applyScheme(doc, schemeOf(t)), surfaces, t) : doc
   // malens egen gradient (samme farger som i malen)
   if (t?.bg2 && t.bg === 'gradient') out.bg2 = t.bg2
+  if (opts?.roles) applyRoles(out, slots, boxes, opts.roles)
+  if (opts?.under) applyUnderlay(out, slots, opts.under)
   const base: Record<string, SlotBase> = {}
   for (const L of out.layers) {
     const k = slots[L.id]
     if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
   }
-  return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
+  return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base, ...(opts?.under ? { under: 'own' as const } : {}) }, boxes, binds, theme: t }
+}
+
+/**
+ * Malunderlaget på siden (etter fargevalget, så lagene beholder malens egne farger): malens bakgrunn (farge, gradient,
+ * fyll, vignett) og malens grafikklag 1:1 med plassnøklene `deco:mal:<n>` – under layoutens lag, og over dem for lag som lå
+ * over innholdet i malen (korn, kantbånd). Nye lag-ID-er, så samme underlag kan brukes på mange sider.
+ */
+function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay): void {
+  const src = u.doc
+  d.bg = src.bg
+  d.bg0 = src.bg
+  for (const k of ['bg2', 'bgAng', 'fill', 'vig'] as const) {
+    if (src[k] != null) (d as unknown as Record<string, unknown>)[k] = structuredClone(src[k])
+    else delete d[k]
+  }
+  if (d.bg2 != null) d.bg20 = d.bg2
+  else delete d.bg20
+  const below: PdLayer[] = []
+  const above: PdLayer[] = []
+  u.layers.forEach((x, n) => {
+    const L = { ...structuredClone(x.layer), id: uid(x.layer.type[0]) } as PdLayer
+    slots[L.id] = `deco:mal:${n}`
+    ;(x.top ? above : below).push(L)
+  })
+  d.layers = [...below, ...d.layers, ...above]
+}
+
+/**
+ * Malens rollestiler på layoutens lag (steg C): overskriften får malens font, vekt, versaler, sperring, kontur, skygger og
+ * slitt kant, i malens størrelsesforhold (begrenset av feltet med `fitText`), og malens tekstfarge når den er lesbar på
+ * bakgrunnen. Flater og streker får malens hjørner, kant og strekfarge. Maling i tekst (gradienttekst) venter på at
+ * maling kan skaleres (steg 2) og tas ikke med ennå.
+ */
+function applyRoles(d: PdDoc, slots: Record<string, string>, boxes: Record<string, TextBoxSpec>, r: RoleStyles): void {
+  const mn = Math.min(d.w, d.h)
+  const H = r.heading?.layer
+  d.layers = d.layers.map((L) => {
+    const role = roleOf(slots[L.id])
+    if (H && L.type === 'text' && role === 'heading') {
+      const b = boxes[L.id]
+      if (!b) return L
+      const k = (size: number) => (H.size ? size / H.size : 1)
+      const size = Math.max(b.size0, Math.round((r.heading?.size ?? 0) * mn))
+      const col = /^#[0-9a-f]{6}$/i.test(H.color) && Math.abs(lumaOf(H.color) - lumaOf(d.bg ?? '#ffffff')) >= 60 ? H.color : L.color
+      const T: TextLayer = {
+        ...L, font: H.font, weight: H.weight, upper: H.upper, size, ls: size * (H.ls || 0) / (H.size || 1), color: col,
+        strokeC: H.strokeC, strokeW: (H.strokeW || 0) * k(size),
+        ...(H.italic ? { italic: true } : {}), ...(H.stretch ? { stretch: H.stretch } : {}), ...(H.grunge ? { grunge: H.grunge } : {}),
+        ...(H.shadows?.length ? { shadows: H.shadows.map((s) => ({ ...s, x: s.x * k(size), y: s.y * k(size), b: s.b * k(size), ...(s.s != null ? { s: s.s * k(size) } : {}) })) } : {}),
+      }
+      const out = fitText(T, b)
+      boxes[L.id] = { ...b, size0: size }
+      return out
+    }
+    if (L.type === 'shape' && role === 'panel' && r.panel) {
+      const P = r.panel.layer
+      const pm = Math.max(1, Math.min(P.w, P.h))
+      const rad = P.radii?.length ? Math.min(...P.radii) : P.radius
+      return { ...L, radius: Math.round((rad / pm) * Math.min(L.w, L.h)), ...(P.strokeW > 0 ? { strokeW: Math.max(1, (P.strokeW / pm) * Math.min(L.w, L.h)), strokeC: P.strokeC } : {}) }
+    }
+    if (L.type === 'shape' && role === 'rule' && r.rule) {
+      const R = r.rule.layer
+      return /^#[0-9a-f]{6}$/i.test(R.fill) ? { ...L, fill: R.fill } : L
+    }
+    return L
+  })
 }
 
 /**

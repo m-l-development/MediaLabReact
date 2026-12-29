@@ -36,6 +36,8 @@ export interface PageLayout {
   base: Record<string, SlotBase>
   /** Identitet brukt bare på denne siden (en annen mal enn gruppens); ellers hentes temaet fra gruppen. */
   theme?: Theme | null
+  /** Siden er bygd med malens eget underlag (F-04, `deco:mal:*`-lag). Mangler = som før. */
+  under?: 'own' | null
 }
 
 export interface Page {
@@ -358,7 +360,7 @@ function cleanLayout(x: unknown): PageLayout | null {
     }
   }
   const theme = cleanTheme(x.theme)
-  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base, ...(theme ? { theme } : {}) }
+  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base, ...(theme ? { theme } : {}), ...(x.under === 'own' ? { under: 'own' as const } : {}) }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i

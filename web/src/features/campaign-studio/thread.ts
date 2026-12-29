@@ -2,6 +2,7 @@ import { applyScheme, BRAND_BG_K, BRAND_K, brandScheme } from '../photo-design/e
 import { textBox, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
 import { groupOf, newPage, themeIn, type Campaign, type Page, type PageLayout, type Thread } from './model'
 import { applyTheme, layoutOf, type Kept } from './remap'
+import { identityOpts, underlayEnabled } from './identity'
 import { buildPageFull, roleOf, type LayoutVariant } from './layouts'
 import type { Theme } from './themes'
 
@@ -166,7 +167,9 @@ export const CUSTOM_LAYOUT: LayoutVariant = { id: 'egen', name: 'Egen side', des
 /** Ny egen side i identiteten `own` (sidens grunnidentitet) med tråden lagt over. */
 export function customPage(c: Pick<Campaign, 'groups'>, own: Theme | null, t: Thread | null | undefined, f: Pick<Format, 'w' | 'h' | 'l'>, groupId: string): Page {
   const eff = own ? threadTheme(own, leadTheme(c, t), t) : null
-  const b = buildPageFull(eff, CUSTOM_LAYOUT, f)
+  // F-04 (bak flagg): gruppens mal gir siden malens eget underlag
+  const tpl = underlayEnabled() ? c.groups.find((g) => g.id === groupId)?.tplDoc : null
+  const b = buildPageFull(eff, CUSTOM_LAYOUT, f, undefined, tpl ? identityOpts(tpl, f) : undefined)
   const layout: PageLayout = { ...b.info, source: 'theme', layoutId: CUSTOM_LAYOUT.id, themeId: eff?.id ?? null, ...(eff ? { theme: eff } : {}) }
   return newPage({ ...b.doc, name: 'Egen side' }, 'Egen side', { groupId, layout })
 }

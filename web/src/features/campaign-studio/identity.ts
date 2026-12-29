@@ -135,6 +135,37 @@ export function classifyLayers(doc: PdDoc): LayerInfo[] {
   return res as LayerInfo[]
 }
 
+// ---------- flagg: ingenting av dette brukes i appen før eieren har godkjent (B-7) ----------
+
+let forced: boolean | null = null
+/** Tester og forhåndsvisning: slå malunderlaget på/av uten nettleserlagring (null = følg lagringen). */
+export const setUnderlayFlag = (v: boolean | null): void => {
+  forced = v
+}
+/**
+ * Malunderlag og rollestiler i Campaign-layoutene (F-04 steg 4–6). AV som standard: appen oppfører seg som før.
+ * Slås på for visuell QA med `localStorage.setItem('ml:f04-malunderlag', '1')`.
+ */
+export function underlayEnabled(): boolean {
+  if (forced != null) return forced
+  try {
+    return globalThis.localStorage?.getItem('ml:f04-malunderlag') === '1'
+  } catch {
+    return false
+  }
+}
+
+const cache = new WeakMap<PdDoc, Map<string, { under: Underlay; roles: RoleStyles }>>()
+/** Underlag og rollestiler for malen i formatet `f` (bufret per mal og format; ID-ene byttes når lagene settes inn). */
+export function identityOpts(doc: PdDoc, f: Pick<Format, 'w' | 'h'>): { under: Underlay; roles: RoleStyles } {
+  let m = cache.get(doc)
+  if (!m) cache.set(doc, (m = new Map()))
+  const k = `${f.w}x${f.h}`
+  let v = m.get(k)
+  if (!v) m.set(k, (v = { under: underlayOf(doc, f), roles: roleStylesOf(doc) }))
+  return v
+}
+
 // ---------- underlaget: malens egen side minus innholdet ----------
 
 export interface UnderLayer {
