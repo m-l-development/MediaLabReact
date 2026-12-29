@@ -15,6 +15,8 @@ import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import type { LayerExportSpec } from '../../shared/export/layer-export'
+import { thumbLayerSpec } from './engine/layer-export'
 import { legacyClear, thumbTextStyle } from './engine/styled'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -135,7 +137,8 @@ export interface State {
   lib: LibTemplate[] | null
   palOpen: boolean
   previews: Record<string, string>
-  ctx: { x: number; y: number; p: { x: number; y: number }; on: boolean } | null
+  /** Høyreklikkmenyen; `id` = laget som ble høyreklikket (null = tom flate). */
+  ctx: { x: number; y: number; p: { x: number; y: number }; on: boolean; id?: string | null } | null
   viewMenu: boolean
   layoutMode: string
   customLayout: ColumnLayout | null
@@ -2527,7 +2530,17 @@ export class ThumbController {
     if (t && !(m.length > 1 && m.includes(t.id))) this.set({ sel: t.id, multi: [], barSel: null })
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1920
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080
-    this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0 } })
+    this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0, id: t?.id ?? null } })
+  }
+
+  /** Lagbildet for lagmenyens «Kopier som bilde» / «Last ned som …» (engine/layer-export.ts). Tegnes fra en kopi. */
+  layerSpec(ids: readonly string[]): LayerExportSpec | null {
+    return this.s.doc && ids.length ? thumbLayerSpec(this.s.doc, ids, this.d.renderer, this.d.images) : null
+  }
+
+  /** Navnet på malen (til filnavnet for lagbildet). */
+  docName(): string {
+    return this.s.tplName || this.cat()?.name || ''
   }
 
   /** «Forrige visning» (Alt+0): settes av arbeidsflaten (useStageNav), brukes av høyreklikkmenyen. */

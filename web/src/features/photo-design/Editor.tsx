@@ -30,6 +30,7 @@ import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import { textBox } from './engine/model'
+import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
 import s from './PhotoDesign.module.css'
@@ -1090,13 +1091,21 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     if (!id || batch) return [paste, { label: tx('Velg alle'), keys: K('Mod+A'), disabled: batch, onSelect: () => c.selectAll() }, ...edit, ...view]
     const Lm = d.layers.find((q) => q.id === id)
     const many = c.selIds().length > 1
+    // laget (gruppen/markeringen) som bilde: tegnet med Photo-motoren fra en kopi, dokumentet røres ikke (layer-menu.ts)
+    const canImg = layerExportIds(c, id).length > 0
+    const asImage: MenuItem[] = [
+      { label: tx('Kopier som bilde'), separator: true, disabled: !canImg, onSelect: () => void layerAction(c, 'copy', id) },
+      { label: tx('Last ned som PNG'), disabled: !canImg, onSelect: () => void layerAction(c, 'png', id) },
+      { label: tx('Last ned som WebP'), disabled: !canImg, onSelect: () => void layerAction(c, 'webp', id) },
+    ]
     // låst lag: bare det som ikke endrer laget (kopier, dupliser, skjul) og «Lås opp»
     if (Lm?.locked && !many) {
       return [
         { label: tx('Lås opp'), onSelect: () => c.patchL(id, { locked: false }) },
         { label: tx('Kopier'), keys: K('Mod+C'), separator: true, onSelect: () => c.copyLayers(false) },
         { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
-        { label: Lm.hidden ? tx('Vis') : tx('Skjul'), onSelect: () => c.patchL(id, { hidden: !Lm.hidden }) },
+        ...asImage,
+        { label: Lm.hidden ? tx('Vis') : tx('Skjul'), separator: true, onSelect: () => c.patchL(id, { hidden: !Lm.hidden }) },
         ...edit,
         ...view,
       ]
@@ -1106,6 +1115,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       { label: tx('Klipp ut'), keys: K('Mod+X'), onSelect: () => c.copyLayers(true) },
       paste,
       { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
+      ...asImage,
       ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+G'), separator: true, onSelect: () => c.ungroup() }] : []),
       { label: tx('Flytt fram'), separator: !many && !Lm?.grp, onSelect: () => c.move(id, 1) },
       { label: tx('Flytt bak'), onSelect: () => c.move(id, -1) },
@@ -1175,7 +1185,11 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
           const p = pt(e)
           // fra «⋯» på det valgte laget: menyen gjelder det valgte (ikke laget som tilfeldigvis ligger øverst der)
           const fromSel = (e.target as Element).closest?.('[data-pd-selbox]') && c.selL()
-          const hitL = fromSel ? c.selL() : c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null
+          // Shift+F10 / menytasten sender en hendelse midt på det valgte laget (useStageNav): menyen gjelder da det valgte,
+          // også når et annet lag ligger over midtpunktet. Ekte høyreklikk bruker treffsjekken som før.
+          const sel0 = e.nativeEvent.isTrusted ? null : c.selL()
+          const fromKey = sel0 && hit({ layers: [sel0] }, p[0], p[1]) ? sel0 : null
+          const hitL = fromSel ? c.selL() : fromKey ?? (c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null)
           if (hitL) c.ui({ sel: hitL.id, multi: [] })
           setMenu({ x: e.clientX, y: e.clientY, id: hitL?.id ?? null })
         }}

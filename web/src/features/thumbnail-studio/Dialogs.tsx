@@ -13,6 +13,7 @@ import { COMBOS } from './engine/colors'
 import type { ImageCache } from './engine/images'
 import { MAX_TPL } from './engine/model'
 import { READY_CATS } from './engine/templates'
+import { layerAction, layerExportIds } from './layer-menu'
 import type { Phrase, Tx } from './texts'
 import s from './ThumbnailStudio.module.css'
 
@@ -364,10 +365,19 @@ export function ContextMenu({ c, S, tx }: { c: ThumbController; S: State; tx: Tx
     ['Flytt bak', '', () => S.sel && c.moveZ(S.sel, -1), has && c.selIds().length === 1],
     ['Slett', 'Del', () => (S.multi.length > 1 ? c.delGroup() : S.sel && c.delLayer(S.sel)), has],
   ]
+  // laget (med koblede lag, eller markeringen) som bilde: bare når et lag ble høyreklikket (layer-menu.ts); tegnes fra en kopi
+  const id = m.id ?? null
+  const canImg = layerExportIds(c, id).length > 0
+  const asImage = id ? [
+    { label: tx('Kopier som bilde'), separator: true, disabled: !canImg, onSelect: () => void layerAction(c, 'copy', id) },
+    { label: tx('Last ned som PNG'), disabled: !canImg, onSelect: () => void layerAction(c, 'png', id) },
+    { label: tx('Last ned som WebP'), disabled: !canImg, onSelect: () => void layerAction(c, 'webp', id) },
+  ] : []
   // felles meny (shared/ui/ContextMenu): tastatur (piltaster, Enter, Escape), fokus tilbake, innenfor vinduet
   return (
     <Menu x={m.x} y={m.y} label={tx('Lagmeny')} onClose={() => c.ui({ ctx: null })} items={[
       ...items.map(([label, sc, fn, en]) => ({ label: tx(label), keys: sc, disabled: !en, onSelect: fn })),
+      ...asImage,
       { label: tx('Angre'), keys: `${mod}Z`, separator: true, onSelect: () => c.undo() },
       { label: tx('Gjør om'), keys: `${mod}Shift+Z`, onSelect: () => c.redo() },
       { label: tx('Zoom inn'), keys: '+', separator: true, disabled: S.zoom >= 4, onSelect: () => c.zoomIn() },
