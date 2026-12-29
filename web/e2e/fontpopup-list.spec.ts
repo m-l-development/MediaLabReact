@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { dock } from './dock'
 
 /**
- * Fontpopupen (Thumbnail Studio): fontlisten viser tre fonter om gangen (før ~12 px, bare «Archivo» synlig) og kan
+ * Fontpopupen (Thumbnail Studio): fontlisten viser minst tre fonter (før ~12 px, bare «Archivo» synlig; fra 2026-12-03
+ * innholdstilpasset: flere når det er plass) og kan
  * rulles til bunnen; verktøylinjen, fanene, søket og filtrene står fast over. Tekstboksen i panelet dekkes ikke
  * på PC (ved siden av feltet). Mobil: øverst på skjermen (ikke plass til både tekstboksen og popupen). PC: popupen flyttes ved å dra i fanelinjen.
  */
@@ -34,12 +35,12 @@ for (const [w, h] of [[1280, 640], [1440, 900]] as const) {
     test.skip(info.project.name === 'mobil', 'PC-størrelser; mobil testes under')
     await page.setViewportSize({ width: w, height: h })
     await openPicker(page)
-    await expect.poll(async () => (await state(page)).rows).toBe(3)
+    await expect.poll(async () => (await state(page)).rows).toBeGreaterThanOrEqual(3)
     const s0 = await state(page)
-    expect(s0).toMatchObject({ rows: 3, covered: false, fixed: true })
+    expect(s0).toMatchObject({ covered: false, fixed: true })
     // rulling i listen: fortsatt tre, verktøylinjen står fast, og listen når bunnen
     await page.locator('.fp-list').evaluate((e) => { e.scrollTop = 65 * 7 })
-    expect(await state(page)).toMatchObject({ rows: 3, fixed: true })
+    expect(await state(page)).toMatchObject({ fixed: true })
     await page.locator('.fp-list').evaluate((e) => { e.scrollTop = e.scrollHeight })
     await expect(page.locator('.fp-list .fp-row').last()).toBeInViewport()
     // dra i fanelinjen (ikke i knappene): popupen flytter seg
@@ -56,9 +57,9 @@ for (const [w, h] of [[1280, 640], [1440, 900]] as const) {
 
 test('mobil og PC: åpnes med toppen synlig og tre fonter; søk og kategorier virker', async ({ page }) => {
   await openPicker(page)
-  await expect.poll(async () => (await state(page)).rows).toBe(3)
+  await expect.poll(async () => (await state(page)).rows).toBeGreaterThanOrEqual(3)
   const s = await state(page)
-  expect(s).toMatchObject({ rows: 3, fixed: true })
+  expect(s).toMatchObject({ fixed: true })
   await page.getByPlaceholder(/Søk/).fill('bebas')
   await expect(page.locator('.fp-list .fp-row', { hasText: /Bebas/i }).first()).toBeVisible()
   await page.getByPlaceholder(/Søk/).fill('')

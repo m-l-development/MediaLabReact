@@ -29,7 +29,7 @@ import { docFonts, hit, pdStyled, render, shapePath } from './engine/render'
 import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { textBox } from './engine/model'
+import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
@@ -965,7 +965,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     const r = { left: inline.left, top: inline.top }
     const b = textBox(il)
     return (
-      <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), weight: il.weight, italic: il.italic } })}
+      <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), ...pdFace(il) } })}
         scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} onDone={() => setInline(null)} />
     )
   })() : null

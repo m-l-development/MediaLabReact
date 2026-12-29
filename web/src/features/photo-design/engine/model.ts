@@ -6,6 +6,8 @@ import type { Paint } from '../../thumbnail-studio/engine/paint'
 import type { Shadow } from '../../../shared/render/outline'
 import type { QrSpec } from '../../../shared/qr/qr'
 import { stretchFamily, stretchReady } from '../../../shared/fonts/loader'
+import { hasSnitt, weightsOf } from '../../../shared/fonts/catalog'
+import { realFace } from '../../../components/text/legacy-style'
 import type { TextStyle } from '../../../components/fontpicker/TextStyle.jsx'
 import { normalizeStyle, SHAPES as TS_SHAPES, wOf } from '../../../components/fontpicker/TextStyle.jsx'
 export type { Paint, Shadow }
@@ -295,10 +297,19 @@ export function glowLayer(o: Partial<GlowLayer> = {}): GlowLayer {
 
 let MC: CanvasRenderingContext2D | null = null
 
+/**
+ * Snittet laget tegnes med: lagret tykkelse og kursiv, men bare det fonten faktisk har (Q2T-03: ingen falsk fet/kursiv
+ * fra nettleseren). Fonter utenfor katalogen: som lagret.
+ */
+export function pdFace(L: { font: string; weight: number; italic?: boolean | undefined }): { weight: number; italic: boolean } {
+  return realFace(L.weight || 400, !!L.italic, weightsOf(L.font), hasSnitt(L.font, 'i'))
+}
+
 /** Canvas-fonten for et tekstlag: kursiv og bredde bare når laget har dem (bredden bare når den er lastet). */
 export function pdFont(L: TextLayer, size = L.size): string {
   const fam = L.stretch && L.stretch !== 100 && stretchReady(L.font, L.stretch) ? stretchFamily(L.font, L.stretch) : L.font
-  return `${L.italic ? 'italic ' : ''}${L.weight || 400} ${size}px "${fam}", Archivo, sans-serif`
+  const f = pdFace(L)
+  return `${f.italic ? 'italic ' : ''}${f.weight} ${size}px "${fam}", Archivo, sans-serif`
 }
 
 /** Tekstboksens størrelse (bredeste linje × antall linjer), med strekk (tsx/tsy). */

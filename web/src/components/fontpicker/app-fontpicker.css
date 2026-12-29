@@ -61,3 +61,35 @@
     cursor: move;
   }
 }
+
+/* fit (Thumbnail, Photo): popupen i <body>, innholdstilpasset. Høyden følger innholdet opp til max-height (satt
+   fra tilgjengelig plass); listen og Stil/Effekter fyller resten og rulles for seg, så få treff gir en lavere popup
+   (ingen tom flate). Kategoriene brytes over flere linjer (alle synlige når vinduet er høyt nok). Gjelder bare .fp-fit – Motion og Loop har
+   ikke klassen. */
+.fp-portal {
+  position: static;
+}
+
+.fp-pop.fp-fit {
+  height: auto !important;
+}
+
+.fp-pop.fp-fit > .fp-list,
+.fp-pop.fp-fit > .fp-pane {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+/* høye vinduer: alle kategoriene synlige (brytes); lave vinduer: én rad som rulles, så listen får plass */
+@media (min-height: 800px) {
+  .fp-pop.fp-fit > .fp-cats {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.fp-pop.fp-fit .fp-tool > button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: help;
+}

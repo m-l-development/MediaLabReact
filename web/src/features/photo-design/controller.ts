@@ -10,7 +10,7 @@ import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
-  ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, SHAPES, shapeLayer, targetSlot, textLayer, uid,
+  ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
 } from './engine/model'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
@@ -41,6 +41,8 @@ import { encode, encodeResult, extOf, type ExportType } from '../../shared/expor
 import { exportQueue } from '../../shared/export/queue'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
 import { tr, type Phrase, type Vars } from './texts'
+import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
+import { pdLossy } from './engine/text-convert'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -1161,17 +1163,33 @@ export class PhotoController {
     else if ((L.grunge ?? 0) > 0) effect = { type: 'grunge', color: '#000000', p: { wear: Math.round((L.grunge ?? 0) * 100) } }
     else if ((L.strokeW ?? 0) > 0) effect = { type: 'outline', color: L.strokeC || '#000000', p: { width: outlineWidth(L.strokeW * 2, L.size) } }
     else if (L.shadows?.[0]) effect = { type: 'glow', color: L.shadows[0].c }
-    const ts = legacyTextStyle({ align: L.align, valign: 'middle', lh: L.lh, ls: (L.ls || 0) / Math.max(1, L.size), weight: L.weight, italic: L.italic, effect })
+    const ts = legacyTextStyle({ align: L.align, valign: 'middle', lh: L.lh, ls: (L.ls || 0) / Math.max(1, L.size), ...pdFace(L), effect })
     if (L.arc) ts.shape = { ...ts.shape, type: 'arc', amount: Math.sign(L.arc) * Math.max(10, Math.min(100, Math.round((100 * 600) / Math.abs(L.arc)))) }
     return ts
   }
 
-  /** Fontpopupen: ny stil (lagres uendret). Eldre lag: verdiene som nå ligger i stilen, tas bort fra laget. */
+  /**
+   * Fontpopupen og tekstverktøylinjen: ny stil (samme vei for begge, én tilstand).
+   * - Lag med stil: stilen lagres uendret; `weight`/`italic` på laget følger stilen (N-03).
+   * - Eldre lag (T1): endres bare størrelse, justering, linje-/bokstavavstand, fet eller kursiv, skrives det til lagets
+   *   egne felt (grunnlinjen `bl` og bokstavavstanden følger størrelsen). Laget forblir eldre; `bl`, slitt tekst,
+   *   forløp, skygger, bakgrunnsboks og bue står urørt. Ellers konverteres laget som før (verdiene som nå ligger i
+   *   stilen, tas bort); ville det miste noe (T3), spørres brukeren først (Avbryt = ingen endring).
+   */
   setTextStyle(id: string, ts: TextStyle): void {
+    const L0 = this.s.doc?.layers.find((l) => l.id === id)
+    if (L0?.type === 'text' && !L0.textStyle) {
+      const lp = legacyPatch(L0, this.textStyleOf(L0), ts, { lsPx: true, valign: false })
+      if (lp) {
+        if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
+        return
+      }
+      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+    }
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
-      return { ...clear, textStyle: ts } as Partial<PdLayer>
+      return { ...clear, ...styleWeight(ts), textStyle: ts } as Partial<PdLayer>
     }, 'ts:' + id)
   }
 
@@ -1182,9 +1200,18 @@ export class PhotoController {
     return im?.type === 'image' ? im.src : null
   }
 
-  /** Font valgt i fontpopupen (navn og bredde). */
+  /**
+   * Font valgt i fontpopupen (navn og bredde). Eldre lag (Q2T-03): tykkelse og kursiv settes til det den nye fonten
+   * faktisk har (nærmeste tykkelse med samme fet-status, kursiv bare med ekte kursiv) – ellers ville nettleseren tegnet
+   * falsk fet/kursiv, og B/I viste «på» for en stil fonten ikke har. Størrelse, avstand, farge osv. urørt. Lag med stil:
+   * bare font/bredde (stilens fet/kursiv tegnes bare når fonten har snittet).
+   */
   setTextFont(id: string, p: { font: string; stretch?: number }): void {
-    this.patchL(id, p as Partial<PdLayer>)
+    this.patchL(id, (L) => {
+      if (L.type !== 'text' || L.textStyle) return p as Partial<PdLayer>
+      const f = pdFace({ font: p.font, weight: L.weight, italic: L.italic })
+      return { ...p, ...(f.weight !== L.weight ? { weight: f.weight } : {}), ...(!!L.italic !== f.italic ? { italic: f.italic } : {}) } as Partial<PdLayer>
+    })
   }
 
   /** Forhåndsvisning i fontpopupen (null = valgt font igjen). Lagres aldri. */

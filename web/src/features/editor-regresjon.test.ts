@@ -183,14 +183,18 @@ const ACTIONS: Action[] = [
   ['kursiv', (ts) => ({ italic: !ts.italic })],
 ]
 
+/** SNUR snudd (TEKST 2026-12-03, T1): feltene en popup-handling får endre på et eldre lag (Photo og Thumbnail). */
+const T1_FIELDS: Record<string, string[]> = { 'størrelse (felt)': ['size'], '+': ['size'], '−': ['size'], justering: ['align'], linjeavstand: ['lh'], sperring: ['ls'], Fet: ['weight'], kursiv: ['italic'] }
+const changedKeys = (a: object, b: object) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify((a as Record<string, unknown>)[k]) !== JSON.stringify((b as Record<string, unknown>)[k]))
+
 /** Malene AK2 nevner (editor.md §6), med tekstlag som har grunge (001), forløp (007, 048, 068) og grunnlinje (alle). */
 const AK2 = ['001', '002', '007', '048', '068']
 /** Photo: feltene setTextStyle tar bort fra et eldre lag i dag (controller.ts setTextStyle). */
 const photoClear = (L: TextLayer): Partial<TextLayer> => ({ strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) })
 
-describe('KARAKTERISERING (dagens oppførsel, SNUR i del A): fontpopupen på eldre tekstlag i Photo', () => {
+describe('SNUDD i del A (T1, TEKST 2026-12-03; var KARAKTERISERING/SNUR): fontpopupen på eldre tekstlag i Photo', () => {
   for (const id of AK2) {
-    it(`${id}: hver popup-handling gjør laget om til ny modell og fjerner effektene; ett angre gir originalen`, async () => {
+    it(`${id}: hver popup-handling holder laget eldre og endrer bare det oversatte feltet; ett angre gir originalen`, async () => {
       const { workspace: w, close } = await workspace()
       try {
         const t = photoLib.find((x) => x.id === id) as LibPhoto
@@ -204,28 +208,28 @@ describe('KARAKTERISERING (dagens oppførsel, SNUR i del A): fontpopupen på eld
             const ts = popup(c.textStyleOf(before), patch(normalizeStyle(c.textStyleOf(before)), before.size))
             c.setTextStyle(before.id, ts)
             const after = (c.s.doc as PdDoc).layers.find((L) => L.id === L0.id) as TextLayer
-            // SNUR (del A, A1/T1): etter del A skal laget forbli eldre (ingen textStyle) og bare få det oversatte feltet
-            expect(after, `${id} ${L0.name} ${name}`).toEqual({ ...before, ...photoClear(before), textStyle: ts })
-            // SNUR (del A, A1): grunge, forløp og skygger går tapt i dag; bl står igjen i dataene, men den nye
-            // tekstmotoren leser den ikke (teksten flytter seg, R2)
-            if ((before.grunge ?? 0) > 0) expect(after.grunge).toBe(0)
-            if (before.paint?.length) expect(after.paint).toBeNull()
+            // SNUDD (del A, A1/T1): laget forblir eldre (ingen textStyle) og får bare det oversatte feltet
+            expect(after.textStyle, `${id} ${L0.name} ${name}`).toBeUndefined()
+            for (const k of changedKeys(before, after)) expect(T1_FIELDS[name], `${id} ${L0.name} ${name}: ${k} endret`).toContain(k)
+            // Q2T-04: endringen skal faktisk skje (med mindre laget allerede hadde verdien)
+            if (changedKeys(normalizeStyle(c.textStyleOf(before)), ts).length) expect(changedKeys(before, after), `${id} ${L0.name} ${name}: ingenting endret`).not.toEqual([])
+            // SNUDD (del A, A1/T1): ingen av feltene konverteringen tok bort (grunge, forløp, skygger, kontur, bue, bildefyll) endres
+            for (const k of Object.keys(photoClear(before)) as (keyof TextLayer)[]) expect(after[k], `${id} ${L0.name} ${name} ${k}`).toEqual(before[k])
             expect(after.bl).toBe(before.bl)
             // forblir sann etter del A: ett angre gir det opprinnelige laget
             c.undo()
             expect((c.s.doc as PdDoc).layers.find((L) => L.id === L0.id), `${id} ${L0.name} ${name} angre`).toEqual(before)
           }
         }
-        // «+» og så «−» (eierens selvtest på iPhone): i dag er laget konvertert etter første trykk
+        // «+» og så «−» (eierens selvtest på iPhone)
         const L = texts[0] as TextLayer
         const s0 = normalizeStyle(c.textStyleOf(L))
         c.setTextStyle(L.id, popup(s0, { size: (s0.size ?? L.size) + 4 }))
         const mid = (c.s.doc as PdDoc).layers.find((x) => x.id === L.id) as TextLayer
-        c.setTextStyle(L.id, popup(normalizeStyle(c.textStyleOf(mid)), { size: (normalizeStyle(c.textStyleOf(mid)).size ?? L.size) - 4 }))
+        c.setTextStyle(L.id, popup(normalizeStyle(c.textStyleOf(mid)), { size: (normalizeStyle(c.textStyleOf(mid)).size ?? mid.size) - 4 }))
         const end = (c.s.doc as PdDoc).layers.find((x) => x.id === L.id) as TextLayer
-        // SNUR (del A): etter del A er laget dypt likt originalen etter + og −
-        expect(end.textStyle).toBeTruthy()
-        expect(end).not.toEqual(L)
+        // SNUDD (del A, T1): laget er dypt likt originalen etter + og −
+        expect(end).toEqual(L)
         c.dispose?.()
       } finally {
         close()
@@ -249,9 +253,9 @@ function thumbCtl() {
   } as unknown as Deps)
 }
 
-describe('KARAKTERISERING (dagens oppførsel, SNUR i del A trinn 6): fontpopupen på eldre tekstlag i Thumbnail', () => {
+describe('SNUDD i del A (T1, TEKST 2026-12-03; var KARAKTERISERING/SNUR trinn 6): fontpopupen på eldre tekstlag i Thumbnail', () => {
   for (const id of AK11) {
-    it(`${id}: popup-handlingene gir laget textStyle og fjerner kontur/forløp/bildefyll; ett angre gir originalen`, () => {
+    it(`${id}: popup-handlingene holder laget eldre og beholder kontur/forløp/bildefyll; ett angre gir originalen`, () => {
       const t = thumbLib.find((x) => x.id === id) as LibTemplate
       expect(t, id).toBeTruthy()
       const c = thumbCtl()
@@ -264,8 +268,13 @@ describe('KARAKTERISERING (dagens oppførsel, SNUR i del A trinn 6): fontpopupen
           const cur = c.textStyleOf(before.id) as TextStyle
           const ts = popup(cur, patch(normalizeStyle(cur), before.size))
           c.setTextStyle(before.id, ts)
-          // SNUR (del A, A4): etter del A skal laget forbli eldre for oversettbare handlinger
-          expect(c.layer(l0.id), `${id} ${l0.name || l0.text} ${name}`).toEqual({ ...before, ...legacyClear(before), textStyle: ts })
+          // SNUDD (del A, T1): laget forblir eldre for oversettbare handlinger og får bare det oversatte feltet
+          const after = c.layer(l0.id) as ThumbText
+          expect(after.textStyle, `${id} ${l0.name || l0.text} ${name}`).toBeUndefined()
+          for (const k of changedKeys(before, after)) expect(T1_FIELDS[name], `${id} ${l0.name || l0.text} ${name}: ${k} endret`).toContain(k)
+          // Q2T-04: endringen skal faktisk skje (med mindre laget allerede hadde verdien)
+          if (changedKeys(normalizeStyle(cur), ts).length) expect(changedKeys(before, after), `${id} ${l0.name || l0.text} ${name}: ingenting endret`).not.toEqual([])
+          for (const k of Object.keys(legacyClear(before)) as (keyof ThumbText)[]) expect(after[k], `${id} ${name} ${k}`).toEqual(before[k])
           c.undo()
           expect(c.layer(l0.id), `${id} ${name} angre`).toEqual(before)
         }

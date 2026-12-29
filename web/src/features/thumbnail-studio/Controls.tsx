@@ -5,6 +5,8 @@ import { useLang } from '../../shared/i18n/i18n'
 import { BgColor } from '../../shared/ui/BgColor'
 import { AdvAdjust } from '../../shared/image/AdvAdjust'
 import AppFontPicker from '../../components/fontpicker/AppFontPicker'
+import { fontEntry } from '../../components/fontpicker/app-fonts'
+import TextQuickBar from '../../components/text/TextQuickBar'
 import TextLiveField from '../../components/text/TextLiveField'
 import { typoOf } from '../../components/text/typo'
 import { QrFields } from '../../shared/qr/QrFields'
@@ -312,16 +314,18 @@ function ImageCtrl({ ctrl, c, tx, url, pic }: { ctrl: Extract<Ctrl, { k: 'img' }
 function ThumbFont({ c, id, label, palette, imageUrl }: { c: ThumbController; id: string; label: string; palette: string[]; imageUrl: (src: string | null) => string }) {
   const l = c.layer(id)
   if (!l || l.type !== 'text') return null
+  const ts = c.textStyleOf(id)
   return (
     <div className={s.ctrl} data-fontpop="">
       <AppFontPicker
+        fit
         font={l.font}
         stretch={l.stretch}
         onFont={(p) => c.setTextFont(id, p)}
         onPreview={(f) => c.previewFont(id, f)}
         text={bakeList(String(l.text || ''), l.list)}
-        textStyle={c.textStyleOf(id)}
-        onTextStyleChange={(ts) => c.setTextStyle(id, ts)}
+        textStyle={ts}
+        onTextStyleChange={(v) => c.setTextStyle(id, v)}
         color={l.color}
         onColor={(col) => c.setL(id, { color: col })}
         palette={palette}
@@ -331,6 +335,8 @@ function ThumbFont({ c, id, label, palette, imageUrl }: { c: ThumbController; id
         baseSize={l.size}
         label={label}
       />
+      {/* størrelse, fet, kursiv, understrek og gjennomstreking uten å åpne popupen – samme stil og samme vei som popupen */}
+      <TextQuickBar style={ts} font={fontEntry(l.font, l.stretch)} baseSize={l.size} onChange={(v) => c.setTextStyle(id, v)} />
     </div>
   )
 }
