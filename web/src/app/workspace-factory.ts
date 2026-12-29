@@ -16,7 +16,7 @@ export interface Workspace {
   projects: ProjectService
   shareImport: ShareImport
   /** Små innstillinger per bruker i den nye databasen (f.eks. listen over egne mockup-bilder). */
-  settings: { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void> }
+  settings: { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void>; update<T>(key: string, fn: (current: T | undefined) => T): Promise<T> }
   /** Prosjektmapper på brukerens PC (Motion design); filene der leses uten å lastes opp. */
   folders: FolderRegistry
 }

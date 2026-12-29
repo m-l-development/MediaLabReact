@@ -245,3 +245,27 @@ describe('Grunnoppsett: tidsvinduer der en lagring tidligere kunne forsvinne', (
     expect(srvX(srv)).toBe(404)
   })
 })
+
+describe('Varsel fra en annen fane mens noe er endret her', () => {
+  const reloadCats = (p: ReturnType<typeof page>) => (p.c as unknown as { reloadCats(): Promise<void> }).reloadCats()
+
+  it('endret her mens lesingen pågår: endringen står fortsatt i siden', async () => {
+    const dev = device([cat(baseDoc(1))])
+    const p = page(dev, server())
+    await start(p)
+    const lese = reloadCats(p)
+    await Promise.all([lese, saveX(p, 77)])
+    expect(logoX(p.c.s.cats)).toBe(77)
+    expect(logoX(dev.cats)).toBe(77)
+  })
+
+  it('lagringen feilet: lesingen erstatter ikke den ulagrede endringen', async () => {
+    const dev = device([cat(baseDoc(1))])
+    const p = page(dev, server())
+    await start(p)
+    dev.failSave = true
+    await saveX(p, 55)
+    await reloadCats(p)
+    expect(logoX(p.c.s.cats)).toBe(55)
+  })
+})

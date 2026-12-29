@@ -10,7 +10,7 @@ import {
   exportProjectPackage, importProjectPackage, packageErrorText, packProject, readPackage, remapAssetRefs, PACKAGE_MAX_BYTES,
 } from './package'
 import { createProjectService, type ProjectSchema } from './project-service'
-import type { ProjectRepository } from './types'
+import { revMatches, type ProjectRepository } from './types'
 
 type Doc = { title: string; images: string[]; nested: { logo: string; note: string } }
 
@@ -27,9 +27,21 @@ function memRepo(): ProjectRepository {
   const m = new Map<string, ProjectEnvelope>()
   return {
     put: async (p) => void m.set(p.id, structuredClone(p)),
+    putIf: async (p, expected) => {
+      const current = structuredClone(m.get(p.id))
+      if (!revMatches(current, expected)) return { ok: false, current }
+      m.set(p.id, structuredClone(p))
+      return { ok: true }
+    },
     get: async (id) => structuredClone(m.get(id)),
     list: async (tool) => [...m.values()].filter((p) => !tool || p.tool === tool),
     delete: async (id) => void m.delete(id),
+    deleteIf: async (id, expected) => {
+      const current = structuredClone(m.get(id))
+      if (current && (current.rev ?? 0) !== expected) return { ok: false, current }
+      m.delete(id)
+      return { ok: true }
+    },
     usedBy: async () => [],
   }
 }

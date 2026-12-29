@@ -5,6 +5,12 @@ import { idle } from '../../shared/lib/idle'
 import { same, type SharedSetup } from '../../services/shared-setup'
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
+import type { ThumbRemote, ThumbReport } from './repo'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf as rescueSig } from '../cloud-projects/rescue'
+import { mergeThumb } from './merge'
+
+/** Signaturen nødlageret sammenligner med (malens innhold og navn). */
+const tsSig = (doc: Doc, name: string): string => rescueSig({ doc, name })
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
@@ -97,6 +103,8 @@ export interface State {
   tplId: string | null
   tplName: string
   dirty: boolean
+  /** S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi. */
+  tsConflict: ThumbReport['conflicts'] | null
   baseEdit: boolean
   layoutId: string
   sel: string | null
@@ -169,6 +177,16 @@ export interface Deps {
     saveCats(c: readonly Category[]): Promise<void>
     listTpls(): Promise<Template[]>
     saveTpls(t: readonly Template[]): Promise<Template[]>
+    /** S-P-03: hva siste lagring møtte fra andre faner (valgfritt; null = vanlig lagring). */
+    takeReport?(): ThumbReport | null
+    catsAfterMerge?(): Promise<Category[] | null>
+    /** Standardkategoriene som vises når ingenting er lagret (grunnlaget for sammenslåing ved første lagring). */
+    assumeCats?(cats: readonly Category[]): void
+    resolveConflicts?(c: ThumbReport['conflicts'], choice: 'both' | 'mine' | 'theirs'): Promise<Map<string, string>>
+    watch?(fn: (m: ThumbRemote) => void): () => void
+    changedElsewhere?(): Promise<boolean>
+    /** Malen slik den sist ble lest eller lagret (ikke det som venter på lagring). */
+    savedOf?(id: string): { doc: Doc; name: string } | null
   }
   /** Åpner filvelgeren for et nytt bilde. */
   pickFile(target: AddTarget): void
@@ -354,6 +372,9 @@ export class ThumbController {
   private pendFile: Blob | null = null
   private offImg: (() => void) | null = null
   private offStyled: (() => void) | null = null
+  private unwatch: (() => void) | null = null
+  /** Siste persistTpls feilet (QL-03). */
+  private persistFailed = false
   private stopShared: (() => void) | null = null
   private offBus: (() => void) | null = null
   private now: () => number
@@ -380,7 +401,7 @@ export class ThumbController {
     })()
     this.state = createStore<State>({
       sharedTpls: null, sharedEdit: null, keptVer: parseKept(st.get('thumbstudio.keptver')), inbox: [], sendFor: null,
-      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false,
+      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false, tsConflict: null,
       baseEdit: false, layoutId: 'main', sel: null, multi: [], barSel: null, hist: [], fut: [], gx: [], gy: [], msg: null, ai: null, maskEdit: null,
       exp: false, expRes: '1080', expFmt: 'png', expT: false, expBusy: false, expSize: null, save: false, logoOpen: false, shapeOpen: false,
       libOpen: false, busyImg: false, zoom: 1, cropId: null, cropBox: { cL: 0, cT: 0, cR: 0, cB: 0 }, narrow: false,
@@ -399,6 +420,8 @@ export class ThumbController {
       clearTimeout(bt)
       bt = setTimeout(() => this.alive && this.set((s) => ({ tick: s.tick + 1 })), 80)
     }) ?? null
+    // S-P-03: varsler fra andre faner og ved fokus
+    this.unwatch = deps.repo?.watch?.((m) => void this.onRemote(m)) ?? null
   }
 
   get s(): State {
@@ -414,6 +437,8 @@ export class ThumbController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
     // malskissene (blob:-adresser) frigjøres når verktøyet lukkes – før ble de liggende i minnet til siden ble lastet på nytt
     for (const b of this.blobs) URL.revokeObjectURL(b)
@@ -424,6 +449,7 @@ export class ThumbController {
     clearTimeout(this.sharedTimer)
     this.offImg?.()
     this.offStyled?.()
+    this.unwatch?.()
     this.stopShared?.()
     this.offBus?.()
     // en lagret endring som ventet på å bli sendt til menigheten, sendes nå – før ble den forkastet, og neste åpning
@@ -451,7 +477,11 @@ export class ThumbController {
       }
     }
     if (!this.alive) return
-    this.set({ ready: true, cats: cats ?? clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base))), tpls })
+    if (!cats) {
+      cats = clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base)))
+      this.d.repo.assumeCats?.(cats)
+    }
+    this.set({ ready: true, cats, tpls })
     this.set({ kept: this.loadKept() })
     void this.loadInbox()
     this.restore(loc)
@@ -470,6 +500,7 @@ export class ThumbController {
       }
       const t = loc.tpl ? this.s.tpls.find((x) => x.id === loc.tpl && x.catId === c.id) : null
       if (t) this.enterEdit(clone(t.doc), t.id, t.name)
+      else this.offerNewRescue(c.id)
     } finally {
       this.quiet = false
       this.location(true)
@@ -1184,34 +1215,130 @@ export class ThumbController {
     if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()
     return this.d.repo.saveCats(cats).then(
-      () => {
+      async () => {
+        this.catsUnsaved = false
         this.d.catsBus?.post()
+        // S-P-03: kategoriene var også endret i en annen fane: begge tatt med
+        const merged = await this.d.repo.catsAfterMerge?.()
+        if (merged && this.alive) {
+          const rep = this.d.repo.takeReport?.()
+          this.set({ cats: merged })
+          if (this.s.newOpen) void this.genReady(this.shown)
+          this.flash(rep?.cats.some((x) => x) ? 'Kategorier var også endret i en annen fane. Dine endringer er brukt der begge endret det samme.' : 'Endringer fra en annen fane er tatt med.')
+        }
         return true
       },
       () => {
+        this.catsUnsaved = true
         this.flash('Klarte ikke å lagre.')
         return false
       },
     )
   }
 
+  /** Siste lagring av kategoriene feilet: endringene finnes bare her, og en ny lesing må ikke erstatte dem. */
+  private catsUnsaved = false
+
   /** En annen fane har lagret kategoriene (grunnoppsett): les dem på nytt, så skisse og «Ny mal» følger med. */
   private async reloadCats(): Promise<void> {
+    if (this.catsUnsaved) return
+    const before = this.s.cats
     const cats = await this.d.repo.loadCats().catch(() => null)
     if (!this.alive || !cats || !this.s.ready) return
+    // endret her mens lesingen pågikk: den lagringen slår sammen begge fanenes endringer (repo.saveCats)
+    if (this.s.cats !== before || this.catsUnsaved) return
     this.set({ cats })
     if (this.s.newOpen) void this.genReady(this.shown)
   }
 
   private async persistTpls(tpls: Template[]): Promise<Template[]> {
+    this.persistFailed = false
     this.set({ tpls })
     try {
       const saved = await this.d.repo.saveTpls(tpls)
       if (this.alive) this.set({ tpls: saved })
+      const rep = this.d.repo.takeReport?.() ?? null
+      if (rep && this.alive) this.afterPersist(rep, saved)
+      // QL-01: en nødlagret mal slettes bare når nøyaktig det innholdet nå er lagret (andre maler røres ikke)
+      // … og bare denne fanens egne oppføringer (QL-05)
+      for (const t of saved) {
+        const sig = tsSig(t.doc, t.name)
+        rescueClearIf(rescueKey(`ts.${t.id}`), sig)
+        rescueClearIf(rescueKey('ts.new'), sig)
+      }
       return saved
     } catch {
-      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+      this.persistFailed = true
+      // S-P-04: lagringen feilet – malen som er åpen, tas vare på i nødlageret og tilbys neste gang
+      if (this.rescueNow(true)) this.flash('Klarte ikke å lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner malen.')
+      else this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
       return tpls
+    }
+  }
+
+  // ---------- samtidighet (S-P-03 / S-T-01): samme maler i flere faner ----------
+
+  /** Lagringen møtte andre fanes endringer: vis det lagrede, si fra, og still konfliktvalget (mine er alt lagret som kopi). */
+  private afterPersist(rep: ThumbReport, saved: Template[]): void {
+    const S = this.s
+    if (S.view === 'edit' && S.tplId && rep.merged.includes(S.tplId)) {
+      const t = saved.find((x) => x.id === S.tplId)
+      if (t) this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [] })
+    }
+    if (rep.conflicts.length) this.set({ tsConflict: rep.conflicts })
+    if (rep.kept.length) this.flash('Ikke slettet: «{names}» ble endret i en annen fane.', { names: rep.kept.join('», «') })
+    else if (rep.revived.length) this.flash('«{names}» var slettet i en annen fane og er lagret på nytt.', { names: rep.revived.join('», «') })
+    else if (rep.merged.length) this.flash('Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Brukerens valg i konfliktdialogen. «Behold begge» = fortsett i kopien. */
+  async resolveTsConflict(choice: 'both' | 'mine' | 'theirs'): Promise<void> {
+    const list = this.s.tsConflict
+    if (!list || !this.d.repo.resolveConflicts) return
+    this.set({ tsConflict: null })
+    if (choice === 'both') {
+      this.flash('Begge er beholdt: dine endringer ligger i kopien «(min versjon)».')
+      return
+    }
+    try {
+      await this.d.repo.resolveConflicts(list, choice)
+      const tpls = await this.d.repo.listTpls()
+      if (!this.alive) return
+      this.set({ tpls })
+      // editoren: fra kopien til originalen (med mine eller deres endringer)
+      const c = list.find((x) => x.copyId === this.s.tplId)
+      const t = c ? tpls.find((x) => x.id === c.originalId) : null
+      if (c && t) this.set({ tplId: t.id, tplName: t.name, doc: clone(t.doc), hist: [], fut: [], sel: null, multi: [], dirty: false })
+      this.flash(choice === 'mine' ? 'Dine endringer er brukt.' : 'Endringene fra den andre fanen er brukt.')
+    } catch {
+      this.set({ tsConflict: list })
+      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+    }
+  }
+
+  /** Varsel fra en annen fane eller fokus: uten egne endringer lastes malene på nytt; ellers slås de sammen ved lagring. */
+  private async onRemote(m: ThumbRemote): Promise<void> {
+    if (!this.alive || this.s.tsConflict) return
+    if (m.type === 'focus' && !(await this.d.repo.changedElsewhere?.())) return
+    const S = this.s
+    if (S.view === 'edit' && S.dirty) {
+      if (S.autoSave && this.autoOk()) await this.autoRun()
+      else this.flash('Malene er endret i en annen fane. Endringene slås sammen når du lagrer.')
+      return
+    }
+    const tpls = await this.d.repo.listTpls().catch(() => null)
+    if (!tpls || !this.alive || this.s.dirty) return
+    this.set({ tpls })
+    const now = this.s
+    if (now.view === 'edit' && now.tplId && !now.baseEdit) {
+      const t = tpls.find((x) => x.id === now.tplId)
+      if (!t) {
+        this.set({ view: 'cat', doc: null, tplId: null, hist: [], fut: [], sel: null, multi: [] })
+        this.flash('Malen ble slettet i en annen fane.')
+      } else if (JSON.stringify(t.doc) !== JSON.stringify(now.doc) || t.name !== now.tplName) {
+        this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [], dirty: false })
+        this.flash('Malen er oppdatert med endringer fra en annen fane.')
+      }
     }
   }
 
@@ -1220,6 +1347,7 @@ export class ThumbController {
   openCat(id: string): void {
     this.set({ view: 'cat', catId: id, editCats: false })
     this.location()
+    this.offerNewRescue(id)
     void this.loadSharedTpls()
     void this.loadInbox()
   }
@@ -1338,9 +1466,11 @@ export class ThumbController {
 
   // ---------- maler ----------
 
-  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false): void {
+  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
     this.bmCat = null
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
+    // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
+    if (!baseEdit && !noOffer) this.offerRescue(tplId)
     void ensureFonts(doc)
     void this.d.images.loadAll(doc)
     this.location()
@@ -1348,6 +1478,81 @@ export class ThumbController {
       const f = this.pendFile
       this.pendFile = null
       void this.addFile(f, { mode: 'add' })
+    }
+  }
+
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /** Ulagrede endringer i malen som er åpen, skrives synkront til nettleserens nødlager. → false = ingenting / ikke plass. */
+  rescueNow(force = false): boolean {
+    const S = this.s
+    if (S.view !== 'edit' || !S.doc || S.baseEdit || (!S.dirty && !force)) return false
+    const name = String(S.tplName || '')
+    // QL-05: egen nøkkel per fane; grunnlaget (malen slik fanen sist leste eller lagret den) følger med
+    // grunnlaget er det som faktisk er lagret (listen i minnet kan alt ha det som feilet ved lagring)
+    const base = S.tplId ? (this.d.repo?.savedOf?.(S.tplId) ?? null) : null
+    return rescuePut(rescueKey(`ts.${S.tplId ?? 'new'}`), { doc: S.doc, name, catId: S.catId, tplId: S.tplId, base }, tsSig(S.doc, name))
+  }
+
+  /**
+   * Tilbyr ulagrede endringer i malen som nettopp ble åpnet (alle veier inn i editoren: fra listen, etter omlasting,
+   * ny mal). Er nøyaktig det innholdet allerede lagret, ryddes oppføringen stille; ellers spørres brukeren.
+   */
+  private offerRescue(tplId: string | null): void {
+    type R = { doc: Doc; name: string; catId: string | null; tplId: string | null; base?: { doc: Doc; name: string } | null }
+    for (const { key, r } of rescueEntries<R>(`ts.${tplId ?? 'new'}`)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      const t = tplId ? this.s.tpls.find((x) => x.id === tplId) : null
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (t && r.sig && r.sig === tsSig(t.doc, t.name)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const cur = this.s.doc
+      let doc = r.data.doc
+      let name = r.data.name || this.s.tplName
+      let asCopy = false
+      if (cur && r.data.base && t) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en ny mal (kopi)
+        const m = mergeThumb({ ...r.data.base, catId: t.catId, thumb: '' }, { doc: r.data.doc, name: r.data.name, catId: t.catId, thumb: '' }, { doc: cur, name: this.s.tplName, catId: t.catId, thumb: '' })
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.tpl.doc
+          name = m.tpl.name
+        }
+      }
+      if (asCopy) {
+        this.set({ tplId: null, tplName: `${name} (gjenopprettet)`.slice(0, 60), doc, hist: [], fut: [], dirty: true })
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en ny mal. Lagre for å beholde den.')
+      } else {
+        this.set((s) => ({ doc, tplName: name, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `ts.${this.s.tplId ?? 'new'}`)
+      return
+    }
+  }
+
+  /** QL-02: en ny mal som aldri ble lagret, men tatt vare på da fanen ble lukket, tilbys når kategorien åpnes. */
+  private offerNewRescue(catId: string): void {
+    if (this.s.view === 'edit') return
+    for (const { key, r } of rescueEntries<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>('ts.new')) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      if (r.data.catId && r.data.catId !== catId && this.s.cats.some((k) => k.id === r.data.catId)) continue
+      if (!this.d.confirm('Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      this.enterEdit(clone(r.data.doc), null, r.data.name || '', false, true)
+      this.set({ dirty: true })
+      this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      rescueAdopt(key, 'ts.new')
+      return
     }
   }
 
@@ -1754,9 +1959,16 @@ export class ThumbController {
     }
     const idx = tpls.findIndex((t) => t.id === id)
     const saved = await this.persistTpls(tpls)
+    // QL-03: feilet lagringen, er malen ikke lagret: ingen «Malen er lagret», og den er fortsatt ulagret
+    if (this.persistFailed) return
     const finalId = saved[idx]?.id ?? id
     if (!this.alive) return
     this.set((s) => ({ tplId: finalId, tplName: name, dirty: s.doc === ref ? false : s.dirty, save: quiet ? s.save : false }))
+    // hele tilstanden denne fanen viser, er lagret: fanens egen nødlagring for malen er overflødig
+    if (this.s.doc === ref) {
+      rescueClear(rescueKey(`ts.${finalId}`))
+      if (mode === 'new' || id !== finalId) rescueClear(rescueKey('ts.new'))
+    }
     this.location(true)
     if (!quiet) this.flash('Malen er lagret.')
   }

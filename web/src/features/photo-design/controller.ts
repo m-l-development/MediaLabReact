@@ -28,7 +28,12 @@ import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palet
 import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
 import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
-import type { PdEntry, PdStore, PdStored } from './repo'
+import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
+import { mergePd } from './merge'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+
+/** Signaturen nødlageret sammenligner med: dokumentet uten tidsstempel og visningsside. */
+const pdSig = (d: PdDoc): string => sigOf({ ...d, updated: undefined, side: undefined })
 import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
@@ -85,6 +90,8 @@ export interface PState {
   pct: number
   toast: Msg | null
   saved: Saved
+  /** S-P-03: samme lag/felt endret i en annen fane. Mine endringer er lagret som kopi; brukeren velger. */
+  pdConflict: { originalId: string; copyId: string; name: string; conflicts: string[] } | null
   autosave: boolean
   guides: Snap | null
   ltab: 'lag' | 'stil' | 'fx'
@@ -243,6 +250,7 @@ export class PhotoController {
   /** Siste bildevalg per mål (lag-ID, valgt lag eller «nytt lag»), så eldre valg som blir ferdige senere, ignoreres. */
   private addSeq = new Map<string, number>()
   private now: () => number
+  private unwatch: (() => void) | null = null
 
   constructor(deps: PDeps) {
     this.d = deps
@@ -254,7 +262,7 @@ export class PhotoController {
       sharedTpls: null, sharedFrom: null, keptVer: parseKept(st.get('photodesign.keptver')),
       ready: false, view: 'home', entries: [], fmt: 'sq', cw: '1200', ch: '800', doc: null, projectId: null, sel: null, multi: [], tool: 'move', tab: 'layer',
       brush: { size: 80, mode: 'erase', hard: 0.6 }, fit: 0.5, zoom: 1, exp: { fmt: 'png', scale: 1, t: false }, expOpen: false, busy: '', pct: 0, toast: null,
-      saved: null, autosave: st.get('photodesign.autosave') === '1', guides: null, ltab: 'lag', fillOpen: true, linkCol: false,
+      saved: null, pdConflict: null, autosave: st.get('photodesign.autosave') === '1', guides: null, ltab: 'lag', fillOpen: true, linkCol: false,
       tplCat: tc && tc.length ? tc : null,
       projCat: ((v) => (v == null || v === '*' ? null : v))(st.get('photodesign.projcat')),
       cats: Array.isArray(cats) && cats.length ? cats.filter((x): x is string => typeof x === 'string').slice(0, 20) : defaultCats(this.d.legacyDefaults),
@@ -262,6 +270,8 @@ export class PhotoController {
       adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
       scheme: loadScheme(st), tplSchemes: loadTplSchemes(st), libCat: LIB_CATS[0], lib: null, bx: null, bfmt: 'jpg', tver: 0,
     })
+    // S-P-03: varsler fra andre faner (lagret/slettet) og når fanen får fokus igjen
+    this.unwatch = this.d.repo?.watch?.((m) => void this.onRemote(m)) ?? null
   }
 
   get s(): PState {
@@ -276,7 +286,10 @@ export class PhotoController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
+    this.unwatch?.()
     clearTimeout(this.svT)
     clearTimeout(this.tt)
     this.dropMedia()
@@ -424,13 +437,97 @@ export class PhotoController {
         const d: PdDoc = { ...s.doc, id: uid('p'), updated: this.now() }
         this.openDoc(d, null, false)
         this.queueSave()
-      } else this.openDoc(s.doc, id, false)
+      } else {
+        this.openDoc(s.doc, id, false)
+        await this.offerRescue(`pd.${id}`, s)
+      }
     } catch {
       if (this.alive) {
         this.set({ busy: '' })
         this.flash('Prosjektet kunne ikke åpnes.')
       }
     }
+  }
+
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /** Bare Photo Designs egne prosjekter (i Campaign tar kampanjen vare på sidene). */
+  private get standalone(): boolean {
+    return !!this.d.repo?.watch
+  }
+
+  /**
+   * Skriver ulagrede endringer synkront til nettleserens nødlager (pagehide, lagringsfeil). → false når det ikke var
+   * noe å ta vare på, eller det ikke fikk plass.
+   */
+  rescueNow(force = false): boolean {
+    const d = this.s.doc
+    if (!this.standalone || !d || this.s.view !== 'edit' || (!this.dirty && !force)) return false
+    // QL-05: egen nøkkel per fane; grunnlaget (det fanen bygde på) følger med, så endringene kan slås sammen senere
+    const id = this.s.projectId
+    const base = id ? (this.d.repo.baseOf?.(id)?.doc ?? null) : null
+    return rescuePut(rescueKey(`pd.${id ?? 'new'}`), { doc: d, masks: this.masksSync(d), projectId: id, base }, pdSig(syncBatch(d)))
+  }
+
+  /** Det som er åpent i editoren, synkront (for nødlagring i Campaign ved pagehide). */
+  currentStored(): PdStored | null {
+    const d = this.s.doc
+    if (!d || this.s.view !== 'edit') return null
+    return { doc: d, masks: this.masksSync(d), thumb: '', tpl: null }
+  }
+
+  /**
+   * Tilbyr ulagrede endringer fra forrige økt. Er nøyaktig det innholdet allerede lagret (`saved`), ryddes oppføringen
+   * stille (QL-01: aldri på grunnlag av tidspunkt, bare innhold); ellers spørres brukeren.
+   */
+  async offerRescue(base: string, saved: PdStored | null): Promise<boolean> {
+    if (!this.standalone) return false
+    let took = false
+    // alle oppføringer for prosjektet, fra alle faner og økter (QL-05)
+    for (const { key, r } of rescueEntries<{ doc: PdDoc; masks: Record<string, string>; projectId: string | null; base?: PdDoc | null }>(base)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (saved && r.sig && r.sig === pdSig(saved.doc)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const mine: PdStored = { doc: r.data.doc, masks: r.data.masks ?? {}, thumb: '', tpl: null }
+      // det editoren viser nå (det lagrede, eller det som alt er hentet inn)
+      const cur = this.s.view === 'edit' && this.s.doc ? { doc: this.s.doc, masks: this.masksSync(this.s.doc), thumb: '', tpl: null } : saved
+      let doc = mine.doc
+      let masks = mine.masks
+      let asCopy = false
+      if (cur && r.data.base) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en egen kopi
+        const m = mergePd({ doc: r.data.base, masks: { ...cur.masks, ...mine.masks }, thumb: '', tpl: null }, mine, cur)
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.stored.doc
+          masks = m.stored.masks
+        }
+      } else if (cur && !r.data.base && pdSig(cur.doc) !== pdSig(mine.doc) && took) asCopy = true
+      await this.loadMedia(doc, masks)
+      if (!this.alive) return took
+      if (asCopy) {
+        this.openDoc({ ...doc, id: uid('p'), name: `${doc.name || 'Uten navn'} (gjenopprettet)` }, null, true)
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en egen kopi. Lagre for å beholde den.')
+      } else {
+        if (this.s.view !== 'edit') this.openDoc(doc, r.data.projectId ?? null, false)
+        else this.set({ doc })
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      this.dirty = true
+      this.set({ saved: { kind: 'unsaved' } })
+      this.queueSave()
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `pd.${this.s.projectId ?? 'new'}`)
+      took = true
+    }
+    return took
   }
 
   /** Laster de ferdige malene (startsiden). */
@@ -513,14 +610,19 @@ export class PhotoController {
     if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
-    } catch {
-      // allerede borte
+    } catch (err) {
+      // QL-13: lagret på nytt i en annen fane siden listen ble lest: ikke slettet
+      if ((err as { code?: string } | null)?.code === 'project_conflict' && (err as { current?: unknown }).current) this.flash('Ikke slettet: prosjektet er endret i en annen fane. Se over det og slett på nytt om du vil.')
     }
     void this.refresh()
   }
 
   /** Maskene som PNG-er (bare de som er endret, gjøres om på nytt). */
   private async masksOf(d: PdDoc): Promise<Record<string, string>> {
+    return this.masksSync(d)
+  }
+
+  private masksSync(d: PdDoc): Record<string, string> {
     const out: Record<string, string> = {}
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
       if (L.type !== 'image' || !L.mask) continue
@@ -553,12 +655,111 @@ export class PhotoController {
       // bildeserie: innstillingene for bildet som er åpent, skrives til serien
       const doc: PdDoc = { ...syncBatch(d), updated: this.now() }
       const stored: PdStored = { doc, masks: await this.masksOf(doc), thumb: this.thumbOf(doc), tpl: null }
+      const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
       this.dirty = false
+      // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
+      // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
+      // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
+      // fanen selv viser); ellers ryddes den bare ved nøyaktig samme innhold.
+      const sig = pdSig(doc)
+      for (const k of [rescueKey(`pd.${before ?? 'new'}`), rescueKey(`pd.${id}`)]) {
+        if (this.s.doc === d) rescueClear(k)
+        else rescueClearIf(k, sig)
+      }
+      const out = this.d.repo.outcome?.() ?? null
       if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
+      if (out && this.alive) await this.afterSave(out, d, stored)
     } catch {
+      // S-P-04: lagringen feilet – endringene tas vare på i nødlageret og tilbys neste gang
+      if (this.rescueNow(true)) this.flash('Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner prosjektet. Prøv å lagre igjen, eller eksporter.')
+      else this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+    }
+  }
+
+  // ---------- samtidighet (S-P-03): samme prosjekt i flere faner ----------
+
+  /** Lagringen møtte en annen fanes lagring: vis det sammenslåtte, eller still konfliktvalget (mine er alt lagret som kopi). */
+  private async afterSave(out: PdSaveOutcome, sentDoc: PdDoc, sent: PdStored): Promise<void> {
+    if (out.kind === 'revived') {
+      this.flash('Prosjektet var slettet i en annen fane. Endringene dine er lagret på nytt.')
+      return
+    }
+    if (out.kind === 'conflict') {
+      const d = this.s.doc
+      const copyName = `${out.name} (min versjon)`
+      // editoren fortsetter i kopien (navnet følger, så neste lagring ikke gir kopien originalens navn)
+      if (d) this.set({ doc: { ...d, name: copyName } })
+      this.set({ pdConflict: { originalId: out.originalId, copyId: out.copyId, name: out.name, conflicts: out.conflicts } })
+      return
+    }
+    let next = out.stored
+    const cur = this.s.doc
+    if (cur && cur !== sentDoc) {
+      // endret mens lagringen pågikk: det nye slås sammen med det lagrede, og lagres ved neste runde
+      const r = mergePd(sent, { doc: cur, masks: await this.masksOf(cur), thumb: sent.thumb, tpl: null }, out.stored)
+      next = r.stored
+      this.queueSave()
+    }
+    await this.loadMedia(next.doc, next.masks)
+    if (!this.alive) return
+    const ids = new Set([...next.doc.layers, ...(next.doc.back?.layers ?? [])].map((L) => L.id))
+    // angre-historikken tømmes: et øyeblikksbilde fra før kunne hentet tilbake det den andre fanen har endret
+    this.past = []
+    this.future = []
+    this.set({ doc: next.doc, sel: this.s.sel && ids.has(this.s.sel) ? this.s.sel : null, multi: this.s.multi.filter((x) => ids.has(x)), hist: 0 })
+    this.flash('Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Brukerens valg i konfliktdialogen. «Behold begge» = fortsett i kopien. */
+  async resolvePdConflict(choice: 'both' | 'mine' | 'theirs'): Promise<void> {
+    const o = this.s.pdConflict
+    const d = this.s.doc
+    if (!o || !d || !this.d.repo.resolve) return
+    this.set({ pdConflict: null })
+    if (choice === 'both') {
+      this.flash('Begge er beholdt: dine endringer er i «{name}».', { name: d.name })
+      return
+    }
+    try {
+      clearTimeout(this.svT)
+      this.svT = undefined
+      const mine: PdStored = { doc: d, masks: await this.masksOf(d), thumb: this.thumbOf(d), tpl: null }
+      const id = await this.d.repo.resolve({ kind: 'conflict', ...o }, choice, mine)
+      this.dirty = false
+      await this.open(id)
+      this.flash(choice === 'mine' ? 'Dine endringer er brukt.' : 'Endringene fra den andre fanen er brukt.')
+    } catch {
+      this.set({ pdConflict: o })
       this.flash('Kunne ikke lagre. Nettleseren kan være full.')
     }
+  }
+
+  /** Varsel fra en annen fane eller fokus: last inn på nytt (uten egne endringer) eller slå sammen ved lagring. */
+  private async onRemote(m: PdRemote): Promise<void> {
+    if (!this.alive) return
+    const id = this.s.projectId
+    if (this.s.view !== 'edit' || !id) {
+      if (this.s.view === 'home' && m.type !== 'focus') void this.refresh()
+      return
+    }
+    if (m.type !== 'focus' && m.id !== id) return
+    if (this.s.pdConflict || this.s.busy) return
+    const newer = m.type === 'removed' ? null : await this.d.repo.newer?.(id)
+    if (newer === false || newer === undefined || !this.alive || this.s.projectId !== id) return
+    if (newer === null) {
+      if (this.dirty) this.flash('Prosjektet ble slettet i en annen fane. Endringene dine lagres på nytt når du lagrer.')
+      else {
+        await this.leave()
+        this.flash('Prosjektet ble slettet i en annen fane.')
+      }
+      return
+    }
+    if (!this.dirty) {
+      await this.open(id)
+      this.flash('Prosjektet er oppdatert med endringer fra en annen fane.')
+    } else if (this.s.autosave) await this.saveNow()
+    else this.flash('Prosjektet er endret i en annen fane. Endringene slås sammen når du lagrer.')
   }
 
   queueSave(): void {
