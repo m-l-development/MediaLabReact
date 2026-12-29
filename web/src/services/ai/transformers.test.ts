@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import viteConfig from '../../../vite.config'
+import viteConfig from '../../../vite.config.ts?raw'
 import { hasWebGpu, ISOLATED, isWebKit, progressTracker } from './transformers'
 
 describe('hasWebGpu: bare en WebGPU som faktisk starter, regnes med', () => {
@@ -31,8 +31,7 @@ describe('progressTracker', () => {
 describe('flere tråder (COEP)', () => {
   it('trådskriptene har egne adresser, så en fil lagret i nettleseren før COEP aldri brukes', () => {
     expect(ISOLATED).toMatch(/^\?.+/)
-    const out = viteConfig.worker?.rolldownOptions?.output
-    expect(!Array.isArray(out) && out?.entryFileNames).toBe('assets/coep-[name]-[hash].js')
+    expect(viteConfig).toContain("worker: { rolldownOptions: { output: { entryFileNames: 'assets/coep-[name]-[hash].js' } } }")
   })
   it('WebKit (Safari, alle nettlesere på iPhone/iPad) får én tråd; Chrome, Edge og Firefox får flere', () => {
     const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
