@@ -2,7 +2,9 @@ import { isUuid, type AssetId } from '../../domain/ids'
 import { collectAssetRefs } from '../../services/projects/asset-refs'
 import type { ProjectSchema } from '../../services/projects/project-service'
 import type { Validation } from '../../domain/validation'
-import { FORMATS, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
+import { bounds } from '../photo-design/engine/layout'
+import { FORMATS, textBox, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
+import { fitText, marginOf } from './layouts'
 import { PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
 import { THEMES, type Deco, type Theme, type TplDeco, type TplRef } from './themes'
 
@@ -246,21 +248,63 @@ export function planEventUpdate(c: Pick<Campaign, 'pages'>, e: EventInfo): Updat
   return out
 }
 
+/**
+ * F-06: innsatt tekst holdes innenfor tekstfeltet og lerretet med layoutenes egen tilpasning (`fitText`, samme som
+ * layoutbytte og «Fra en annen mal»). Feltet er det malteksten hadde, utvidet til margen rundt ankeret (samme regel som
+ * `templateBuilt`). Får teksten plass der malteksten fikk plass, er laget urørt (malens størrelse beholdes); ellers
+ * krympes skriften til den får plass. Teksten blir aldri større.
+ */
+export function fitInserted(L: TextLayer, next: string, d: { w: number; h: number }): TextLayer {
+  const T: TextLayer = { ...L, text: next }
+  if (L.arc) return T
+  const t0 = textBox(L)
+  const t1 = textBox(T)
+  const inside = (X: TextLayer) => {
+    const b = bounds([X])
+    return b.x0 >= -1 && b.y0 >= -1 && b.x1 <= d.w + 1 && b.y1 <= d.h + 1
+  }
+  // like stor som malteksten (eller mindre), og innenfor lerretet: urørt
+  if (t1.w <= t0.w + 0.5 && t1.h <= t0.h * 1.3 + 0.5 && (inside(T) || !inside(L))) return T
+  const m = marginOf(d, null)
+  const half = Math.max(t0.w / 2, Math.min(L.x - m, d.w - m - L.x))
+  const bw = Math.max(Math.min(t0.w, d.w), Math.min(d.w - 2 * m, half * 2))
+  const x0 = L.align === 'left' ? L.x - t0.w / 2 : L.align === 'right' ? L.x + t0.w / 2 - bw : L.x - bw / 2
+  // høyden: malens linjehøyde × antall linjer i den nye teksten (luft som i templateBuilt)
+  const hh = Math.max(t0.h, (t0.h / Math.max(1, t0.lines.length)) * t1.lines.length) * 0.65
+  const box = { x0: Math.max(0, x0), y0: L.y - hh, x1: Math.min(d.w, x0 + bw), y1: L.y + hh, align: L.align, valign: 0.5 }
+  let F = fitText(T, box)
+  F = { ...F, y: L.y, ...(L.align === 'center' ? { x: L.x } : {}) }
+  // rotert tekst (eller en mal som går helt ut til kanten): krymp videre til laget er innenfor lerretet
+  for (let i = 0; i < 24 && !inside(F) && inside(L) && F.size > 8; i++) {
+    const ls0 = F.size ? (F.ls ?? 0) / F.size : 0
+    const size = Math.max(8, Math.floor(F.size * 0.94))
+    F = { ...F, size, ls: size * ls0 }
+  }
+  return F.size > L.size ? { ...F, size: L.size, ls: L.ls } : F
+}
+
 /** Setter inn ny tekst i de valgte lagene (`pick`: «sideId:lagId»). Andre lag og sider er urørt. */
 export function applyEventUpdate(c: Campaign, e: EventInfo, pick: ReadonlySet<string>): Campaign {
   const pages = c.pages.map((p) => {
     let changed = false
     const applied = { ...p.applied }
-    const layers = p.stored.doc.layers.map((L) => {
+    const doc = p.stored.doc
+    let base = p.layout?.base
+    const layers = doc.layers.map((L) => {
       const key = p.binds[L.id]
       if (!key || L.type !== 'text' || !pick.has(`${p.id}:${L.id}`)) return L
       const next = eventValue(e, key)
       if (!next) return L
       changed = true
       applied[L.id] = next
-      return { ...L, text: next }
+      const T = fitInserted(L, next, doc)
+      // tilpasningen er ikke en egen endring: layoutens grunnlag følger med (ellers ble den tolket som brukerens størrelse)
+      const b = base?.[L.id]
+      if (b && T.size !== L.size && Math.abs(b.size - L.size) <= 0.5) base = { ...base, [L.id]: { ...b, size: T.size } }
+      return T
     })
-    return changed ? { ...p, applied, stored: { ...p.stored, doc: { ...p.stored.doc, layers } } } : p
+    if (!changed) return p
+    return { ...p, applied, stored: { ...p.stored, doc: { ...doc, layers } }, ...(p.layout && base !== p.layout.base ? { layout: { ...p.layout, base: base as Record<string, SlotBase> } } : {}) }
   })
   return { ...c, event: { ...e }, pages }
 }

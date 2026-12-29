@@ -26,7 +26,7 @@ test('Photo Design: lagpanelets meny, reservemeny utenfor lagene, tekstfelt beho
   await row.click({ button: 'right' })
   const menu = page.getByRole('menu', { name: 'Lagmeny' })
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /^Kopier/ })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /^Kopier(?! som bilde)/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(row).toHaveClass(/layerOn/)
   expect(id).toBeTruthy()

@@ -143,11 +143,22 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       get shared() {
         return shared
       },
+      // andre faner med Thumbnail Studio for samme bruker leser grunnoppsettene på nytt etter en lagring her
+      catsBus: typeof BroadcastChannel === 'undefined' ? undefined : (() => {
+        const ch = new BroadcastChannel('ml-thumbstudio-cats:' + String(userId ?? ''))
+        return {
+          post: () => ch.postMessage('cats'),
+          listen: (fn: () => void) => {
+            ch.onmessage = () => fn()
+            return () => ch.close()
+          },
+        }
+      })(),
       async shareImage(src) {
         const church = shared?.church
         if (!church) throw new Error('church')
         const blob = await assets.open(M_ID(src))
-        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`), { churchId: church.id, folder: 'bilder' })
+        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`, { keepAlpha: true }), { churchId: church.id, folder: 'bilder' })
         return `ch:${f.id}`
       },
       // send mal til et medlem (TB-09177E): samme menighet som grunnoppsettene
@@ -190,7 +201,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     const makeShared = (m: typeof me) => {
       if (!churchSettings.available() || shared) return
       shared = new SharedSetup<{ cats: unknown[] }>(churchSettings, m, 'thumbstudio:cats', {
-        onRemote: (d) => c.applyShared(d, false),
+        onRemote: (d, info) => c.applyShared(d, false, info.merged),
         onStatus: (st) => {
           if (st.state !== 'saving' && st.state !== 'saved') c.flashRaw(t(st.text, st.fields ? { fields: st.fields } : undefined))
         },

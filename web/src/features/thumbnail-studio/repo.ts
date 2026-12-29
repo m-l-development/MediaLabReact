@@ -74,7 +74,14 @@ export class ThumbRepo {
   private projects: ProjectService
   private settings: { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void> }
   private report = emptyReport()
-  private catsBase: unknown[] | null = null
+  /**
+   * Kategoriene slik kalleren sist leste eller sendte dem (grunnlaget for sammenslåing). Hver lagring får grunnlaget i
+   * det øyeblikket den kalles, også når tidligere lagringer eller lesinger ikke er ferdige.
+   */
+  private catsBase: { v: unknown[] | null } = { v: null }
+  /** Resultatet av siste sammenslåing og grunnlaget det hører til (se catsAfterMerge). */
+  private catsMerged: { of: { v: unknown[] | null }; out: unknown[] } | null = null
+  private catsQueue: Promise<unknown> = Promise.resolve()
   private channel: ProjectChannel | null = null
 
   constructor(projects: ProjectService, settings: ThumbRepo['settings']) {
@@ -82,38 +89,67 @@ export class ThumbRepo {
     this.settings = settings
   }
 
-  async loadCats(): Promise<Category[] | null> {
-    const raw = await this.settings.get<unknown[]>(CATS_KEY)
-    this.catsBase = Array.isArray(raw) ? structuredClone(raw) : null
-    if (!Array.isArray(raw) || !raw.length) return null
-    return raw.map((c) => cleanCategory(c, keepLocal)).filter((c): c is Category => !!c)
+  /** Lesing og lagring av kategoriene skjer én om gangen, i rekkefølgen de ble bedt om. */
+  private inCatsQueue<T>(run: () => Promise<T>): Promise<T> {
+    const p = this.catsQueue.then(run)
+    this.catsQueue = p.catch(() => undefined)
+    return p
+  }
+
+  loadCats(): Promise<Category[] | null> {
+    const at = this.catsBase
+    return this.inCatsQueue(async () => {
+      const raw = await this.settings.get<unknown[]>(CATS_KEY)
+      // en lagring som ble bedt om i mellomtiden, bygger på det gamle grunnlaget og skal beholde det
+      if (this.catsBase === at) this.catsBase = { v: Array.isArray(raw) ? structuredClone(raw) : null }
+      if (!Array.isArray(raw) || !raw.length) return null
+      return raw.map((c) => cleanCategory(c, keepLocal)).filter((c): c is Category => !!c)
+    })
   }
 
   /**
    * Lagrer kategoriene. Har en annen fane lagret kategoriene siden de ble lest, slås listene sammen kategori for
    * kategori (en kategori endret bare der, beholdes; samme kategori endret begge steder: mine, med melding i rapporten).
    */
-  async saveCats(cats: readonly Category[]): Promise<void> {
-    let out: unknown[] = [...cats]
-    const now = await this.settings.get<unknown[]>(CATS_KEY).catch(() => undefined)
-    if (this.catsBase && Array.isArray(now) && !same(now, this.catsBase)) {
-      const r = mergeList(this.catsBase as Item[], cats as unknown as Item[], now as Item[])
-      if (r.conflict) {
-        // samme kategori endret begge steder: min versjon av de kategoriene
-        const mine = new Map((cats as unknown as Item[]).map((c) => [c.id, c]))
-        out = r.list.map((c) => mine.get(c.id) ?? c)
-        this.report.cats.push(...(cats as Category[]).filter((c) => { const t = (now as Item[]).find((x) => x.id === c.id); const b = (this.catsBase as Item[]).find((x) => x.id === c.id); return t && b && !same(t, b) && !same(c, t) }).map((c) => c.name))
-      } else out = r.list
-      if (!same(out, cats)) this.report.cats.push('')
-    }
-    await this.settings.set(CATS_KEY, out)
-    this.catsBase = structuredClone(out)
+  saveCats(cats: readonly Category[]): Promise<void> {
+    const baseRef = this.catsBase
+    const sent: { v: unknown[] | null } = { v: structuredClone([...cats]) }
+    this.catsBase = sent
+    return this.inCatsQueue(async () => {
+      try {
+        let out: unknown[] = [...cats]
+        const base = baseRef.v
+        const now = await this.settings.get<unknown[]>(CATS_KEY).catch(() => undefined)
+        if (base && Array.isArray(now) && !same(now, base)) {
+          const r = mergeList(base as Item[], cats as unknown as Item[], now as Item[])
+          if (r.conflict) {
+            // samme kategori endret begge steder: min versjon av de kategoriene
+            const mine = new Map((cats as unknown as Item[]).map((c) => [c.id, c]))
+            out = r.list.map((c) => mine.get(c.id) ?? c)
+            this.report.cats.push(...(cats as Category[]).filter((c) => { const t = (now as Item[]).find((x) => x.id === c.id); const b = (base as Item[]).find((x) => x.id === c.id); return t && b && !same(t, b) && !same(c, t) }).map((c) => c.name))
+          } else out = r.list
+          if (!same(out, cats)) this.report.cats.push('')
+        }
+        await this.settings.set(CATS_KEY, out)
+        this.catsMerged = this.report.cats.length ? { of: sent, out: structuredClone(out) } : null
+      } catch (e) {
+        // ikke lagret: neste lagring bygger fortsatt på det som faktisk ligger lagret
+        sent.v = baseRef.v
+        throw e
+      }
+    })
   }
 
-  /** Kategoriene slik de faktisk ble lagret (etter en sammenslåing), eller null når de er som sendt. */
+  /**
+   * Kategoriene slik de faktisk ble lagret (etter en sammenslåing), eller null når de er som sendt. Kalleren tar dem i
+   * bruk, så de er grunnlaget videre. Er en nyere lagring underveis, gis null: den slår sammen på nytt.
+   */
   async catsAfterMerge(): Promise<Category[] | null> {
-    if (!this.report.cats.length) return null
-    return (this.catsBase ?? []).map((c) => cleanCategory(c, keepLocal)).filter((c): c is Category => !!c)
+    const m = this.catsMerged
+    if (!m || m.of !== this.catsBase) return null
+    this.catsMerged = null
+    this.catsBase = { v: m.out }
+    return m.out.map((c) => cleanCategory(c, keepLocal)).filter((c): c is Category => !!c)
   }
 
   async listTpls(): Promise<Template[]> {

@@ -139,3 +139,52 @@ describe('ThumbRepo i to faner (S-T-06)', () => {
     expect(texts(l[0])).toEqual(['3'])
   })
 })
+
+describe('Kategorier: lagring og lesing samtidig (S-P-03 + kategorivarsel mellom faner)', () => {
+  const cat = (id: string, name: string): Category => ({ id, name, desc: '', base: 'blank' })
+  const names = (c: Category[] | null) => (c ?? []).map((x) => x.name)
+  const start = async () => {
+    const { a, b } = await twoTabs()
+    await a.loadCats()
+    await a.saveCats([cat('c1', 'En'), cat('c2', 'To')])
+    await b.loadCats()
+    return { a, b }
+  }
+
+  it('lagring bedt om mens en lesing pågår: den andre fanens endring beholdes', async () => {
+    const { a, b } = await start()
+    await a.saveCats([cat('c1', 'En fra A'), cat('c2', 'To')])
+    const lese = b.loadCats()
+    const lagre = b.saveCats([cat('c1', 'En'), cat('c2', 'To fra B')])
+    await Promise.all([lese, lagre])
+    expect(names(await b.catsAfterMerge())).toEqual(['En fra A', 'To fra B'])
+    expect(names(await a.loadCats())).toEqual(['En fra A', 'To fra B'])
+  })
+
+  it('to raske lagringer etter hverandre: ingen falsk melding, siste gjelder', async () => {
+    const { a, b } = await start()
+    await Promise.all([b.saveCats([cat('c1', '1'), cat('c2', 'To')]), b.saveCats([cat('c1', '2'), cat('c2', 'To')])])
+    expect(b.takeReport()).toBeNull()
+    expect(names(await a.loadCats())).toEqual(['2', 'To'])
+  })
+
+  it('to raske lagringer mens en annen fane har endret: alle endringene er med', async () => {
+    const { a, b } = await start()
+    await a.saveCats([cat('c1', 'En'), cat('c2', 'To'), cat('c3', 'Fra A')])
+    const en = b.saveCats([cat('c1', '1'), cat('c2', 'To')])
+    const to = b.saveCats([cat('c1', '1'), cat('c2', '2')])
+    await en
+    expect(await b.catsAfterMerge()).toBeNull()
+    await to
+    expect(names(await b.catsAfterMerge())).toEqual(['1', '2', 'Fra A'])
+    expect(names(await a.loadCats())).toEqual(['1', '2', 'Fra A'])
+  })
+
+  it('sammenslåing som kalleren ikke tar i bruk: neste lagring sletter ikke den andre fanens kategori', async () => {
+    const { a, b } = await start()
+    await a.saveCats([cat('c1', 'En'), cat('c2', 'To'), cat('c3', 'Fra A')])
+    await b.saveCats([cat('c1', '1'), cat('c2', 'To')])
+    await b.saveCats([cat('c1', '1'), cat('c2', '2')])
+    expect(names(await a.loadCats())).toEqual(['1', '2', 'Fra A'])
+  })
+})

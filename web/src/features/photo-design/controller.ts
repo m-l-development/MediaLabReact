@@ -5,6 +5,9 @@ import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
+import { replaceCrop } from '../../shared/image/focus'
+import { opaqueBox } from '../../shared/image/trim'
+import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, SHAPES, shapeLayer, targetSlot, textLayer, uid,
@@ -183,6 +186,8 @@ export interface PDeps {
   prompt(p: Phrase, def?: string): string | null
   t(p: Phrase, v?: Vars): string
   now?: () => number
+  /** Navnet eksportfilene får for prosjektet `projectId` (Campaign: sidens navn); null/mangler = dokumentets navn. */
+  fileBase?(projectId: string | null): string | null
 }
 
 interface Snapshot { doc: PdDoc; masks: Map<string, MaskCanvas> }
@@ -1306,73 +1311,51 @@ export class PhotoController {
     this.setDoc((q) => ({ ...q, vig: { on: false, amt: 0.6, size: 0.55, color: '#000000', top: false, ...(q.vig ?? {}), ...o } }), k)
   }
 
+  /**
+   * «Fjern tomme kanter» (F-26/F-27): ikke-destruktivt. Den tette rammen rundt innholdet i det **synlige utsnittet**
+   * (med masken) blir nytt felt og nytt utsnitt i samme skala – ingen ny fil, originalen og masken beholdes, og
+   * «Vis hele bildet» viser originalen igjen. Før lagde den en ny PNG av hele bildet og satte utsnittet tilbake, så en
+   * beskjæring brukeren hadde gjort, forsvant. Samme regel som Thumbnail (shared/image/trim.ts).
+   */
   async trimEdges(): Promise<void> {
     const L = this.selL()
     if (!L || L.type !== 'image' || !L.src) return
     const E = this.M.media.get(L.src)
     if (!E) return
-    const c = mk(E.w, E.h)
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return
-    g.drawImage(E.img, 0, 0)
-    const mc = this.M.masks.get(L.id)
-    if (mc) {
-      g.globalCompositeOperation = 'destination-in'
-      g.drawImage(mc.c, 0, 0, E.w, E.h)
-    }
-    let px: Uint8ClampedArray
+    const r = cover(E.w, E.h, L.w, L.h, L.cz, L.cx, L.cy)
+    const s = r.s
+    const vis = { x: Math.max(0, r.sx), y: Math.max(0, r.sy), w: Math.min(E.w, r.sx + r.sw) - Math.max(0, r.sx), h: Math.min(E.h, r.sy + r.sh) - Math.max(0, r.sy) }
+    let b: ReturnType<typeof opaqueBox>
     try {
-      px = g.getImageData(0, 0, E.w, E.h).data
+      b = opaqueBox(E.img, E.w, E.h, vis, { mask: this.M.masks.get(L.id)?.c ?? null, alpha: 8 })
     } catch {
       this.flash('Bildet kunne ikke leses.')
       return
     }
-    let x0 = E.w
-    let y0 = E.h
-    let x1 = -1
-    let y1 = -1
-    for (let y = 0; y < E.h; y++) {
-      const r = y * E.w * 4
-      for (let x = 0; x < E.w; x++) {
-        if ((px[r + x * 4 + 3] ?? 0) > 8) {
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (y < y0) y0 = y
-          y1 = y
-        }
-      }
-    }
-    if (x1 < 0) {
+    if (!b) {
       this.flash('Bildet er helt gjennomsiktig.')
       return
     }
-    const bw = x1 - x0 + 1
-    const bh = y1 - y0 + 1
-    if (bw >= E.w - 1 && bh >= E.h - 1) {
+    // feltet viser allerede bare innholdet (og ikke mer enn bildet)
+    const tight = b.x - vis.x < 1 && b.y - vis.y < 1 && vis.x + vis.w - (b.x + b.w) < 1 && vis.y + vis.h - (b.y + b.h) < 1
+    if (tight && r.sw <= E.w + 1 && r.sh <= E.h + 1) {
       this.flash('Bildet har ingen tomme kanter.')
       return
     }
-    const o = mk(bw, bh)
-    o.getContext('2d')?.drawImage(c, x0, y0, bw, bh, 0, 0, bw, bh)
-    const blob = await new Promise<Blob | null>((r) => o.toBlob(r, 'image/png'))
-    if (!blob) return
-    const src = await this.d.putImage(blob, `${L.name || 'bilde'}-beskåret.png`)
-    this.M.media.set(src, await loadImg(blob))
-    const s = Math.max(L.w / E.w, L.h / E.h) * (L.cz || 1)
-    const vw = L.w / s
-    const vh = L.h / s
-    const mx = (E.w - vw) / 2
-    const my = (E.h - vh) / 2
-    const cl = (v: number) => Math.max(-1, Math.min(1, v || 0))
-    const csx = mx + cl(L.cx) * mx + vw / 2
-    const csy = my + cl(L.cy) * my + vh / 2
-    const ox = (x0 + bw / 2 - csx) * s * (L.flipX ? -1 : 1)
-    const oy = (y0 + bh / 2 - csy) * s * (L.flipY ? -1 : 1)
+    // ny midte i lagets akser (speiling og rotasjon som før), samme skala s
+    const ox = (b.x + b.w / 2 - (r.sx + r.sw / 2)) * s * (L.flipX ? -1 : 1)
+    const oy = (b.y + b.h / 2 - (r.sy + r.sh / 2)) * s * (L.flipY ? -1 : 1)
     const a = ((L.rot || 0) * Math.PI) / 180
-    const rx = ox * Math.cos(a) - oy * Math.sin(a)
-    const ry = ox * Math.sin(a) + oy * Math.cos(a)
-    this.M.masks.delete(L.id)
-    this.patchL(L.id, { src, mask: null, w: bw * s, h: bh * s, x: L.x + rx, y: L.y + ry, cz: 1, cx: 0, cy: 0 })
+    const mxs = (E.w - b.w) / 2
+    const mys = (E.h - b.h) / 2
+    this.patchL(L.id, {
+      w: b.w * s, h: b.h * s,
+      x: L.x + ox * Math.cos(a) - oy * Math.sin(a), y: L.y + ox * Math.sin(a) + oy * Math.cos(a),
+      cz: 1 / Math.max(b.w / E.w, b.h / E.h),
+      cx: mxs > 0.01 ? clamp((b.x - mxs) / mxs, -1, 1) : 0,
+      cy: mys > 0.01 ? clamp((b.y - mys) / mys, -1, 1) : 0,
+      focus: null, srcW: E.w, srcH: E.h,
+    })
     this.flash('Tomme kanter er fjernet.')
   }
 
@@ -1381,7 +1364,7 @@ export class PhotoController {
     const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
     if (!L || L.type !== 'image' || !E) return
     const k = Math.max(L.w, L.h) / Math.max(E.w, E.h)
-    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0 })
+    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0, focus: null, srcW: E.w, srcH: E.h })
   }
 
   /**
@@ -1435,16 +1418,19 @@ export class PhotoController {
     const ph = targetSlot(doc, { replace: rep, at: !!at, hit: at ? hit(doc, at[0], at[1]) : null, sel: this.selL(), ...(opt.logo ? { logo: true } : {}) })
     const nm = String(name || this.d.t('Bilde')).replace(/\.[a-z0-9]+$/i, '').slice(0, 40)
     if (ph && ph.type === 'image') {
+      // N-02: bytte av bilde beholder zoom og motivpunkt (samme form → identisk utsnitt); tom plass midtstilles som før
+      const oldE = ph.src ? this.M.media.get(ph.src) : undefined
+      const crop = replaceCrop(ph, oldE ? { w: oldE.w, h: oldE.h } : null, { w: E.w, h: E.h })
       // det forrige bildet beholdes (Angre), men mellomlagrene frigjøres
-      if (ph.src && ph.src !== key) dropCaches(this.M.media.get(ph.src))
-      this.patchL(ph.id, { src: key, cz: 1, cx: 0, cy: 0, name: ph.src ? ph.name : nm, mask: null })
+      if (ph.src && ph.src !== key) dropCaches(oldE)
+      this.patchL(ph.id, { src: key, ...crop, name: ph.src ? ph.name : nm, mask: null })
       this.M.masks.delete(ph.id)
       // har brukeren valgt et annet lag mens bildet ble behandlet, beholdes det valget (før forsvant f.eks. tekstfeltet)
       if (this.s.sel === sel0) this.set({ sel: ph.id })
       return
     }
     const s = Math.min((doc.w * 0.8) / E.w, (doc.h * 0.8) / E.h, 1e9)
-    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s }))
+    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s, srcW: E.w, srcH: E.h }))
   }
 
   /** Et bilde som deles inn når ingen prosjekt er åpent: lag et tomt prosjekt først. */
@@ -2591,14 +2577,15 @@ export class PhotoController {
     const P = this.s.pano
     if (!P) return
     const src = await this.d.putImage(blob, 'Panorama')
-    this.M.media.set(src, await loadImg(blob))
+    const PE = await loadImg(blob)
+    this.M.media.set(src, PE)
     if (!this.s.doc) {
       // nytt prosjekt: lerretet får panoramaets størrelse (lengste side høyst 12 000 px), bildet fyller det
       const k = Math.min(1, 12000 / Math.max(size.w, size.h))
       const W = Math.max(1, Math.round(size.w * k)), H = Math.max(1, Math.round(size.h * k))
       const d = tplDoc(W, H, 'blank', this.schemeFor('blank'), this.now())
       d.name = this.d.t('Panorama')
-      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe })]
+      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe, srcW: PE.w, srcH: PE.h })]
       this.set({ pano: null })
       this.openDoc(d, null, true)
       return
@@ -2608,11 +2595,11 @@ export class PhotoController {
       if (L.type === 'image' && L.src && L.src !== src) dropCaches(this.M.media.get(L.src))
       // samme høyde i laget; bredden følger det nye forholdet
       const h = L.type === 'image' ? L.h : 600
-      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0 })
+      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0, focus: null, srcW: PE.w, srcH: PE.h })
     } else {
       const doc = this.s.doc
       const sc = Math.min((doc.w * 0.9) / size.w, (doc.h * 0.9) / size.h)
-      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe }))
+      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe, srcW: PE.w, srcH: PE.h }))
     }
     this.set({ pano: null })
     this.flash('Panoramaet er lagt inn.')
@@ -3142,7 +3129,8 @@ export class PhotoController {
 
   fname(): string {
     const d = this.s.doc
-    const base = String(d?.name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
+    // N-01: innebygd i Campaign heter filen som siden (Story 1, Story 2 …), ikke som dokumentet (formatnavnet)
+    const base = fileSlug(this.d.fileBase?.(this.s.projectId) || d?.name || 'bilde')
     // WebP som nettleseren ikke kunne lage, ble PNG (outBlob): filnavnet følger filen
     const ext = this.outPng && this.s.exp.fmt === 'webp' ? 'png' : this.s.exp.fmt
     return `${base}.${ext}`

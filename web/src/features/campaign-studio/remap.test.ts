@@ -66,7 +66,7 @@ describe('Campaign Studio: layoutbytte bevarer innholdet', () => {
     expect(r.doc.id).toBe(p.stored.doc.id)
   })
 
-  it('ekstra bilder beholdes og meldes; bildet beholder kilden og får nytt utsnitt', () => {
+  it('ekstra bilder beholdes og meldes; bildet beholder kilden og zoomen (F-03)', () => {
     const p = page('galleri')
     p.stored.doc.layers.forEach((L, i) => {
       if (L.type === 'image') {
@@ -79,7 +79,8 @@ describe('Campaign Studio: layoutbytte bevarer innholdet', () => {
     const out = r.doc.layers.filter((L): L is ImageLayer => L.type === 'image')
     for (const s of srcs) expect(out.some((L) => L.src === s)).toBe(true)
     expect(r.unplaced.filter((u) => u.kind === 'image' && u.reason === 'extra')).toHaveLength(2)
-    expect(out.find((L) => r.info.slots[L.id] === 'image:0')?.cz).toBe(1)
+    // før F-03 ble utsnittet nullstilt (cz 1); nå beholdes zoomen
+    expect(out.find((L) => r.info.slots[L.id] === 'image:0')?.cz).toBe(2)
   })
 
   it('egne endringer (font, farge, størrelse) beholdes ved layoutbytte', () => {

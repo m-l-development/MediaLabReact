@@ -1,5 +1,6 @@
+import { carryCrop, type Dims } from '../../shared/image/focus'
 import { bounds, changeFormat } from '../photo-design/engine/layout'
-import type { Format, PdDoc, PdLayer } from '../photo-design/engine/model'
+import type { Format, ImageLayer, PdDoc, PdLayer } from '../photo-design/engine/model'
 
 /**
  * Formattilpasning for kampanjesider: Photo Designs `changeFormat` (kant-til-kant strekkes, lag inntil en kant blir der,
@@ -8,8 +9,10 @@ import type { Format, PdDoc, PdLayer } from '../photo-design/engine/model'
  * - tekst som er bredere enn det sikre området, gjøres mindre til den får plass;
  * - går formatet fra liggende til stående (eller omvendt), får titteltekst større plass (opptil 1,35 ×) når det er rom.
  * Bakgrunner og lag som dekker hele flaten røres ikke. Originalsiden endres aldri (ny side lages av kallet).
+ * Bilder der feltet får en annen form, beholder zoom og motivpunkt (F-03, `keepCrop`); `opt.dims` gir størrelsen på
+ * lastede bilder (eldre lag uten srcW/srcH). Ukjent størrelse: utsnittet beholdes som før.
  */
-export function adaptFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>): PdDoc {
+export function adaptFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>, opt: { dims?: ((src: string) => Dims | null | undefined) | null } = {}): PdDoc {
   const { doc } = changeFormat(d, f, null, null)
   const m = Math.round(Math.min(f.w, f.h) * 0.04)
   const safe = { x0: m, y0: m, x1: f.w - m, y1: f.h - m }
@@ -59,5 +62,15 @@ export function adaptFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>): PdDoc {
     }
     return o
   }
-  return { ...doc, layers: doc.layers.map(fix), back: doc.back ? { ...doc.back, layers: doc.back.layers.map(fix) } : (doc.back ?? null) }
+  // F-03: changeFormat skalerer kant-til-kant-bilder ulikt i x og y; utsnittet regnes om fra det gamle feltet
+  const was = new Map<string, ImageLayer>()
+  for (const L of [...d.layers, ...(d.back?.layers ?? [])]) if (L.type === 'image' && L.src) was.set(L.id, L)
+  const keepCrop = (L: PdLayer): PdLayer => {
+    const O = L.type === 'image' ? was.get(L.id) : undefined
+    if (!O || L.type !== 'image' || !O.w || !O.h || !L.h) return L
+    if (Math.abs(Math.abs(L.w / L.h) / Math.abs(O.w / O.h) - 1) < 1e-9) return L
+    return { ...L, ...carryCrop(O, { w: L.w, h: L.h }, opt.dims) }
+  }
+  const out = (L: PdLayer): PdLayer => keepCrop(fix(L))
+  return { ...doc, layers: doc.layers.map(out), back: doc.back ? { ...doc.back, layers: doc.back.layers.map(out) } : (doc.back ?? null) }
 }
