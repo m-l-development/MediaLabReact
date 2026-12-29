@@ -2,7 +2,18 @@
  * transformers.js 3.5.1 fra egen vert (/vendor, låst med SHA-384 i media-lab/build/vendor-lock.json – aldri CDN).
  * Lastes først når et AI-verktøy brukes, og deles av alle verktøy (Isolate Subject, Thumbnail, Photo, Motion).
  */
-const TRANSFORMERS_URL = '/vendor/transformers-3.5.1/transformers.min.js'
+const VENDOR = '/vendor/transformers-3.5.1/'
+/**
+ * Med COEP må også svaret for et trådskript ha COEP. Filene ligger som «immutable» i nettleseren i et år, så en fil som
+ * ble hentet før COEP kom, ville blitt blokkert. Tillegget gir filene en ny adresse. Endres hvis hodene endres igjen.
+ */
+export const ISOLATED = '?coep=1'
+const TRANSFORMERS_URL = `${VENDOR}transformers.min.js${ISOLATED}`
+
+/** WebKit (Safari og alle nettlesere på iPhone/iPad) har strammere minnegrenser: én tråd der, som før COEP. */
+export function isWebKit(ua: string = navigator.userAgent): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|Android/.test(ua))
+}
 
 /** Den delen av transformers.js-API-et Media Lab bruker (holdes smalt med vilje). */
 export interface RawImageLike {
@@ -17,7 +28,7 @@ export type ProgressInfo = { status?: string; file?: string; loaded?: number; to
 export type ProgressCallback = (p: ProgressInfo) => void
 
 export interface TransformersLib {
-  env: { allowLocalModels: boolean; backends: { onnx: { wasm: { wasmPaths: string } } } }
+  env: { allowLocalModels: boolean; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
   pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: string) => Promise<RawImageLike | RawImageLike[]>>
   SamModel: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamModelLike> }
   AutoProcessor: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamProcessorLike> }
@@ -51,7 +62,9 @@ let lib: Promise<TransformersLib> | null = null
 export function loadTransformers(): Promise<TransformersLib> {
   lib ??= import(/* @vite-ignore */ TRANSFORMERS_URL).then((m: TransformersLib) => {
     m.env.allowLocalModels = false
-    m.env.backends.onnx.wasm.wasmPaths = `${location.origin}/vendor/transformers-3.5.1/`
+    const ort = `${location.origin}${VENDOR}ort-wasm-simd-threaded.jsep`
+    m.env.backends.onnx.wasm.wasmPaths = { mjs: `${ort}.mjs${ISOLATED}`, wasm: `${ort}.wasm${ISOLATED}` }
+    if (isWebKit()) m.env.backends.onnx.wasm.numThreads = 1
     return m
   }).catch((e: unknown) => {
     lib = null

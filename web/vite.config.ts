@@ -237,6 +237,8 @@ export default defineConfig({
   preview: { port: 4180, strictPort: true },
   // Ingen kildekart i produksjon (som dagens app): de ville tatt med kildetekst fra avhengigheter i dist/.
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
+  // Egne filnavn på trådskriptene fra og med COEP: en fil i nettleserens hurtigbuffer uten hodet ville blitt blokkert.
+  worker: { rolldownOptions: { output: { entryFileNames: 'assets/coep-[name]-[hash].js' } } },
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts', 'e2e-dev/**/*.test.ts', 'e2e-prod/**/*.test.ts', 'tools/**/*.test.ts'],

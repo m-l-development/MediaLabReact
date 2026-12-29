@@ -12,7 +12,6 @@ export type SegRequest =
   | { id: number; op: 'bg'; key: ModelKey; bmp: ImageBitmap }
   | { id: number; op: 'sam'; imgId: number; bmp: ImageBitmap | null; prompt: SamPrompt; negatives: { x: number; y: number }[]; whole: boolean }
   | { id: 0; op: 'forget' }
-  | { id: 0; op: 'warm'; key: ModelKey }
 export type SegReply =
   | { id: number; type: 'phase'; phase: Phase }
   | { id: number; type: 'pct'; pct: number }
@@ -34,10 +33,6 @@ self.onmessage = async (ev: MessageEvent<SegRequest>) => {
   if (q.op === 'forget') {
     seg.forgetImage()
     cur = null
-    return
-  }
-  if (q.op === 'warm') {
-    await seg.warm(q.key)
     return
   }
   const post = (r: SegReply, t: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(r, t)

@@ -396,10 +396,6 @@ export class IsolateController {
     const nextOther = other.filter((x) => x !== t)
     const note: MessageKey | null = !on && other.includes(t) ? (keep ? 'isolate.run.movedKeep' : 'isolate.run.movedRemove') : null
     this.set(keep ? { keepSet: nextMine, removeSet: nextOther, note, error: null } : { removeSet: nextMine, keepSet: nextOther, note, error: null })
-    if (nextMine.includes(t)) {
-      if (t === 'person') this.segmenter.warm('fast')
-      else if (t === 'object' || (t === 'background' && !keep)) this.segmenter.warm('fine')
-    }
   }
 
   canRun(): boolean {
