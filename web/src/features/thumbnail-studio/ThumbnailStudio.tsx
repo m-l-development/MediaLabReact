@@ -29,6 +29,7 @@ import { Renderer } from './engine/render'
 import { importLegacyThumb } from './legacy'
 import { CategoryView, Home, SendDialog } from './Pages'
 import { ThumbRepo } from './repo'
+import { ConflictDialog } from '../cloud-projects/ConflictDialog'
 import { tr, useTx, type Phrase, type Vars } from './texts'
 import s from './ThumbnailStudio.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
@@ -142,11 +143,22 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       get shared() {
         return shared
       },
+      // andre faner med Thumbnail Studio for samme bruker leser grunnoppsettene på nytt etter en lagring her
+      catsBus: typeof BroadcastChannel === 'undefined' ? undefined : (() => {
+        const ch = new BroadcastChannel('ml-thumbstudio-cats:' + String(userId ?? ''))
+        return {
+          post: () => ch.postMessage('cats'),
+          listen: (fn: () => void) => {
+            ch.onmessage = () => fn()
+            return () => ch.close()
+          },
+        }
+      })(),
       async shareImage(src) {
         const church = shared?.church
         if (!church) throw new Error('church')
         const blob = await assets.open(M_ID(src))
-        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`), { churchId: church.id, folder: 'bilder' })
+        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`, { keepAlpha: true }), { churchId: church.id, folder: 'bilder' })
         return `ch:${f.id}`
       },
       // send mal til et medlem (TB-09177E): samme menighet som grunnoppsettene
@@ -189,7 +201,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     const makeShared = (m: typeof me) => {
       if (!churchSettings.available() || shared) return
       shared = new SharedSetup<{ cats: unknown[] }>(churchSettings, m, 'thumbstudio:cats', {
-        onRemote: (d) => c.applyShared(d, false),
+        onRemote: (d, info) => c.applyShared(d, false, info.merged),
         onStatus: (st) => {
           if (st.state !== 'saving' && st.state !== 'saved') c.flashRaw(t(st.text, st.fields ? { fields: st.fields } : undefined))
         },
@@ -270,7 +282,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       }
     }
     window.addEventListener('beforeunload', before)
-    return () => window.removeEventListener('beforeunload', before)
+    // S-P-04: lukking/omlasting: ulagrede endringer i nødlageret (tilbys når malen åpnes igjen)
+    const hide = () => {
+      c.rescueNow()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('beforeunload', before)
+      window.removeEventListener('pagehide', hide)
+    }
   }, [c])
 
   // Tastatur (samme snarveier som dagens app) og innliming av bilder
@@ -495,6 +515,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       {picker?.kind === 'cloud' && (
         <CloudPicker title={picker.target.mode === 'add' && picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.target.mode === 'add' && picker.target.logo ? 'ressurser' : 'faste'}
           onClose={() => c.closePicker()} onPick={(p) => void c.placeExisting(p.ref, picker.target)} />
+      )}
+      {S.tsConflict && (
+        // S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi
+        <ConflictDialog title={tx('Endret både her og i en annen fane')} attr="ts"
+          intro={tx('Den samme malen er endret både her og i en annen fane. Dine endringer er allerede lagret som en egen kopi («… (min versjon)»), så ingenting går tapt om fanen lukkes.')}
+          note={tx('«Behold begge»: du fortsetter i kopien, og den andre fanens mal blir liggende. «Bruk mine»: dine endringer skrives over den andre fanens. «Bruk deres»: kopien slettes.')}
+          items={S.tsConflict.map((x) => ({ key: x.copyId, tag: x.name, label: x.name }))}
+          labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+          onPick={(ch) => void c.resolveTsConflict(ch)} />
       )}
       {S.msg && <div className={s.toast} role="status">{S.msg.raw ? S.msg.p : tx(S.msg.p, S.msg.v)}</div>}
       <input ref={fileInput} type="file" hidden accept={IMAGE_TYPES} onChange={(e) => {

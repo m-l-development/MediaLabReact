@@ -981,7 +981,7 @@ export const no = {
   'export.err.generic': 'Eksporten feilet. Prøv igjen, eller velg lavere oppløsning eller et annet format.',
   'export.err.memory': 'Bildet ble for stort for minnet på denne enheten. Prøv lavere oppløsning eller JPG.',
   'export.note.webpFallback': 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.',
-  // Dropbox (L9, docs/dropbox.md)
+  // Dropbox
   'dbx.name': 'Dropbox',
   'dbx.title': 'Dropbox',
   'dbx.connect': 'Koble til Dropbox',

@@ -147,18 +147,22 @@ export function DocPreview({ doc, max = 180, maxH, label, media, lazy }: { doc: 
   return <canvas ref={ref} aria-hidden="true" data-cs-preview={`${doc.w}x${doc.h}`} />
 }
 
-export function Modal({ label, onClose, children, wide, xl }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean; xl?: boolean }) {
+/** `locked`: dialogen kan bare lukkes med et valg i den (ingen lukkeknapp; Esc og klikk utenfor gjør ingenting). */
+export function Modal({ label, onClose, children, wide, xl, locked }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean; xl?: boolean; locked?: boolean }) {
+  const close = locked ? noop : onClose
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && onClose()
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && close()
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+  }, [close])
   return (
-    <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className={xl ? s.modalXl : wide ? s.modalWide : s.modal} role="dialog" aria-modal="true" aria-label={label} data-ml-popup="">
-        <div className={s.modalHead}><h2>{label}</h2><button type="button" className={s.icon} aria-label="Lukk" onClick={onClose}>×</button></div>
+        <div className={s.modalHead}><h2>{label}</h2>{!locked && <button type="button" className={s.icon} aria-label="Lukk" onClick={onClose}>×</button>}</div>
         {children}
       </div>
     </div>
   )
 }
+
+const noop = (): void => undefined

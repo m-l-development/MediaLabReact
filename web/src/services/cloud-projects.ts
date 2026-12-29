@@ -2,7 +2,7 @@ import type { DataAdapter } from './auth/types'
 import { ServiceError } from './errors'
 
 /**
- * Skyprosjekter og versjonshistorikk (fase 2, L7; supabase/migrations/20261203100000_cloud_projects.sql).
+ * Skyprosjekter og versjonshistorikk (fase 2, L7; databasedelen er ikke tatt i bruk ennå).
  * Bare prosjektdata (JSON, ≤ 2 MB), ikke originalfiler: bildene er referanser (`m:`, `ch:`, `dbx:`, se project-refs.ts).
  *
  * Databasen avgjør alt: eier, eller aktive medlemmer når prosjektet er delt med menigheten (Menighetsbrukeren er et vanlig

@@ -2,7 +2,7 @@ import { callServer } from '../infrastructure/api/server'
 import { ServiceError } from './errors'
 
 /**
- * Dropbox som valgfri kilde per bruker (L9, docs/dropbox.md). Hver bruker kobler til SIN EGEN Dropbox (app-mappen
+ * Dropbox som valgfri kilde per bruker. Hver bruker kobler til SIN EGEN Dropbox (app-mappen
  * /Apps/MediaLab). Nettleseren ser aldri tokener: alt som krever tilgang går via serveren (media-lab/server/handlers/dropbox.js),
  * og filene går direkte mellom nettleseren og Dropbox via kortlivede lenker (store filer passerer aldri serveren).
  * Uten oppsett på serveren er `configured` false, og appen skjuler alt som har med Dropbox å gjøre.

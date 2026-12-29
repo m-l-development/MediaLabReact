@@ -2,7 +2,8 @@ import type { Asset } from '../../domain/asset'
 import type { AssetId, ContentHash } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { AssetRepository } from '../../services/assets/types'
-import type { ProjectRepository } from '../../services/projects/types'
+import { revMatches, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
+import type { ChunkStore } from '../../services/projects/chunk-store'
 import { openDatabase, request, transactionDone } from './idb'
 
 /**
@@ -103,11 +104,94 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
   }
 }
 
+/**
+ * Versjonsdeler (F-08) i nøkkel/verdi-lageret `settings` (ingen ny databaseversjon, så åpne faner med eldre kode
+ * påvirkes ikke): `chunk:<hash>` = innholdet, `chunkmeta:<hash>` = { at, size } (så oversikten kan leses uten å laste
+ * innholdet). Skriving og sjekk av eksisterende deler skjer i én transaksjon.
+ */
+export function createChunkStore(db: IDBDatabase): ChunkStore {
+  const S = STORES.settings
+  const range = (p: string) => IDBKeyRange.bound(p, `${p}￿`)
+  return {
+    put(entries) {
+      if (!entries.size) return Promise.resolve()
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(S, 'readwrite')
+        const s = tx.objectStore(S)
+        const at = Date.now()
+        for (const [h, v] of entries) {
+          const meta = s.get(`chunkmeta:${h}`)
+          meta.onsuccess = () => {
+            if (meta.result) return
+            s.put(v, `chunk:${h}`)
+            s.put({ at, size: v.length }, `chunkmeta:${h}`)
+          }
+        }
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
+    get(hashes) {
+      return new Promise((resolve, reject) => {
+        const out = new Map<string, string>()
+        const tx = db.transaction(S, 'readonly')
+        const s = tx.objectStore(S)
+        for (const h of new Set(hashes)) {
+          const r = s.get(`chunk:${h}`)
+          r.onsuccess = () => {
+            if (typeof r.result === 'string') out.set(h, r.result)
+          }
+        }
+        tx.oncomplete = () => resolve(out)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
+    async list() {
+      const tx = db.transaction(S, 'readonly')
+      const s = tx.objectStore(S)
+      const keys = request(s.getAllKeys(range('chunkmeta:')))
+      const vals = request(s.getAll(range('chunkmeta:')) as IDBRequest<{ at: number; size: number }[]>)
+      const [k, v] = await Promise.all([keys, vals])
+      return k.map((key, i) => ({ hash: String(key).slice('chunkmeta:'.length), at: v[i]?.at ?? 0, size: v[i]?.size ?? 0 }))
+    },
+    async delete(hashes) {
+      const tx = db.transaction(S, 'readwrite')
+      const s = tx.objectStore(S)
+      for (const h of hashes) {
+        s.delete(`chunk:${h}`)
+        s.delete(`chunkmeta:${h}`)
+      }
+      await transactionDone(tx)
+    },
+  }
+}
+
 export function createProjectRepository(db: IDBDatabase): ProjectRepository {
   const store = (mode: IDBTransactionMode) => db.transaction(STORES.projects, mode).objectStore(STORES.projects)
   return {
+    chunks: createChunkStore(db),
     async put(project) {
       await request(store('readwrite').put(project))
+    },
+    putIf(project, expectedRev) {
+      // Lesing og skriving i samme readwrite-transaksjon, koblet med tilbakekall (ingen await imellom: nettleseren,
+      // særlig Safari, lukker transaksjonen når den går tom for forespørsler). To faner kan derfor ikke begge «vinne».
+      return new Promise<PutIfResult>((resolve, reject) => {
+        let result: PutIfResult = { ok: true }
+        const tx = db.transaction(STORES.projects, 'readwrite')
+        const s = tx.objectStore(STORES.projects)
+        const get = s.get(project.id) as IDBRequest<ProjectEnvelope | undefined>
+        get.onsuccess = () => {
+          const current = get.result
+          if (revMatches(current, expectedRev)) s.put(project)
+          else result = { ok: false, current }
+        }
+        tx.oncomplete = () => resolve(result)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
     },
     async get(id) {
       return request(store('readonly').get(id) as IDBRequest<ProjectEnvelope | undefined>)
@@ -120,9 +204,42 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
     async delete(id) {
       await request(store('readwrite').delete(id))
     },
+    deleteIf(id, expectedRev) {
+      return new Promise<PutIfResult>((resolve, reject) => {
+        let result: PutIfResult = { ok: true }
+        const tx = db.transaction(STORES.projects, 'readwrite')
+        const s = tx.objectStore(STORES.projects)
+        const get = s.get(id) as IDBRequest<ProjectEnvelope | undefined>
+        get.onsuccess = () => {
+          const current = get.result
+          if (!current) return
+          if ((current.rev ?? 0) === expectedRev) s.delete(id)
+          else result = { ok: false, current }
+        }
+        tx.oncomplete = () => resolve(result)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
     async usedBy(assetId) {
-      const rows = await request(store('readonly').index('assets').getAll(assetId) as IDBRequest<ProjectEnvelope[]>)
-      return rows.map((p) => p.id)
+      // A-2/S-P-08: den lagrede `assets`-listen kan være ufullstendig (prosjekter lagret før S-P-08 mangler f.eks.
+      // bildefyll i tekst). Derfor leses selve innholdet i alle prosjekter: lag, fyll, gruppemaler, versjoner i dokumentet
+      // og versjonsmanifestenes `assets`. Brukes bare før et bilde slettes, så kostnaden er akseptabel.
+      const rows = await request(store('readonly').getAll() as IDBRequest<ProjectEnvelope[]>)
+      const ids = rows.filter((p) => (p.assets ?? []).includes(assetId) || JSON.stringify(p.doc ?? null).includes(assetId)).map((p) => p.id)
+      // QL-12: et bilde som bare finnes i ulagrede endringer i nødlageret (localStorage), er også i bruk
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (k?.startsWith('medialab.rescue.') && (localStorage.getItem(k) ?? '').includes(assetId)) {
+            ids.push(`rescue:${k}` as ProjectEnvelope['id'])
+            break
+          }
+        }
+      } catch {
+        // ingen tilgang til localStorage
+      }
+      return ids
     },
   }
 }
@@ -135,5 +252,26 @@ export function createKeyValue(db: IDBDatabase, name: typeof STORES.legacyImport
     set: async (key: string, value: unknown) => {
       await request(store('readwrite').put(value, key))
     },
+    /** Leser og skriver i én transaksjon: ingen annen fane kan lagre imellom. Kaster `fn`, skrives ingenting. */
+    update: <T>(key: string, fn: (current: T | undefined) => T): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(name, 'readwrite')
+        const s = tx.objectStore(name)
+        let out: T
+        let failed: unknown = null
+        const get = s.get(key) as IDBRequest<T | undefined>
+        get.onsuccess = () => {
+          try {
+            out = fn(get.result)
+            s.put(out, key)
+          } catch (e) {
+            failed = e
+            tx.abort()
+          }
+        }
+        tx.oncomplete = () => resolve(out)
+        tx.onabort = () => reject(failed ?? tx.error ?? new Error('idb'))
+        tx.onerror = () => reject(tx.error ?? new Error('idb'))
+      }),
   }
 }

@@ -6,7 +6,11 @@ import { normalizeOrder, type Group, type Page, type Thread } from './model'
  * de sidene tilbake; de andre beholder dagens innhold, så endringer gjort i editoren etterpå ikke går tapt.
  */
 export interface Snap { pages: Page[]; groups: Group[]; /** kampanjens røde tråd (mangler = uendret) */ thread?: Thread | null }
-export interface Step { snap: Snap; touched: readonly string[] | 'all'; label: string }
+export interface Step {
+  snap: Snap; touched: readonly string[] | 'all'; label: string
+  /** S-P-07: sidene slik steget etterlot dem (referanser), så angring kan se om de er endret i editoren etterpå. */
+  after?: ReadonlyMap<string, unknown>
+}
 
 export const MAX_STEPS = 40
 

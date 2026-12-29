@@ -71,3 +71,21 @@ export function legacyClear(l: TextLayer): Partial<TextLayer> {
   if (l.fillSrc) out.fillSrc = null
   return out
 }
+
+/**
+ * T3: ville konverteringen til fontpopupens stil miste noe laget har? `thumbTextStyle` tar med bare ett enkelt
+ * lineært forløp med første og siste farge, én kontur eller ett bilde, og den nye tegnemotoren kjenner ikke `sy`.
+ */
+export function thumbLossy(l: TextLayer): boolean {
+  if (l.textStyle) return false
+  const paints = l.paint ?? []
+  if (paints.length > 1) return true
+  const p = paints[0]
+  if (p) {
+    if (p.k !== 'lin' || (p.st?.length ?? 0) > 2 || p.rep || p.tile) return true
+    if (l.fillSrc) return true
+  }
+  if ((l.stroke ?? 0) > 0 && (paints.length || l.fillSrc)) return true
+  if (l.sy && l.sy > 0 && l.sy !== 1) return true
+  return false
+}

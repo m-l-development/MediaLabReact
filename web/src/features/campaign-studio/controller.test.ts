@@ -27,6 +27,7 @@ function memProjects(): ProjectService {
       rows.set(env.id, r)
       return structuredClone(r)
     },
+    saveIfRev: async (_s: unknown, env: { id: string; name: string; doc: unknown; rev?: number }) => { const r = { ...env, rev: (env.rev ?? 0) + 1, doc: structuredClone(env.doc), updatedAt: Date.now() }; rows.set(env.id, r); return structuredClone(r) },
     remove: async (id: string) => {
       rows.delete(id)
     },

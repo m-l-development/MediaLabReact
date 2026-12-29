@@ -11,10 +11,12 @@ import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/tem
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
 import { CampaignController, type CState } from './controller'
+import type { Conflict } from './merge'
+import { ConflictDialog as SharedConflictDialog } from '../cloud-projects/ConflictDialog'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, themeOfPage, type Campaign, type EventInfo, type EventKey, type Page } from './model'
+import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
 import { NewPages } from './NewPages'
 import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
@@ -228,23 +230,101 @@ function UpdateDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }
 function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
   const [name, setName] = useState('')
   const vs = [...(S.cur?.versions ?? [])].reverse()
+  const over = S.cur ? savedOverLimit(S.cur) : 0
+  const label = (v: Version) => v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')
   return (
     <Modal label={tx('Versjoner')} onClose={() => c.set({ dialog: null })} wide>
       <div className={s.rowEnd}>
         <input className={s.grow} value={name} placeholder={tx('Navn på versjonen (valgfritt)')} onChange={(e) => setName(e.target.value)} data-cs-ver-name="" />
         <button type="button" className={s.primary} onClick={() => { c.saveVersion(name); setName('') }} data-cs-ver-save="">{tx('Lagre versjon nå')}</button>
       </div>
-      <p className={s.note}>{tx('Automatiske versjoner lagres når kampanjen åpnes og jevnlig mens du arbeider. Gjenoppretting tar vare på tilstanden før, så ingenting går tapt.')}</p>
+      <p className={s.note}>{tx('Automatiske versjoner lagres første gang du endrer noe og jevnlig mens du arbeider; de nyeste beholdes, og eldre tynnes ut til én per dag og uke. Versjoner du lagrer selv, og beskyttede versjoner (tilstanden før en gjenoppretting og det som ble valgt bort i en konflikt), slettes bare når du velger det.')}</p>
+      {over > 0 && <p className={s.note} role="status" data-cs-ver-over={over}>{tx('Du har {n} flere lagrede og beskyttede versjoner enn anbefalt ({max}). Ingenting slettes automatisk – slett de du ikke trenger.', { n: over, max: MAX_SAVED })}</p>}
       <ul className={s.verList} data-cs-versions="">
         {vs.map((v) => (
-          <li key={v.id}>
-            <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: v.pages.length })}</span>
-            <button type="button" className={s.ghost} onClick={() => c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
+          <li key={v.id} data-cs-ver={label(v)}>
+            <span><b>{label(v)}</b> · {new Date(v.at).toLocaleString('nb-NO')} · {tx('{n} sider', { n: versionSize(v) })}{v.keep && <em data-cs-ver-keep=""> · {tx('beskyttet')}</em>}{v.draft && <em> · {tx('uløst konflikt')}</em>}</span>
+            <span className={s.rowWrap}>
+              {v.draft && <button type="button" className={s.ghost} onClick={() => void c.offerDraft(v.id)} data-cs-ver-draft="">{tx('Ta inn …')}</button>}
+              <button type="button" className={s.ghost} onClick={() => void c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
+              <button type="button" className={s.ghost} onClick={() => { if (window.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: label(v) }))) c.deleteVersion(v.id) }} data-cs-ver-del={v.name ?? v.id}>{tx('Slett')}</button>
+            </span>
           </li>
         ))}
         {!vs.length && <li className={s.note}>{tx('Ingen versjoner ennå.')}</li>}
       </ul>
     </Modal>
+  )
+}
+
+/**
+ * Q-02/F-08: en fane ble lukket mens konfliktdialogen sto. Mine endringer ligger i en beskyttet versjon. Dialogen viser
+ * hva «Ta inn endringene mine» vil gjøre, og sider den andre fanen slettet, tas bare med hvis brukeren lar dem stå valgt.
+ */
+function DraftDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState }) {
+  const d = S.dialog?.kind === 'draft' ? S.dialog : null
+  const [revive, setRevive] = useState<Set<string>>(() => new Set(d?.revived.map((x) => x.id) ?? []))
+  if (!d) return null
+  return (
+    <Modal label={tx('Uløst konflikt fra forrige gang')} onClose={() => c.set({ dialog: null })} wide>
+      <p className={s.note} data-cs-draft="">{tx('En fane ble lukket før du valgte i konfliktdialogen. Endringene dine fra {when} ({n} sider) er tatt vare på som en beskyttet versjon.', { when: new Date(d.at).toLocaleString('nb-NO'), n: d.pages })}</p>
+      {d.missing
+        ? <p className={s.note}>{tx('Versjonens innhold finnes ikke i denne nettleseren.')}</p>
+        : <>
+          <p className={s.note}>{tx('«Ta inn endringene mine» fjerner ingenting fra kampanjen:')}</p>
+          <ul className={s.updList} data-cs-draft-plan="">
+            {d.added.length > 0 && <li data-cs-draft-added={d.added.length}>{tx('Nye sider fra deg: {names}', { names: d.added.join(', ') })}</li>}
+            {d.copies.length > 0 && <li data-cs-draft-copies={d.copies.length}>{tx('Endret begge steder – din versjon legges rett etter: {names}', { names: d.copies.join(', ') })}</li>}
+            {!d.added.length && !d.copies.length && !d.revived.length && <li>{tx('Endringene dine finnes allerede i kampanjen.')}</li>}
+          </ul>
+          {d.revived.length > 0 && <>
+            <p className={s.note}><b>{tx(d.ambiguous ? 'Disse sidene finnes ikke i kampanjen nå (de kan være nye her, eller slettet i den andre fanen). Velg hvilke som skal tas med:' : 'Disse sidene ble slettet i den andre fanen, men du hadde endret dem. Velg hvilke som skal tas med igjen:')}</b></p>
+            <ul className={s.updList} data-cs-draft-revived="">
+              {d.revived.map((x) => (
+                <li key={x.id}>
+                  <label className={s.check}>
+                    <input type="checkbox" checked={revive.has(x.id)} onChange={(e) => { const n = new Set(revive); if (e.target.checked) n.add(x.id); else n.delete(x.id); setRevive(n) }} data-cs-draft-revive={x.name} />
+                    <span>{x.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>}
+        </>}
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })} data-cs-draft-pick="later">{tx('Senere')}</button>
+        <button type="button" className={s.ghost} onClick={() => c.settleDraft(d.versionId, false)} data-cs-draft-pick="keep">{tx('Behold bare som versjon')}</button>
+        <button type="button" className={s.primary} autoFocus disabled={d.missing} onClick={() => c.settleDraft(d.versionId, true, revive)} data-cs-draft-pick="restore">{tx('Ta inn endringene mine')}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Hva et felt i en konflikt heter (navn, mappe, arrangementsfelt, gruppe …). */
+function conflictLabel(tx: Tx, x: Extract<Conflict, { kind: 'field' }>): string {
+  if (x.key.startsWith('event.')) return tx(KEY_LABEL[x.key.slice(6) as EventKey] ?? 'Arrangementsinformasjon')
+  if (x.key.startsWith('group:')) return tx('Gruppe: {name}', { name: x.label })
+  return x.label in EN ? tx(x.label as Phrase) : x.label
+}
+
+/**
+ * F-07: samme side (eller felt) er endret både her og i en annen fane. Alt annet er slått sammen automatisk; her velger
+ * brukeren for resten. Kan ikke lukkes uten valg, og ingenting lagres før valget er gjort.
+ */
+function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache | null }) {
+  const items = S.dialog?.kind === 'conflict' ? S.dialog.items : []
+  return (
+    <SharedConflictDialog
+      title={tx('Endret både her og i en annen fane')}
+      intro={tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}
+      note={tx('«Behold begge»: deres side beholdes, og din legges inn rett etter som «(min versjon)». For felt som navn og arrangementsinformasjon brukes dine. Det som velges bort, lagres alltid som en versjon.')}
+      items={items.map((x) => (x.kind === 'page'
+        ? { key: x.id, tag: x.mine.name, label: x.theirs.name + (x.mine.name !== x.theirs.name ? ` · ${x.mine.name}` : ''), mine: <Thumb p={x.mine} tx={tx} max={120} media={media} />, theirs: <Thumb p={x.theirs} tx={tx} max={120} media={media} /> }
+        : { key: x.key, label: `${conflictLabel(tx, x)} · ${tx('Endret her')} / ${tx('Endret der')}` }))}
+      labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+      attr="cs"
+      onPick={(ch) => c.resolveConflict(ch)}
+    />
   )
 }
 
@@ -344,6 +424,10 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     return () => window.removeEventListener('keydown', k)
   }, [c])
   const [photo, setPhoto] = useState<PhotoController | null>(null)
+  const photoRef = useRef<PhotoController | null>(null)
+  useEffect(() => {
+    photoRef.current = photo
+  }, [photo])
   // oversikten: kampanjens forløp (rekkefølgen) eller sidene etter mal
   const [ov, setOv] = useState<'seq' | 'groups'>('seq')
   const pending = useRef<((p: PhotoController) => void) | null>(null)
@@ -352,7 +436,33 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     void c.refresh()
   }, [c])
   useEffect(() => {
-    registerLifecycle({ save: () => c.flush(), isBusy: () => !!c.s.busy, dispose: () => c.dispose() })
+    // S-P-04: navigering bort (router-vakten) lagrer også den innebygde editorens ulagrede endringer, ikke bare kampanjen
+    const saveAll = async () => {
+      const p = photoRef.current
+      if (p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty) await p.saveNow().catch(() => undefined)
+      await c.flush()
+    }
+    registerLifecycle({
+      save: saveAll, isBusy: () => !!c.s.busy,
+      // QL-07: lukkes verktøyet uten at vakten har lagret (f.eks. annen vei ut), tas editorens og kampanjens ulagrede
+      // endringer vare på i nødlageret før opprydding
+      dispose: () => {
+        const p = photoRef.current
+        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
+        c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+        c.dispose()
+      },
+    })
+    // lukking av fanen/omlasting (pagehide): endringene skrives først synkront til nødlageret (tilbys ved neste
+    // åpning), deretter lagres de vanlig så langt nettleseren rekker
+    const hide = () => {
+      const p = photoRef.current
+      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
+      c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+      void saveAll()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => window.removeEventListener('pagehide', hide)
   }, [registerLifecycle, c])
 
   // editoren åpner siden som er valgt (og bytter side uten å montere editoren på nytt)
@@ -372,6 +482,14 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     seen.current = S.reload
     void photo.open(S.active)
   }, [photo, S.reload, S.view, S.active])
+
+  // F-07: før sammenslåing eller omlasting fra en annen fane lagres editorens endringer inn i kampanjen
+  useEffect(() => {
+    c.setEditorSync(async () => {
+      if (photo && c.s.view === 'edit' && photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
+    })
+    return () => c.setEditorSync(null)
+  }, [c, photo])
 
   /** Endringer i editoren lagres før en strukturell endring, så velgeren og angre ser det siste innholdet. */
   async function saveEditor() {
@@ -643,6 +761,17 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'thread' && <ThreadDialog c={c} tx={tx} media={media} />}
+      {S.dialog?.kind === 'conflict' && <ConflictDialog c={c} tx={tx} S={S} media={media} />}
+      {S.dialog?.kind === 'draft' && <DraftDialog key={S.dialog.versionId} c={c} tx={tx} S={S} />}
+      {S.dialog?.kind === 'deleted' && (
+        <Modal label={tx('Kampanjen ble slettet i en annen fane')} onClose={() => void c.answerDeleted(true)}>
+          <p className={s.note} data-cs-deleted="">{tx('Du hadde endringer som ikke var lagret, så kampanjen er lagret på nytt her. Vil du beholde den, eller slette den igjen?')}</p>
+          <div className={s.modalFoot}>
+            <button type="button" className={s.danger} onClick={() => void c.answerDeleted(false)} data-cs-deleted-pick="delete">{tx('Slett den igjen')}</button>
+            <button type="button" className={s.primary} autoFocus onClick={() => void c.answerDeleted(true)} data-cs-deleted-pick="keep">{tx('Behold kampanjen')}</button>
+          </div>
+        </Modal>
+      )}
       {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}

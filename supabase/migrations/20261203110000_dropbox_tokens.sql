@@ -1,4 +1,4 @@
--- Dropbox som valgfri integrasjon per bruker (L9, docs/dropbox.md).
+-- Dropbox som valgfri integrasjon per bruker.
 --
 -- Bare tillegg: én ny tabell og nye funksjoner. Ingen eksisterende tabell eller funksjon endres.
 -- Hver bruker kobler til SIN EGEN Dropbox (app-mappe). Fornyelsestokenet lagres KRYPTERT av serveren (AES-256-GCM, nøkkelen
@@ -15,6 +15,8 @@ create table if not exists public.dropbox_links (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Idempotent: kan kjøres på nytt (f.eks. etter en delvis manuell kjøring) uten feil og uten å endre data.
+drop trigger if exists dropbox_links_touch on public.dropbox_links;
 create trigger dropbox_links_touch before update on public.dropbox_links for each row execute function app.touch_updated_at();
 alter table public.dropbox_links enable row level security;
 revoke all on public.dropbox_links from public, anon, authenticated;
