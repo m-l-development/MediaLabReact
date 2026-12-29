@@ -7,8 +7,9 @@
  * er borte bare så lenge popupen er åpen).
  */
 *:has(.fp-pop) {
+  /* bare den uprefiksede: med begge slo Lightning CSS (produksjonsbygget) dem sammen og beholdt bare
+     -webkit-backdrop-filter, så backdrop-filter ble stående. Bygget legger selv til -webkit- for Safari. */
   backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
   filter: none !important;
   contain: none !important;
   will-change: auto !important;
