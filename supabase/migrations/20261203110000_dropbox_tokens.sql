@@ -1,4 +1,4 @@
--- Dropbox som valgfri integrasjon per bruker (L9, docs/dropbox.md).
+-- Dropbox som valgfri integrasjon per bruker.
 --
 -- Bare tillegg: én ny tabell og nye funksjoner. Ingen eksisterende tabell eller funksjon endres.
 -- Hver bruker kobler til SIN EGEN Dropbox (app-mappe). Fornyelsestokenet lagres KRYPTERT av serveren (AES-256-GCM, nøkkelen

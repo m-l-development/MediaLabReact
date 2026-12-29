@@ -1,4 +1,4 @@
--- ConnectHub · BARE LESING. Øyeblikksbilde før migreringene 2026-12 (20261203100000 cloud_projects, 20261203110000
+-- ConnectHub · BARE LESING. Øyeblikksbilde før migreringene 2026-12 (20261203110000
 -- dropbox_tokens, 20261203120000 brand_profile_designer). Endrer ingenting. Uten innhold/personopplysninger:
 -- definisjonene som erstattes (church_settings_get/_save i C; A og B legger bare til), om de nye
 -- objektene finnes fra før, og antall rader per tabell. Lagres utenfor repoet, f.eks.:

@@ -16,7 +16,7 @@ import { tr as photoTr, type Phrase as PhotoPhrase } from './texts'
 import s from './SuggestPanel.module.css'
 
 /**
- * «Forslag» (L8, docs/plan-videreutvikling-2026-12.md §9): velg innholdstype, anledning, format og stil (faste lister,
+ * «Forslag»: velg innholdstype, anledning, format og stil (faste lister,
  * ingen fritekst), og få 3–5 ferdige maler rangert regelbasert. Anledningen starter på det som er nå i kirkeåret.
  * Med menighetens profil vises forslagene i profilens farger og fonter (kan slås av).
  *

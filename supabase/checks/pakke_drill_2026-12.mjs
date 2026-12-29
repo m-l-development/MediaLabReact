@@ -1,4 +1,4 @@
-/* ConnectHub · UTVIKLINGSTEST av migreringspakkene A, B og C (2026-12) i PGlite – lokalt, ingen nett, ingen Supabase.
+/* ConnectHub · UTVIKLINGSTEST av migreringspakkene B og C (2026-12) i PGlite – lokalt, ingen nett, ingen Supabase.
    Kjører ALDRI mot noen Supabase-instans. Krever devDependency i media-lab: cd media-lab && npm ci
    Bruk: node supabase/checks/pakke_drill_2026-12.mjs
 
@@ -12,7 +12,7 @@
      4. tilbakeføring (supabase/checks/rollback_*) – skjemaet sammenlignes med produksjonstilstanden; bare dokumenterte
         rester er tillatt; tilbakeføringen kjøres en gang til (skal også tåle det)
      5. P kjøres på nytt etter tilbakeføringen: identisk skjema som etter steg 2
-   Deretter: alle 6 rekkefølger av A/B/C fra produksjonstilstand + hele RLS-settet (supabase/tests/rls_test.sql), og én
+   Deretter: begge rekkefølger av B/C fra produksjonstilstand + hele RLS-settet (supabase/tests/rls_test.sql), og én
    «syklus»-database (hver pakke: kjør, kjør igjen, tilbakefør, kjør) + RLS-settet. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,10 +27,6 @@ const ALL = fs.readdirSync(MIG).filter((f) => f.endsWith('.sql')).sort();
 const PROD = ALL.filter((f) => f.slice(0, 8) < '20261203');
 
 const PK = {
-  A: { file: '20261203100000_cloud_projects.sql', chk: 'cloud', rb: 'rollback_20261203100000.sql',
-    // dokumentert i rollback-skriptet: tabellene (med indekser og RLS) beholdes
-    keep: { tables: ['cloud_projects', 'cloud_project_versions'], cols: (k) => /^cloud_project(s|_versions)\./.test(k),
-      idx: ['cloud_projects_pkey', 'cloud_project_versions_pkey', 'cloud_projects_owner_idx', 'cloud_projects_church_idx', 'cloud_project_versions_idx'] } },
   B: { file: '20261203110000_dropbox_tokens.sql', chk: 'dropbox', rb: 'rollback_20261203110000.sql', keep: { tables: [], cols: () => false, idx: [] } },
   C: { file: '20261203120000_brand_profile_designer.sql', chk: 'brand', rb: 'rollback_20261203120000.sql',
     keep: { tables: ['church_permissions'], cols: (k) => k.startsWith('church_permissions.'), idx: ['church_permissions_pkey', 'church_permissions_user_idx'] } },
@@ -124,8 +120,6 @@ async function as(db, sub, sql) {
 }
 // data i de nye objektene (via de vanlige funksjonene der det går) og en «telling» som skal overleve ny kjøring
 const DATA = {
-  A: { put: async (db) => as(db, 'sub-13', `select public.cloud_project_save(null, 'photo-design', 'P1', null, '{"v":1}'::jsonb, null, null)`),
-    count: `select (select count(*) from public.cloud_projects) || '/' || (select count(*) from public.cloud_project_versions)` },
   B: { put: async (db) => { await db.exec('set role service_role');
       try { await db.query(`select public.dropbox_link_store('https://t.invalid/auth/v1', 'sub-13', 'dbid:AAAAAAAAAAAAAAAA', 'Test', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))`); return { ok: true }; }
       catch (e) { return { ok: false, msg: e.message }; } finally { await db.exec('reset role'); } },
@@ -139,7 +133,7 @@ const base = await prodDb();
 const S0 = await snap(base);
 check('Produksjonstilstand bygget', PROD.length === 52, `${PROD.length} migreringsfiler (${PROD.filter((f) => /_supabase_/.test(f)).length} Supabase-spesifikke hoppet over), ${S0.funcs.size} funksjoner, ${S0.tables.size} tabeller`);
 
-for (const p of ['A', 'B', 'C']) {
+for (const p of ['B', 'C']) {
   const { chk, keep } = PK[p];
   const db = await prodDb(); await seed(db);
   const S0p = await snap(db);
@@ -197,7 +191,7 @@ async function rls(db) {
   const row = [...res].reverse().find((x) => x.rows && x.rows[0] && x.rows[0].resultat);
   return row.rows[0].resultat;
 }
-const perms = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'];
+const perms = ['BC', 'CB'];
 for (const order of perms) {
   const db = await prodDb();
   const errs = [];
@@ -209,19 +203,19 @@ for (const order of perms) {
 {
   const db = await prodDb();
   const errs = [];
-  for (const p of 'ABC') {
+  for (const p of 'BC') {
     for (const step of [apply, apply, rollback, rollback, apply]) { const r = await step(db, p); if (!r.ok) errs.push(`${p} ${step.name}: ${r.msg}`); }
   }
   const o = await rls(db);
-  check('Syklus (kjør, kjør, tilbakefør, tilbakefør, kjør) for A, B, C + RLS-settet', !errs.length && o.feilet === 0, `${errs.join('; ')} bestått ${o.bestatt}, feilet ${o.feilet}`);
+  check('Syklus (kjør, kjør, tilbakefør, tilbakefør, kjør) for B, C + RLS-settet', !errs.length && o.feilet === 0, `${errs.join('; ')} bestått ${o.bestatt}, feilet ${o.feilet}`);
   const n = await one(db, 'select count(*)::int from supabase_migrations.schema_migrations');
-  check('schema_migrations etter syklus', n === 55, `${n} rader (forventet 55)`);
+  check('schema_migrations etter syklus', n === 54, `${n} rader (forventet 54)`);
 }
 // Bare produksjonstilstand: RLS-settet skal feile nøyaktig i seksjonene for de nye pakkene (måler at testene treffer endringene)
 {
   let info;
   try { const o = await rls(await prodDb()); info = `bestått ${o.bestatt}, feilet ${o.feilet}`; }
-  catch (e) { info = 'avbrutt med SQL-feil (forventet: settet bruker objektene fra A/B/C): ' + e.message; }
+  catch (e) { info = 'avbrutt med SQL-feil (forventet: settet bruker objektene fra B/C): ' + e.message; }
   check('Produksjonstilstand uten pakkene + RLS-settet (informativt, ikke et krav)', true, info);
 }
 

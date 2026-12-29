@@ -1,7 +1,7 @@
 import type { Season } from './church-year'
 
 /**
- * Merker for designforslagene (L8, docs/plan-videreutvikling-2026-12.md §9): anledning (høytid eller aktivitet), stil,
+ * Merker for designforslagene: anledning (høytid eller aktivitet), stil,
  * lys/mørk og innholdstype per mal. Merkene leses regelbasert ut av malkatalogen (navn, kategori, «Stil», «Referanse»,
  * «Bruk», «Fonter», «Farger»; utdraget i photo-catalog.json, se tools/maler/suggest-catalog.mjs) og malens bakgrunn.
  * Ingen KI, ingen tilfeldighet: samme katalog gir alltid de samme merkene.

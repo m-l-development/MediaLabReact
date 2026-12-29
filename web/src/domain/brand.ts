@@ -1,7 +1,7 @@
 import { fontByName } from '../shared/fonts/catalog'
 
 /**
- * Merkevareprofil (L3, docs/plan-videreutvikling-2026-12.md §4): én profil per menighet i `church_settings`
+ * Merkevareprofil: én profil per menighet i `church_settings`
  * (scope `brand:profile`). Logoen er en referanse til menighetens bibliotek (`ch:<fil-id>`), fontene er navn fra det
  * felles fontbiblioteket (shared/fonts/catalog.json). Profilen er bare et forslag: verktøyene bruker den når brukeren
  * velger den eller starter nytt, og endrer aldri eksisterende design.

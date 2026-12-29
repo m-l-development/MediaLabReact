@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* MediaLab · belastningstest (FORBEREDT, IKKE KJØRT). Se docs/belastningstest.md.
+/* MediaLab · belastningstest (FORBEREDT, IKKE KJØRT).
    Simulerer N virtuelle brukere (standard 500) mot et SEPARAT testmiljø med billige, lesende kall som appen gjør:
    statiske filer, /api/ch (request.form, dropbox.status) og valgfrie Supabase-RPC-er (whoami, church_settings_get).
    Ingen avhengigheter (Node 20+, global fetch). Skriver aldri ut tokener eller nøkler.
