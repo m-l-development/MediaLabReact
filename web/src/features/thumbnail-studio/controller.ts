@@ -8,7 +8,8 @@ import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } f
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
-import { base, BASE_KEYS, layout, type BaseKey } from './engine/layouts'
+import { base, BASE_KEYS, layout, LAYOUT_KEYS, type BaseKey } from './engine/layouts'
+import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library'
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
@@ -1644,39 +1645,65 @@ export class ThumbController {
     }
     const n = this.tplsOf(c.id).length + 1
     this.set({ newOpen: false })
-    this.enterEdit(o.doc(), null, `${c.name} ${n}`)
+    // S-T-01: oppsettets lag merkes når malen lages, så «Bytt oppsett» bare bytter lag som bevislig er oppsettets
+    const d = o.doc()
+    d.layoutSigs = sigsOf(d)
+    this.enterEdit(d, null, `${c.name} ${n}`)
   }
 
-  /** Bytter oppsett og tar med person, navn, tema og egne bilder. */
+  /**
+   * Bytter oppsett (S-T-01, engine/swap-layout.ts): oppsettets lag byttes; brukerens egne lag beholdes, bilder i felt
+   * følger med til ledige felt med beskjæring og utsnitt, og personbilde/navn/tema uten plass legges til side og settes
+   * inn igjen i et senere oppsett. Ett angresteg; meldingen sier hva som ble beholdt og lagt til side.
+   */
   applyLayout(nd: Doc): void {
     const cur = this.s.doc
     if (!cur) return
-    const role = (d: Doc, r: string) => d.layers.find((l) => l.role === r)
-    const oP = role(cur, 'person')
-    const nP = role(nd, 'person')
-    if (oP?.type === 'image' && nP?.type === 'image' && oP.src) Object.assign(nP, { src: oP.src, orig: oP.orig ?? null, cT: oP.cT || 0, cB: oP.cB || 0, cL: oP.cL || 0, cR: oP.cR || 0 })
-    for (const r of ['name', 'theme']) {
-      const a = role(cur, r)
-      const b = role(nd, r)
-      if (a?.type === 'text' && b?.type === 'text' && String(a.text || '').trim()) b.text = a.text
+    const dims = (src: string) => {
+      const e = this.d.images.get(src)
+      return e ? { w: e.img.naturalWidth, h: e.img.naturalHeight } : null
     }
-    const own = cur.layers.filter((l): l is ImageLayer => l.type === 'image' && !l.role && !!l.src && !l.src.startsWith('asset:'))
-    const slots = nd.layers.filter((l): l is ImageLayer => l.type === 'image' && !l.role && !l.src)
-    slots.forEach((l, i) => {
-      const o = own[i]
-      if (o) Object.assign(l, { src: o.src, orig: o.orig ?? null })
-    })
+    const { doc: n, report: r } = swapLayout(cur, nd, { dims, known: this.layoutLayers(), bases: this.s.cats.flatMap((c) => [c.baseDoc, ...(c.layouts ?? []).map((x) => x?.doc)]).filter((x): x is Doc => !!x) })
     this.edit((d) => {
-      d.bg = nd.bg
-      d.vig = nd.vig
-      d.layers = nd.layers
-      if (nd.lay) d.lay = nd.lay
+      d.bg = n.bg
+      d.vig = n.vig
+      d.layers = n.layers
+      if (n.lay) d.lay = n.lay
       else delete d.lay
+      d.layoutSigs = n.layoutSigs
+      if (n.slots) d.slots = n.slots
+      else delete d.slots
     })
     this.bmCat = null
     this.set({ sel: null, multi: [], barSel: null })
-    void this.d.images.loadAll(nd)
-    this.flash('Oppsettet er byttet. Trykk angre for å gå tilbake.')
+    void this.d.images.loadAll({ ...cur, ...n })
+    const parts: string[] = [this.d.t('Oppsettet er byttet.')]
+    if (r.kept) parts.push(this.d.t('{n} egne lag er beholdt der de var.', { n: r.kept }))
+    if (r.parkedImages) parts.push(this.d.t('{n} bilder fikk ikke felt og ligger der de var; de settes inn i neste oppsett med ledige felt.', { n: r.parkedImages }))
+    if (r.parkedRoles.includes('person')) parts.push(this.d.t('Oppsettet har ikke personfelt: personbildet er lagt til side nederst til høyre og settes inn igjen i neste oppsett med personfelt.'))
+    if (r.parkedRoles.some((x) => x !== 'person')) parts.push(this.d.t('Navn eller tema er beholdt som egen tekst (oppsettet har ikke plass til dem).'))
+    if (r.restored.length) parts.push(this.d.t('Innhold som var lagt til side, er satt inn igjen.'))
+    if (parts.length === 1) this.flash('Oppsettet er byttet. Trykk angre for å gå tilbake.')
+    else this.flashRaw([...parts, this.d.t('Trykk angre for å gå tilbake.')].join(' '))
+  }
+
+  /** Lag i kjente oppsett (signatur → bildefeltets standardutsnitt), så swapLayout kjenner igjen oppsettets lag i eldre dokumenter. */
+  private layoutLayers(): Map<string, Pick<ImageLayer, 'fit' | 'px' | 'py' | 'zoom'> | null> {
+    const m = new Map<string, Pick<ImageLayer, 'fit' | 'px' | 'py' | 'zoom'> | null>()
+    const add = (d: Doc | null | undefined) => {
+      for (const l of d?.layers ?? []) {
+        const k = sigOf(l)
+        if (!m.get(k)) m.set(k, l.type === 'image' ? { fit: l.fit, px: l.px, py: l.py, zoom: l.zoom } : null)
+      }
+    }
+    for (const k of LAYOUT_KEYS) add(layout(k))
+    for (const k of BASE_KEYS) add(base(k))
+    for (const c of this.s.cats) {
+      add(c.baseDoc)
+      for (const x of c.layouts ?? []) add(x?.doc)
+    }
+    for (const t of this.s.lib ?? []) add(t.doc)
+    return m
   }
 
   async leaveEdit(): Promise<void> {
