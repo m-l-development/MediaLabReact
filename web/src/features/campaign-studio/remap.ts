@@ -1,8 +1,8 @@
 import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
-import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import { shapeLayer, textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
-import { mark, occupancy, placeImage, placeText, type Where } from './place'
+import { mark, occupancy, placeImage, placeTexts, type Where } from './place'
 import { adaptFormat } from './adapt'
 import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, themeDeco, type Built, type Role } from './layouts'
 import type { EventKey, PageLayout, SlotBase } from './model'
@@ -127,6 +127,9 @@ function untouched(L: TextLayer, b: SlotBase | undefined): boolean {
     && Math.abs(L.size - b.size) <= 0.5 && !decorChanged(L, b)
 }
 
+/** Det nøyaktige feltet innholdet hører til: `rolle:nummer`. En omskrevet etikett (body:100 + n) hører til etikettfeltet. */
+const exactKey = (role: Role, n: number): string => (role === 'body' && n >= 100 && n < 200 ? `label:${n - 100}` : `${role}:${n}`)
+
 /** Er pynten endret av brukeren (farge eller plassering)? */
 function decorChanged(L: PdLayer, b: SlotBase | undefined): boolean {
   if (!b) return false
@@ -193,7 +196,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       continue
     }
     if (role === 'image' && L.type === 'image') {
-      images.push({ L, n: keyNo(key), parked: false })
+      const home = info.base[L.id]?.home
+      images.push({ L, n: keyNo(home && roleOf(home) === 'image' ? home : key), parked: false })
     } else if (L.type === 'text' && (CONTENT_ROLES as readonly string[]).includes(role)) {
       const b = info.base[L.id]
       if (role === 'label') {
@@ -224,19 +228,37 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // layoutens urørte eksempeltekster sist, så de aldri tar plassen til brukerens innhold
   const order = [...texts].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
   const extraTexts: { L: TextLayer; role: Role; n: number }[] = []
-  for (const t of order) {
-    const roles = FALLBACK[t.role] ?? ['body']
-    let slot: TextLayer | undefined
-    for (const r of roles) {
-      slot = newText.find((N) => !used.has(N.id) && roleOf(built.info.slots[N.id]) === r)
-      if (slot) break
+  // etikettfeltene er bare for etiketter brukeren har skrevet om
+  const allText = built.doc.layers.filter((L): L is TextLayer => L.type === 'text' && !!built.info.slots[L.id])
+  // først hvert sitt eget felt (rad 3 blir i rad 3 selv om rad 1 og 2 er urørt), så første ledige med passende rolle.
+  // Brukerens innhold går foran eksempeltekstene i begge rundene.
+  const target = new Map<(typeof order)[number], TextLayer>()
+  for (const sample of [false, true]) {
+    const part = order.filter((t) => !!t.sample === sample)
+    for (const t of part) {
+      const slot = allText.find((N) => !used.has(N.id) && built.info.slots[N.id] === exactKey(t.role, t.n))
+      if (!slot) continue
+      used.add(slot.id)
+      target.set(t, slot)
     }
+    for (const t of part) {
+      if (target.has(t)) continue
+      let slot: TextLayer | undefined
+      for (const r of FALLBACK[t.role] ?? ['body']) {
+        slot = newText.find((N) => !used.has(N.id) && roleOf(built.info.slots[N.id]) === r)
+        if (slot) break
+      }
+      if (!slot) continue
+      used.add(slot.id)
+      target.set(t, slot)
+    }
+  }
+  for (const t of order) {
+    const slot = target.get(t)
     if (!slot) {
-      if (t.sample) replaced.push({ layerId: t.L.id, label: label(t.L) })
-      else extraTexts.push(t)
+      extraTexts.push(t)
       continue
     }
-    used.add(slot.id)
     const O = t.L
     const ob = info.base[O.id]
     const box = built.boxes[slot.id]
@@ -262,19 +284,30 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const slotKey = built.info.slots[slot.id] as string
     const homeKey = `${t.role}:${t.n}`
     slots[O.id] = slotKey
-    base[O.id] = { ...baseOf(themed, t.sample), ...(homeKey !== slotKey ? { home: homeKey } : {}) }
+    // i et etikettfelt huskes layoutens egen etikett, så brukerens fortsatt regnes som skrevet om
+    base[O.id] = { ...baseOf(themed, t.sample), ...(slotKey.startsWith('label:') ? { text: slot.text } : homeKey !== slotKey ? { home: homeKey } : {}) }
   }
   const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || Number(a.parked) - Number(b.parked) || a.n - b.n)
   const extraImgs: { L: ImageLayer; n: number }[] = []
-  let ii = 0
+  // bilder først i sitt eget felt, så i første ledige; tomme plasser til slutt
+  const imgAt = new Map<(typeof imgOrder)[number], ImageLayer>()
+  const freeImg = new Set(newImg)
   for (const im of imgOrder) {
-    const N = newImg[ii]
+    const N = im.L.src ? newImg.find((q) => freeImg.has(q) && built.info.slots[q.id] === `image:${im.n}`) : undefined
+    if (N && freeImg.delete(N)) imgAt.set(im, N)
+  }
+  for (const im of imgOrder) {
+    if (imgAt.has(im)) continue
+    const N = newImg.find((q) => freeImg.has(q))
+    if (N && freeImg.delete(N)) imgAt.set(im, N)
+  }
+  for (const im of imgOrder) {
+    const N = imgAt.get(im)
     if (!N) {
       if (im.L.src) extraImgs.push({ L: im.L, n: im.n })
       else replaced.push({ layerId: im.L.id, label: label(im.L) })
       continue
     }
-    ii++
     const O = im.L
     // tom plass: midtstilt som før; med bilde: samme zoom og motivpunkt i det nye feltet
     const crop = O.src ? carryCrop(O, { w: N.w, h: N.h }, opt.dims) : { cz: 1, cx: 0, cy: 0 }
@@ -282,7 +315,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     take.set(N.id, I)
     moved.push(O.id)
     slots[O.id] = built.info.slots[N.id] as string
-    base[O.id] = baseOf(I)
+    base[O.id] = { ...baseOf(I), ...(O.src && slots[O.id] !== `image:${im.n}` ? { home: `image:${im.n}` } : {}) }
     delete slots[N.id]
     delete base[N.id]
   }
@@ -299,9 +332,10 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
   // flate legges bilder bak teksten og tekst nederst. Ingenting slettes, og alt meldes.
   const grid = occupancy(built, m, layers)
+  const grids = [grid, occupancy(built, m, layers, undefined, 'texts'), occupancy(built, m, layers, undefined, 'images')] as const
   const ks = Math.min(w / old.w, h / old.h)
   const bottomTexts: TextLayer[] = []
-  for (const { L: O, role, n } of extraTexts) {
+  const parkedTexts = extraTexts.map(({ L: O, role, n }) => {
     let T: TextLayer = { ...O, rot: 0, ...(ks !== 1 ? { size: Math.max(8, O.size * ks), ls: (O.ls ?? 0) * ks } : {}) }
     // lesbar på den nye bakgrunnen (teksten kan ha stått på et bilde før): samme farge som layoutens overskrift.
     // En farge brukeren har valgt selv, beholdes.
@@ -318,18 +352,29 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const kf = Math.min(1, (w - 2 * m) / tb0.w, (h - 2 * m) / tb0.h)
     if (kf < 1) T = { ...T, size: Math.max(8, Math.floor(T.size * kf * 0.98)), ls: (T.ls ?? 0) * kf }
     T = { ...T, align: 'center' }
-    const spot = placeText(grid, T, m)
-    if (spot) {
-      T = { ...T, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 }
-      mark(grid, spot, m * 0.25)
-      layers.push(T)
-    } else bottomTexts.push(T)
+    return { O, role, n, T, ob, recolor, ownColor }
+  })
+  placeTexts(grids, parkedTexts.map((x) => x.T), m).forEach(({ layer: layer0, rect: spot, onImage }, i) => {
+    let layer = layer0
+    const { O, role, n, ob, recolor: recolor0, ownColor } = parkedTexts[i] as (typeof parkedTexts)[number]
+    // på et bilde: fargen layouten bruker der (helsides bilde), hvit på en tom bildeplass (den er mørk)
+    let recolor = recolor0
+    if (onImage && spot && !ownColor) {
+      const cx = (spot.x0 + spot.x1) / 2
+      const cy = (spot.y0 + spot.y1) / 2
+      const full = layers.some((L) => L.type === 'image' && !!L.src && L.w * L.h >= w * h * 0.7 && Math.abs(L.x - cx) < L.w / 2 && Math.abs(L.y - cy) < L.h / 2)
+      recolor = full ? (newText[0]?.color ?? '#ffffff') : '#ffffff'
+    }
+    if (recolor) layer = { ...layer, color: recolor }
+    const T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
+    if (spot) layers.push(T)
+    else bottomTexts.push(T)
     slots[O.id] = `park:${role}:${n}`
     // grunnlaget følger plasseringens skalering og farge, så det ikke tolkes som brukerens egen endring når teksten
     // kommer tilbake i et felt
     if (ob) base[O.id] = { ...ob, ...(ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob.color != null ? { color: recolor } : {}) }
     unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra', where: spot ? 'free' : 'bottom' })
-  }
+  })
   // bildene etter tekstene, i de største ledige flatene, med samme form som feltet før (samme utsnitt)
   const behind: ImageLayer[] = []
   for (const { L: O, n } of extraImgs) {
@@ -352,7 +397,15 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // uten ledig flate: rett under layoutens første tekst (over bildeplasser og flater, under all tekst)
   if (behind.length) {
     const ti = layers.findIndex((L) => L.type === 'text')
-    layers.splice(ti < 0 ? layers.length : ti, 0, ...behind)
+    // toning i bakgrunnsfargen over bildene, så layoutens tekst er lesbar. Layoutens eget lag: erstattes ved neste bytte.
+    const bg = built.doc.bg && /^#[0-9a-f]{6}$/i.test(built.doc.bg) ? built.doc.bg : luma(newText[0]?.color ?? '#000000') > 128 ? '#111111' : '#ffffff'
+    const veil = behind.map((I, i) => {
+      const V = shapeLayer({ name: 'Toning', x: I.x, y: I.y, w: I.w, h: I.h, fill: bg, op: 0.72 })
+      slots[V.id] = `scrim:${90 + i}`
+      base[V.id] = baseOf(V)
+      return V
+    })
+    layers.splice(ti < 0 ? layers.length : ti, 0, ...behind, ...veil)
   }
   // tekst uten ledig flate: nederst i det sikre området som før, øverst i lagrekkefølgen
   let y = h - m
@@ -361,7 +414,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     layers.push({ ...T0, x: w / 2, y: Math.max(m + th / 2, y - th / 2) })
     y -= th + m * 0.3
   }
-  const empty = newText.filter((N) => !used.has(N.id)).length + newImg.length - ii
+  const empty = newText.filter((N) => !used.has(N.id)).length + freeImg.size
   const newBinds: Record<string, EventKey> = {}
   for (const [id, k] of Object.entries(built.binds)) if (!take.has(id)) newBinds[id] = k
   const doc: PdDoc = { ...built.doc, id: old.id, name: old.name, layers, created: old.created, updated: Date.now(), ...(old.back ? { back: old.back, side: 'front' as const } : {}), ...(old.bleed ? { bleed: old.bleed } : {}) }

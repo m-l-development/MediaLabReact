@@ -422,7 +422,7 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (bx != null) b.x = bx
       if (by != null) b.y = by
       if (typeof v.text === 'string') b.text = v.text.slice(0, 400)
-      if (typeof v.home === 'string' && /^(heading|quote|sub|body|meta):\d{1,4}$/.test(v.home)) b.home = v.home
+      if (typeof v.home === 'string' && /^(heading|quote|sub|body|meta|image):\d{1,4}$/.test(v.home)) b.home = v.home
       base[k.slice(0, 40)] = b
     }
   }

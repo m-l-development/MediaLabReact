@@ -27,6 +27,8 @@ const BACKDROP = 0.7
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export interface Grid { n: number; w: number; h: number; cw: number; ch: number; occ: Uint8Array }
 
+export type Room = 'boxes' | 'texts' | 'images'
+
 const area = (r: Rect): number => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0)
 
 /** Er formen en dekkende flate (fylt, dekkevne ≥ 0,5)? Rammer (bare strek) og svake toninger er ikke det. */
@@ -50,9 +52,10 @@ export function mark(g: Grid, r: Rect, pad = 0): void {
 
 /**
  * Rutenettet for siden: `layers` er lagene som ligger på siden nå (standard: layoutens egne), `margin` det sikre området.
- * Layoutens tekstbokser regnes alltid som opptatt (også når teksten er kortere enn boksen).
+ * `room` er hvor strengt det regnes (reserver for tekst): 'boxes' = hele tekstboksene i layouten er opptatt, også når
+ * teksten er kortere; 'texts' = bare selve tekstene; 'images' = i tillegg er tomme bildeplasser og helsides bilder ledige.
  */
-export function occupancy(built: Pick<Built, 'doc' | 'boxes'>, margin: number, layers: readonly PdLayer[] = built.doc.layers, n = GRID): Grid {
+export function occupancy(built: Pick<Built, 'doc' | 'boxes'>, margin: number, layers: readonly PdLayer[] = built.doc.layers, n = GRID, room: Room = 'boxes'): Grid {
   const { w, h } = built.doc
   const g: Grid = { n, w, h, cw: w / n, ch: h / n, occ: new Uint8Array(n * n) }
   // utenfor det sikre området
@@ -60,9 +63,9 @@ export function occupancy(built: Pick<Built, 'doc' | 'boxes'>, margin: number, l
   mark(g, { x0: w - margin, y0: -1, x1: w + 1, y1: h + 1 })
   mark(g, { x0: -1, y0: -1, x1: w + 1, y1: margin })
   mark(g, { x0: -1, y0: h - margin, x1: w + 1, y1: h + 1 })
-  for (const b of Object.values(built.boxes)) mark(g, b)
+  if (room === 'boxes') for (const b of Object.values(built.boxes)) mark(g, b)
   for (const L of layers) {
-    if (L.hidden) continue
+    if (L.hidden || (room === 'images' && L.type === 'image' && (!L.src || area(bounds([L])) >= w * h * BACKDROP))) continue
     if (L.type === 'text' || L.type === 'image' || covering(L, w, h)) mark(g, bounds([L]))
   }
   return g
@@ -175,6 +178,49 @@ export function placeImage(g: Grid, o: { x: number; y: number; w: number; h: num
   const cx = Math.min(Math.max(o.x, margin + bw / 2), w - margin - bw / 2)
   const cy = Math.min(Math.max(o.y, margin + bh / 2), h - margin - bh / 2)
   return { rect: { x0: cx - bw / 2, y0: cy - bh / 2, x1: cx + bw / 2, y1: cy + bh / 2 }, where: 'behind' }
+}
+
+/** Skaleringene som prøves for parkerte tekster, og minste skriftstørrelse (andel av korteste side). */
+export const TEXT_STEPS = [1, 0.8, 0.65, 0.5, 0.4, 0.32] as const
+const MIN_TEXT = 0.014
+
+export interface PlacedText { layer: TextLayer; rect: Rect | null; /** plassert på en bildeplass eller et helsides bilde */ onImage: boolean }
+
+/**
+ * Plass for alle de parkerte tekstene samlet. Får ikke alle plass i full størrelse, krympes alle likt til de får det, så
+ * ingen havner oppå en annen. `grids` er rutenettene i rekkefølgen de skal prøves ([boxes, texts, images]); bildeplassene
+ * brukes først når det er for trangt ellers. Tekster uten plass selv i minste størrelse får `rect: null`. Rutenettene
+ * oppdateres med det som er plassert.
+ */
+export function placeTexts(grids: readonly [Grid, Grid, Grid], texts: readonly TextLayer[], margin: number): PlacedText[] {
+  const floor = Math.max(8, Math.min(grids[0].w, grids[0].h) * MIN_TEXT)
+  let best: PlacedText[] = []
+  let bestOcc: Uint8Array[] = []
+  let bestN = -1
+  const tries = [...TEXT_STEPS.slice(0, 4).map((k) => ({ k, use: 2 })), ...TEXT_STEPS.map((k) => ({ k, use: 3 }))]
+  for (const { k, use } of tries) {
+    const gs = grids.map((g) => ({ ...g, occ: g.occ.slice() }))
+    const out = texts.map((T): PlacedText => {
+      const size = Math.min(T.size, Math.max(floor, T.size * k))
+      const layer: TextLayer = size === T.size ? T : { ...T, size, ls: (T.ls ?? 0) * (size / T.size) }
+      for (let q = 0; q < use; q++) {
+        const rect = placeText(gs[q] as Grid, layer, margin)
+        if (!rect) continue
+        for (const g of gs) mark(g, rect, margin * 0.1)
+        return { layer, rect, onImage: q === 2 }
+      }
+      return { layer, rect: null, onImage: false }
+    })
+    const n = out.filter((x) => x.rect).length
+    if (n > bestN) {
+      bestN = n
+      best = out
+      bestOcc = gs.map((g) => g.occ)
+    }
+    if (n === texts.length) break
+  }
+  grids.forEach((g, i) => g.occ.set(bestOcc[i] as Uint8Array))
+  return best
 }
 
 /** Plass for en parkert tekst (allerede krympet til den sikre bredden): minste ledige flate den får plass i. */
