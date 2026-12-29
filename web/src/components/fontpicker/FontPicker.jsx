@@ -51,7 +51,7 @@ const norm = (s) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae");
 
 /* ---------- a single row ---------- */
-function FontRow({ fit, font, active, selected, fav, sample, onPick, onHover, onFav, base }) {
+function FontRow({ fit, font, active, selected, fav, sample, onPick, onHover, onLeave, onFav, base }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -75,7 +75,8 @@ function FontRow({ fit, font, active, selected, fav, sample, onPick, onHover, on
       role="option"
       aria-selected={selected}
       className={"fp-row" + (active ? " is-active" : "") + (selected ? " is-selected" : "")}
-      onMouseEnter={() => onHover(font)}
+      onMouseEnter={(e) => onHover(font, e)}
+      onMouseLeave={onLeave}
       onClick={() => onPick(font)}
     >
       <div className="fp-row-main">
@@ -149,10 +150,23 @@ export default function FontPicker({
   const popRef = useRef(null);
   const searchRef = useRef(null);
   // fit (TX-01): popupen kan åpnes under en musepeker/finger som står stille (smale skjermer: øverst, over feltet). Da
-  // skal ikke fonten som havner under pekeren forhåndsvises på lerretet – først når pekeren faktisk flyttes.
-  const openPt = useRef(null);
-  const moved = useRef(true);
-  const under = useRef(null); // fonten under pekeren: mouseenter kommer før pointermove, så den vises når flyttingen er sett
+  // skal ikke fonten som havner under pekeren forhåndsvises på lerretet – først når pekeren faktisk flyttes inn på eller
+  // innenfor raden. Det samme gjelder når listen endres under en peker som står stille.
+  const lastPt = useRef(null); // pekerens siste kjente plass
+  const previewRef = useRef(onPreview);
+  useEffect(() => { previewRef.current = onPreview; });
+  const waiting = useRef(null); // fonten som havnet under en stillestående peker (vises ved første flytting i raden)
+  useEffect(() => {
+    if (!fit || !open) return;
+    const move = (e) => {
+      const p = lastPt.current;
+      if (p && p.x === e.clientX && p.y === e.clientY) return;
+      lastPt.current = { x: e.clientX, y: e.clientY };
+      if (waiting.current) { previewRef.current?.(waiting.current); waiting.current = null; }
+    };
+    document.addEventListener("pointermove", move, true);
+    return () => { document.removeEventListener("pointermove", move, true); waiting.current = null; };
+  }, [fit, open]);
 
   if (current) ensureFontCss(current, base);
 
@@ -288,7 +302,7 @@ export default function FontPicker({
         aria-expanded={open}
         onClick={(e) => {
           if (open) { close(); return; }
-          if (fit) { openPt.current = { x: e.clientX, y: e.clientY }; moved.current = false; under.current = null; }
+          if (fit) lastPt.current = e.detail ? { x: e.clientX, y: e.clientY } : null; // tastatur: pekerens plass er ukjent
           setOpen(true);
         }}
       >
@@ -302,14 +316,7 @@ export default function FontPicker({
           className={fit ? "fp-pop fp-fit" : "fp-pop"}
           style={fit ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight } : { left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
           onKeyDown={onKey}
-          onMouseLeave={() => { under.current = null; onPreview?.(null); }}
-          onPointerMove={fit ? (e) => {
-            const p = openPt.current;
-            if (!moved.current && (!p || e.pointerType !== "mouse" || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 2)) {
-              moved.current = true;
-              if (under.current) onPreview?.(under.current);
-            }
-          } : undefined}
+          onMouseLeave={() => onPreview?.(null)}
           role="dialog"
           aria-label="Velg font"
         >
@@ -371,7 +378,14 @@ export default function FontPicker({
                   sample={sample}
                   base={base}
                   onPick={pick}
-                  onHover={(font) => { setActive(i); under.current = font; if (!fit || moved.current) onPreview?.(font); }}
+                  onHover={(font, e) => {
+                    setActive(i);
+                    const p = lastPt.current;
+                    // mouseenter kommer før pointermove: samme plass som sist betyr at raden flyttet seg, ikke pekeren
+                    if (fit && (!p || (p.x === e.clientX && p.y === e.clientY))) { waiting.current = font; return; }
+                    onPreview?.(font);
+                  }}
+                  onLeave={fit ? () => { waiting.current = null; } : undefined}
                   onFav={toggleFav}
                 />
               </div>
