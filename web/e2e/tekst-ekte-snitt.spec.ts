@@ -90,10 +90,20 @@ test('Campaign: ingen falsk fet/kursiv etter fontbytte; lukket og åpnet igjen',
   await page.locator('[data-cs-pick-ok]').click()
   await page.locator('[data-cs-page]').nth(2).locator('[data-cs-edit]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
-  const c0 = await check(page)
-  // lukk kampanjen, last inn på nytt, åpne siden igjen
+  await check(page)
+  // referansen tas fra den lagrede siden åpnet på nytt: statusen «Ikke lagret» kan gi verktøylinjen to rader (Linux-fonter),
+  // og da har lerretet en annen størrelse
+  await page.locator('[data-cs-pages]').click()
+  await page.locator('[data-cs-page]').nth(2).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
+  await selectBliMed(page)
+  await expect(page.locator('[data-fontpop] .fp-trigger')).toContainText('Anton')
+  const c0 = await settled(page, CV)
+  // lukk kampanjen, last inn på nytt, åpne siden igjen. Oversikten vises først når lagringen er ferdig; lastes siden på
+  // nytt før det, tilbyr appen endringene tilbake i en dialog (nødlageret), som Playwright svarer nei på
   await page.locator('[data-cs-pages]').click()
   await page.locator('[data-cs-back]').click()
+  await expect(page.locator('[data-cs-campaign="Snittkampanje"]')).toBeVisible()
   await page.reload()
   await page.locator('[data-cs-campaign="Snittkampanje"] button').first().click()
   await page.locator('[data-cs-page]').nth(2).locator('[data-cs-edit]').click()
