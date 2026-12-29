@@ -2,6 +2,7 @@ import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
 import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
+import { mark, occupancy, placeImage, placeText, type Where } from './place'
 import { adaptFormat } from './adapt'
 import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, themeDeco, type Built, type Role } from './layouts'
 import type { EventKey, PageLayout, SlotBase } from './model'
@@ -10,15 +11,20 @@ import { schemeOf, themeBg2, themeById, type Theme } from './themes'
 /**
  * Innholdet flyttes mellom layouter (remapLayout) og temaer (applyTheme) uten at noe går tapt:
  * - tekster går til plasser med samme rolle (overskrift → overskrift, brødtekst → brødtekst i rekkefølge), ellers til
- *   en beslektet rolle; tekster uten plass beholdes nederst i det sikre området og meldes;
+ *   en beslektet rolle; tekster uten plass parkeres (`park:`), legges på ledig flate (place.ts) og meldes;
  * - bilder går til bildeplassene i rekkefølge (bildet, justeringene, zoom og motivpunkt beholdes); bilder uten plass
- *   beholdes som små bilder nederst og meldes;
+ *   parkeres, legges på ledig flate i samme form (samme utsnitt) og meldes;
+ * - parkert innhold kommer tilbake i et felt med sin rolle når en senere layout har et (F-09, Q-01);
  * - lag brukeren har lagt til selv (ikke fra layouten), beholdes og trekkes inn på flaten;
  * - egne endringer (font, farge, størrelse, plassering) sammenlignes med temaets verdier (`base`) og beholdes.
  * Lag-ID-ene til innholdet beholdes, så koblingene til arrangementsinformasjonen og maskene følger med.
  */
 
-export interface Unplaced { layerId: string; kind: 'text' | 'image' | 'decor' | 'user'; label: string; reason: 'extra' | 'shrunk' | 'clamped' | 'kept-decor' }
+export interface Unplaced {
+  layerId: string; kind: 'text' | 'image' | 'decor' | 'user'; label: string; reason: 'extra' | 'shrunk' | 'clamped' | 'kept-decor'
+  /** F-09, bare for `extra`: lagt på ledig flate, bak teksten (ingen ledig flate) eller nederst (tekst uten ledig flate). */
+  where?: Where
+}
 export interface Kept { layerId: string; label: string; what: 'farge' | 'font' | 'størrelse' | 'plassering' | 'dekor' }
 
 export interface RemapResult {
@@ -135,10 +141,13 @@ function clampIn(L: PdLayer, w: number, h: number): PdLayer | null {
 /**
  * Parkert innhold (Q-01, grensesnitt for F-09): lag fra layouten som ikke fikk plass i den nye layouten, beholder
  * plassnøkkelen som `park:<rolle>:<n>` (opprinnelig rolle og nummer) og sin `base`. remapInto setter dem inn igjen når
- * en senere layout har plass; applyTheme behandler dem som brukerlag (restyles og flyttes ikke). I dag parkeres bilder.
+ * en senere layout har plass; applyTheme behandler dem som brukerlag (restyles og flyttes ikke). Både tekst og bilder
+ * parkeres (F-09). En tekst parkeres med rollen den ble sortert etter (`park:body:100` for en omskrevet etikett).
  */
 export const isParked = (key: string | undefined): boolean => !!key && key.startsWith('park:')
 const unpark = (key: string): string => key.slice(5)
+/** Tekstroller som kan parkeres og settes inn igjen (nøklene i FALLBACK). */
+const PARK_TEXT = new Set<string>(['heading', 'quote', 'sub', 'body', 'meta'])
 
 /** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
 export interface RemapOpts { dims?: ((src: string) => Dims | null | undefined) | null }
@@ -155,7 +164,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const moved: string[] = []
   const replaced: RemapResult['replaced'] = []
   // gammelt innhold
-  const texts: { L: TextLayer; role: Role; n: number }[] = []
+  const texts: { L: TextLayer; role: Role; n: number; parked: boolean }[] = []
   const images: { L: ImageLayer; n: number; parked: boolean }[] = []
   const user: PdLayer[] = []
   const keptDecor: PdLayer[] = []
@@ -164,6 +173,12 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // Q-01: parkert bilde (`park:image:n`) er fortsatt sidens bilde og får plass igjen når layouten har en
     if (key && isParked(key) && L.type === 'image' && roleOf(unpark(key)) === 'image') {
       images.push({ L, n: keyNo(unpark(key)), parked: true })
+      continue
+    }
+    // F-09: parkert tekst får plass igjen etter sin rolle (aldri erstattet: det er innhold)
+    if (key && isParked(key) && L.type === 'text') {
+      const pr = roleOf(unpark(key)) as string
+      texts.push({ L, role: (PARK_TEXT.has(pr) ? pr : 'body') as Role, n: keyNo(unpark(key)), parked: true })
       continue
     }
     const role = isParked(key) ? null : roleOf(key)
@@ -178,11 +193,11 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       if (role === 'label') {
         // layoutens egen etikett (uendret) erstattes; en etikett brukeren har skrevet om, er innhold
         if (b?.text != null && b.text === L.text) replaced.push({ layerId: L.id, label: label(L) })
-        else texts.push({ L, role: 'body', n: 100 + keyNo(key) })
-      } else texts.push({ L, role, n: keyNo(key) })
+        else texts.push({ L, role: 'body', n: 100 + keyNo(key), parked: false })
+      } else texts.push({ L, role, n: keyNo(key), parked: false })
     } else if (L.type === 'text' && info.base[L.id]?.text != null && info.base[L.id]?.text !== L.text) {
       // layoutens egen tekst (f.eks. sitattegnet) som brukeren har skrevet om: innhold
-      texts.push({ L, role: 'body', n: 200 + keyNo(key) })
+      texts.push({ L, role: 'body', n: 200 + keyNo(key), parked: false })
     } else if (decorChanged(L, info.base[L.id])) {
       keptDecor.push(L)
       unplaced.push({ layerId: L.id, kind: 'decor', label: label(L), reason: 'kept-decor' })
@@ -195,8 +210,9 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const slots: Record<string, string> = { ...built.info.slots }
   const base: Record<string, SlotBase> = { ...built.info.base }
   const used = new Set<string>()
-  const order = [...texts].sort((a, b) => PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n)
-  const extraTexts: TextLayer[] = []
+  // samme rolle og nummer: det parkerte laget først (det hadde plassen før en annen tekst kom dit som reserve)
+  const order = [...texts].sort((a, b) => PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
+  const extraTexts: { L: TextLayer; role: Role; n: number }[] = []
   for (const t of order) {
     const roles = FALLBACK[t.role] ?? ['body']
     let slot: TextLayer | undefined
@@ -205,7 +221,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       if (slot) break
     }
     if (!slot) {
-      extraTexts.push(t.L)
+      extraTexts.push(t)
       continue
     }
     used.add(slot.id)
@@ -266,39 +282,71 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     if (c && keptDecor.indexOf(L0) < 0) unplaced.push({ layerId: L0.id, kind: 'user', label: label(L0), reason: 'clamped' })
     layers.push(c ?? L)
   }
-  // tekst og bilder uten plass: nederst i det sikre området (tekstene over bildene), synlig, og meldt
-  const tile = Math.min(w, h) * 0.22
-  let y = h - m - (extraImgs.length ? tile + m * 0.3 : 0)
-  for (const O of extraTexts) {
-    let T: TextLayer = { ...O, rot: 0 }
-    // lesbar på den nye bakgrunnen (teksten kan ha stått på et bilde før): samme farge som layoutens overskrift
+  // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
+  // flate legges bilder bak teksten og tekst nederst. Ingenting slettes, og alt meldes.
+  const grid = occupancy(built, m, layers)
+  const ks = Math.min(w / old.w, h / old.h)
+  const bottomTexts: TextLayer[] = []
+  for (const { L: O, role, n } of extraTexts) {
+    let T: TextLayer = { ...O, rot: 0, ...(ks !== 1 ? { size: Math.max(8, O.size * ks), ls: (O.ls ?? 0) * ks } : {}) }
+    // lesbar på den nye bakgrunnen (teksten kan ha stått på et bilde før): samme farge som layoutens overskrift.
+    // En farge brukeren har valgt selv, beholdes.
+    const ob = info.base[O.id]
+    const ownColor = !!ob && ob.color != null && O.color !== ob.color
     const bg = built.doc.bg
-    if (bg && /^#[0-9a-f]{6}$/i.test(bg) && /^#[0-9a-f]{6}$/i.test(T.color) && Math.abs(luma(T.color) - luma(bg)) < 70) T = { ...T, color: newText.map((N) => N.color).find((c) => /^#[0-9a-f]{6}$/i.test(c) && Math.abs(luma(c) - luma(bg)) >= 90) ?? (luma(bg) > 128 ? '#111111' : '#ffffff') }
-    const maxW = w - 2 * m
+    let recolor: string | null = null
+    if (!ownColor && bg && /^#[0-9a-f]{6}$/i.test(bg) && /^#[0-9a-f]{6}$/i.test(T.color) && Math.abs(luma(T.color) - luma(bg)) < 70) {
+      recolor = newText.map((N) => N.color).find((c) => /^#[0-9a-f]{6}$/i.test(c) && Math.abs(luma(c) - luma(bg)) >= 90) ?? (luma(bg) > 128 ? '#111111' : '#ffffff')
+      T = { ...T, color: recolor }
+    }
+    // opprinnelig størrelse: krympes bare til den sikre bredden (og høyden, så teksten ligger på lerretet)
     const tb0 = textBox(T)
-    if (tb0.w > maxW) T = { ...T, size: Math.max(8, Math.floor(T.size * (maxW / tb0.w) * 0.98)) }
-    const tb = textBox(T)
-    if (tb.h > (h - 2 * m) * 0.3) T = { ...T, size: Math.max(8, Math.floor(T.size * (((h - 2 * m) * 0.3) / tb.h))) }
-    const th = textBox(T).h
-    T = { ...T, x: w / 2, y: Math.max(m + th / 2, y - th / 2), align: 'center' }
-    y -= th + m * 0.3
-    layers.push(T)
-    unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra' })
+    const kf = Math.min(1, (w - 2 * m) / tb0.w, (h - 2 * m) / tb0.h)
+    if (kf < 1) T = { ...T, size: Math.max(8, Math.floor(T.size * kf * 0.98)), ls: (T.ls ?? 0) * kf }
+    T = { ...T, align: 'center' }
+    const spot = placeText(grid, T, m)
+    if (spot) {
+      T = { ...T, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 }
+      mark(grid, spot, m * 0.25)
+      layers.push(T)
+    } else bottomTexts.push(T)
+    slots[O.id] = `park:${role}:${n}`
+    // grunnlaget følger plasseringens skalering og farge, så det ikke tolkes som brukerens egen endring når teksten
+    // kommer tilbake i et felt
+    if (ob) base[O.id] = { ...ob, ...(ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob.color != null ? { color: recolor } : {}) }
+    unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra', where: spot ? 'free' : 'bottom' })
   }
-  extraImgs.forEach(({ L: O, n }, i) => {
-    const k = tile / Math.max(O.w, O.h)
-    const iw = O.w * k
-    const ih = O.h * k
-    // Q-01: bildet parkeres (`park:image:<n>`, n = opprinnelig nummer; base beholdes), så neste layout med bildeplass
-    // setter det tilbake i plassen med fokus og utsnitt. Flisen har samme form som feltet før, så utsnittet er det samme;
-    // motivpunktet lagres (carryCrop). Plasseringen nederst i liten skala er uendret (F-09, egen sak).
+  // bildene etter tekstene, i de største ledige flatene, med samme form som feltet før (samme utsnitt)
+  const behind: ImageLayer[] = []
+  for (const { L: O, n } of extraImgs) {
+    const { rect, where } = placeImage(grid, { x: O.x * (w / old.w), y: O.y * (h / old.h), w: O.w * ks, h: O.h * ks }, m)
+    const iw = rect.x1 - rect.x0
+    const ih = rect.y1 - rect.y0
+    // Q-01: parkert (`park:image:<n>`, base beholdes), så neste layout med bildeplass setter det tilbake med zoom og
+    // motivpunkt (carryCrop lagrer punktet)
     const crop = carryCrop(O, { w: iw, h: ih }, opt.dims)
-    layers.push({ ...O, rot: 0, ...crop, w: iw, h: ih, x: Math.max(m + iw / 2, w - m - iw / 2 - i * (tile + m * 0.3)), y: h - m - ih / 2 })
+    const I: ImageLayer = { ...O, rot: 0, ...crop, w: iw, h: ih, x: (rect.x0 + rect.x1) / 2, y: (rect.y0 + rect.y1) / 2 }
+    if (where === 'free') {
+      mark(grid, rect, m * 0.25)
+      layers.push(I)
+    } else behind.push(I)
     slots[O.id] = `park:image:${n}`
     const ob = info.base[O.id]
     if (ob) base[O.id] = ob
-    unplaced.push({ layerId: O.id, kind: 'image', label: label(O), reason: 'extra' })
-  })
+    unplaced.push({ layerId: O.id, kind: 'image', label: label(O), reason: 'extra', where })
+  }
+  // uten ledig flate: rett under layoutens første tekst (over bildeplasser og flater, under all tekst)
+  if (behind.length) {
+    const ti = layers.findIndex((L) => L.type === 'text')
+    layers.splice(ti < 0 ? layers.length : ti, 0, ...behind)
+  }
+  // tekst uten ledig flate: nederst i det sikre området som før, øverst i lagrekkefølgen
+  let y = h - m
+  for (const T0 of bottomTexts) {
+    const th = textBox(T0).h
+    layers.push({ ...T0, x: w / 2, y: Math.max(m + th / 2, y - th / 2) })
+    y -= th + m * 0.3
+  }
   const empty = newText.filter((N) => !used.has(N.id)).length + newImg.length - ii
   const newBinds: Record<string, EventKey> = {}
   for (const [id, k] of Object.entries(built.binds)) if (!take.has(id)) newBinds[id] = k

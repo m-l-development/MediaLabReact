@@ -237,9 +237,11 @@ describe('Q-01: parkert bilde (park:image:n) – grensesnittet mot F-09', () => 
     const { r, id } = parked()
     const slots = { ...r.info.slots }
     delete slots[id]
-    const r2 = remapLayout({ stored: { doc: r.doc }, layout: { ...r.info, slots } }, T, 'delt', SQ)
+    // connecthub la bildet som en flis på 22 % (238 × 238) nederst til høyre, uten plassnøkkel
+    const doc = { ...r.doc, layers: r.doc.layers.map((L) => (L.id === id ? { ...L, w: 238, h: 238, x: 886, y: 886 } : L)) }
+    const r2 = remapLayout({ stored: { doc }, layout: { ...r.info, slots } }, T, 'delt', SQ)
     const L = r2.doc.layers.find((q) => q.id === id) as ImageLayer
     expect(r2.info.slots[id]).toBeUndefined()
-    expect(L.w).toBeLessThan(500)
+    expect([L.w, L.h, L.x, L.y]).toEqual([238, 238, 886, 886])
   })
 })
