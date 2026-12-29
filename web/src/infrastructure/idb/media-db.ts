@@ -252,5 +252,26 @@ export function createKeyValue(db: IDBDatabase, name: typeof STORES.legacyImport
     set: async (key: string, value: unknown) => {
       await request(store('readwrite').put(value, key))
     },
+    /** Leser og skriver i én transaksjon: ingen annen fane kan lagre imellom. Kaster `fn`, skrives ingenting. */
+    update: <T>(key: string, fn: (current: T | undefined) => T): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(name, 'readwrite')
+        const s = tx.objectStore(name)
+        let out: T
+        let failed: unknown = null
+        const get = s.get(key) as IDBRequest<T | undefined>
+        get.onsuccess = () => {
+          try {
+            out = fn(get.result)
+            s.put(out, key)
+          } catch (e) {
+            failed = e
+            tx.abort()
+          }
+        }
+        tx.oncomplete = () => resolve(out)
+        tx.onabort = () => reject(failed ?? tx.error ?? new Error('idb'))
+        tx.onerror = () => reject(tx.error ?? new Error('idb'))
+      }),
   }
 }

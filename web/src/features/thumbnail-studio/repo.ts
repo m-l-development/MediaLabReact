@@ -3,7 +3,7 @@ import { revOf, type ProjectEnvelope } from '../../domain/project'
 import type { Validation } from '../../domain/validation'
 import { isProjectConflict, type ProjectSchema, type ProjectService } from '../../services/projects/project-service'
 import { createProjectChannel, type ProjectChannel } from '../../services/projects/project-channel'
-import { mergeList, same, type Item } from '../../shared/lib/merge3'
+import { merge3, mergeList, same, type Item } from '../../shared/lib/merge3'
 import { mergeThumb } from './merge'
 import { collectAssetRefs } from '../../services/projects/asset-refs'
 import { cleanOrigin, type Origin } from '../../services/shared-versions'
@@ -61,6 +61,23 @@ const hasReport = (r: ThumbReport) => !!(r.merged.length || r.conflicts.length |
 /** Varsel om at maler er lagret eller slettet i en annen fane, eller at fanen har fått fokus igjen. */
 export type ThumbRemote = { type: 'saved' | 'removed'; id: string } | { type: 'focus' }
 
+/** Kategorilister: element for element, og felt for felt når samme kategori er endret begge steder (samme felt: mitt). */
+function mergeCats(base: Item[], mine: Item[], theirs: Item[]): { list: Item[]; conflicts: string[] } {
+  const r = mergeList(base, mine, theirs)
+  if (!r.conflict) return { list: r.list, conflicts: [] }
+  const by = (l: Item[]) => new Map(l.map((c) => [c.id, c]))
+  const B = by(base), M = by(mine), T = by(theirs)
+  const conflicts: string[] = []
+  const list = r.list.map((c) => {
+    const m = M.get(c.id), t = T.get(c.id)
+    if (!m || !t) return c
+    const x = merge3(B.get(c.id) ?? null, t, m)
+    if (x.conflicts.length) conflicts.push(String(m.name ?? ''))
+    return x.data as Item
+  })
+  return { list, conflicts }
+}
+
 const toTpl = (env: ProjectEnvelope<TplDoc>): Template => ({ id: env.id, catId: env.doc.catId, name: env.name, doc: env.doc.doc, thumb: env.doc.thumb, updated: env.updatedAt, ...(env.doc.from ? { from: env.doc.from } : {}) })
 
 /**
@@ -72,7 +89,7 @@ const toTpl = (env: ProjectEnvelope<TplDoc>): Template => ({ id: env.id, catId: 
 export class ThumbRepo {
   private envs = new Map<string, ProjectEnvelope<TplDoc>>()
   private projects: ProjectService
-  private settings: { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void> }
+  private settings: { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void>; update<T>(key: string, fn: (current: T | undefined) => T): Promise<T> }
   private report = emptyReport()
   /**
    * Kategoriene slik kalleren sist leste eller sendte dem (grunnlaget for sammenslåing). Hver lagring får grunnlaget i
@@ -101,37 +118,40 @@ export class ThumbRepo {
     return this.inCatsQueue(async () => {
       const raw = await this.settings.get<unknown[]>(CATS_KEY)
       // en lagring som ble bedt om i mellomtiden, bygger på det gamle grunnlaget og skal beholde det
-      if (this.catsBase === at) this.catsBase = { v: Array.isArray(raw) ? structuredClone(raw) : null }
+      // (er ingenting lagret, gjelder fortsatt standardkategoriene fra assumeCats)
+      if (this.catsBase === at && Array.isArray(raw)) this.catsBase = { v: structuredClone(raw) }
       if (!Array.isArray(raw) || !raw.length) return null
       return raw.map((c) => cleanCategory(c, keepLocal)).filter((c): c is Category => !!c)
     })
   }
 
+  /** Ingenting er lagret ennå, og kalleren viser disse (standardkategoriene): de er grunnlaget for første lagring. */
+  assumeCats(cats: readonly Category[]): void {
+    if (!this.catsBase.v) this.catsBase = { v: structuredClone([...cats]) }
+  }
+
   /**
    * Lagrer kategoriene. Har en annen fane lagret kategoriene siden de ble lest, slås listene sammen kategori for
-   * kategori (en kategori endret bare der, beholdes; samme kategori endret begge steder: mine, med melding i rapporten).
+   * kategori og felt for felt (bare samme felt endret begge steder gir konflikt: mitt felt, med melding i rapporten).
    */
   saveCats(cats: readonly Category[]): Promise<void> {
     const baseRef = this.catsBase
     const sent: { v: unknown[] | null } = { v: structuredClone([...cats]) }
     this.catsBase = sent
     return this.inCatsQueue(async () => {
+      let names: string[] = []
       try {
-        let out: unknown[] = [...cats]
-        const base = baseRef.v
-        const now = await this.settings.get<unknown[]>(CATS_KEY).catch(() => undefined)
-        if (base && Array.isArray(now) && !same(now, base)) {
-          const r = mergeList(base as Item[], cats as unknown as Item[], now as Item[])
-          if (r.conflict) {
-            // samme kategori endret begge steder: min versjon av de kategoriene
-            const mine = new Map((cats as unknown as Item[]).map((c) => [c.id, c]))
-            out = r.list.map((c) => mine.get(c.id) ?? c)
-            this.report.cats.push(...(cats as Category[]).filter((c) => { const t = (now as Item[]).find((x) => x.id === c.id); const b = (base as Item[]).find((x) => x.id === c.id); return t && b && !same(t, b) && !same(c, t) }).map((c) => c.name))
-          } else out = r.list
-          if (!same(out, cats)) this.report.cats.push('')
-        }
-        await this.settings.set(CATS_KEY, out)
-        this.catsMerged = this.report.cats.length ? { of: sent, out: structuredClone(out) } : null
+        // lesing, sammenslåing og skriving i én transaksjon: to faner kan lagre i samme øyeblikk
+        const out = await this.settings.update<unknown[]>(CATS_KEY, (now) => {
+          const base = baseRef.v
+          if (!Array.isArray(now) || (base && same(now, base))) return [...cats]
+          const r = mergeCats((base ?? []) as Item[], cats as unknown as Item[], now as Item[])
+          names = r.conflicts
+          return r.list
+        })
+        const merged = names.length > 0 || !same(out, cats)
+        if (merged) this.report.cats.push(...(names.length ? names : ['']))
+        this.catsMerged = merged ? { of: sent, out: structuredClone(out) } : null
       } catch (e) {
         // ikke lagret: neste lagring bygger fortsatt på det som faktisk ligger lagret
         sent.v = baseRef.v

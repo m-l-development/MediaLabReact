@@ -180,6 +180,8 @@ export interface Deps {
     /** S-P-03: hva siste lagring møtte fra andre faner (valgfritt; null = vanlig lagring). */
     takeReport?(): ThumbReport | null
     catsAfterMerge?(): Promise<Category[] | null>
+    /** Standardkategoriene som vises når ingenting er lagret (grunnlaget for sammenslåing ved første lagring). */
+    assumeCats?(cats: readonly Category[]): void
     resolveConflicts?(c: ThumbReport['conflicts'], choice: 'both' | 'mine' | 'theirs'): Promise<Map<string, string>>
     watch?(fn: (m: ThumbRemote) => void): () => void
     changedElsewhere?(): Promise<boolean>
@@ -475,7 +477,11 @@ export class ThumbController {
       }
     }
     if (!this.alive) return
-    this.set({ ready: true, cats: cats ?? clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base))), tpls })
+    if (!cats) {
+      cats = clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base)))
+      this.d.repo.assumeCats?.(cats)
+    }
+    this.set({ ready: true, cats, tpls })
     this.set({ kept: this.loadKept() })
     void this.loadInbox()
     this.restore(loc)

@@ -187,4 +187,37 @@ describe('Kategorier: lagring og lesing samtidig (S-P-03 + kategorivarsel mellom
     await b.saveCats([cat('c1', '1'), cat('c2', '2')])
     expect(names(await a.loadCats())).toEqual(['1', '2', 'Fra A'])
   })
+
+  it('QL-14: første lagring i begge faner samtidig (ingenting lagret fra før): begge endringene er med', async () => {
+    const { a, b } = await twoTabs()
+    const std = [cat('c1', 'En'), cat('c2', 'To')]
+    for (const r of [a, b]) {
+      expect(await r.loadCats()).toBeNull()
+      r.assumeCats(std)
+    }
+    await Promise.all([a.saveCats([cat('c1', 'A'), cat('c2', 'To')]), b.saveCats([cat('c1', 'En'), cat('c2', 'B')])])
+    expect(names(await a.loadCats())).toEqual(['A', 'B'])
+  })
+
+  it('QL-14: samtidig lagring, også ulike felt i samme kategori: begge er med, uten konfliktmelding', async () => {
+    const { a, b } = await start()
+    await a.loadCats()
+    await Promise.all([a.saveCats([cat('c1', 'A'), cat('c2', 'To')]), b.saveCats([{ ...cat('c1', 'En'), desc: 'B' }, cat('c2', 'To')])])
+    const now = await a.loadCats()
+    expect([now?.[0]?.name, now?.[0]?.desc]).toEqual(['A', 'B'])
+    expect([...(a.takeReport()?.cats ?? []), ...(b.takeReport()?.cats ?? [])].filter(Boolean)).toEqual([])
+  })
+
+  it('QL-15: lagring feiler, den andre fanen lagrer, ny lagring her: alt er med', async () => {
+    const { a, b } = await start()
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = () => { throw new DOMException('Simulert', 'QuotaExceededError') }
+    await expect(a.saveCats([cat('c1', 'A feilet'), cat('c2', 'To')])).rejects.toThrow()
+    IDBObjectStore.prototype.put = put
+    await b.saveCats([cat('c1', 'En'), cat('c2', 'B')])
+    await a.saveCats([{ ...cat('c1', 'A feilet'), desc: 'igjen' }, cat('c2', 'To')])
+    const now = await b.loadCats()
+    expect(names(now)).toEqual(['A feilet', 'B'])
+    expect(now?.[0]?.desc).toBe('igjen')
+  })
 })
