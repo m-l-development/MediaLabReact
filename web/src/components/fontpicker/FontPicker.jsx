@@ -148,6 +148,10 @@ export default function FontPicker({
   const triggerRef = useRef(null);
   const popRef = useRef(null);
   const searchRef = useRef(null);
+  // fit (TX-01): popupen kan åpnes under en musepeker/finger som står stille (smale skjermer: øverst, over feltet). Da
+  // skal ikke fonten som havner under pekeren forhåndsvises på lerretet – først når pekeren faktisk flyttes.
+  const openPt = useRef(null);
+  const moved = useRef(true);
 
   if (current) ensureFontCss(current, base);
 
@@ -281,7 +285,11 @@ export default function FontPicker({
         className="fp-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(e) => {
+          if (open) { close(); return; }
+          if (fit) { openPt.current = { x: e.clientX, y: e.clientY }; moved.current = false; }
+          setOpen(true);
+        }}
       >
         <span style={{ fontFamily: current?.familie, fontStretch: current?.bredde ? current.bredde + "%" : undefined }}>{current?.navn || "Velg font"}</span>
         <span className="fp-chev" aria-hidden="true">⌃⌄</span>
@@ -294,6 +302,10 @@ export default function FontPicker({
           style={fit ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight } : { left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
           onKeyDown={onKey}
           onMouseLeave={() => onPreview?.(null)}
+          onPointerMove={fit ? (e) => {
+            const p = openPt.current;
+            if (!moved.current && (!p || e.pointerType !== "mouse" || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 2)) moved.current = true;
+          } : undefined}
           role="dialog"
           aria-label="Velg font"
         >
@@ -355,7 +367,7 @@ export default function FontPicker({
                   sample={sample}
                   base={base}
                   onPick={pick}
-                  onHover={(font) => { setActive(i); onPreview?.(font); }}
+                  onHover={(font) => { setActive(i); if (!fit || moved.current) onPreview?.(font); }}
                   onFav={toggleFav}
                 />
               </div>
