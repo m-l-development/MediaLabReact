@@ -121,6 +121,12 @@ const FALLBACK: Record<string, Role[]> = {
 const PRIORITY: Role[] = ['heading', 'quote', 'sub', 'body', 'meta']
 const keyNo = (k: string): number => Number(k.split(':')[1]) || 0
 
+/** Er teksten layoutens egen eksempeltekst, uten endringer i tekst, skrift, farge, størrelse eller plassering? */
+function untouched(L: TextLayer, b: SlotBase | undefined): boolean {
+  return b?.text != null && b.text === L.text && L.font === b.font && L.weight === b.weight && L.color === b.color
+    && Math.abs(L.size - b.size) <= 0.5 && !decorChanged(L, b)
+}
+
 /** Er pynten endret av brukeren (farge eller plassering)? */
 function decorChanged(L: PdLayer, b: SlotBase | undefined): boolean {
   if (!b) return false
@@ -164,7 +170,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const moved: string[] = []
   const replaced: RemapResult['replaced'] = []
   // gammelt innhold
-  const texts: { L: TextLayer; role: Role; n: number; parked: boolean }[] = []
+  const texts: { L: TextLayer; role: Role; n: number; parked: boolean; sample?: boolean }[] = []
   const images: { L: ImageLayer; n: number; parked: boolean }[] = []
   const user: PdLayer[] = []
   const keptDecor: PdLayer[] = []
@@ -194,7 +200,11 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
         // layoutens egen etikett (uendret) erstattes; en etikett brukeren har skrevet om, er innhold
         if (b?.text != null && b.text === L.text) replaced.push({ layerId: L.id, label: label(L) })
         else texts.push({ L, role: 'body', n: 100 + keyNo(key), parked: false })
-      } else texts.push({ L, role, n: keyNo(key), parked: false })
+      } else {
+        // F-09: en tekst som står i et felt med en annen rolle (en overskrift i et sitatfelt), går hjem til sin egen
+        const home = b?.home && PARK_TEXT.has(roleOf(b.home) as string) ? b.home : key
+        texts.push({ L, role: roleOf(home) as Role, n: keyNo(home), parked: false, sample: untouched(L, b) })
+      }
     } else if (L.type === 'text' && info.base[L.id]?.text != null && info.base[L.id]?.text !== L.text) {
       // layoutens egen tekst (f.eks. sitattegnet) som brukeren har skrevet om: innhold
       texts.push({ L, role: 'body', n: 200 + keyNo(key), parked: false })
@@ -211,7 +221,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const base: Record<string, SlotBase> = { ...built.info.base }
   const used = new Set<string>()
   // samme rolle og nummer: det parkerte laget først (det hadde plassen før en annen tekst kom dit som reserve)
-  const order = [...texts].sort((a, b) => PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
+  // layoutens urørte eksempeltekster sist, så de aldri tar plassen til brukerens innhold
+  const order = [...texts].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
   const extraTexts: { L: TextLayer; role: Role; n: number }[] = []
   for (const t of order) {
     const roles = FALLBACK[t.role] ?? ['body']
@@ -221,7 +232,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       if (slot) break
     }
     if (!slot) {
-      extraTexts.push(t)
+      if (t.sample) replaced.push({ layerId: t.L.id, label: label(t.L) })
+      else extraTexts.push(t)
       continue
     }
     used.add(slot.id)
@@ -247,8 +259,10 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     moved.push(O.id)
     delete slots[slot.id]
     delete base[slot.id]
-    slots[O.id] = built.info.slots[slot.id] as string
-    base[O.id] = baseOf(themed)
+    const slotKey = built.info.slots[slot.id] as string
+    const homeKey = `${t.role}:${t.n}`
+    slots[O.id] = slotKey
+    base[O.id] = { ...baseOf(themed, t.sample), ...(homeKey !== slotKey ? { home: homeKey } : {}) }
   }
   const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || Number(a.parked) - Number(b.parked) || a.n - b.n)
   const extraImgs: { L: ImageLayer; n: number }[] = []
@@ -432,7 +446,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
       if (posOver) kept.push({ layerId: O.id, label: label(O), what: 'plassering' })
       out.push(T)
       const nb = baseOf(T, role === 'label' || role === 'glyph')
-      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}) }
+      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}), ...(b?.home != null ? { home: b.home } : {}) }
       continue
     }
     // flatene (paneler) får det nye temaets flatefarge, hvis brukeren ikke har farget dem selv

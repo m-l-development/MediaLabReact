@@ -21,6 +21,7 @@ interface Opt { /** data-cs-opt (ellers utledet av valget) */ id?: string; key: 
 /** Oppsummering av det som må sees på etter et layoutbytte. */
 export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
   const why: Record<string, Phrase> = { extra: 'fikk ikke egen plass – lagt nederst', shrunk: 'ble mye mindre for å få plass', clamped: 'flyttet inn på flaten', 'kept-decor': 'endret pynt – beholdt' }
+  const where: Record<string, Phrase> = { free: 'fikk ikke eget felt – lagt på ledig plass', behind: 'fikk ikke eget felt – lagt bak teksten', bottom: 'fikk ikke egen plass – lagt nederst' }
   return (
     <div className={s.report} data-cs-report="">
       {r.unplaced.length === 0
@@ -28,7 +29,7 @@ export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
         : <>
           <p className={s.warnText}>{tx('{n} elementer bør justeres for hånd:', { n: r.unplaced.length })}</p>
           <ul data-cs-unplaced="">
-            {r.unplaced.map((u) => <li key={u.layerId}><b>{u.kind === 'image' ? tx('Bilde') : u.label}</b> – {tx(why[u.reason] as Phrase)}</li>)}
+            {r.unplaced.map((u) => <li key={u.layerId}><b>{u.kind === 'image' ? tx('Bilde') : u.label}</b> – {tx((u.where ? where[u.where] : why[u.reason]) as Phrase)}</li>)}
           </ul>
         </>}
       {r.empty > 0 && <p className={s.note}>{tx('{n} nye felt står med plassholder.', { n: r.empty })}</p>}

@@ -22,7 +22,7 @@ export interface EventInfo { title: string; date: string; time: string; place: s
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
 /** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
-export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter) */ text?: string }
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string }
 
 /**
  * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
@@ -422,6 +422,7 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (bx != null) b.x = bx
       if (by != null) b.y = by
       if (typeof v.text === 'string') b.text = v.text.slice(0, 400)
+      if (typeof v.home === 'string' && /^(heading|quote|sub|body|meta):\d{1,4}$/.test(v.home)) b.home = v.home
       base[k.slice(0, 40)] = b
     }
   }

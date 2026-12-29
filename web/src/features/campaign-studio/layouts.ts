@@ -536,7 +536,8 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   const base: Record<string, SlotBase> = {}
   for (const L of out.layers) {
     const k = slots[L.id]
-    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
+    // layoutens egne tekster (etiketter, tegn og eksempeltekster) huskes, så de ikke forveksles med brukerens innhold
+    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:') || content?.texts?.[k] == null)
   }
   return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
 }

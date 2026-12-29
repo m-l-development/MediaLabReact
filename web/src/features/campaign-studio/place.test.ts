@@ -58,7 +58,7 @@ describe('place.ts: rutenett og ledig flate', () => {
   })
 
   it('fitRect velger den minste flaten teksten får plass i; freeRect den største med riktig form', () => {
-    const top: PdLayer = textLayer({ id: 't', text: 'X', x: 540, y: 540, size: 10 })
+    const top: PdLayer = textLayer({ id: 't', text: 'X', x: 540, y: 760, size: 10 })
     const g = occupancy({ doc: { ...doc, layers: [] }, boxes: { t: { x0: 0, y0: 300, x1: 1080, y1: 400, align: 'center', valign: 0.5, size0: 10 } } }, 0, [top])
     const small = fitRect(g, 400, 100)!
     expect(small.y1).toBeLessThanOrEqual(300 + 1e-6)
@@ -234,5 +234,31 @@ describe('F-09: revisjonens c10 (forside med bilde → sitat → forside med bil
       const L = r.doc.layers.find((x) => x.id === u.layerId)!
       expect(overlap(rectOf(L), rectOf(O))).toBeLessThanOrEqual(0.05)
     }
+  })
+})
+
+describe('F-09: eksempeltekster og opprinnelig rolle', () => {
+  it('layoutens urørte eksempeltekst tar aldri plassen til brukerens tekst; en endret eksempeltekst beholdes', () => {
+    const f = fmt('sq')
+    const A = full('bilde-over', f)
+    const r = remapLayout(A, T, 'dato', f)
+    const sample = r.doc.layers.find((L): L is TextLayer => L.type === 'text' && r.info.slots[L.id] === 'meta:0')!
+    const back = remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, 'bilde-over', f)
+    expect(back.doc.layers.some((L) => L.id === sample.id)).toBe(false)
+    for (const change of [{ text: 'kl. 18:30' }, { color: '#ff00aa' }]) {
+      const doc = { ...r.doc, layers: r.doc.layers.map((L) => (L.id === sample.id ? ({ ...L, ...change } as PdLayer) : L)) }
+      const b2 = remapLayout({ stored: { doc }, layout: r.info }, T, 'bilde-over', f)
+      expect(b2.doc.layers.some((L) => L.id === sample.id)).toBe(true)
+    }
+  })
+
+  it('sider lagret før endringen (uten huskede eksempeltekster) mister ingen tekst', () => {
+    const f = fmt('sq')
+    const r = remapLayout(full('bilde-over', f), T, 'dato', f)
+    const base = Object.fromEntries(Object.entries(r.info.base).map(([k, { text: _t, home: _h, ...b }]) => [k, b]))
+    const old = { ...r.info, base }
+    const before = content(r.doc, old)
+    const back = remapLayout({ stored: { doc: r.doc }, layout: old }, T, 'bilde-over', f)
+    for (const L of before) expect(back.doc.layers.some((x) => x.id === L.id)).toBe(true)
   })
 })
