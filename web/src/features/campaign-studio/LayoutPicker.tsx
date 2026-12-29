@@ -7,7 +7,7 @@ import { choiceFor, choiceKey, fmtByKey, groupFor, ownFits, pickKey, pickOfGroup
 import type { CampaignController } from './controller'
 import { builtinTheme } from './derive-theme'
 import { capacity, FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
-import { formatOf, groupOf, themeIn, themeOfPage, type Group, type Page } from './model'
+import { eventContent, formatOf, groupOf, themeIn, themeOfPage, type Group, type Page } from './model'
 import { FN_LABEL, hasFn, layoutName } from './NewPages'
 import { remapInto, remapLayout, templateBuilt, type RemapResult } from './remap'
 import { TemplateGallery } from './TemplateGallery'
@@ -21,6 +21,7 @@ interface Opt { /** data-cs-opt (ellers utledet av valget) */ id?: string; key: 
 /** Oppsummering av det som må sees på etter et layoutbytte. */
 export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
   const why: Record<string, Phrase> = { extra: 'fikk ikke egen plass – lagt nederst', shrunk: 'ble mye mindre for å få plass', clamped: 'flyttet inn på flaten', 'kept-decor': 'endret pynt – beholdt' }
+  const where: Record<string, Phrase> = { free: 'fikk ikke eget felt – lagt på ledig plass', behind: 'fikk ikke eget felt – lagt bak teksten', bottom: 'fikk ikke egen plass – lagt nederst' }
   return (
     <div className={s.report} data-cs-report="">
       {r.unplaced.length === 0
@@ -28,7 +29,7 @@ export function RemapReport({ r, tx }: { r: RemapResult; tx: Tx }) {
         : <>
           <p className={s.warnText}>{tx('{n} elementer bør justeres for hånd:', { n: r.unplaced.length })}</p>
           <ul data-cs-unplaced="">
-            {r.unplaced.map((u) => <li key={u.layerId}><b>{u.kind === 'image' ? tx('Bilde') : u.label}</b> – {tx(why[u.reason] as Phrase)}</li>)}
+            {r.unplaced.map((u) => <li key={u.layerId}><b>{u.kind === 'image' ? tx('Bilde') : u.label}</b> – {tx((u.where ? where[u.where] : why[u.reason]) as Phrase)}</li>)}
           </ul>
         </>}
       {r.empty > 0 && <p className={s.note}>{tx('{n} nye felt står med plassholder.', { n: r.empty })}</p>}
@@ -105,18 +106,19 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
         return { key, choice, name, theme, desc, fit, warn: false, doc: p.stored.doc, page: p, group: g }
       }
       const pg = page as Page
+      const content = eventContent(pg, cur.event)
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims })
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, content })
       else if (choice.kind === 'template') {
-        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims })
+        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims, content })
         r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }
       } else if (choice.kind === 'copy') {
         const o = cur.pages.find((x) => x.id === choice.pageId)
         if (!o) return null
         const ol = o.layout
         r = ol?.layoutId && layoutById(ol.layoutId) && ol.source !== 'template'
-          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims })
-          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims })
+          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims, content })
+          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims, content })
       }
       if (!r) return null
       // en annen mal enn kampanjens: identiteten lagres på siden

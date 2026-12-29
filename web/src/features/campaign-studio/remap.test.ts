@@ -44,7 +44,7 @@ describe('Campaign Studio: layoutbytte bevarer innholdet', () => {
         // eget lag er urørt (samme ID og tekst)
         expect((byId(r.doc, 'mine') as TextLayer).text).toBe('Eget lag')
         // ekstra tekster meldes
-        const placedTexts = Object.entries(r.info.slots).filter(([, k]) => /^(heading|sub|body|meta|quote):/.test(k)).length
+        const placedTexts = Object.entries(r.info.slots).filter(([, k]) => /^(heading|sub|body|meta|quote|label):/.test(k)).length
         const extra = r.unplaced.filter((u) => u.reason === 'extra' && u.kind === 'text').length
         expect(placedTexts + extra + 1, `${from.id} → ${to.id}`).toBeGreaterThanOrEqual(before.length)
         // alt innhold ligger på flaten

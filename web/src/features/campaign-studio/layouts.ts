@@ -449,8 +449,23 @@ function themeBackground(d: PdDoc, t: Theme | null): void {
 const textRoles = new Set<Role>(TEXT_ROLES)
 
 /** Verdiene temaet satte på et lag (grunnlag for å se hva brukeren har endret selv). */
+/** Kort avtrykk (FNV-1a) av en verdi, for sammenligning. */
+function print(v: unknown): string {
+  let h = 0x811c9dc5
+  for (const c of JSON.stringify(v)) h = Math.imul(h ^ (c.codePointAt(0) as number), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+/** Formateringen av en eksempeltekst utenom det grunnlaget ellers husker: er den endret, er teksten brukerens. */
+export const textFmt = (L: TextLayer): string => JSON.stringify([
+  !!L.italic, !!L.upper, L.align, Math.round((L.rot || 0) * 10), Math.round((L.op ?? 1) * 100), !!L.locked, !!L.hidden, L.hl ? 1 : 0, L.shadow || 0, Math.round(((L.ls || 0) / (L.size || 1)) * 100), Math.round((L.lh || 0) * 100), Math.round(((L.strokeW || 0) / (L.size || 1)) * 100), L.blend ?? '',
+  L.strokeW ? L.strokeC : '', L.stretch ?? 100, L.arc || 0, !!L.bar, !!L.justify, L.grunge || 0, L.blur || 0,
+  // stilen fra fontpopupen, maling, bilde i bokstavene og skygger kan være store: bare et kort avtrykk lagres
+  print([L.textStyle ?? null, L.paint?.length ? L.paint : null, L.fillSrc ?? null, L.shadows?.length ? L.shadows : null]),
+])
+
 export function baseOf(L: PdLayer, text?: boolean): SlotBase {
-  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text } : {}) }
+  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text, fmt: textFmt(L) } : {}) }
   if (L.type === 'shape') return { font: null, color: L.fill, size: L.w, weight: 0, x: L.x, y: L.y }
   if (L.type === 'glow') return { font: null, color: L.color, size: L.w, weight: 0, x: L.x, y: L.y }
   return { font: null, color: null, size: 'w' in L ? L.w : 0, weight: 0, x: L.x, y: L.y }
@@ -536,7 +551,8 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   const base: Record<string, SlotBase> = {}
   for (const L of out.layers) {
     const k = slots[L.id]
-    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
+    // layoutens egne tekster (etiketter, tegn og eksempeltekster) huskes, så de ikke forveksles med brukerens innhold
+    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:') || content?.texts?.[k] == null)
   }
   return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
 }
