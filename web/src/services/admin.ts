@@ -48,6 +48,12 @@ export interface CleanupFile { id: string; file_name: string; file_size: number;
 export interface StorageUsage { quota_bytes: number; used_bytes: number; system_free_bytes?: number | null }
 /** Brukergrense per menighet (docs/plan-brukergrense.md): aktive medlemmer + ventende invitasjoner. */
 export interface MemberUsage { count: number; limit: number; pending: number }
+/** Tillatelse per menighet (church_permissions). «Designer» = brand_profile_edit: kan bare opprette og endre merkevareprofilen. */
+export const DESIGNER = 'brand_profile_edit'
+export interface ChurchPermission { church_id: string; user_id: string; permission: string; granted_at: string; granted_by_name: string | null }
+/** Har brukeren Designer-tillatelsen i menigheten (fra church_permissions_list)? */
+export const isDesigner = (perms: readonly ChurchPermission[], churchId: string, userId: string) =>
+  perms.some((p) => p.church_id === churchId && p.user_id === userId && p.permission === DESIGNER)
 export interface InviteResult { invitation: { email: string }; email_sent: boolean }
 export interface RemoveResult { admin_role_revoked?: boolean; active_memberships_left?: number }
 
@@ -94,6 +100,11 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
     setUserStatus: async (userId: string, status: string) => data().rpc('set_user_status', { p_user: userId, p_status: status }),
     assignRole: async (userId: string, role: string, churchId: string | null, reason?: string) => data().rpc('assign_role', { p_user: userId, p_role: role, p_church: churchId || null, p_reason: reason || null }),
     revokeRole: async (roleId: string, reason?: string) => data().rpc('revoke_role', { p_role_id: roleId, p_reason: reason || null }),
+    /** Tillatelser du kan se: alle i menigheter der du er Admin (alle for stab), ellers bare dine egne. null = alle menigheter. */
+    churchPermissions: async (churchId: string | null = null) => (await data().rpc<ChurchPermission[] | null>('church_permissions_list', { p_church: churchId })) ?? [],
+    /** Gi eller fjerne en tillatelse (bare Admin i menigheten; databasen avgjør og loggfører). */
+    setChurchPermission: async (churchId: string, userId: string, on: boolean, permission: string = DESIGNER) =>
+      data().rpc<{ changed: boolean }>('church_permission_set', { p_church: churchId, p_user: userId, p_permission: permission, p_on: on }),
 
     invitations: async (churchId: string | null) =>
       data().select<Invitation>('invitations', { columns: 'id, email, church_id, role, status, expires_at, created_at, accepted_at', ...(churchId ? { eq: { church_id: churchId } } : {}), order: 'created_at', desc: true, limit: 200 }),

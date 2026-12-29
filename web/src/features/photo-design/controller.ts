@@ -5,9 +5,12 @@ import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
+import { replaceCrop } from '../../shared/image/focus'
+import { opaqueBox } from '../../shared/image/trim'
+import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
-  ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, SHAPES, shapeLayer, targetSlot, textLayer, uid,
+  ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
 } from './engine/model'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
@@ -23,11 +26,23 @@ import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
 import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
+import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
-import type { PdEntry, PdRepo, PdStored } from './repo'
+import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
+import { mergePd } from './merge'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+
+/** Signaturen nødlageret sammenligner med: dokumentet uten tidsstempel og visningsside. */
+const pdSig = (d: PdDoc): string => sigOf({ ...d, updated: undefined, side: undefined })
+import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import type { PanoRecipe } from './engine/model'
 import { freeCanvas } from '../../shared/lib/free-canvas'
-import type { Phrase, Vars } from './texts'
+import { encode, encodeResult, extOf, type ExportType } from '../../shared/export/encode'
+import { exportQueue } from '../../shared/export/queue'
+import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import { tr, type Phrase, type Vars } from './texts'
+import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
+import { pdLossy } from './engine/text-convert'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -45,13 +60,15 @@ export interface BatchJob { kind: 'import' | 'export'; done: number; total: numb
  * En mal delt med menigheten (TB-A43E52). Bilder og masker ligger i menighetens filer («ch:»-referanser), så listen i
  * felles oppsett (church_settings «photodesign:tpls») bare har referanser og en liten miniatyr.
  */
-export interface SharedPd { id: string; name: string; cat: string; w: number; h: number; thumb: string; doc: PdDoc; masks: Record<string, string>; by: string; updated: number }
+export interface SharedPd { id: string; name: string; cat: string; w: number; h: number; thumb: string; doc: PdDoc; masks: Record<string, string>; by: string; updated: number; /** Versjon (mangler = 1) og malen den ble delt fra (L6). */ ver?: number; src?: string }
 
 export interface PState {
   /** Menighetens delte maler (null = ikke hentet / ikke tilgjengelig). */
   sharedTpls: SharedPd[] | null
   /** Prosjektet er åpnet fra en delt mal: «Oppdater delt mal» lagrer endringene tilbake for menigheten. */
   sharedFrom: { id: string; name: string } | null
+  /** «Behold»: kopier der en nyere versjon av den delte malen er skjult (kopi-id → versjon). */
+  keptVer: Kept
   /** Høyreklikkmenyen (lerretet eller lagpanelet): posisjon og laget den gjelder (null = tom flate). */
   ctx: { x: number; y: number; id: string | null } | null
   ready: boolean
@@ -69,12 +86,14 @@ export interface PState {
   brush: { size: number; mode: 'erase' | 'restore'; hard: number }
   fit: number
   zoom: number
-  exp: { fmt: 'png' | 'jpg' | 'pdf'; scale: 1 | 2; t: boolean }
+  exp: { fmt: 'png' | 'jpg' | 'webp' | 'tiff' | 'pdf'; scale: 1 | 2; t: boolean }
   expOpen: boolean
   busy: '' | 'load' | 'model' | 'run' | 'exp' | 'share'
   pct: number
   toast: Msg | null
   saved: Saved
+  /** S-P-03: samme lag/felt endret i en annen fane. Mine endringer er lagret som kopi; brukeren velger. */
+  pdConflict: { originalId: string; copyId: string; name: string; conflicts: string[] } | null
   autosave: boolean
   guides: Snap | null
   ltab: 'lag' | 'stil' | 'fx'
@@ -124,7 +143,7 @@ export interface PState {
   /** Bildeserie: import/eksport som pågår eller nettopp er ferdig. */
   bx: BatchJob | null
   /** Bildeserie: filformat for «Eksporter alle som ZIP». */
-  bfmt: 'jpg' | 'png'
+  bfmt: 'jpg' | 'png' | 'webp' | 'tiff'
   /** Øker når en miniatyr i filmstripen er klar. */
   tver: number
   /** Farger og rekkefølge per mal (satt i editoren); beholdes når du bytter mellom maler. */
@@ -137,7 +156,7 @@ export interface PState {
 export interface PDeps {
   /** Livets Ord-standardene bare for menigheter som fantes før (churches.legacy_defaults). Standard: ja. */
   legacyDefaults?: boolean
-  repo: PdRepo
+  repo: PdStore
   /** Bilde i Dine medier: Blob for `m:<id>`. */
   openMedia(src: string): Promise<Blob | null>
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */
@@ -169,6 +188,8 @@ export interface PDeps {
   prompt(p: Phrase, def?: string): string | null
   t(p: Phrase, v?: Vars): string
   now?: () => number
+  /** Navnet eksportfilene får for prosjektet `projectId` (Campaign: sidens navn); null/mangler = dokumentets navn. */
+  fileBase?(projectId: string | null): string | null
 }
 
 interface Snapshot { doc: PdDoc; masks: Map<string, MaskCanvas> }
@@ -188,8 +209,18 @@ const parse = <T>(s: string | null, d: T): T => {
   }
 }
 
+const SCHEME_RESET = 'photodesign.scheme.original-2026-12'
+
 /** Lagrede malfarger (eldre «photodesign.palette» = en ferdig kombinasjon). */
 function loadScheme(st: PDeps['storage']): Scheme | null {
+  // 2026-12: malenes originale design er standard. Et fellesfargevalg som er lagret fra før (f.eks. «Menighetens
+  // profil» eller et mørkt tema) farget om alle malene; det nullstilles én gang. Egne farger per mal og prosjektene
+  // røres ikke, og du kan velge farger igjen.
+  if (!st.get(SCHEME_RESET)) {
+    st.set(SCHEME_RESET, '1')
+    if (st.get('photodesign.scheme') != null || st.get('photodesign.palette') != null) st.set('photodesign.scheme', 'null')
+    return null
+  }
   const v = parse<unknown>(st.get('photodesign.scheme'), undefined)
   if (v !== undefined) return validScheme(v) ? v : null
   const old = st.get('photodesign.palette')
@@ -221,6 +252,7 @@ export class PhotoController {
   /** Siste bildevalg per mål (lag-ID, valgt lag eller «nytt lag»), så eldre valg som blir ferdige senere, ignoreres. */
   private addSeq = new Map<string, number>()
   private now: () => number
+  private unwatch: (() => void) | null = null
 
   constructor(deps: PDeps) {
     this.d = deps
@@ -229,10 +261,10 @@ export class PhotoController {
     const cats = parse<unknown>(st.get('photodesign.cats'), null)
     const tc = st.get('photodesign.tplcat')
     this.state = createStore<PState>({
-      sharedTpls: null, sharedFrom: null,
+      sharedTpls: null, sharedFrom: null, keptVer: parseKept(st.get('photodesign.keptver')),
       ready: false, view: 'home', entries: [], fmt: 'sq', cw: '1200', ch: '800', doc: null, projectId: null, sel: null, multi: [], tool: 'move', tab: 'layer',
       brush: { size: 80, mode: 'erase', hard: 0.6 }, fit: 0.5, zoom: 1, exp: { fmt: 'png', scale: 1, t: false }, expOpen: false, busy: '', pct: 0, toast: null,
-      saved: null, autosave: st.get('photodesign.autosave') === '1', guides: null, ltab: 'lag', fillOpen: true, linkCol: false,
+      saved: null, pdConflict: null, autosave: st.get('photodesign.autosave') === '1', guides: null, ltab: 'lag', fillOpen: true, linkCol: false,
       tplCat: tc && tc.length ? tc : null,
       projCat: ((v) => (v == null || v === '*' ? null : v))(st.get('photodesign.projcat')),
       cats: Array.isArray(cats) && cats.length ? cats.filter((x): x is string => typeof x === 'string').slice(0, 20) : defaultCats(this.d.legacyDefaults),
@@ -240,6 +272,8 @@ export class PhotoController {
       adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
       scheme: loadScheme(st), tplSchemes: loadTplSchemes(st), libCat: LIB_CATS[0], lib: null, bx: null, bfmt: 'jpg', tver: 0,
     })
+    // S-P-03: varsler fra andre faner (lagret/slettet) og når fanen får fokus igjen
+    this.unwatch = this.d.repo?.watch?.((m) => void this.onRemote(m)) ?? null
   }
 
   get s(): PState {
@@ -254,7 +288,10 @@ export class PhotoController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
+    this.unwatch?.()
     clearTimeout(this.svT)
     clearTimeout(this.tt)
     this.dropMedia()
@@ -402,13 +439,97 @@ export class PhotoController {
         const d: PdDoc = { ...s.doc, id: uid('p'), updated: this.now() }
         this.openDoc(d, null, false)
         this.queueSave()
-      } else this.openDoc(s.doc, id, false)
+      } else {
+        this.openDoc(s.doc, id, false)
+        await this.offerRescue(`pd.${id}`, s)
+      }
     } catch {
       if (this.alive) {
         this.set({ busy: '' })
         this.flash('Prosjektet kunne ikke åpnes.')
       }
     }
+  }
+
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /** Bare Photo Designs egne prosjekter (i Campaign tar kampanjen vare på sidene). */
+  private get standalone(): boolean {
+    return !!this.d.repo?.watch
+  }
+
+  /**
+   * Skriver ulagrede endringer synkront til nettleserens nødlager (pagehide, lagringsfeil). → false når det ikke var
+   * noe å ta vare på, eller det ikke fikk plass.
+   */
+  rescueNow(force = false): boolean {
+    const d = this.s.doc
+    if (!this.standalone || !d || this.s.view !== 'edit' || (!this.dirty && !force)) return false
+    // QL-05: egen nøkkel per fane; grunnlaget (det fanen bygde på) følger med, så endringene kan slås sammen senere
+    const id = this.s.projectId
+    const base = id ? (this.d.repo.baseOf?.(id)?.doc ?? null) : null
+    return rescuePut(rescueKey(`pd.${id ?? 'new'}`), { doc: d, masks: this.masksSync(d), projectId: id, base }, pdSig(syncBatch(d)))
+  }
+
+  /** Det som er åpent i editoren, synkront (for nødlagring i Campaign ved pagehide). */
+  currentStored(): PdStored | null {
+    const d = this.s.doc
+    if (!d || this.s.view !== 'edit') return null
+    return { doc: d, masks: this.masksSync(d), thumb: '', tpl: null }
+  }
+
+  /**
+   * Tilbyr ulagrede endringer fra forrige økt. Er nøyaktig det innholdet allerede lagret (`saved`), ryddes oppføringen
+   * stille (QL-01: aldri på grunnlag av tidspunkt, bare innhold); ellers spørres brukeren.
+   */
+  async offerRescue(base: string, saved: PdStored | null): Promise<boolean> {
+    if (!this.standalone) return false
+    let took = false
+    // alle oppføringer for prosjektet, fra alle faner og økter (QL-05)
+    for (const { key, r } of rescueEntries<{ doc: PdDoc; masks: Record<string, string>; projectId: string | null; base?: PdDoc | null }>(base)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (saved && r.sig && r.sig === pdSig(saved.doc)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const mine: PdStored = { doc: r.data.doc, masks: r.data.masks ?? {}, thumb: '', tpl: null }
+      // det editoren viser nå (det lagrede, eller det som alt er hentet inn)
+      const cur = this.s.view === 'edit' && this.s.doc ? { doc: this.s.doc, masks: this.masksSync(this.s.doc), thumb: '', tpl: null } : saved
+      let doc = mine.doc
+      let masks = mine.masks
+      let asCopy = false
+      if (cur && r.data.base) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en egen kopi
+        const m = mergePd({ doc: r.data.base, masks: { ...cur.masks, ...mine.masks }, thumb: '', tpl: null }, mine, cur)
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.stored.doc
+          masks = m.stored.masks
+        }
+      } else if (cur && !r.data.base && pdSig(cur.doc) !== pdSig(mine.doc) && took) asCopy = true
+      await this.loadMedia(doc, masks)
+      if (!this.alive) return took
+      if (asCopy) {
+        this.openDoc({ ...doc, id: uid('p'), name: `${doc.name || 'Uten navn'} (gjenopprettet)` }, null, true)
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en egen kopi. Lagre for å beholde den.')
+      } else {
+        if (this.s.view !== 'edit') this.openDoc(doc, r.data.projectId ?? null, false)
+        else this.set({ doc })
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      this.dirty = true
+      this.set({ saved: { kind: 'unsaved' } })
+      this.queueSave()
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `pd.${this.s.projectId ?? 'new'}`)
+      took = true
+    }
+    return took
   }
 
   /** Laster de ferdige malene (startsiden). */
@@ -437,6 +558,27 @@ export class PhotoController {
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
     this.openDoc(out, null, true)
+  }
+
+  /** Designforslag (L8) fra startsiden: nytt prosjekt fra forslaget (ferdig kopi med format, farger og fonter). */
+  createSuggested(d: PdDoc): void {
+    const now = this.now()
+    const out: PdDoc = { ...d, created: now, updated: now }
+    const pc = this.s.projCat
+    if (pc && this.s.cats.includes(pc)) out.cat = pc
+    this.dropMedia()
+    this.openDoc(out, null, true)
+  }
+
+  /** Designforslag i editoren: «Bruk hele forslaget» bytter innholdet (samme prosjekt), som ett angresteg. */
+  applySuggestion(next: PdDoc): void {
+    this.setDoc((d) => replaceWith(d, next))
+    this.set({ sel: null, multi: [], zoom: 1 })
+  }
+
+  /** Designforslag i editoren: «Bare fonter» (overskrift/brødtekst etter tekststørrelse), som ett angresteg. */
+  applySuggestedFonts(f: FontPair): void {
+    this.setDoc((d) => applyFonts(d, f))
   }
 
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
@@ -470,14 +612,19 @@ export class PhotoController {
     if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
-    } catch {
-      // allerede borte
+    } catch (err) {
+      // QL-13: lagret på nytt i en annen fane siden listen ble lest: ikke slettet
+      if ((err as { code?: string } | null)?.code === 'project_conflict' && (err as { current?: unknown }).current) this.flash('Ikke slettet: prosjektet er endret i en annen fane. Se over det og slett på nytt om du vil.')
     }
     void this.refresh()
   }
 
   /** Maskene som PNG-er (bare de som er endret, gjøres om på nytt). */
   private async masksOf(d: PdDoc): Promise<Record<string, string>> {
+    return this.masksSync(d)
+  }
+
+  private masksSync(d: PdDoc): Record<string, string> {
     const out: Record<string, string> = {}
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
       if (L.type !== 'image' || !L.mask) continue
@@ -510,12 +657,111 @@ export class PhotoController {
       // bildeserie: innstillingene for bildet som er åpent, skrives til serien
       const doc: PdDoc = { ...syncBatch(d), updated: this.now() }
       const stored: PdStored = { doc, masks: await this.masksOf(doc), thumb: this.thumbOf(doc), tpl: null }
+      const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
       this.dirty = false
+      // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
+      // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
+      // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
+      // fanen selv viser); ellers ryddes den bare ved nøyaktig samme innhold.
+      const sig = pdSig(doc)
+      for (const k of [rescueKey(`pd.${before ?? 'new'}`), rescueKey(`pd.${id}`)]) {
+        if (this.s.doc === d) rescueClear(k)
+        else rescueClearIf(k, sig)
+      }
+      const out = this.d.repo.outcome?.() ?? null
       if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
+      if (out && this.alive) await this.afterSave(out, d, stored)
     } catch {
+      // S-P-04: lagringen feilet – endringene tas vare på i nødlageret og tilbys neste gang
+      if (this.rescueNow(true)) this.flash('Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner prosjektet. Prøv å lagre igjen, eller eksporter.')
+      else this.flash('Kunne ikke lagre. Nettleseren kan være full.')
+    }
+  }
+
+  // ---------- samtidighet (S-P-03): samme prosjekt i flere faner ----------
+
+  /** Lagringen møtte en annen fanes lagring: vis det sammenslåtte, eller still konfliktvalget (mine er alt lagret som kopi). */
+  private async afterSave(out: PdSaveOutcome, sentDoc: PdDoc, sent: PdStored): Promise<void> {
+    if (out.kind === 'revived') {
+      this.flash('Prosjektet var slettet i en annen fane. Endringene dine er lagret på nytt.')
+      return
+    }
+    if (out.kind === 'conflict') {
+      const d = this.s.doc
+      const copyName = `${out.name} (min versjon)`
+      // editoren fortsetter i kopien (navnet følger, så neste lagring ikke gir kopien originalens navn)
+      if (d) this.set({ doc: { ...d, name: copyName } })
+      this.set({ pdConflict: { originalId: out.originalId, copyId: out.copyId, name: out.name, conflicts: out.conflicts } })
+      return
+    }
+    let next = out.stored
+    const cur = this.s.doc
+    if (cur && cur !== sentDoc) {
+      // endret mens lagringen pågikk: det nye slås sammen med det lagrede, og lagres ved neste runde
+      const r = mergePd(sent, { doc: cur, masks: await this.masksOf(cur), thumb: sent.thumb, tpl: null }, out.stored)
+      next = r.stored
+      this.queueSave()
+    }
+    await this.loadMedia(next.doc, next.masks)
+    if (!this.alive) return
+    const ids = new Set([...next.doc.layers, ...(next.doc.back?.layers ?? [])].map((L) => L.id))
+    // angre-historikken tømmes: et øyeblikksbilde fra før kunne hentet tilbake det den andre fanen har endret
+    this.past = []
+    this.future = []
+    this.set({ doc: next.doc, sel: this.s.sel && ids.has(this.s.sel) ? this.s.sel : null, multi: this.s.multi.filter((x) => ids.has(x)), hist: 0 })
+    this.flash('Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Brukerens valg i konfliktdialogen. «Behold begge» = fortsett i kopien. */
+  async resolvePdConflict(choice: 'both' | 'mine' | 'theirs'): Promise<void> {
+    const o = this.s.pdConflict
+    const d = this.s.doc
+    if (!o || !d || !this.d.repo.resolve) return
+    this.set({ pdConflict: null })
+    if (choice === 'both') {
+      this.flash('Begge er beholdt: dine endringer er i «{name}».', { name: d.name })
+      return
+    }
+    try {
+      clearTimeout(this.svT)
+      this.svT = undefined
+      const mine: PdStored = { doc: d, masks: await this.masksOf(d), thumb: this.thumbOf(d), tpl: null }
+      const id = await this.d.repo.resolve({ kind: 'conflict', ...o }, choice, mine)
+      this.dirty = false
+      await this.open(id)
+      this.flash(choice === 'mine' ? 'Dine endringer er brukt.' : 'Endringene fra den andre fanen er brukt.')
+    } catch {
+      this.set({ pdConflict: o })
       this.flash('Kunne ikke lagre. Nettleseren kan være full.')
     }
+  }
+
+  /** Varsel fra en annen fane eller fokus: last inn på nytt (uten egne endringer) eller slå sammen ved lagring. */
+  private async onRemote(m: PdRemote): Promise<void> {
+    if (!this.alive) return
+    const id = this.s.projectId
+    if (this.s.view !== 'edit' || !id) {
+      if (this.s.view === 'home' && m.type !== 'focus') void this.refresh()
+      return
+    }
+    if (m.type !== 'focus' && m.id !== id) return
+    if (this.s.pdConflict || this.s.busy) return
+    const newer = m.type === 'removed' ? null : await this.d.repo.newer?.(id)
+    if (newer === false || newer === undefined || !this.alive || this.s.projectId !== id) return
+    if (newer === null) {
+      if (this.dirty) this.flash('Prosjektet ble slettet i en annen fane. Endringene dine lagres på nytt når du lagrer.')
+      else {
+        await this.leave()
+        this.flash('Prosjektet ble slettet i en annen fane.')
+      }
+      return
+    }
+    if (!this.dirty) {
+      await this.open(id)
+      this.flash('Prosjektet er oppdatert med endringer fra en annen fane.')
+    } else if (this.s.autosave) await this.saveNow()
+    else this.flash('Prosjektet er endret i en annen fane. Endringene slås sammen når du lagrer.')
   }
 
   queueSave(): void {
@@ -652,6 +898,8 @@ export class PhotoController {
       return ref
     }
     const d: PdDoc = structuredClone(doc)
+    // den delte malen er ikke selv en kopi (opprinnelsen gjelder bare egne kopier)
+    delete d.from
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
       if (L.type !== 'image' || !L.src || L.src.startsWith('ch:')) continue
       const src = L.src
@@ -665,7 +913,10 @@ export class PhotoController {
     return { doc: d, masks: mo }
   }
 
-  /** «Del med menigheten»: kopi av en egen mal. Din mal forblir privat. */
+  /**
+   * «Del med menigheten»: kopi av en egen mal. Din mal forblir privat. Er malen delt før (samme `src`), blir det en ny
+   * versjon av den delte malen i stedet for en kopi til (L6).
+   */
   async publishTpl(p: PdEntry): Promise<void> {
     const S = this.d.sharedTpls
     if (!S?.available()) return
@@ -673,13 +924,15 @@ export class PhotoController {
     try {
       const st = await this.d.repo.open(p.id)
       const { doc, masks } = await this.forChurch(st.doc, st.masks)
-      const e: SharedPd = { id: uid('s'), name: p.name, cat: p.cat ?? '', w: st.doc.w, h: st.doc.h, thumb: st.thumb.length < 60000 ? st.thumb : '', doc, masks, by: S.by(), updated: this.now() }
+      const e: SharedPd = { id: uid('s'), name: p.name, cat: p.cat ?? '', w: st.doc.w, h: st.doc.h, thumb: st.thumb.length < 60000 ? st.thumb : '', doc, masks, by: S.by(), updated: this.now(), ver: 1, src: p.id }
+      let again = false
       const l = await S.mutate((list) => {
-        if (list.length >= 40) throw new Error('full')
-        return [...list, e]
+        const r = publishInto(list, e, this.now(), 40)
+        again = r.again
+        return r.list
       })
       if (this.alive) this.set({ sharedTpls: l })
-      this.flash('Malen er delt med menigheten. Alle medlemmer kan bruke og oppdatere den.')
+      this.flash(again ? 'Malen var delt fra før. Menigheten har fått en ny versjon av den.' : 'Malen er delt med menigheten. Alle medlemmer kan bruke og oppdatere den.')
     } catch (x) {
       this.flash((x as Error)?.message === 'full' ? 'Menigheten har 40 delte maler, som er maks. Slett en først.' : 'Malen kunne ikke deles. Prøv igjen.')
     }
@@ -713,7 +966,8 @@ export class PhotoController {
       await this.loadMedia(d, masks)
       if (!this.alive) return
       this.set({ busy: '' })
-      this.openDoc({ ...d, id: uid('p'), updated: this.now() }, null, false)
+      // kopien husker den delte malen og versjonen (L6: «Ny versjon finnes»)
+      this.openDoc({ ...d, id: uid('p'), updated: this.now(), from: originOf(e) }, null, false)
       this.set({ sharedFrom: { id: e.id, name: e.name } })
       this.queueSave()
     } catch {
@@ -736,9 +990,17 @@ export class PhotoController {
       const thumb = this.thumbOf(cur)
       const l = await S.mutate((list) => {
         if (!list.some((x) => x.id === sf.id)) throw new Error('missing')
-        return list.map((x) => (x.id === sf.id ? { ...x, doc, masks, w: cur.w, h: cur.h, thumb: thumb.length < 60000 ? thumb : x.thumb, by: S.by() || x.by, updated: this.now() } : x))
+        return list.map((x) => (x.id === sf.id ? bump(x, { doc, masks, w: cur.w, h: cur.h, thumb: thumb.length < 60000 ? thumb : x.thumb, by: S.by() || x.by }, this.now()) : x))
       })
-      if (this.alive) this.set({ sharedTpls: l })
+      if (this.alive) {
+        this.set({ sharedTpls: l })
+        // prosjektet er nå selve den nye versjonen
+        const ne = l.find((x) => x.id === sf.id)
+        if (ne && this.s.doc && this.s.doc.id === cur.id) {
+          this.set({ doc: { ...this.s.doc, from: originOf(ne) } })
+          this.queueSave()
+        }
+      }
       this.flash('Malen er oppdatert for menigheten.')
     } catch (x) {
       this.flash((x as Error)?.message === 'missing' ? 'Malen finnes ikke lenger hos menigheten (den kan være slettet).' : 'Malen kunne ikke oppdateres. Prøv igjen.')
@@ -755,6 +1017,28 @@ export class PhotoController {
     } catch {
       this.flash('Malen kunne ikke slettes. Prøv igjen.')
     }
+  }
+
+  /** «Ny versjon finnes» (L6): den delte malen kopien kom fra, når den har en nyere versjon som ikke er skjult. */
+  newerOf(p: Pick<PdEntry, 'id' | 'from'>): SharedPd | null {
+    return newerFor(p.from, this.s.sharedTpls, this.s.keptVer[p.id])
+  }
+
+  /** «Behold»: kopien beholdes som den er, og meldingen skjules for denne versjonen. */
+  keepVersion(p: Pick<PdEntry, 'id' | 'from'>): void {
+    const e = this.newerOf(p)
+    if (!e) return
+    const keptVer = { ...this.s.keptVer, [p.id]: e.ver ?? 1 }
+    this.d.storage.set('photodesign.keptver', JSON.stringify(keptVer))
+    this.set({ keptVer })
+  }
+
+  /** «Oppdater»: ny kopi fra den nye versjonen. Den gamle kopien beholdes uendret (meldingen skjules på den). */
+  async updateCopy(p: Pick<PdEntry, 'id' | 'from'>): Promise<void> {
+    const e = this.newerOf(p)
+    if (!e) return
+    this.keepVersion(p)
+    await this.useSharedTpl(e)
   }
 
   async saveTpl(): Promise<void> {
@@ -879,17 +1163,33 @@ export class PhotoController {
     else if ((L.grunge ?? 0) > 0) effect = { type: 'grunge', color: '#000000', p: { wear: Math.round((L.grunge ?? 0) * 100) } }
     else if ((L.strokeW ?? 0) > 0) effect = { type: 'outline', color: L.strokeC || '#000000', p: { width: outlineWidth(L.strokeW * 2, L.size) } }
     else if (L.shadows?.[0]) effect = { type: 'glow', color: L.shadows[0].c }
-    const ts = legacyTextStyle({ align: L.align, valign: 'middle', lh: L.lh, ls: (L.ls || 0) / Math.max(1, L.size), weight: L.weight, italic: L.italic, effect })
+    const ts = legacyTextStyle({ align: L.align, valign: 'middle', lh: L.lh, ls: (L.ls || 0) / Math.max(1, L.size), ...pdFace(L), effect })
     if (L.arc) ts.shape = { ...ts.shape, type: 'arc', amount: Math.sign(L.arc) * Math.max(10, Math.min(100, Math.round((100 * 600) / Math.abs(L.arc)))) }
     return ts
   }
 
-  /** Fontpopupen: ny stil (lagres uendret). Eldre lag: verdiene som nå ligger i stilen, tas bort fra laget. */
+  /**
+   * Fontpopupen og tekstverktøylinjen: ny stil (samme vei for begge, én tilstand).
+   * - Lag med stil: stilen lagres uendret; `weight`/`italic` på laget følger stilen (N-03).
+   * - Eldre lag (T1): endres bare størrelse, justering, linje-/bokstavavstand, fet eller kursiv, skrives det til lagets
+   *   egne felt (grunnlinjen `bl` og bokstavavstanden følger størrelsen). Laget forblir eldre; `bl`, slitt tekst,
+   *   forløp, skygger, bakgrunnsboks og bue står urørt. Ellers konverteres laget som før (verdiene som nå ligger i
+   *   stilen, tas bort); ville det miste noe (T3), spørres brukeren først (Avbryt = ingen endring).
+   */
   setTextStyle(id: string, ts: TextStyle): void {
+    const L0 = this.s.doc?.layers.find((l) => l.id === id)
+    if (L0?.type === 'text' && !L0.textStyle) {
+      const lp = legacyPatch(L0, this.textStyleOf(L0), ts, { lsPx: true, valign: false })
+      if (lp) {
+        if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
+        return
+      }
+      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+    }
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
-      return { ...clear, textStyle: ts } as Partial<PdLayer>
+      return { ...clear, ...styleWeight(ts), textStyle: ts } as Partial<PdLayer>
     }, 'ts:' + id)
   }
 
@@ -900,9 +1200,18 @@ export class PhotoController {
     return im?.type === 'image' ? im.src : null
   }
 
-  /** Font valgt i fontpopupen (navn og bredde). */
+  /**
+   * Font valgt i fontpopupen (navn og bredde). Eldre lag (Q2T-03): tykkelse og kursiv settes til det den nye fonten
+   * faktisk har (nærmeste tykkelse med samme fet-status, kursiv bare med ekte kursiv) – ellers ville nettleseren tegnet
+   * falsk fet/kursiv, og B/I viste «på» for en stil fonten ikke har. Størrelse, avstand, farge osv. urørt. Lag med stil:
+   * bare font/bredde (stilens fet/kursiv tegnes bare når fonten har snittet).
+   */
   setTextFont(id: string, p: { font: string; stretch?: number }): void {
-    this.patchL(id, p as Partial<PdLayer>)
+    this.patchL(id, (L) => {
+      if (L.type !== 'text' || L.textStyle) return p as Partial<PdLayer>
+      const f = pdFace({ font: p.font, weight: L.weight, italic: L.italic })
+      return { ...p, ...(f.weight !== L.weight ? { weight: f.weight } : {}), ...(!!L.italic !== f.italic ? { italic: f.italic } : {}) } as Partial<PdLayer>
+    })
   }
 
   /** Forhåndsvisning i fontpopupen (null = valgt font igjen). Lagres aldri. */
@@ -937,11 +1246,12 @@ export class PhotoController {
     this.set({ sel: L.id, multi: [], tool: 'move', tab: 'layer' })
   }
 
-  addText(): void {
+  /** Nytt tekstlag. `o.font`: standardfonten fra menighetens merkevareprofil (L3), ellers lagets vanlige font. */
+  addText(o: { font?: string | null } = {}): void {
     const d = this.s.doc
     if (!d) return
     const m = Math.min(d.w, d.h)
-    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff') })
+    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
@@ -1028,73 +1338,51 @@ export class PhotoController {
     this.setDoc((q) => ({ ...q, vig: { on: false, amt: 0.6, size: 0.55, color: '#000000', top: false, ...(q.vig ?? {}), ...o } }), k)
   }
 
+  /**
+   * «Fjern tomme kanter» (F-26/F-27): ikke-destruktivt. Den tette rammen rundt innholdet i det **synlige utsnittet**
+   * (med masken) blir nytt felt og nytt utsnitt i samme skala – ingen ny fil, originalen og masken beholdes, og
+   * «Vis hele bildet» viser originalen igjen. Før lagde den en ny PNG av hele bildet og satte utsnittet tilbake, så en
+   * beskjæring brukeren hadde gjort, forsvant. Samme regel som Thumbnail (shared/image/trim.ts).
+   */
   async trimEdges(): Promise<void> {
     const L = this.selL()
     if (!L || L.type !== 'image' || !L.src) return
     const E = this.M.media.get(L.src)
     if (!E) return
-    const c = mk(E.w, E.h)
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return
-    g.drawImage(E.img, 0, 0)
-    const mc = this.M.masks.get(L.id)
-    if (mc) {
-      g.globalCompositeOperation = 'destination-in'
-      g.drawImage(mc.c, 0, 0, E.w, E.h)
-    }
-    let px: Uint8ClampedArray
+    const r = cover(E.w, E.h, L.w, L.h, L.cz, L.cx, L.cy)
+    const s = r.s
+    const vis = { x: Math.max(0, r.sx), y: Math.max(0, r.sy), w: Math.min(E.w, r.sx + r.sw) - Math.max(0, r.sx), h: Math.min(E.h, r.sy + r.sh) - Math.max(0, r.sy) }
+    let b: ReturnType<typeof opaqueBox>
     try {
-      px = g.getImageData(0, 0, E.w, E.h).data
+      b = opaqueBox(E.img, E.w, E.h, vis, { mask: this.M.masks.get(L.id)?.c ?? null, alpha: 8 })
     } catch {
       this.flash('Bildet kunne ikke leses.')
       return
     }
-    let x0 = E.w
-    let y0 = E.h
-    let x1 = -1
-    let y1 = -1
-    for (let y = 0; y < E.h; y++) {
-      const r = y * E.w * 4
-      for (let x = 0; x < E.w; x++) {
-        if ((px[r + x * 4 + 3] ?? 0) > 8) {
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (y < y0) y0 = y
-          y1 = y
-        }
-      }
-    }
-    if (x1 < 0) {
+    if (!b) {
       this.flash('Bildet er helt gjennomsiktig.')
       return
     }
-    const bw = x1 - x0 + 1
-    const bh = y1 - y0 + 1
-    if (bw >= E.w - 1 && bh >= E.h - 1) {
+    // feltet viser allerede bare innholdet (og ikke mer enn bildet)
+    const tight = b.x - vis.x < 1 && b.y - vis.y < 1 && vis.x + vis.w - (b.x + b.w) < 1 && vis.y + vis.h - (b.y + b.h) < 1
+    if (tight && r.sw <= E.w + 1 && r.sh <= E.h + 1) {
       this.flash('Bildet har ingen tomme kanter.')
       return
     }
-    const o = mk(bw, bh)
-    o.getContext('2d')?.drawImage(c, x0, y0, bw, bh, 0, 0, bw, bh)
-    const blob = await new Promise<Blob | null>((r) => o.toBlob(r, 'image/png'))
-    if (!blob) return
-    const src = await this.d.putImage(blob, `${L.name || 'bilde'}-beskåret.png`)
-    this.M.media.set(src, await loadImg(blob))
-    const s = Math.max(L.w / E.w, L.h / E.h) * (L.cz || 1)
-    const vw = L.w / s
-    const vh = L.h / s
-    const mx = (E.w - vw) / 2
-    const my = (E.h - vh) / 2
-    const cl = (v: number) => Math.max(-1, Math.min(1, v || 0))
-    const csx = mx + cl(L.cx) * mx + vw / 2
-    const csy = my + cl(L.cy) * my + vh / 2
-    const ox = (x0 + bw / 2 - csx) * s * (L.flipX ? -1 : 1)
-    const oy = (y0 + bh / 2 - csy) * s * (L.flipY ? -1 : 1)
+    // ny midte i lagets akser (speiling og rotasjon som før), samme skala s
+    const ox = (b.x + b.w / 2 - (r.sx + r.sw / 2)) * s * (L.flipX ? -1 : 1)
+    const oy = (b.y + b.h / 2 - (r.sy + r.sh / 2)) * s * (L.flipY ? -1 : 1)
     const a = ((L.rot || 0) * Math.PI) / 180
-    const rx = ox * Math.cos(a) - oy * Math.sin(a)
-    const ry = ox * Math.sin(a) + oy * Math.cos(a)
-    this.M.masks.delete(L.id)
-    this.patchL(L.id, { src, mask: null, w: bw * s, h: bh * s, x: L.x + rx, y: L.y + ry, cz: 1, cx: 0, cy: 0 })
+    const mxs = (E.w - b.w) / 2
+    const mys = (E.h - b.h) / 2
+    this.patchL(L.id, {
+      w: b.w * s, h: b.h * s,
+      x: L.x + ox * Math.cos(a) - oy * Math.sin(a), y: L.y + ox * Math.sin(a) + oy * Math.cos(a),
+      cz: 1 / Math.max(b.w / E.w, b.h / E.h),
+      cx: mxs > 0.01 ? clamp((b.x - mxs) / mxs, -1, 1) : 0,
+      cy: mys > 0.01 ? clamp((b.y - mys) / mys, -1, 1) : 0,
+      focus: null, srcW: E.w, srcH: E.h,
+    })
     this.flash('Tomme kanter er fjernet.')
   }
 
@@ -1103,7 +1391,7 @@ export class PhotoController {
     const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
     if (!L || L.type !== 'image' || !E) return
     const k = Math.max(L.w, L.h) / Math.max(E.w, E.h)
-    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0 })
+    this.patchL(L.id, { w: E.w * k, h: E.h * k, cz: 1, cx: 0, cy: 0, focus: null, srcW: E.w, srcH: E.h })
   }
 
   /**
@@ -1157,16 +1445,19 @@ export class PhotoController {
     const ph = targetSlot(doc, { replace: rep, at: !!at, hit: at ? hit(doc, at[0], at[1]) : null, sel: this.selL(), ...(opt.logo ? { logo: true } : {}) })
     const nm = String(name || this.d.t('Bilde')).replace(/\.[a-z0-9]+$/i, '').slice(0, 40)
     if (ph && ph.type === 'image') {
+      // N-02: bytte av bilde beholder zoom og motivpunkt (samme form → identisk utsnitt); tom plass midtstilles som før
+      const oldE = ph.src ? this.M.media.get(ph.src) : undefined
+      const crop = replaceCrop(ph, oldE ? { w: oldE.w, h: oldE.h } : null, { w: E.w, h: E.h })
       // det forrige bildet beholdes (Angre), men mellomlagrene frigjøres
-      if (ph.src && ph.src !== key) dropCaches(this.M.media.get(ph.src))
-      this.patchL(ph.id, { src: key, cz: 1, cx: 0, cy: 0, name: ph.src ? ph.name : nm, mask: null })
+      if (ph.src && ph.src !== key) dropCaches(oldE)
+      this.patchL(ph.id, { src: key, ...crop, name: ph.src ? ph.name : nm, mask: null })
       this.M.masks.delete(ph.id)
       // har brukeren valgt et annet lag mens bildet ble behandlet, beholdes det valget (før forsvant f.eks. tekstfeltet)
       if (this.s.sel === sel0) this.set({ sel: ph.id })
       return
     }
     const s = Math.min((doc.w * 0.8) / E.w, (doc.h * 0.8) / E.h, 1e9)
-    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s }))
+    this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s, srcW: E.w, srcH: E.h }))
   }
 
   /** Et bilde som deles inn når ingen prosjekt er åpent: lag et tomt prosjekt først. */
@@ -2313,14 +2604,15 @@ export class PhotoController {
     const P = this.s.pano
     if (!P) return
     const src = await this.d.putImage(blob, 'Panorama')
-    this.M.media.set(src, await loadImg(blob))
+    const PE = await loadImg(blob)
+    this.M.media.set(src, PE)
     if (!this.s.doc) {
       // nytt prosjekt: lerretet får panoramaets størrelse (lengste side høyst 12 000 px), bildet fyller det
       const k = Math.min(1, 12000 / Math.max(size.w, size.h))
       const W = Math.max(1, Math.round(size.w * k)), H = Math.max(1, Math.round(size.h * k))
       const d = tplDoc(W, H, 'blank', this.schemeFor('blank'), this.now())
       d.name = this.d.t('Panorama')
-      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe })]
+      d.layers = [...d.layers, imageLayer({ name: this.d.t('Panorama'), src, x: W / 2, y: H / 2, w: W, h: H, pano: recipe, srcW: PE.w, srcH: PE.h })]
       this.set({ pano: null })
       this.openDoc(d, null, true)
       return
@@ -2330,11 +2622,11 @@ export class PhotoController {
       if (L.type === 'image' && L.src && L.src !== src) dropCaches(this.M.media.get(L.src))
       // samme høyde i laget; bredden følger det nye forholdet
       const h = L.type === 'image' ? L.h : 600
-      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0 })
+      this.patchL(P.layerId, { src, pano: recipe, w: (h * size.w) / size.h, h, cz: 1, cx: 0, cy: 0, focus: null, srcW: PE.w, srcH: PE.h })
     } else {
       const doc = this.s.doc
       const sc = Math.min((doc.w * 0.9) / size.w, (doc.h * 0.9) / size.h)
-      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe }))
+      this.addLayer(imageLayer({ name: this.d.t('Panorama'), src, x: doc.w / 2, y: doc.h / 2, w: size.w * sc, h: size.h * sc, pano: recipe, srcW: PE.w, srcH: PE.h }))
     }
     this.set({ pano: null })
     this.flash('Panoramaet er lagt inn.')
@@ -2787,14 +3079,19 @@ export class PhotoController {
   }
 
   /** Ett bilde i serien i full oppløsning med egne innstillinger. */
-  private async itemBlob(E: MediaEntry, it: BatchItem, fmt: 'jpg' | 'png'): Promise<Blob | null> {
+  private async itemBlob(E: MediaEntry, it: BatchItem, fmt: PState['bfmt']): Promise<Blob | null> {
     if (it.w * it.h > 64e6) return null
     const c = mk(it.w, it.h)
-    const g = c.getContext('2d')
-    if (!g) return null
-    const doc: PdDoc = { id: 'x', name: '', w: it.w, h: it.h, bg: fmt === 'jpg' ? '#ffffff' : null, layers: [batchLayer(it)], created: 0, updated: 0 }
-    render(g, doc, 1, { media: new Map([[it.src, E]]), masks: new Map() }, { full: true, noPh: true })
-    return new Promise<Blob | null>((r) => c.toBlob(r, fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.92))
+    try {
+      const g = c.getContext('2d')
+      if (!g) return null
+      const doc: PdDoc = { id: 'x', name: '', w: it.w, h: it.h, bg: fmt === 'jpg' ? '#ffffff' : null, layers: [batchLayer(it)], created: 0, updated: 0 }
+      render(g, doc, 1, { media: new Map([[it.src, E]]), masks: new Map() }, { full: true, noPh: true })
+      // felles eksportmodul (samme koding som før for JPEG/PNG; WebP blir PNG der nettleseren ikke kan lage WebP)
+      return await encode(c, { type: fmt === 'jpg' ? 'jpeg' : fmt, quality: 0.92 }).catch(() => null)
+    } finally {
+      freeCanvas(c)
+    }
   }
 
   /**
@@ -2826,7 +3123,7 @@ export class PhotoController {
           try {
             const blob = await this.itemBlob(E, it, fmt)
             if (!blob) throw new Error('render')
-            await z.add(exportName(it.name, fmt), blob)
+            await z.add(exportName(it.name, extOf(blob, fmt)), blob)
           } finally {
             if (own) URL.revokeObjectURL(E.url)
           }
@@ -2859,41 +3156,84 @@ export class PhotoController {
 
   fname(): string {
     const d = this.s.doc
-    const base = String(d?.name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
-    return `${base}.${this.s.exp.fmt}`
+    // N-01: innebygd i Campaign heter filen som siden (Story 1, Story 2 …), ikke som dokumentet (formatnavnet)
+    const base = fileSlug(this.d.fileBase?.(this.s.projectId) || d?.name || 'bilde')
+    // WebP som nettleseren ikke kunne lage, ble PNG (outBlob): filnavnet følger filen
+    const ext = this.outPng && this.s.exp.fmt === 'webp' ? 'png' : this.s.exp.fmt
+    return `${base}.${ext}`
   }
 
+  /** Siste outBlob ga PNG i stedet for WebP (eldre Safari). */
+  private outPng = false
+
+  /**
+   * Bildelag som må forstørres mye i valgt eksportskala (kildebildet har for få bildepunkter): varsel i
+   * eksportmenyen, eksporten stoppes ikke. Samme utsnitt som tegningen (cover i engine/render.ts).
+   */
+  lowRes(): LowResItem[] {
+    const d = this.s.doc
+    if (!d) return []
+    const items: LowResItem[] = []
+    for (const L of d.layers) {
+      if (L.type !== 'image' || L.hidden || !(L.op > 0) || !L.src) continue
+      const E = this.M.media.get(L.src)
+      if (!E?.w || !E.h) continue
+      const dm = dims(L)
+      items.push({ name: L.name || this.d.t('Bilde'), factor: upscale(E.w, E.h, dm.w, dm.h, this.s.exp.scale, 'cover', L.cz || 1) })
+    }
+    return lowResLayers(items)
+  }
+
+  /**
+   * Bildet i valgt format og skala, gjennom den felles eksportkøen (én tung eksport om gangen, avbryt og nytt forsøk).
+   * PNG/JPG kodes som før; WebP blir PNG der nettleseren ikke kan lage WebP (fname følger). null = ingen fil (meldt).
+   */
   async outBlob(): Promise<Blob | null> {
     const d = this.s.doc
     if (d) await docFonts(d) // eksporten tegner med fontene, ikke reservefonten
     if (!d) return null
     const x = this.s.exp
     const s = x.scale
+    this.outPng = false
     if (d.w * s * d.h * s > 64e6) {
       this.flash('For stort. Velg 1×.')
       return null
     }
-    const c = mk(d.w * s, d.h * s)
-    const g = c.getContext('2d')
-    if (!g) return null
-    await pdStyledReady(d, s, this.M)
-    render(g, d, s, this.M, { full: true, noPh: true, transparent: x.fmt === 'png' && x.t })
-    // mellomlagrene i full oppløsning trengs ikke lenger (iOS: grensen for samlet lerretsminne)
-    releaseLarge(this.M.media)
-    if (x.fmt === 'jpg') {
-      const j = mk(c.width, c.height)
-      const jg = j.getContext('2d')
-      if (!jg) return null
-      jg.fillStyle = d.bg || '#ffffff'
-      jg.fillRect(0, 0, j.width, j.height)
-      jg.drawImage(c, 0, 0)
-      const jb = await new Promise<Blob | null>((r) => j.toBlob(r, 'image/jpeg', 0.92))
-      if (!jb) this.flash('Bildet er for stort for denne enheten. Prøv PDF trykk.')
-      return jb
+    const type: ExportType = x.fmt === 'jpg' ? 'jpeg' : x.fmt === 'webp' || x.fmt === 'tiff' ? x.fmt : 'png'
+    try {
+      return await exportQueue.run({
+        name: this.fname(), format: x.fmt.toUpperCase(),
+        task: async (ctx) => {
+          const c = mk(d.w * s, d.h * s)
+          try {
+            const g = c.getContext('2d')
+            if (!g) return null
+            await pdStyledReady(d, s, this.M)
+            render(g, d, s, this.M, { full: true, noPh: true, transparent: x.fmt !== 'jpg' && x.t })
+            // mellomlagrene i full oppløsning trengs ikke lenger (iOS: grensen for samlet lerretsminne)
+            releaseLarge(this.M.media)
+            // JPG: på dokumentets bakgrunn (hvit uten bakgrunn), som før
+            const r = await encodeResult(c, { type, quality: 0.92, ...(type === 'jpeg' ? { background: d.bg || '#ffffff' } : {}), signal: ctx.signal, onProgress: ctx.progress })
+            if (r.fallback) {
+              this.outPng = true
+              ctx.rename(this.fname())
+              ctx.note(tr('no', 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.'))
+            }
+            return r.blob
+          } finally {
+            freeCanvas(c)
+          }
+        },
+      }).then((b) => {
+        if (this.outPng) this.flash('Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.')
+        return b
+      })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') this.flash('Eksporten ble avbrutt.')
+      else if (x.fmt === 'jpg') this.flash('Bildet er for stort for denne enheten. Prøv PDF trykk.')
+      else this.flash(s > 1 ? 'For stort for denne enheten. Velg 1×.' : 'Bildet er for stort for denne enheten. Prøv JPG eller PDF trykk.')
+      return null
     }
-    const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
-    if (!b) this.flash(s > 1 ? 'For stort for denne enheten. Velg 1×.' : 'Bildet er for stort for denne enheten. Prøv JPG eller PDF trykk.')
-    return b
   }
 
   async printPdf(): Promise<Blob | null> {

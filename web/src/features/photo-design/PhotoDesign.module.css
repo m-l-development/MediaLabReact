@@ -707,6 +707,11 @@ button:disabled {
   height: 30px;
 }
 
+/* formatvalget har fem knapper (PNG, JPG, WebP, TIFF, PDF trykk): mindre luft, så de får plass i menyen */
+.expMenu .segFmt button {
+  padding: 0 6px;
+}
+
 .expNote {
   color: #c9c5bc;
   font-size: 12px;
@@ -3011,4 +3016,67 @@ button:disabled {
 /* panoramadialogen dekker helt (startsiden skal ikke skinne gjennom på mobil) */
 .panoBack {
   background: #080808;
+}
+
+/* «Menighetens profil» i fargevalget og «Sett inn logo» (merkevareprofil, L3) */
+.schemeBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schemeBrand i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.4);
+}
+
+.schemeBrand span {
+  margin-left: 4px;
+}
+
+.schemeBrand:hover,
+.schemeBrand[aria-pressed='true'] {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.logoBox {
+  gap: 8px;
+}
+
+:root[data-theme='light'] .schemeBrand {
+  border-color: rgba(20, 20, 20, 0.28);
+}
+
+:root[data-theme='light'] .schemeBrand[aria-pressed='true'] {
+  border-color: rgba(20, 20, 20, 0.6);
+}
+
+/* «Ny versjon finnes» på en kopi av en delt mal (L6) */
+.newVer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(245, 184, 44, 0.5);
+  border-radius: 10px;
+  background: rgba(245, 184, 44, 0.12);
+  color: var(--color-text-strong);
+  font-size: 11px;
+}
+
+.newVer b {
+  flex: 1 1 100%;
+  font-weight: 600;
 }

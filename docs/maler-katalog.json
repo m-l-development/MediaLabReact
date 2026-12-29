@@ -1399,6 +1399,1026 @@
     "Bildefelt": "ingen",
     "Effekter": "kraftig korn · to-kolonne: referanse venstre, vers høyre"
    }
+  },
+  {
+   "id": "P1-01",
+   "name": "Påskemorgen",
+   "cat": "Arrangement og plakater",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Soloppgang bak et kors på en høyde – påskemorgen",
+    "Bruk": "påskedag, høytidsgudstjeneste, påskefrokost",
+    "Fonter": "Cinzel 600 · Cormorant Garamond 600 (136px) · Montserrat 500",
+    "Farger": "Bakgrunn #F8EBD6 · Tekst #FBEEDB · Støttefarge #F2AE55 · Grønn #3F5A3A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Solstråler, sol med glød, høyder og kors i silhuett"
+   }
+  },
+  {
+   "id": "P1-02",
+   "name": "Konfirmasjon – invitasjon",
+   "cat": "Arrangement og plakater",
+   "format": "Invitasjon A5 · 1748×2480",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Invitasjonskort med portrett i bue og tynn gullramme",
+    "Bruk": "konfirmasjon, dåp, jubileum, bryllup",
+    "Fonter": "Great Vibes (120px) · Cinzel 600 (118px) · Cormorant Garamond 600 kursiv · Montserrat 500/400",
+    "Farger": "Bakgrunn #F4F1EA · Tekst #2D2A26 · Støttefarge #B8955A",
+    "Bildefelt": "1 felt, portrett med bue-topp (1000×1180)",
+    "Effekter": "Tynn gullbue rundt bildet, kvister i hjørnene"
+   }
+  },
+  {
+   "id": "P1-03",
+   "name": "Dugnad i kirken",
+   "cat": "Arrangement og plakater",
+   "format": "Flygeblad A5 · 1748×2480",
+   "spec": {
+    "Stil": "Illustrativ / leken",
+    "Referanse": "Lyst flygeblad med blader, blomster og en sjekkliste",
+    "Bruk": "dugnad, vårrengjøring, frivillighet",
+    "Fonter": "Bricolage Grotesque 800 (330px) · Caveat 700 (190px) · Bricolage Grotesque 700/500",
+    "Farger": "Bakgrunn #FFF4D6 · Tekst #1F4D3A · Støttefarge #E0662F",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Blader og blomster i hjørnene, sjekkpunkter, avrundet datoblokk"
+   }
+  },
+  {
+   "id": "P1-04",
+   "name": "Kurskveld – Tro og tvil",
+   "cat": "Arrangement og plakater",
+   "format": "Facebook-arrangement · 1920×1005",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Arrangementsbilde med tekst til venstre og foto som tones inn fra høyre",
+    "Bruk": "kurs, seminar, samtalekveld, Alpha",
+    "Fonter": "Fraunces 700 (168px) · Inter 400/600/700",
+    "Farger": "Bakgrunn #10213A · Tekst #FFFFFF · Støttefarge #FFCF5A",
+    "Bildefelt": "1 felt, høyre del (900×1005), tones mot venstre",
+    "Effekter": "Toning fra bakgrunnen over bildet, gul strek og pille"
+   }
+  },
+  {
+   "id": "P1-05",
+   "name": "Gudstjenesteprogram",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Gudstjenesteprogram A5 · 1748×2480",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Program med dobbel ramme, kors og liturgiens ledd i to kolonner",
+    "Bruk": "høymesse, familiegudstjeneste, konfirmasjon",
+    "Fonter": "Cormorant Garamond 600 (180px) og 500 · Montserrat 500/600",
+    "Farger": "Bakgrunn #FBF8F2 · Tekst #2B2420 · Støttefarge #6B1F2A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Dobbel ramme, lite kors, ornamentstrek"
+   }
+  },
+  {
+   "id": "P1-06",
+   "name": "Velkommen – kirkeskjerm",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Kirkeskjerm · 1920×1080",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Referanse": "Velkomstbilde på skjermen før gudstjenesten, dagens informasjon til høyre",
+    "Bruk": "kirkeskjerm, storskjerm, venteskjerm",
+    "Fonter": "DM Serif Display (230px / 120px) · Inter 400/600",
+    "Farger": "Bakgrunn #0E1116 · Tekst #F4EFE6 · Støttefarge #C9A96E",
+    "Bildefelt": "Ingen",
+    "Effekter": "Svak gyllen glød, tynn loddrett strek"
+   }
+  },
+  {
+   "id": "P1-07",
+   "name": "Kunngjøringer – presentasjon",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Presentasjon 16:9 · 1920×1080",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Lysbilde med tittel og tre kort for ukens aktiviteter",
+    "Bruk": "kunngjøringer, presentasjon, kirkeskjerm, menighetsmøte",
+    "Fonter": "Space Grotesk 700 (120px / 56px) · Inter 400/600",
+    "Farger": "Bakgrunn #F3F1EC · Tekst #151515 · Støttefarge #FF6A3D · #2F6FDB · #1E9E6A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Hvite kort med myk skygge og fargestripe øverst"
+   }
+  },
+  {
+   "id": "P1-08",
+   "name": "Nyhetsbrev – toppbilde",
+   "cat": "Program, ukeplan og kalender",
+   "format": "Nyhetsbrev · 1200×628",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Toppbilde i nyhetsbrevet: tittel til venstre, foto til høyre",
+    "Bruk": "nyhetsbrev, e-post, menighetsblad, nettside",
+    "Fonter": "Fraunces 600 (72px) · Inter 700/400",
+    "Farger": "Bakgrunn #FDFBF7 · Tekst #1D1A17 · Støttefarge #8B2E3C",
+    "Bildefelt": "1 felt, høyre halvdel (560×628)",
+    "Effekter": "Knapp i støttefarge"
+   }
+  },
+  {
+   "id": "P1-09",
+   "name": "Vårkonsert med koret",
+   "cat": "Festival og konsert",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Konsertplakat for Story: korfoto øverst som tones ned i mørk fiolett, noter i gull",
+    "Bruk": "konsert, kor, musikkgudstjeneste",
+    "Fonter": "Playfair Display 700 kursiv (176px) · Montserrat 500/600",
+    "Farger": "Bakgrunn #1B1430 · Tekst #FFFFFF · Støttefarge #F2D48A",
+    "Bildefelt": "1 felt, øverste del (1080×1120), tones nedover",
+    "Effekter": "Toning over bildet, notelinjer med noter"
+   }
+  },
+  {
+   "id": "P1-10",
+   "name": "Gratulerer med dagen – 17. mai",
+   "cat": "Festival og konsert",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Festlig nasjonaldagsplakat med vimpler og to flagg",
+    "Bruk": "17. mai, nasjonaldag, familiegudstjeneste, folkefest",
+    "Fonter": "DM Serif Display (150px) · Montserrat 700/500",
+    "Farger": "Bakgrunn #FFFFFF · Rød #C8102E · Blå #00205B",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Vimpelrekke i rødt, hvitt og blått, flagg på stang"
+   }
+  },
+  {
+   "id": "P1-11",
+   "name": "Ungdomskveld",
+   "cat": "Festival og konsert",
+   "format": "TikTok · 1080×1920",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Energisk ungdomsplakat med skrått foto, neonflekker og stor tittel",
+    "Bruk": "ungdomsklubb, tensing, ungdomsgudstjeneste, leir",
+    "Fonter": "Anton (220px) · Space Grotesk 700/500",
+    "Farger": "Bakgrunn #0D0D12 · Tekst #FFFFFF · Støttefarge #C8FF3D · #FF3DA8",
+    "Bildefelt": "1 felt, skrått kort (800×900)",
+    "Effekter": "Uskarpe neonflekker, merkelapp"
+   }
+  },
+  {
+   "id": "P1-12",
+   "name": "Pinse – Ånden er gitt",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Referanse": "Stor tittel over flammer, bibelsitat i kursiv",
+    "Bruk": "pinse, pinsegudstjeneste, bibelvers",
+    "Fonter": "Big Shoulders Display 900 (380px) · Fraunces kursiv 400 (66px) · Inter 600/500",
+    "Farger": "Bakgrunn #C8321F · Tekst #FFFFFF · Støttefarge #FFD8A8",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Tre flammer i gult og oransje, glød"
+   }
+  },
+  {
+   "id": "P1-13",
+   "name": "Høsttakkefest",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Referanse": "Kornaks, blader og epler over en varm tittel",
+    "Bruk": "høsttakkefest, takkegudstjeneste, innhøsting",
+    "Fonter": "Fraunces 800 (130px) · Caveat 700 (72px) · Montserrat 500",
+    "Farger": "Bakgrunn #F3E3C3 · Tekst #5A3418 · Støttefarge #C58B2B · Rød #B3402A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Kornaks i vifte, epler og blader"
+   }
+  },
+  {
+   "id": "P1-14",
+   "name": "Allehelgensdag – vi minnes",
+   "cat": "Bibelvers, sitat og typografi",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Stille minneplakat med ett levende lys og varm glød",
+    "Bruk": "allehelgen, minnegudstjeneste, sorggruppe",
+    "Fonter": "Cormorant Garamond 600 (136px) og kursiv 500 · Montserrat 400",
+    "Farger": "Bakgrunn #0F1418 · Tekst #F3ECE0 · Støttefarge #C7B48A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Glød rundt flammen, stearinlys"
+   }
+  },
+  {
+   "id": "P1-15",
+   "name": "Diplom – søndagsskolen",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Diplom A4 liggende · 3508×2480",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Klassisk diplom med dobbel ramme, navnelinje, segl og to underskriftslinjer",
+    "Bruk": "diplom, søndagsskole, kor, konfirmasjon, frivillig",
+    "Fonter": "Cinzel 700 (300px) · Great Vibes (150px) · Cormorant Garamond 600 og kursiv · Montserrat 500",
+    "Farger": "Bakgrunn #FBF6EA · Tekst #1F3B5C · Støttefarge #B8955A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Dobbel ramme med hjørnestjerner, segl med stjerne"
+   }
+  },
+  {
+   "id": "P1-16",
+   "name": "Kirkekaffe",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Stor kaffekopp med damp, varm tittel og hva som serveres",
+    "Bruk": "kirkekaffe, kafé, åpent hus, fellesskap",
+    "Fonter": "Fraunces 800 (150px) · Caveat 700 (70px) · Montserrat 500",
+    "Farger": "Bakgrunn #EFE4D6 · Tekst #3B2A20 · Støttefarge #C0573E",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Kopp og skål, damp, hjerte på koppen"
+   }
+  },
+  {
+   "id": "P1-17",
+   "name": "Innsamling – karusell 1/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Første bilde i en karusell: aksjonen presenteres, med foto",
+    "Bruk": "innsamling, aksjon, byggeprosjekt (bilde 1 av 3)",
+    "Fonter": "Fraunces 800 (150px) · Inter 700/600/500",
+    "Farger": "Bakgrunn #0F3D3E · Tekst #F6EFE5 · Støttefarge #F2A541",
+    "Bildefelt": "1 felt, nederste del (920×420), avrundet",
+    "Effekter": "Sidetall og «Sveip»-pil"
+   }
+  },
+  {
+   "id": "P1-18",
+   "name": "Innsamling – karusell 2/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Andre bilde i karusellen: slik kan du gi, tre rader med ikon",
+    "Bruk": "innsamling, givertjeneste, Vipps (bilde 2 av 3)",
+    "Fonter": "Fraunces 800 (120px) · Inter 700/400",
+    "Farger": "Bakgrunn #F6EFE5 · Tekst #0F3D3E · Støttefarge #F2A541",
+    "Bildefelt": "Ingen",
+    "Effekter": "Runde ikoner, skillelinjer, sidetall og «Sveip»-pil"
+   }
+  },
+  {
+   "id": "P1-19",
+   "name": "Innsamling – karusell 3/3",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Siste bilde i karusellen: målet, hvor langt vi har kommet og takk",
+    "Bruk": "innsamling, status, takk (bilde 3 av 3)",
+    "Fonter": "Fraunces 800 (170px) · Inter 700/500 · Caveat 700 (96px)",
+    "Farger": "Bakgrunn #0F3D3E · Tekst #F6EFE5 · Støttefarge #F2A541",
+    "Bildefelt": "Ingen",
+    "Effekter": "Fremdriftslinje, sidetall"
+   }
+  },
+  {
+   "id": "P1-20",
+   "name": "YouTube kanalbanner",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "YouTube kanalbanner · 2560×1440",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Kanalbanner med foto over hele flaten; navn og sendetid innenfor det trygge området midt på",
+    "Bruk": "YouTube-kanal, strømming, nettside",
+    "Fonter": "Fraunces 700 (170px) · Inter 600/500",
+    "Farger": "Bakgrunn #12202B · Tekst #FFFFFF · Støttefarge #F2C66D",
+    "Bildefelt": "1 felt, hele flaten (kirkerom)",
+    "Effekter": "Mørk toning over bildet, gul strek og sirkler utenfor det trygge området"
+   }
+  },
+  {
+   "id": "P2-01",
+   "name": "Første søndag i advent",
+   "cat": "Advent og jul",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / mørk",
+    "Referanse": "Adventskrans med fire lys der det første er tent, plommefarget natt",
+    "Bruk": "første søndag i advent, adventstiden, gudstjeneste, lystenning",
+    "Fonter": "Cinzel 600 · Cormorant Garamond 600 (110px) · Montserrat 500",
+    "Farger": "Bakgrunn #2B1D3A · Tekst #F5ECDF · Støttefarge #C9A45C · Grønn #3E5B3F",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Krans av blader, fire lys med egne flammelag (tenn flere ved å vise flammene), glød",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-02",
+   "name": "Adventstiden – fire søndager",
+   "cat": "Advent og jul",
+   "format": "A4 plakat · 2480×3508",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Plakat med de fire adventssøndagene; ved hver søndag er ett lys mer tent",
+    "Bruk": "advent, adventstiden, gudstjenester i advent, oppslag",
+    "Fonter": "Cormorant Garamond 600 (300px / 112px) · Montserrat 600/500/400",
+    "Farger": "Bakgrunn #F3EEE6 · Tekst #2E2340 · Støttefarge #7A4E8C",
+    "Bildefelt": "Ingen",
+    "Effekter": "Fire grupper med lys (flammene er egne lag), tynne skillelinjer",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-03",
+   "name": "Lucia – luciatog",
+   "cat": "Advent og jul",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Luciakrone med sju tente lys over en skriftlig tittel, lys og varm",
+    "Bruk": "lucia, luciatog, advent, barnekor, 13. desember",
+    "Fonter": "Montserrat 600/500 · Great Vibes (220px) · Cormorant Garamond 600 kursiv",
+    "Farger": "Bakgrunn #FBF6EE · Tekst #2A3142 · Støttefarge #D9A441 · Grønn #4D6B4A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Glød bak krona, lys med egne flammelag, tyttebær i kransen",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-04",
+   "name": "Julaften – gudstjenester",
+   "cat": "Advent og jul",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Stor stjerne over natteblått, julaftens gudstjenester i tre rader",
+    "Bruk": "julaften, jul, julegudstjeneste, familiegudstjeneste",
+    "Fonter": "DM Serif Display (170px / 64px) · Montserrat 600/500",
+    "Farger": "Bakgrunn #0F1A2E · Tekst #F6EFE2 · Støttefarge #E8C26E",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Åttetakket stjerne med glød, små stjerner, skillelinjer",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-05",
+   "name": "Julaften – familiegudstjeneste",
+   "cat": "Advent og jul",
+   "format": "A3 plakat · 3508×4961",
+   "spec": {
+    "Stil": "Fotografisk / mørk",
+    "Referanse": "Stort foto øverst som tones ned i dyp julerød, kursiv tittel og håndskrift",
+    "Bruk": "julaften, jul, familiegudstjeneste, krybbespill, plakat",
+    "Fonter": "Cinzel 600 · Playfair Display 700 kursiv (300px) · Montserrat 600/500 · Caveat 700",
+    "Farger": "Bakgrunn #7D1F24 · Tekst #FFF6EA · Støttefarge #F0C77A",
+    "Bildefelt": "1 felt, øverste del (3508×2900), tones nedover",
+    "Effekter": "Toning over bildet, stjerner nederst",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-06",
+   "name": "God jul – julehilsen",
+   "cat": "Advent og jul",
+   "format": "16:9 · 1920×1080",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Julehilsen med bilde i bueform til høyre, kristtorn og kursiv tittel",
+    "Bruk": "jul, julehilsen, nettside, Facebook, nyhetsbrev",
+    "Fonter": "Montserrat 600/500 · Fraunces 600 kursiv (112px) · Cormorant Garamond 600 kursiv",
+    "Farger": "Bakgrunn #F5EFE4 · Tekst #23331F · Støttefarge #A8322D",
+    "Bildefelt": "1 felt, bue til høyre (820×900)",
+    "Effekter": "Kristtorn med bær, tynn strek",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-07",
+   "name": "Gudstjenester i julen – kirkeskjerm",
+   "cat": "Advent og jul",
+   "format": "Kirkeskjerm · 1920×1080",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Kirkeskjerm med tittel til venstre og julens gudstjenester i fem rader til høyre",
+    "Bruk": "jul, julaften, juledag, nyttårsaften, kirkeskjerm, kunngjøringer",
+    "Fonter": "DM Serif Display (120px) · Inter 600/400",
+    "Farger": "Bakgrunn #12261E · Tekst #F3ECDC · Støttefarge #D9B25F",
+    "Bildefelt": "Ingen",
+    "Effekter": "Stjerne, loddrett strek, glød",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-08",
+   "name": "Romjulskveld",
+   "cat": "Advent og jul",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Referanse": "Lysslynge øverst, varm tittel og håndskrift, bilde av fellesskapet nederst",
+    "Bruk": "romjul, jul, julesangkveld, fellesskap, kafé",
+    "Fonter": "Fraunces 800 (180px) · Caveat 700 (90px) · Montserrat 600/500",
+    "Farger": "Bakgrunn #3A1F1A · Tekst #FBEEDD · Støttefarge #E7A95A",
+    "Bildefelt": "1 felt, avrundet nederst (800×520)",
+    "Effekter": "Lysslynge med pærer i tre farger",
+    "Innhold": "Festival og konsert"
+   }
+  },
+  {
+   "id": "P2-09",
+   "name": "Nyttår – Godt nytt år 2027",
+   "cat": "Advent og jul",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Referanse": "Stort årstall i gull med glimt, bibelord og nyttårsgudstjeneste",
+    "Bruk": "nyttår, nyttårsdag, nyttårsaften, nyttårsgudstjeneste",
+    "Fonter": "Montserrat 600/500 · Big Shoulders Display 900 (380px) · Cormorant Garamond 600 kursiv",
+    "Farger": "Bakgrunn #101418 · Tekst #F2EDE4 · Støttefarge #D6B36A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Firtakkede glimt rundt årstallet",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-10",
+   "name": "Helligtrekongersdag",
+   "cat": "Advent og jul",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Illustrativ / mørk",
+    "Referanse": "Stjerne med lyskjegle ned over tre kroner, indigo natt",
+    "Bruk": "helligtrekongersdag, epifani, Kristi åpenbaringsdag, juletiden",
+    "Fonter": "Montserrat 600/500 · Cormorant Garamond 600 (104px) og kursiv",
+    "Farger": "Bakgrunn #1D2147 · Tekst #F6EFDF · Støttefarge #E9C46A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Lyskjegle, stjerne med glød, tre kroner",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-11",
+   "name": "Juleevangeliet – Frykt ikke!",
+   "cat": "Advent og jul",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Typografisk / lys",
+    "Referanse": "Englenes ord i stor serif, juleevangeliet i kursiv og rødt bånd nederst",
+    "Bruk": "jul, juleevangeliet, julaften, bibelvers",
+    "Fonter": "Gloock (260px) · Instrument Serif (58px) · Inter 600",
+    "Farger": "Bakgrunn #F4EDE1 · Tekst #1F2A44 · Støttefarge #B8432F",
+    "Bildefelt": "Ingen",
+    "Effekter": "Stjerne, rødt bånd med gudstjenestetider",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-12",
+   "name": "Fastelavn",
+   "cat": "Faste og påske",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Illustrativ / leken",
+    "Referanse": "Fastelavnsris med fargerike fjær i en krukke, stor tittel og håndskrift",
+    "Bruk": "fastelavn, fastelavnssøndag, inngangen til fastetiden, familiegudstjeneste, barn",
+    "Fonter": "Bricolage Grotesque 800 (150px) · Caveat 700 (76px) · Bricolage Grotesque 700/500",
+    "Farger": "Bakgrunn #FFF3E3 · Tekst #3B2340 · Støttefarge #E0457B",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Ris med fjær i fire farger, krukke",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-13",
+   "name": "Askeonsdag",
+   "cat": "Faste og påske",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Referanse": "Stort, mykt askekors på varm grå flate, stille typografi",
+    "Bruk": "askeonsdag, fastetiden, faste, kveldsgudstjeneste",
+    "Fonter": "Montserrat 600/500 · Cormorant Garamond 600 (130px) og kursiv",
+    "Farger": "Bakgrunn #E7E4DF · Tekst #2B2A28 · Støttefarge #6D5B7B",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Askekors med uskarpe kanter (gjennomsiktige flekker)",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-14",
+   "name": "Fastetiden – 40 dager",
+   "cat": "Faste og påske",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Referanse": "Stort tall 40 i Bodoni, fastetidens fiolett og samtalegrupper",
+    "Bruk": "fastetiden, faste, samtalegrupper, påske, bønn",
+    "Fonter": "Bodoni Moda 800 (520px) og kursiv · DM Serif Display (120px) · Inter 600/400",
+    "Farger": "Bakgrunn #2C1B3D · Tekst #F2E9F5 · Støttefarge #C9A2E0",
+    "Bildefelt": "Ingen",
+    "Effekter": "Tynn strek",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-15",
+   "name": "Palmesøndag – Hosianna",
+   "cat": "Faste og påske",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Palmegrener som krysser hverandre nederst, Hosianna i stor kursiv",
+    "Bruk": "palmesøndag, påske, stille uke, familiegudstjeneste",
+    "Fonter": "Montserrat 600/500 · Playfair Display 700 kursiv (150px) · Cormorant Garamond 600 kursiv",
+    "Farger": "Bakgrunn #F2F0E4 · Tekst #1F3B2A · Støttefarge #C6893A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Fire palmegrener i to grønne toner",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-16",
+   "name": "Skjærtorsdag – nattverd",
+   "cat": "Faste og påske",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Kalk og brød i varm glød på mørk flate, stille serif",
+    "Bruk": "skjærtorsdag, påske, stille uke, nattverd, nattverdgudstjeneste",
+    "Fonter": "Cormorant Garamond 600 (150px) og kursiv · Montserrat 500",
+    "Farger": "Bakgrunn #1A1512 · Tekst #F3E7D6 · Støttefarge #C89B5A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Glød, kalk og brødleiv",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-17",
+   "name": "Langfredag",
+   "cat": "Faste og påske",
+   "format": "A4 plakat · 2480×3508",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Referanse": "Nøktern plakat: et tynt kors og mye luft, lavmælt typografi",
+    "Bruk": "langfredag, påske, stille uke, pasjonsgudstjeneste",
+    "Fonter": "Cormorant Garamond 500 (300px) og kursiv · Montserrat 500/400",
+    "Farger": "Bakgrunn #141414 · Tekst #E9E6E1 · Støttefarge #A8A39C",
+    "Bildefelt": "Ingen",
+    "Effekter": "Ingen pynt – bare et tynt kors",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-18",
+   "name": "Påskeaften – påskenatt",
+   "cat": "Faste og påske",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Referanse": "Høyt påskelys med glød, natt som går over i morgengry nederst",
+    "Bruk": "påskeaften, påskenatt, påske, kveldsgudstjeneste ved levende lys",
+    "Fonter": "DM Serif Display (150px) · Cormorant Garamond 600 kursiv · Montserrat 500",
+    "Farger": "Bakgrunn #0D1426 · Tekst #FBF1E4 · Støttefarge #F2B866",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Gradient fra natt til morgengry, glød, påskelys med kors",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-19",
+   "name": "Påskedag – Kristus er oppstanden",
+   "cat": "Faste og påske",
+   "format": "A3 plakat · 3508×4961",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Referanse": "Stort bilde med avrundede hjørner, påskehilsen med svar under",
+    "Bruk": "første påskedag, påske, oppstandelse, høytidsgudstjeneste, påskefrokost",
+    "Fonter": "Playfair Display 700 (260px) og kursiv 400 · Montserrat 600/500",
+    "Farger": "Bakgrunn #FBF4E6 · Tekst #2A2418 · Støttefarge #D08A2E",
+    "Bildefelt": "1 felt, stort med marg (3008×2800)",
+    "Effekter": "Kort strek i støttefargen",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-20",
+   "name": "Påske – Han lever!",
+   "cat": "Faste og påske",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Stor, tett tittel på knallgult med sol bak, kort info",
+    "Bruk": "påskedag, påske, oppstandelse, sosiale medier",
+    "Fonter": "Anton (330px) · Inter 700/500",
+    "Farger": "Bakgrunn #FFD23F · Tekst #1B1B1B · Støttefarge #FFFFFF",
+    "Bildefelt": "Ingen",
+    "Effekter": "Hvit sol bak tittelen",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-21",
+   "name": "Gudstjenester i påsken",
+   "cat": "Faste og påske",
+   "format": "Flygeblad A5 · 1748×2480",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Flygeblad med påskens seks dager i rader: navn, dato og innhold",
+    "Bruk": "påske, stille uke, palmesøndag, skjærtorsdag, langfredag, påskedag, program",
+    "Fonter": "Cormorant Garamond 600 (170px / 76px) og kursiv · Montserrat 600/500/400",
+    "Farger": "Bakgrunn #F7F3EA · Tekst #2C2A3A · Støttefarge #6A3F7A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Kors med solskive, tynne skillelinjer",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-22",
+   "name": "Emmausvandring – andre påskedag",
+   "cat": "Faste og påske",
+   "format": "Facebook-arrangement · 1920×1005",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Referanse": "Arrangementsbilde: turfoto til venstre med bølget kant, tittel og praktisk info til høyre",
+    "Bruk": "andre påskedag, påsketiden, påske, tur, Emmausvandring",
+    "Fonter": "Inter 700/600/400 · Fraunces 700 (130px)",
+    "Farger": "Bakgrunn #EEF1E6 · Tekst #22352A · Støttefarge #C0703A",
+    "Bildefelt": "1 felt, venstre del (1000×1005)",
+    "Effekter": "Bølget kant mot bildet, blader",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-23",
+   "name": "Kristi himmelfartsdag",
+   "cat": "Kirkeårets merkedager",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Lys himmel med stråler ovenfra og skyer nederst, rolig serif",
+    "Bruk": "Kristi himmelfartsdag, himmelfart, gudstjeneste",
+    "Fonter": "Montserrat 600/500 · Cormorant Garamond 600 (120px) og kursiv",
+    "Farger": "Bakgrunn #F6F1E8 · Tekst #1F3550 · Støttefarge #D6A84E",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Himmelgradient, lysstråler, skyer",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-24",
+   "name": "Pinse – Kirkens fødselsdag",
+   "cat": "Kirkeårets merkedager",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Stor due i rødt med vindlinjer, kraftig tittel nederst",
+    "Bruk": "pinse, første pinsedag, festgudstjeneste, kirkens fødselsdag",
+    "Fonter": "Syne 800 (260px) · Space Grotesk 600/500 · Instrument Serif kursiv",
+    "Farger": "Bakgrunn #FFF6EA · Tekst #B2321F · Støttefarge #F29A38",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Due, vindlinjer, myk oransje sirkel",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-25",
+   "name": "God pinse – kirkeskjerm",
+   "cat": "Kirkeårets merkedager",
+   "format": "Kirkeskjerm · 1920×1080",
+   "spec": {
+    "Stil": "Fotografisk / mørk",
+    "Referanse": "Kirkeskjerm med foto over hele flaten, mørk toning fra venstre og flammer over tittelen",
+    "Bruk": "pinse, festgudstjeneste, kirkeskjerm, velkomstskjerm",
+    "Fonter": "DM Serif Display (170px) · Inter 700/500",
+    "Farger": "Bakgrunn #2A0F0C · Tekst #FFF3E6 · Støttefarge #FF9A3D",
+    "Bildefelt": "1 felt, hele flaten (lovsang eller kirkerom)",
+    "Effekter": "Toning fra venstre, tre flammer",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-26",
+   "name": "Treenighetssøndag",
+   "cat": "Kirkeårets merkedager",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Referanse": "Tre sirkler som griper inn i hverandre, enkel serif under",
+    "Bruk": "treenighetssøndag, høymesse, gudstjeneste",
+    "Fonter": "Fraunces 600 (92px) · Inter 600/500",
+    "Farger": "Bakgrunn #F1EFE9 · Tekst #1C2B3A · Støttefarge #3C7A8C",
+    "Bildefelt": "Ingen",
+    "Effekter": "Tre sirkelringer",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-27",
+   "name": "Allehelgensdag – vi minnes og takker",
+   "cat": "Kirkeårets merkedager",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Rolig, lys plakat med en rekke tente telys nederst",
+    "Bruk": "allehelgensdag, allehelgen, minnegudstjeneste, vi minnes, sorg",
+    "Fonter": "Cormorant Garamond 600 (128px) og kursiv · Montserrat 600/400",
+    "Farger": "Bakgrunn #F3EFE8 · Tekst #2E3338 · Støttefarge #9A7B4F",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Sju telys med egne flammelag, svak glød",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-28",
+   "name": "Reformasjonsdagen – Av nåde ved tro",
+   "cat": "Kirkeårets merkedager",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Referanse": "Tung, stablet tittel i to farger, bibelord i kursiv",
+    "Bruk": "reformasjonsdagen, gudstjeneste, tema-søndag",
+    "Fonter": "Inter 700/500 · Archivo Black (170px) · Instrument Serif kursiv",
+    "Farger": "Bakgrunn #1B1B1F · Tekst #F1EDE4 · Støttefarge #D0453A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Tynn strek",
+    "Innhold": "Bibelvers, sitat og typografi"
+   }
+  },
+  {
+   "id": "P2-29",
+   "name": "Dåp – invitasjon",
+   "cat": "Kirkelige handlinger",
+   "format": "Invitasjon A5 · 1748×2480",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Dåpsinvitasjon: rundt bilde med ring, vannringer, skrift og bibelord",
+    "Bruk": "dåp, dåpsinvitasjon, dåpsgudstjeneste, familie",
+    "Fonter": "Pinyon Script (150px) · Cormorant Garamond 600 (120px) og kursiv · Montserrat 500",
+    "Farger": "Bakgrunn #F2F6F7 · Tekst #2A3D4A · Støttefarge #7FA6B8",
+    "Bildefelt": "1 felt, rundt (800×800)",
+    "Effekter": "Ring rundt bildet, vannringer, dråper",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-30",
+   "name": "Dåp – gratulerer med dåpen",
+   "cat": "Kirkelige handlinger",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Referanse": "Stort bilde øverst med bølget underkant, varm gratulasjon under",
+    "Bruk": "dåp, gratulasjon, dåpsgudstjeneste, sosiale medier",
+    "Fonter": "DM Serif Display (110px) · Montserrat 600/500",
+    "Farger": "Bakgrunn #E9F1F2 · Tekst #1E3A46 · Støttefarge #E6A06B",
+    "Bildefelt": "1 felt, øverste del (1080×860)",
+    "Effekter": "Bølget kant, dråpe",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-31",
+   "name": "Bryllup – invitasjon",
+   "cat": "Kirkelige handlinger",
+   "format": "Invitasjon A5 · 1748×2480",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Bryllupsinvitasjon med to ringer, eukalyptusblader i hjørnene og skrift",
+    "Bruk": "bryllup, vielse, vigsel, invitasjon",
+    "Fonter": "Great Vibes (170px) · Cinzel 600 (120px) · Montserrat 500/400 · Cormorant Garamond 600 kursiv",
+    "Farger": "Bakgrunn #FAF6F0 · Tekst #3A2F2A · Støttefarge #B89366",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "To ringer, blader i hjørnene, tynn strek",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-32",
+   "name": "Bryllup – program for vielsen",
+   "cat": "Kirkelige handlinger",
+   "format": "Gudstjenesteprogram A5 · 1748×2480",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Referanse": "Program for vielsen med navnene i skrift og leddene i to kolonner",
+    "Bruk": "bryllup, vielse, vigsel, program",
+    "Fonter": "Pinyon Script (150px) · Montserrat 500 · Cormorant Garamond 600 og kursiv",
+    "Farger": "Bakgrunn #FBF8F3 · Tekst #2F2A26 · Støttefarge #A7835A",
+    "Bildefelt": "Ingen",
+    "Effekter": "Ornamentstrek med ringer",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-33",
+   "name": "Gravferd – program",
+   "cat": "Kirkelige handlinger",
+   "format": "Gudstjenesteprogram A5 · 1748×2480",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Referanse": "Rolig program for gravferd: ovalt portrett, navn og leddene i to kolonner",
+    "Bruk": "gravferd, begravelse, bisettelse, minnesamvær, program",
+    "Fonter": "Cormorant Garamond 600 (130px) og kursiv · Montserrat 400",
+    "Farger": "Bakgrunn #F5F4F1 · Tekst #2D2F33 · Støttefarge #7D8A94",
+    "Bildefelt": "1 felt, ovalt portrett (600×760)",
+    "Effekter": "Tynn strek, ingen pynt",
+    "Innhold": "Program, ukeplan og kalender"
+   }
+  },
+  {
+   "id": "P2-34",
+   "name": "Gravferd – til minne om (skjerm)",
+   "cat": "Kirkelige handlinger",
+   "format": "16:9 · 1920×1080",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Referanse": "Rolig skjermbilde til minnesamværet: portrett i bue til venstre, navn og bibelord til høyre",
+    "Bruk": "gravferd, minnesamvær, skjerm, begravelse",
+    "Fonter": "Cormorant Garamond 600 (140px) og kursiv · Montserrat 400/600",
+    "Farger": "Bakgrunn #1E2226 · Tekst #ECE8E1 · Støttefarge #B9A88A",
+    "Bildefelt": "1 felt, portrett i bue (600×800)",
+    "Effekter": "Tynn strek, ett lite lys",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-35",
+   "name": "Konfirmasjon – gratulerer, konfirmanter!",
+   "cat": "Kirkelige handlinger",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Fotografisk / mørk",
+    "Referanse": "Gruppebilde over hele flaten, mørk toning nederst og kraftig gratulasjon",
+    "Bruk": "konfirmasjon, gratulasjon, konfirmanter, sosiale medier",
+    "Fonter": "Inter 800/600 · Anton (140px)",
+    "Farger": "Bakgrunn #14213D · Tekst #FFFFFF · Støttefarge #FCA311",
+    "Bildefelt": "1 felt, hele flaten (gruppebilde)",
+    "Effekter": "Toning nederst, merkelapp",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-36",
+   "name": "Bibelgruppe",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Referanse": "Lys flate med åpen bok, stram grotesk og praktisk info",
+    "Bruk": "bibelgruppe, husgruppe, samtalegruppe, bibel",
+    "Fonter": "Space Grotesk 700 (120px) og 500 · Inter 500",
+    "Farger": "Bakgrunn #EEF0EA · Tekst #1D2A22 · Støttefarge #4C7A5B",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Åpen bok med linjer",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-37",
+   "name": "Bønnemøte",
+   "cat": "Arrangement og plakater",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Referanse": "Stor sirkel med en liten flamme, stille serif og kort info",
+    "Bruk": "bønnemøte, bønn, kapell, forbønn",
+    "Fonter": "Instrument Serif (160px) og kursiv · Inter 600/400",
+    "Farger": "Bakgrunn #0F2230 · Tekst #E8EEF2 · Støttefarge #8FC1D4",
+    "Bildefelt": "Ingen",
+    "Effekter": "Sirkel med flamme og glød",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-38",
+   "name": "Lovsangskveld – lydbølger",
+   "cat": "Festival og konsert",
+   "format": "Instagram 1:1 · 1080×1080",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Bred tittel i Unbounded over lydstolper i lilla toner",
+    "Bruk": "lovsangskveld, lovsang, konsert, musikk",
+    "Fonter": "Unbounded 800 (110px) · Inter 700/500",
+    "Farger": "Bakgrunn #F4F0FF · Tekst #1C1440 · Støttefarge #6B4CE6",
+    "Bildefelt": "Ingen",
+    "Effekter": "Lydstolper i to toner",
+    "Innhold": "Festival og konsert"
+   }
+  },
+  {
+   "id": "P2-39",
+   "name": "Sommerleir – påmelding",
+   "cat": "Arrangement og plakater",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Referanse": "Sol, fjell, telt og vann under en stor, vennlig tittel; info i hvitt kort",
+    "Bruk": "leir, sommerleir, barn, påmelding",
+    "Fonter": "Bricolage Grotesque 800 (190px) · Caveat 700 (84px) · Bricolage Grotesque 600/500",
+    "Farger": "Bakgrunn #DFF1F5 · Tekst #173B4A · Støttefarge #F26B3A",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Sol, fjell, granskog, telt og vann",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-40",
+   "name": "Konferanse – menighetsseminar",
+   "cat": "Arrangement og plakater",
+   "format": "A4 plakat · 2480×3508",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Referanse": "Stram plakat: stor tittel, bredt bilde, program i tre rader og blått bånd nederst",
+    "Bruk": "konferanse, seminar, lederdag, fagdag, påmelding",
+    "Fonter": "Inter 700/500 · Archivo Black (290px)",
+    "Farger": "Bakgrunn #F2F2EE · Tekst #141414 · Støttefarge #2F5BEA",
+    "Bildefelt": "1 felt, bredt (2160×1100)",
+    "Effekter": "Blått bånd, tynne linjer",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-41",
+   "name": "Misjonssøndag",
+   "cat": "Arrangement og plakater",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Referanse": "Stilisert jordklode med lengdegrader, varm tittel og misjonsbefalingen",
+    "Bruk": "misjon, misjonssøndag, misjonsprosjekt, gudstjeneste",
+    "Fonter": "Fraunces 700 (110px) · Cormorant Garamond 600 kursiv · Montserrat 600/500",
+    "Farger": "Bakgrunn #F6ECDC · Tekst #23364A · Støttefarge #D2672F",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Jordklode med kontinenter og ringer",
+    "Innhold": "Arrangement og plakater"
+   }
+  },
+  {
+   "id": "P2-42",
+   "name": "Diakoni – bli besøksvenn",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "16:9 · 1920×1080",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Referanse": "Varm vervetekst til venstre og bilde av to mennesker til høyre",
+    "Bruk": "diakoni, besøksvenn, frivillighet, omsorg",
+    "Fonter": "Inter 700/600/400 · Fraunces 700 (120px)",
+    "Farger": "Bakgrunn #FDF6EC · Tekst #3A2A20 · Støttefarge #D4563C",
+    "Bildefelt": "1 felt, høyre halvdel (960×1080)",
+    "Effekter": "Hjerte",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-43",
+   "name": "Påmelding er åpen – QR-kode",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Instagram 4:5 · 1080×1350",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Referanse": "Påmeldingsplakat med stor tittel, sjekkliste og felt til QR-kode",
+    "Bruk": "påmelding, invitasjon, konfirmasjon, QR-kode",
+    "Fonter": "Bricolage Grotesque 800 (140px) og 600 · Inter 500",
+    "Farger": "Bakgrunn #16233A · Tekst #F4F1EA · Støttefarge #7EE0B0",
+    "Bildefelt": "1 felt, kvadrat til QR-kode (320×320)",
+    "Effekter": "Sjekkmerker, ramme rundt QR-feltet",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
+  },
+  {
+   "id": "P2-44",
+   "name": "Menighetsjubileum – 100 år",
+   "cat": "Festival og konsert",
+   "format": "A3 plakat · 3508×4961",
+   "spec": {
+    "Stil": "Tradisjonell / lys",
+    "Referanse": "Stort tall i laurbærkrans, menighetens navn og årstall, jubileumshelg",
+    "Bruk": "jubileum, menighetsjubileum, årsfest, festgudstjeneste",
+    "Fonter": "Cormorant Garamond 600 (900px / 260px) og kursiv · Cinzel 600 · Montserrat 600/500",
+    "Farger": "Bakgrunn #F5EFE2 · Tekst #23324A · Støttefarge #B38A3E",
+    "Bildefelt": "Ingen (illustrasjon)",
+    "Effekter": "Laurbærkrans, tynn strek",
+    "Innhold": "Festival og konsert"
+   }
+  },
+  {
+   "id": "P2-45",
+   "name": "Søndagsskolen starter igjen",
+   "cat": "Hverdag, kafé, info og sosiale medier",
+   "format": "Story 9:16 · 1080×1920",
+   "spec": {
+    "Stil": "Leken / lys",
+    "Referanse": "Fargerike sirkler og stjerner, rund tittel, håndskrift og rundt bilde",
+    "Bruk": "søndagsskole, barn, oppstart, familie",
+    "Fonter": "Fredoka 700 (180px) · Caveat 700 (110px) · Nunito 800/700",
+    "Farger": "Bakgrunn #FFF4DF · Tekst #2B3A8C · Støttefarge #FF6B4A",
+    "Bildefelt": "1 felt, rundt (620×620)",
+    "Effekter": "Sirkler, stjerner, hjerte",
+    "Innhold": "Hverdag, kafé, info og sosiale medier"
+   }
   }
  ],
  "thumbs": [
@@ -4338,6 +5358,646 @@
     "Bilde": "Person, utklipt (PNG), 520×660, bue-topp",
     "Overlay": "Person: ingen",
     "Effekter": "Rutenett 64px, 6 % svart · markør rotert −2°, ujevne hjørner · stjerner"
+   }
+  },
+  {
+   "id": "b1-01",
+   "code": "B1-01",
+   "part": 5,
+   "cat": "Tale og gudstjeneste",
+   "name": "Påskedag – Graven er tom",
+   "desc": "Prekenbilde til påskedag: taler i bue og varm soloppgang",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cinzel 600 · DM Serif Display (124px) · Montserrat 500",
+    "Farger": "#1c1a2e bakgrunn · #f4b860 gull · #fbf3e6 tekst",
+    "Bilde": "Taler, bue-ramme til høyre (440×600)",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Soloppgang med glød bak bildet"
+   }
+  },
+  {
+   "id": "b1-02",
+   "code": "B1-02",
+   "part": 5,
+   "cat": "Direktesending",
+   "name": "Pinsegudstjeneste direkte",
+   "desc": "Direktesending fra pinsegudstjenesten med rød toning og stor tittel",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Anton (250px) · Inter 800 · Inter 600",
+    "Farger": "#2a0b0b bakgrunn · #ff3b30 direkte · #ffffff tekst · #ffd166",
+    "Bilde": "Kirkerom eller lovsang, hele flaten",
+    "Overlay": "Foto: F04 Fargelag #c8321f, multiply 55 %",
+    "Effekter": "Mørk toning nederst, DIREKTE-merke med prikk"
+   }
+  },
+  {
+   "id": "b1-03",
+   "code": "B1-03",
+   "part": 5,
+   "cat": "Arrangement",
+   "name": "Hipp hurra for 17. mai",
+   "desc": "Festlig nasjonaldag med vimpler, flagg og rundt foto av barnetoget",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Fonter": "DM Serif Display (112px) · Montserrat 800 · Montserrat 600",
+    "Farger": "#ffffff bakgrunn · #c8102e rød · #00205b blå",
+    "Bilde": "Barnetog, rund ramme",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Vimpelrekke, flagg, rød ring rundt bildet"
+   }
+  },
+  {
+   "id": "b1-04",
+   "code": "B1-04",
+   "part": 5,
+   "cat": "Tale og gudstjeneste",
+   "name": "Konfirmasjonsgudstjeneste",
+   "desc": "Elegant opptak fra konfirmasjonen med bredt gruppebilde",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "Cormorant Garamond 600 (92px) · Great Vibes (64px) · Montserrat 500",
+    "Farger": "#f4f1ea bakgrunn · #2d2a26 tekst · #b8955a gull",
+    "Bilde": "Gruppebilde av konfirmantene, bredt felt øverst",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Tynn gullramme rundt bildet"
+   }
+  },
+  {
+   "id": "b1-05",
+   "code": "B1-05",
+   "part": 5,
+   "cat": "Arrangement",
+   "name": "Høsttakkefest for hele familien",
+   "desc": "Varm høstplakat med kornaks, blader og stor tittel",
+   "spec": {
+    "Stil": "Illustrativ / varm",
+    "Fonter": "Fraunces 800 (130px) · Caveat 700 (60px) · Montserrat 600",
+    "Farger": "#c8642a bakgrunn · #fff1dc tekst · #5a2a12 brun · #f2c14e gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Kornaks i vifte, fallende blader"
+   }
+  },
+  {
+   "id": "b1-06",
+   "code": "B1-06",
+   "part": 5,
+   "cat": "Direktesending",
+   "name": "Bønnekveld direkte",
+   "desc": "Stille direktesending fra bønnekvelden, mørk blå med levende lys",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Fonter": "Instrument Serif (150px) · Inter 700 · Inter 500",
+    "Farger": "#0c1424 bakgrunn · #f3ead8 tekst · #e8b25c lys",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Tre lys med glød, DIREKTE-merke"
+   }
+  },
+  {
+   "id": "b1-07",
+   "code": "B1-07",
+   "part": 5,
+   "cat": "Musikk",
+   "name": "Korkonsert med ungdomskoret",
+   "desc": "Konsertopptak: korfoto til venstre, tittel i gull på svart, noter",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Fonter": "Bodoni Moda 800 (120px) · Montserrat 600 · Montserrat 500",
+    "Farger": "#111111 bakgrunn · #e8c27a gull · #ffffff tekst",
+    "Bilde": "Korfoto, venstre halvdel",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Toning mot høyre, noter i gull"
+   }
+  },
+  {
+   "id": "b1-08",
+   "code": "B1-08",
+   "part": 5,
+   "cat": "Promo",
+   "name": "Søndagsskolen",
+   "desc": "Leken promo for søndagsskolen med fargerike former og rundt foto",
+   "spec": {
+    "Stil": "Leken / lys",
+    "Fonter": "Fredoka 700 (110px) · Nunito 800 · Nunito 700",
+    "Farger": "#fff7e8 bakgrunn · #2b59c3 blå · #ff7a59 korall · #ffc93c gul · #2bb673 grønn",
+    "Bilde": "Barn i aktivitet, rund ramme",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Fargerike sirkler, stjerner og hjerte"
+   }
+  },
+  {
+   "id": "b1-09",
+   "code": "B1-09",
+   "part": 5,
+   "cat": "Bibelvideo",
+   "name": "Bibelkurs – Hvordan lese Bibelen?",
+   "desc": "Minimalistisk forside til en kursvideo med åpen bok og stor tittel",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Fonter": "Space Grotesk 700 (104px) · Space Grotesk 500 · Inter 600",
+    "Farger": "#eef0eb bakgrunn · #16201b tekst · #3b7d5a grønn",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Åpen bok med linjer, rutenett"
+   }
+  },
+  {
+   "id": "b1-10",
+   "code": "B1-10",
+   "part": 5,
+   "cat": "Promo",
+   "name": "Bli frivillig!",
+   "desc": "Vervevideo for frivillige: gul bakgrunn, avrundet foto og oppgaver som merkelapper",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Fonter": "Bricolage Grotesque 800 (130px) · Bricolage Grotesque 600 · 500",
+    "Farger": "#ffd84d bakgrunn · #1a1a1a tekst · #e2462f rød · #ffffff",
+    "Bilde": "Frivillige i arbeid, avrundet felt til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Hjerter, merkelapper med oppgaver"
+   }
+  },
+  {
+   "id": "b2-01",
+   "code": "B2-01",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Andre søndag i advent",
+   "desc": "Advent: prekenbilde for adventssøndagene – fire lys der flammene kan tennes én for én",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cinzel 600 · DM Serif Display (150px) · Cormorant Garamond 600 kursiv · Montserrat 500",
+    "Farger": "#2a1a38 bakgrunn · #f5ecdf tekst · #d9b25f gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Fire lys med egne flammelag, glød"
+   }
+  },
+  {
+   "id": "b2-02",
+   "code": "B2-02",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Luciatog i kirken",
+   "desc": "Advent: Lucia – lys og varm med skrift, luciakrone og rundt bilde av luciatoget",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "Great Vibes (210px) · Montserrat 700 · Montserrat 500",
+    "Farger": "#fbf5ea bakgrunn · #2a3142 tekst · #d9a441 gull",
+    "Bilde": "Luciatoget, rund ramme til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Gullring rundt bildet, luciakrone, glød"
+   }
+  },
+  {
+   "id": "b2-03",
+   "code": "B2-03",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Julaften direkte",
+   "desc": "Jul: direktesending fra julaftens gudstjeneste med stor stjerne på natteblått",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Inter 800 · DM Serif Display (180px) · Inter 500",
+    "Farger": "#0d1630 bakgrunn · #f6efe2 tekst · #e8c26e gull · #ff3b30 direkte",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Åttetakket stjerne med glød, små stjerner, DIREKTE-merke"
+   }
+  },
+  {
+   "id": "b2-04",
+   "code": "B2-04",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Første juledag – Ordet ble menneske",
+   "desc": "Jul: prekenbilde til første juledag med taler i bue, dyp rød og gull",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cinzel 600 · Playfair Display 700 kursiv (124px) · Montserrat 500",
+    "Farger": "#6e1b20 bakgrunn · #fff4e6 tekst · #f0c77a gull",
+    "Bilde": "Taler, bue-ramme til høyre (400×600)",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Gullkant rundt buen, stjerner"
+   }
+  },
+  {
+   "id": "b2-05",
+   "code": "B2-05",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Nyttårsaften – Takk for året",
+   "desc": "Nyttår: takkegudstjeneste på nyttårsaften med stor serif og gylne glimt",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Fonter": "Instrument Serif (160px) · Inter 700 · Inter 500",
+    "Farger": "#0e1116 bakgrunn · #f2ede4 tekst · #d6b36a gull",
+    "Bilde": "Ingen",
+    "Overlay": "Ingen",
+    "Effekter": "Firtakkede glimt i gull"
+   }
+  },
+  {
+   "id": "b2-06",
+   "code": "B2-06",
+   "part": 6,
+   "cat": "Jul",
+   "name": "Helligtrekongersdag – Vi så stjernen",
+   "desc": "Jul: helligtrekongersdag (epifani) med stjerne, lyskjegle og tre kroner",
+   "spec": {
+    "Stil": "Illustrativ / mørk",
+    "Fonter": "Fraunces 700 (140px) · Montserrat 600",
+    "Farger": "#1b2a5a bakgrunn · #f6efdf tekst · #e9c46a gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Stjerne med glød, lyskjegle, tre kroner"
+   }
+  },
+  {
+   "id": "b2-07",
+   "code": "B2-07",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Fastelavn for hele familien",
+   "desc": "Faste: fastelavnssøndag med fastelavnsris, fargerike fjær og stor tittel",
+   "spec": {
+    "Stil": "Leken / lys",
+    "Fonter": "Bricolage Grotesque 800 (150px) · Caveat 700 (76px) · Bricolage Grotesque 700",
+    "Farger": "#fff3e3 bakgrunn · #3b2340 tekst · #e0457b rosa · #f6c344 · #2bb3a3 · #8a5cc7",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Ris med fjær i krukke"
+   }
+  },
+  {
+   "id": "b2-08",
+   "code": "B2-08",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Askeonsdag – Fastetiden begynner",
+   "desc": "Faste: askeonsdag med stort, mykt askekors og stille serif",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Fonter": "Cormorant Garamond 600 (130px) og kursiv · Montserrat 500",
+    "Farger": "#dcd8d2 bakgrunn · #2b2a28 tekst · #6d5b7b fiolett",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Askekors med uskarpe kanter"
+   }
+  },
+  {
+   "id": "b2-09",
+   "code": "B2-09",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Prekenserie i fastetiden – Vend om",
+   "desc": "Faste: prekenserie i fastetiden (del 2 av 5) med taler i sirkel og stor kursiv",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Inter 700 · Bodoni Moda 800 kursiv (170px) · Inter 600 · Inter 500",
+    "Farger": "#2c1b3d bakgrunn · #f2e9f5 tekst · #c9a2e0 lilla",
+    "Bilde": "Taler, rund ramme til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Ring rundt bildet, seriemerke med fem prikker"
+   }
+  },
+  {
+   "id": "b2-10",
+   "code": "B2-10",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Palmesøndag – Hosianna!",
+   "desc": "Påske: palmesøndag med store palmegrener og kursiv tittel",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Fonter": "Montserrat 700 · Playfair Display 700 kursiv (140px) · Montserrat 500",
+    "Farger": "#e9efe0 bakgrunn · #1f3b2a tekst · #a46c22 gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Palmegrener i to grønne toner"
+   }
+  },
+  {
+   "id": "b2-11",
+   "code": "B2-11",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Skjærtorsdag – nattverd",
+   "desc": "Påske: skjærtorsdag med kalk og brød i varm glød på mørk flate",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cormorant Garamond 600 (116px) og kursiv · Montserrat 500",
+    "Farger": "#1a1512 bakgrunn · #f3e7d6 tekst · #c89b5a gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Glød, kalk og brød"
+   }
+  },
+  {
+   "id": "b2-12",
+   "code": "B2-12",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Langfredag",
+   "desc": "Påske: langfredag – nøktern og verdig, et tynt kors og lavmælt typografi",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Fonter": "Cormorant Garamond 500 (160px) · Montserrat 400",
+    "Farger": "#111111 bakgrunn · #e9e6e1 tekst · #9a958e grå",
+    "Bilde": "Ingen",
+    "Overlay": "Ingen",
+    "Effekter": "Ingen pynt – bare et tynt kors"
+   }
+  },
+  {
+   "id": "b2-13",
+   "code": "B2-13",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Påskedag – Han lever!",
+   "desc": "Påske: påskedag med kraftig tittel på knallgult og rundt bilde",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Fonter": "Anton (220px) · Inter 700",
+    "Farger": "#ffd23f bakgrunn · #1b1b1b tekst · #ffffff",
+    "Bilde": "Påskemorgen, rund ramme til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Hvit ring rundt bildet"
+   }
+  },
+  {
+   "id": "b2-14",
+   "code": "B2-14",
+   "part": 6,
+   "cat": "Faste og påske",
+   "name": "Prekenserie i påsketiden – Oppstandelsens vitner",
+   "desc": "Påske: prekenserie i påsketiden (del 1) med smalt talerfoto langs høyre kant",
+   "spec": {
+    "Stil": "Moderne / lys",
+    "Fonter": "Inter 700 · Fraunces 700 (104px) · Inter 500",
+    "Farger": "#f4efe6 bakgrunn · #1f1a17 tekst · #c0703a oransje",
+    "Bilde": "Taler, smalt felt langs høyre kant",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Oransje strek, seriemerke"
+   }
+  },
+  {
+   "id": "b2-15",
+   "code": "B2-15",
+   "part": 6,
+   "cat": "Kirkeårets merkedager",
+   "name": "Kristi himmelfartsdag",
+   "desc": "Kirkeåret: Kristi himmelfartsdag med lys himmel, stråler og skyer",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "Cormorant Garamond 600 (120px) og kursiv · Montserrat 600",
+    "Farger": "#f6f1e8 bakgrunn · #1f3550 tekst · #a77a1e gull · #cfe3f3 himmel",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Himmelgradient, stråler, skyer"
+   }
+  },
+  {
+   "id": "b2-16",
+   "code": "B2-16",
+   "part": 6,
+   "cat": "Kirkeårets merkedager",
+   "name": "Pinse – Kirkens fødselsdag",
+   "desc": "Kirkeåret: pinse med hvit due på rød og oransje gradient, kraftig tittel",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Syne 800 (220px) · Space Grotesk 600 · Space Grotesk 500",
+    "Farger": "#d8432b bakgrunn · #ffffff tekst · #ffd8a8 lys",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Gradient, due, vindlinjer"
+   }
+  },
+  {
+   "id": "b2-17",
+   "code": "B2-17",
+   "part": 6,
+   "cat": "Kirkeårets merkedager",
+   "name": "Treenighetssøndag",
+   "desc": "Kirkeåret: treenighetssøndag med tre sirkler som griper inn i hverandre",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Fonter": "Fraunces 600 (110px) · Inter 500",
+    "Farger": "#f1efe9 bakgrunn · #1c2b3a tekst · #3c7a8c petrol · #c48a3a gull",
+    "Bilde": "Ingen",
+    "Overlay": "Ingen",
+    "Effekter": "Tre sirkelringer"
+   }
+  },
+  {
+   "id": "b2-18",
+   "code": "B2-18",
+   "part": 6,
+   "cat": "Kirkeårets merkedager",
+   "name": "Allehelgensdag – Vi minnes",
+   "desc": "Kirkeåret: allehelgensdag – rolig og mørk med fem lys og varm glød",
+   "spec": {
+    "Stil": "Elegant / mørk",
+    "Fonter": "Cormorant Garamond 600 (120px) og kursiv · Montserrat 400",
+    "Farger": "#12171c bakgrunn · #f3ece0 tekst · #c7b48a gull",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Fem lys med egne flammelag, glød"
+   }
+  },
+  {
+   "id": "b2-19",
+   "code": "B2-19",
+   "part": 6,
+   "cat": "Kirkeårets merkedager",
+   "name": "Reformasjonsdagen – Av nåde ved tro",
+   "desc": "Kirkeåret: reformasjonsdagen med tung, stablet tittel og kirkedør med oppslag",
+   "spec": {
+    "Stil": "Typografisk / mørk",
+    "Fonter": "Inter 700 · Archivo Black (120px) · Inter 500",
+    "Farger": "#1b1b1f bakgrunn · #f1ede4 tekst · #d0453a rød",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Kirkedør med oppslag"
+   }
+  },
+  {
+   "id": "b2-20",
+   "code": "B2-20",
+   "part": 6,
+   "cat": "Kirkelige handlinger",
+   "name": "Dåpsgudstjeneste",
+   "desc": "Dåp: dåpsgudstjeneste – lys og luftig med vannringer og rundt bilde",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "DM Serif Display (200px) · Montserrat 700 · Montserrat 500",
+    "Farger": "#e8f2f4 bakgrunn · #1e3a46 tekst · #5f97ad blå",
+    "Bilde": "Dåpsfamilien, rund ramme til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Vannringer, dråpe, ring rundt bildet"
+   }
+  },
+  {
+   "id": "b2-21",
+   "code": "B2-21",
+   "part": 6,
+   "cat": "Kirkelige handlinger",
+   "name": "Vielse – Anna og Jonas",
+   "desc": "Bryllup: vielsen med brudeparet i bilde, skrift og to ringer",
+   "spec": {
+    "Stil": "Elegant / lys",
+    "Fonter": "Great Vibes (110px) · Cinzel 600 · Montserrat 500",
+    "Farger": "#faf6f0 bakgrunn · #3a2f2a tekst · #a0784a gull",
+    "Bilde": "Brudeparet, venstre del (560×720)",
+    "Overlay": "Foto: ingen",
+    "Effekter": "To ringer, tynn strek"
+   }
+  },
+  {
+   "id": "b2-22",
+   "code": "B2-22",
+   "part": 6,
+   "cat": "Kirkelige handlinger",
+   "name": "Gravferd – til minne om",
+   "desc": "Gravferd og minne: rolig direkteoverføring fra gravferden med ovalt portrett",
+   "spec": {
+    "Stil": "Minimalistisk / mørk",
+    "Fonter": "Inter 600 · Cormorant Garamond 600 (110px) og kursiv · Montserrat 400",
+    "Farger": "#1e2226 bakgrunn · #ece8e1 tekst · #b9a88a gull",
+    "Bilde": "Portrett, oval ramme til venstre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Tynn strek, ingen pynt"
+   }
+  },
+  {
+   "id": "b2-23",
+   "code": "B2-23",
+   "part": 6,
+   "cat": "Tale og gudstjeneste",
+   "name": "Prekenserie – Bergprekenen",
+   "desc": "Prekenserie: Bergprekenen (del 3) med kondensert tittel, talerfoto og seriemerke",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Bebas Neue (170px) · Inter 600 · Inter 500",
+    "Farger": "#10302e bakgrunn · #f4efe4 tekst · #e3b65a gull",
+    "Bilde": "Taler, høyre del (440×720), tones mot venstre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Toning mot venstre, seriemerke med fem streker"
+   }
+  },
+  {
+   "id": "b2-24",
+   "code": "B2-24",
+   "part": 6,
+   "cat": "Tale og gudstjeneste",
+   "name": "Prekenserie – Salmene",
+   "desc": "Prekenserie: Salmenes bok (del 1) – typografisk og lys med harpestrenger",
+   "spec": {
+    "Stil": "Typografisk / lys",
+    "Fonter": "Inter 700 · Gloock (200px) · Instrument Serif kursiv · Inter 600",
+    "Farger": "#efe9dd bakgrunn · #1f2a44 tekst · #b8432f rød",
+    "Bilde": "Ingen",
+    "Overlay": "Ingen",
+    "Effekter": "Harpe av streker, seriepille"
+   }
+  },
+  {
+   "id": "b2-25",
+   "code": "B2-25",
+   "part": 6,
+   "cat": "Promo",
+   "name": "Konferanse – Sammen for byen",
+   "desc": "Konferanse: menighetskonferanse med kraftig tittel på blått, bilde og påmelding",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Inter 800 · Archivo Black (120px) · Inter 700",
+    "Farger": "#2f5bea bakgrunn · #ffffff tekst · #ffd84d gul",
+    "Bilde": "Talere eller sal, høyre del med avrundet hjørne",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Gul pille, rutenett av prikker"
+   }
+  },
+  {
+   "id": "b2-26",
+   "code": "B2-26",
+   "part": 6,
+   "cat": "Promo",
+   "name": "Sommerleir – påmelding",
+   "desc": "Leir: påmelding til sommerleir med sol, fjell, telt og vann",
+   "spec": {
+    "Stil": "Illustrativ / lys",
+    "Fonter": "Bricolage Grotesque 800 (140px) · Bricolage Grotesque 700 · 500",
+    "Farger": "#dff1f5 bakgrunn · #173b4a tekst · #f26b3a oransje · #ffc94a gul",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Sol, fjell, gran, telt og vann"
+   }
+  },
+  {
+   "id": "b2-27",
+   "code": "B2-27",
+   "part": 6,
+   "cat": "Generell video",
+   "name": "Misjon – Hilsen fra Tanzania",
+   "desc": "Misjon: hilsen fra misjonsprosjektet med stort bilde og liten jordklode",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Fonter": "Inter 700 · Fraunces 700 (96px) · Inter 500",
+    "Farger": "#f6ecdc bakgrunn · #23364a tekst · #d2672f oransje",
+    "Bilde": "Misjonærene eller prosjektet, venstre halvdel",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Liten jordklode, oransje strek"
+   }
+  },
+  {
+   "id": "b2-28",
+   "code": "B2-28",
+   "part": 6,
+   "cat": "Musikk",
+   "name": "Lovsangskveld",
+   "desc": "Lovsang: lovsangskveld med stor kondensert tittel og lydstolper i lilla",
+   "spec": {
+    "Stil": "Moderne / mørk",
+    "Fonter": "Anton (220px) · Inter 700 · Inter 500",
+    "Farger": "#1c1440 bakgrunn · #ffffff tekst · #b9a8ff lilla · #6b4ce6",
+    "Bilde": "Ingen",
+    "Overlay": "Ingen",
+    "Effekter": "Lydstolper i to toner, glød"
+   }
+  },
+  {
+   "id": "b2-29",
+   "code": "B2-29",
+   "part": 6,
+   "cat": "Promo",
+   "name": "Diakoni – Bli besøksvenn",
+   "desc": "Diakoni: verving av besøksvenner med varm tittel, hjerte og avrundet bilde",
+   "spec": {
+    "Stil": "Fotografisk / lys",
+    "Fonter": "Inter 700 · Fraunces 700 (110px) · Inter 500",
+    "Farger": "#fdf6ec bakgrunn · #3a2a20 tekst · #d4563c rød",
+    "Bilde": "To mennesker i samtale, avrundet felt til høyre",
+    "Overlay": "Foto: ingen",
+    "Effekter": "Hjerte"
+   }
+  },
+  {
+   "id": "b2-30",
+   "code": "B2-30",
+   "part": 6,
+   "cat": "Bibelvideo",
+   "name": "Bibelgruppe – Markus 4",
+   "desc": "Bibelgruppe: samtaleopplegg for husgruppene (uke 3) med åpen bok",
+   "spec": {
+    "Stil": "Minimalistisk / lys",
+    "Fonter": "Inter 700 · Space Grotesk 700 (110px) · Space Grotesk 500",
+    "Farger": "#eef0ea bakgrunn · #1d2a22 tekst · #4c7a5b grønn",
+    "Bilde": "Ingen (illustrasjon)",
+    "Overlay": "Ingen",
+    "Effekter": "Åpen bok, rutenett"
    }
   }
  ]

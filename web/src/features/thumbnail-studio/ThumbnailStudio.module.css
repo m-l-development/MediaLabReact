@@ -2729,3 +2729,21 @@ button:disabled {
 .mobileWork:has([data-dock-sheet]) .infoBox {
   display: none;
 }
+
+/* «Ny versjon finnes» på en mal hentet fra menigheten (L6) */
+.newVer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(245, 184, 44, 0.5);
+  border-radius: 10px;
+  background: rgba(245, 184, 44, 0.12);
+  font-size: 12px;
+}
+
+.newVer b {
+  flex: 1 1 100%;
+  font-weight: 600;
+}

@@ -3,16 +3,17 @@ import katalog from '../../../../../../docs/maler-katalog.json'
 import { fontByName } from '../../../../shared/fonts/catalog'
 import { cleanDoc } from '../backup'
 import { countImgs, emptyDoc, imgLimit, MAX_IMG, refsOf, srcsOf, type Doc } from '../model'
-import { LIB_CATS, loadLibrary } from '.'
+import { LIB_CATS, loadLibrary, READY_CATS } from '.'
 
 const cat = (katalog as { thumbs: { code: string; cat: string; name: string; spec: Record<string, string> }[] }).thumbs
 
 describe('ferdige Thumbnail-maler fra designsamlingen (fase 3)', () => {
-  it('alle 171 maler (151 fra materialet + 20 julemaler), med kode, navn og kategori fra katalogen', async () => {
+  it('alle 211 maler (151 fra materialet + 20 julemaler + 10 i malbølge 1 + 30 i malbølge 2), med kode, navn og kategori fra katalogen', async () => {
     const lib = await loadLibrary()
-    expect(lib).toHaveLength(171)
-    expect(new Set(lib.map((t) => t.code)).size).toBe(171)
-    expect(lib.filter((t) => t.cat === 'Jul')).toHaveLength(20)
+    expect(lib).toHaveLength(211)
+    expect(new Set(lib.map((t) => t.code)).size).toBe(211)
+    // «Jul»: de 20 julemalene + advent, jul, nyttår og helligtrekongersdag fra malbølge 2
+    expect(lib.filter((t) => t.cat === 'Jul')).toHaveLength(26)
     for (const t of lib) {
       const m = cat.find((x) => x.code === t.code)
       expect(m, t.code).toBeTruthy()
@@ -71,7 +72,7 @@ describe('ferdige Thumbnail-maler fra designsamlingen (fase 3)', () => {
 
 describe('julemalene (kategori «Jul»)', () => {
   it('20 maler, norske tekster, all tekst innenfor det synlige området, rotert høyst litt', async () => {
-    const jul = (await loadLibrary()).filter((t) => t.cat === 'Jul')
+    const jul = (await loadLibrary()).filter((t) => t.code.startsWith('JUL-'))
     expect(jul.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `JUL-${String(i + 1).padStart(2, '0')}`))
     for (const t of jul) {
       const texts = t.doc.layers.filter((l) => l.type === 'text')
@@ -86,6 +87,59 @@ describe('julemalene (kategori «Jul»)', () => {
       }
       // ingen tomme tekstlag eller engelske plassholdere
       for (const l of texts) expect(String(l.text).trim(), t.code).not.toMatch(/^$|lorem|ipsum|your text|title here/i)
+    }
+  })
+})
+
+describe('malbølge 1 (B1-01–10)', () => {
+  it('10 maler i flere kategorier fra READY_CATS, norske tekster, all tekst innenfor det synlige området', async () => {
+    const b1 = (await loadLibrary()).filter((t) => t.code.startsWith('B1-'))
+    expect(b1.map((t) => t.code)).toEqual(Array.from({ length: 10 }, (_, i) => `B1-${String(i + 1).padStart(2, '0')}`))
+    const cats = new Set(b1.map((t) => t.cat))
+    expect(cats.size).toBeGreaterThanOrEqual(5)
+    for (const c of cats) expect(READY_CATS as readonly string[]).toContain(c)
+    for (const t of b1) {
+      const texts = t.doc.layers.filter((l) => l.type === 'text')
+      expect(texts.length, t.code).toBeGreaterThanOrEqual(2)
+      for (const l of texts) {
+        const m = Math.abs(l.rot || 0) > 1 ? 120 : 2
+        expect(l.x, `${t.code}: ${l.text}`).toBeGreaterThanOrEqual(-m)
+        expect(l.y, `${t.code}: ${l.text}`).toBeGreaterThanOrEqual(-m)
+        expect(l.x + l.w, `${t.code}: ${l.text}`).toBeLessThanOrEqual(1920 + m)
+        expect(l.y + l.h, `${t.code}: ${l.text}`).toBeLessThanOrEqual(1080 + m)
+        expect(String(l.text).trim(), t.code).not.toMatch(/^$|lorem|ipsum|your text|title here/i)
+        for (const line of String(l.text).split('\n')) expect(line, t.code).not.toMatch(/^\s*\d+\.\s/)
+      }
+    }
+  })
+})
+
+describe('malbølge 2 (B2-01–30): høytider, kirkeåret, kirkelige handlinger og menighetsliv', () => {
+  it('30 maler, laget for liten visning: få tekstlag, stor tittel, norske tekster innenfor det synlige området', async () => {
+    const lib = await loadLibrary()
+    const b2 = lib.filter((t) => t.code.startsWith('B2-'))
+    expect(b2.map((t) => t.code)).toEqual(Array.from({ length: 30 }, (_, i) => `B2-${String(i + 1).padStart(2, '0')}`))
+    for (const c of new Set(b2.map((t) => t.cat))) expect(READY_CATS as readonly string[]).toContain(c)
+    // de nye anledningskategoriene, og advent/jul i «Jul»
+    for (const c of ['Faste og påske', 'Kirkeårets merkedager', 'Kirkelige handlinger']) expect(lib.filter((t) => t.cat === c).length, c).toBeGreaterThanOrEqual(3)
+    expect(b2.filter((t) => t.cat === 'Jul').length).toBeGreaterThanOrEqual(5)
+    // prekenserier
+    expect(b2.filter((t) => /prekenserie/i.test(t.name)).length).toBeGreaterThanOrEqual(3)
+    for (const t of b2) {
+      const texts = t.doc.layers.filter((l) => l.type === 'text')
+      expect(texts.length, t.code).toBeGreaterThanOrEqual(2)
+      expect(texts.length, t.code).toBeLessThanOrEqual(7)
+      // en stor tittel (minst 140 px på 1920 × 1080, dvs. lesbar som miniatyr)
+      expect(Math.max(...texts.map((l) => Number(l.size) || 0)), t.code).toBeGreaterThanOrEqual(140)
+      for (const l of texts) {
+        const m = Math.abs(l.rot || 0) > 1 ? 120 : 2
+        expect(l.x, `${t.code}: ${l.text}`).toBeGreaterThanOrEqual(-m)
+        expect(l.y, `${t.code}: ${l.text}`).toBeGreaterThanOrEqual(-m)
+        expect(l.x + l.w, `${t.code}: ${l.text}`).toBeLessThanOrEqual(1920 + m)
+        expect(l.y + l.h, `${t.code}: ${l.text}`).toBeLessThanOrEqual(1080 + m)
+        expect(String(l.text).trim(), t.code).not.toMatch(/^$|lorem|ipsum|your text|title here/i)
+        for (const line of String(l.text).split('\n')) expect(line, t.code).not.toMatch(/^\s*\d+\.\s/)
+      }
     }
   })
 })

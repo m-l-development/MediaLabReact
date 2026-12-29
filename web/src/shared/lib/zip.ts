@@ -89,10 +89,11 @@ export class ZipWriter {
   private enc = new TextEncoder()
   count = 0
 
-  async add(name: string, file: Blob, date: Date = new Date()): Promise<void> {
+  /** `folders: true` beholder undermapper (`media/a.png`); hver del av stien gjøres trygg for seg. */
+  async add(name: string, file: Blob, date: Date = new Date(), opts: { folders?: boolean } = {}): Promise<void> {
     if (this.count >= 65535) throw new Error('too_many_files')
     const data = new Uint8Array(await file.arrayBuffer())
-    const s = safeName(name), dot = s.lastIndexOf('.'), base = dot > 0 ? s.slice(0, dot) : s, ext = dot > 0 ? s.slice(dot) : ''
+    const s = opts.folders ? name.split('/').filter(Boolean).map((p) => safeName(p)).join('/') : safeName(name), dot = s.lastIndexOf('.'), base = dot > 0 ? s.slice(0, dot) : s, ext = dot > 0 ? s.slice(dot) : ''
     let out = s, i = 2
     while (this.used.has(out.toLowerCase())) out = base + ' (' + i++ + ')' + ext
     this.used.add(out.toLowerCase())

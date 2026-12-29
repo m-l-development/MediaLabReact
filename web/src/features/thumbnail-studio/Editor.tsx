@@ -12,7 +12,7 @@ import { autoName, ctrlsBar, ctrlsFor, ctrlsGroup, ctrlsMal, linkNote, lname } f
 import { gbox, PRESETS, rowOrder, type AddTarget, type PanelKey, type State, type ThumbController } from './controller'
 import type { ImageCache } from './engine/images'
 import { H, W, isLine, isLogoAsset, type Layer } from './engine/model'
-import { ensureFonts, type Renderer } from './engine/render'
+import { ensureFonts, hit, type Renderer } from './engine/render'
 import { bakeList } from './engine/text-list'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
@@ -609,7 +609,11 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
               onContextMenu={(e) => {
                 e.preventDefault()
                 const p = pt(e)
-                const t = c.pointerHit(p)
+                // Shift+F10 / menytasten og «⋯» sender en hendelse midt på det valgte laget: menyen gjelder da det valgte,
+                // ikke et annet lag som ligger over midtpunktet (som i Photo). Ekte høyreklikk bruker treffsjekken som før.
+                const cur = e.nativeEvent.isTrusted ? null : c.layer(S.sel)
+                const own = cur && hit([cur], p) ? cur : null
+                const t = own ?? c.pointerHit(p)
                 c.openContext(e.clientX, e.clientY, p, t)
               }}>
               {S.gx.map((v) => <div key={`x${v}`} className={s.guideV} style={{ left: P(v, W) }} />)}

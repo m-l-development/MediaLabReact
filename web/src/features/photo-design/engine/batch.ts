@@ -103,7 +103,7 @@ export function syncBatch(d: PdDoc): PdDoc {
 }
 
 /** Filnavnene i ZIP-arkivet: originalnavnet med ny endelse (unike navn ordnes av ZIP-skriveren). */
-export function exportName(name: string, fmt: 'jpg' | 'png'): string {
+export function exportName(name: string, fmt: string): string {
   const base = name.replace(/\.[a-z0-9]{1,5}$/i, '').trim() || 'bilde'
   return `${base}.${fmt}`
 }

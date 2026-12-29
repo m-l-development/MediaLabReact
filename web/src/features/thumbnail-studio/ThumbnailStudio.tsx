@@ -19,7 +19,7 @@ import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
 import { ThumbController, type AddTarget, type SharedTpl } from './controller'
 import { displayName } from '../../domain/account'
-import { ServiceError } from '../../services/errors'
+import { listParted, mutateParted } from '../../services/shared-parts'
 import { ContextMenu, CropDialog, ExportDialog, LayoutDialog, MaskDialog, NewDialog, SaveDialog } from './Dialogs'
 import { Editor } from './Editor'
 import { backup, restore } from './engine/backup'
@@ -29,9 +29,12 @@ import { Renderer } from './engine/render'
 import { importLegacyThumb } from './legacy'
 import { CategoryView, Home, SendDialog } from './Pages'
 import { ThumbRepo } from './repo'
+import { ConflictDialog } from '../cloud-projects/ConflictDialog'
 import { tr, useTx, type Phrase, type Vars } from './texts'
 import s from './ThumbnailStudio.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
+import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
+import { exportQueue } from '../../shared/export/queue'
 import { popupOpen } from '../../shared/lib/popup'
 import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 
@@ -140,11 +143,22 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       get shared() {
         return shared
       },
+      // andre faner med Thumbnail Studio for samme bruker leser grunnoppsettene på nytt etter en lagring her
+      catsBus: typeof BroadcastChannel === 'undefined' ? undefined : (() => {
+        const ch = new BroadcastChannel('ml-thumbstudio-cats:' + String(userId ?? ''))
+        return {
+          post: () => ch.postMessage('cats'),
+          listen: (fn: () => void) => {
+            ch.onmessage = () => fn()
+            return () => ch.close()
+          },
+        }
+      })(),
       async shareImage(src) {
         const church = shared?.church
         if (!church) throw new Error('church')
         const blob = await assets.open(M_ID(src))
-        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`), { churchId: church.id, folder: 'bilder' })
+        const f = await files.upload(await fitUpload(blob, `Grunnoppsett${blob.type === 'image/png' ? '.png' : '.jpg'}`, { keepAlpha: true }), { churchId: church.id, folder: 'bilder' })
         return `ch:${f.id}`
       },
       // send mal til et medlem (TB-09177E): samme menighet som grunnoppsettene
@@ -167,25 +181,14 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         async list() {
           const ch = shared?.church
           if (!ch) return []
-          const r = await churchSettings.get(ch.id, 'thumbstudio:tpls')
-          const l = (r?.data as { tpls?: unknown } | null)?.tpls
-          return Array.isArray(l) ? (l as SharedTpl[]).filter((x) => x && typeof x.id === 'string' && x.doc) : []
+          // L6: listen kan fortsette i «thumbstudio:tpls-2», «-3» … når ett oppsett blir fullt (se services/shared-parts)
+          const l = await listParted<SharedTpl>(churchSettings, ch.id, 'thumbstudio:tpls')
+          return l.filter((x) => x && typeof x.id === 'string' && x.doc)
         },
         async mutate(fn) {
           const ch = shared?.church
           if (!ch) throw new Error('church')
-          for (let i = 0; i < 4; i++) {
-            const r = await churchSettings.get(ch.id, 'thumbstudio:tpls')
-            const l = (r?.data as { tpls?: unknown } | null)?.tpls
-            const next = fn(Array.isArray(l) ? (l as SharedTpl[]) : [])
-            try {
-              await churchSettings.save(ch.id, 'thumbstudio:tpls', { tpls: next }, r ? r.version : 0)
-              return next
-            } catch (e) {
-              if (!(e instanceof ServiceError) || e.code !== 'settings_conflict') throw e
-            }
-          }
-          throw new Error('conflict')
+          return mutateParted<SharedTpl>(churchSettings, ch.id, 'thumbstudio:tpls', fn)
         },
         by: () => (me ? displayName(me) : ''),
       },
@@ -198,7 +201,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     const makeShared = (m: typeof me) => {
       if (!churchSettings.available() || shared) return
       shared = new SharedSetup<{ cats: unknown[] }>(churchSettings, m, 'thumbstudio:cats', {
-        onRemote: (d) => c.applyShared(d, false),
+        onRemote: (d, info) => c.applyShared(d, false, info.merged),
         onStatus: (st) => {
           if (st.state !== 'saving' && st.state !== 'saved') c.flashRaw(t(st.text, st.fields ? { fields: st.fields } : undefined))
         },
@@ -279,7 +282,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       }
     }
     window.addEventListener('beforeunload', before)
-    return () => window.removeEventListener('beforeunload', before)
+    // S-P-04: lukking/omlasting: ulagrede endringer i nødlageret (tilbys når malen åpnes igjen)
+    const hide = () => {
+      c.rescueNow()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('beforeunload', before)
+      window.removeEventListener('pagehide', hide)
+    }
   }, [c])
 
   // Tastatur (samme snarveier som dagens app) og innliming av bilder
@@ -433,14 +444,28 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
   async function doExport() {
     c.setExpBusy(true)
     try {
-      const b = await c.exportBlob()
-      download(b, c.exportName())
+      // gjennom eksportkøen: én tung eksport om gangen, med avbryt og nytt forsøk i køpanelet
+      const name = c.exportName()
+      const b = await exportQueue.run({
+        name, format: S.expFmt.toUpperCase(),
+        task: async (ctx) => {
+          const r = await c.exportBlob({ signal: ctx.signal, onProgress: ctx.progress })
+          if (c.exportName(r) !== name) {
+            ctx.rename(c.exportName(r))
+            ctx.note(tr('no', 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.'))
+          }
+          return r
+        },
+      })
+      const fell = c.exportName(b) !== name
+      download(b, c.exportName(b))
       c.setExpBusy(false)
       c.closeExport()
-      c.flash('Lastet ned · {size}', { size: `${(b.size / 1048576).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} MB` })
-    } catch {
+      if (fell) c.flash('Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.')
+      else c.flash('Lastet ned · {size}', { size: `${(b.size / 1048576).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} MB` })
+    } catch (e) {
       c.setExpBusy(false)
-      c.flash('Eksporten feilet. Prøv 1080p eller JPG.')
+      c.flash(e instanceof DOMException && e.name === 'AbortError' ? 'Eksporten ble avbrutt.' : 'Eksporten feilet. Prøv 1080p eller JPG.')
     }
   }
 
@@ -453,7 +478,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
   async function saveExportToMedia(to?: ToolId) {
     try {
       const b = await c.exportBlob()
-      const a = await assets.register(b, { name: c.exportName(), origin: { type: 'generated', tool: 'thumbnail-studio' } })
+      const a = await assets.register(b, { name: c.exportName(b), origin: { type: 'generated', tool: 'thumbnail-studio' } })
       if (to) void router.navigate({ name: 'tool', tool: to, query: { asset: a.id } })
       else c.flash('Bildet er lagret i Dine medier.')
     } catch {
@@ -473,8 +498,12 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       {S.newOpen && <NewDialog c={c} S={S} tx={tx} />}
       {S.exp && <ExportDialog c={c} S={S} tx={tx} onDownload={() => void doExport()} onCopy={() => void copyExport()} onSaveMedia={(to) => void saveExportToMedia(to)} sendTo={sendTo}
         onSendChurch={services.parish ? () => { setSendChurch(true); c.closeExport() } : undefined} />}
-      {sendChurch && <SendToChurch files={async () => [Object.assign(await c.exportBlob(), { name: c.exportName() })]} onClose={() => setSendChurch(false)} />}
+      {sendChurch && <SendToChurch files={async () => {
+        const b = await c.exportBlob()
+        return [Object.assign(b, { name: c.exportName(b) })]
+      }} onClose={() => setSendChurch(false)} />}
       {S.save && <SaveDialog c={c} S={S} tx={tx} />}
+      <ExportQueuePanel />
       {S.cropId && <CropDialog c={c} S={S} tx={tx} images={images} />}
       {S.sendFor && <SendDialog c={c} S={S} tx={tx} />}
       {S.maskEdit && <MaskDialog c={c} S={S} tx={tx} />}
@@ -486,6 +515,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       {picker?.kind === 'cloud' && (
         <CloudPicker title={picker.target.mode === 'add' && picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.target.mode === 'add' && picker.target.logo ? 'ressurser' : 'faste'}
           onClose={() => c.closePicker()} onPick={(p) => void c.placeExisting(p.ref, picker.target)} />
+      )}
+      {S.tsConflict && (
+        // S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi
+        <ConflictDialog title={tx('Endret både her og i en annen fane')} attr="ts"
+          intro={tx('Den samme malen er endret både her og i en annen fane. Dine endringer er allerede lagret som en egen kopi («… (min versjon)»), så ingenting går tapt om fanen lukkes.')}
+          note={tx('«Behold begge»: du fortsetter i kopien, og den andre fanens mal blir liggende. «Bruk mine»: dine endringer skrives over den andre fanens. «Bruk deres»: kopien slettes.')}
+          items={S.tsConflict.map((x) => ({ key: x.copyId, tag: x.name, label: x.name }))}
+          labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+          onPick={(ch) => void c.resolveTsConflict(ch)} />
       )}
       {S.msg && <div className={s.toast} role="status">{S.msg.raw ? S.msg.p : tx(S.msg.p, S.msg.v)}</div>}
       <input ref={fileInput} type="file" hidden accept={IMAGE_TYPES} onChange={(e) => {

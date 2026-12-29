@@ -31,6 +31,7 @@ const ACCEPTS: Record<ToolId, readonly AssetKind[]> = {
   'thumbnail-studio': ['image'],
   'motion-design': ['image', 'video', 'audio'],
   'photo-design': ['image'],
+  'campaign-studio': ['image'],
   'isolate-subject': ['image'],
   mockups: ['image'],
 }
@@ -44,6 +45,7 @@ const LOADERS: Partial<Record<ToolId, ToolModule['load']>> = {
   mockups: () => import('../features/mockups/Mockups'),
   'thumbnail-studio': () => import('../features/thumbnail-studio/ThumbnailStudio'),
   'photo-design': () => import('../features/photo-design/PhotoDesign'),
+  'campaign-studio': () => import('../features/campaign-studio/CampaignStudio'),
   'motion-design': () => import('../features/motion-design/MotionDesign'),
   'loop-studio': () => import('../features/loop-studio/LoopStudio'),
 }

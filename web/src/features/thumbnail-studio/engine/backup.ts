@@ -5,6 +5,7 @@ import { cleanQr } from '../../../shared/qr/qr'
 import { ASSETS, emptyDoc, L, MAX_IMG, MAX_SLOTS, MAX_TPL, refsOf, uid, type Doc, type Layer, type LayerType } from './model'
 import type { AdvAdj, AdvKey } from '../../../shared/image/AdvAdjust'
 import { cleanTextStyle, imageRefOf } from '../../../components/fontpicker/images'
+import { cleanOrigin, type Origin } from '../../../services/shared-versions'
 
 /** Kategori (felles for menigheten når ConnectHub er tilgjengelig): navn, standardoppsett og grunnoppsett. */
 export interface Category {
@@ -26,6 +27,8 @@ export interface Template {
   doc: Doc
   thumb: string
   updated: number
+  /** Kopi av en mal delt med menigheten: den delte malens id og versjonen (L6, «Ny versjon finnes»). */
+  from?: Origin | null
 }
 
 export const DEFAULT_CATS: readonly Category[] = [
@@ -76,6 +79,11 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
   cleanObj(d.bg, doc.bg)
   cleanObj(d.vig, doc.vig)
   if (typeof doc.lay === 'string' && /^[a-z]{1,20}$/.test(doc.lay)) d.lay = doc.lay
+  // «Bytt oppsett»: oppsettets lag (lag-ID → signatur), engine/swap-layout.ts
+  if (isRec(doc.layoutSigs)) {
+    const ls = Object.entries(doc.layoutSigs).filter(([k, v]) => /^[a-z0-9]{1,40}$/i.test(k) && typeof v === 'string' && v.length <= 2400).slice(0, 200)
+    if (ls.length) d.layoutSigs = Object.fromEntries(ls) as Record<string, string>
+  }
   if (typeof doc.slots === 'number' && Number.isFinite(doc.slots) && doc.slots > MAX_IMG) d.slots = Math.min(MAX_SLOTS, Math.floor(doc.slots))
   if (!['color', 'gradient', 'image'].includes(d.bg.type)) d.bg.type = 'color'
   d.bg.src = cleanSrc(d.bg.src, local)
@@ -104,6 +112,14 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
       const fl = cleanFilters(l.filters)
       if (fl?.length) n.filters = fl
       if (typeof l.fill === 'string' && /^#[0-9a-f]{6}$/i.test(l.fill)) n.fill = l.fill
+      // motivpunktet i kildebildet («Bytt oppsett», engine/swap-layout.ts): andeler 0…1 eller null per akse
+      const fo = l.focus
+      if (isRec(fo)) {
+        const ax = (v: unknown): number | null | undefined => (v === null ? null : (NUM(v, 0, 1) ?? undefined))
+        const x = ax(fo.x)
+        const y = ax(fo.y)
+        if (x !== undefined && y !== undefined && (x !== null || y !== null)) n.focus = { x, y }
+      }
     }
     return n
   })
@@ -120,6 +136,8 @@ const nums = (v: unknown, n: number[], lo: number, hi: number): number[] | null 
  * stiplet/ensidig kant, fri form) etter kontroll. Mangler de, tegnes laget som før.
  */
 function cleanExtra(n: Layer, l: Record<string, unknown>, local: LocalMap) {
+  // «Bytt oppsett» (engine/swap-layout.ts): laget hører til oppsettet / er lagt til side
+  if (l.park === 'person' || l.park === 'name' || l.park === 'theme' || l.park === 'image') n.park = l.park
   if (typeof l.blend === 'string' && BLEND.has(l.blend)) n.blend = l.blend
   const bl = NUM(l.blur, 0, 400)
   if (bl) n.blur = bl
@@ -308,6 +326,7 @@ export async function restore(file: File, putImage: (blob: Blob, key: string) =>
       id: t.id.slice(0, 40), catId: t.catId, name: String(t.name ?? 'Uten navn').slice(0, 60), doc,
       thumb: typeof t.thumb === 'string' && /^data:image\/(jpeg|png);base64,/.test(t.thumb) ? t.thumb : '',
       updated: typeof t.updated === 'number' && Number.isFinite(t.updated) ? t.updated : Date.now(),
+      ...((o) => (o ? { from: o } : {}))(cleanOrigin(t.from)),
     })
   }
   return { cats, tpls }

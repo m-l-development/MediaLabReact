@@ -9,12 +9,18 @@ import { formatKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
+import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { useStore } from '../../shared/lib/store'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import * as FX from '../../shared/fx/fx'
 import { ColorBar } from './Colors'
+import { SuggestDialog } from './SuggestPanel'
+import { useServices } from '../../app/services'
+import { brandLogoId, brandTextFont } from '../../domain/brand'
+import { useBrandProfile } from '../brand/useBrandProfile'
+import { useTemplateProfile } from '../brand/useTemplateProfile'
 import { PAL, type Interaction, type PhotoController, type PState, type Pt } from './controller'
 import { isEdited } from './engine/batch'
 import { BLEED, dims, LOOKS, SHAPES, type PdDoc, type PdLayer } from './engine/model'
@@ -23,7 +29,8 @@ import { docFonts, hit, pdStyled, render, shapePath } from './engine/render'
 import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { textBox } from './engine/model'
+import { pdFace, textBox } from './engine/model'
+import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
 import s from './PhotoDesign.module.css'
@@ -133,9 +140,12 @@ export function Editor(p: EditorProps) {
   if (!d) return null
   const mobile = S.narrow && !d.batch
   const L0 = c.selL()
-  const saved = S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  // bilder som må forstørres mye i eksporten (bare et varsel, stopper ikke eksporten)
+  const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
+  const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
   return (
     <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+      <ExportQueuePanel />
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
@@ -173,8 +183,8 @@ export function Editor(p: EditorProps) {
         <button type="button" className={s.exportBtn} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
         {S.expOpen && (
           <div className={s.expMenu}>
-            <div className={s.seg}>
-              {([['png', 'PNG'], ['jpg', 'JPG'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
+            <div className={`${s.seg} ${s.segFmt}`}>
+              {([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" data-pd-exp-fmt={k} aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
             </div>
             {S.exp.fmt === 'pdf' ? (
               <>
@@ -186,15 +196,17 @@ export function Editor(p: EditorProps) {
                 {([1, 2] as const).map((k) => <button key={k} type="button" aria-pressed={S.exp.scale === k} onClick={() => c.ui({ exp: { ...S.exp, scale: k } })}>{k}× · {d.w * k} × {d.h * k}</button>)}
               </div>
             )}
-            {S.exp.fmt === 'png' && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
+            {(S.exp.fmt === 'png' || S.exp.fmt === 'webp' || S.exp.fmt === 'tiff') && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
+            {S.exp.fmt === 'tiff' && <span className={s.note}>{tx('TIFF har full kvalitet til trykk og videre redigering, men er en stor fil. Den kan bare lastes ned.')}</span>}
+            {low.length > 0 && <span className={s.note} data-pd-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: `${S.exp.scale}×` })}</span>}
             <button type="button" className={s.primary} disabled={S.busy === 'exp'} onClick={() => onExport('download')}>{tx(S.busy === 'exp' ? 'Lager …' : 'Last ned')}</button>
-            {S.exp.fmt !== 'pdf' && (
+            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && (
               <div className={s.row2}>
                 <button type="button" className={s.pillDark} onClick={() => onExport('copy')}>{tx('Kopier bilde')}</button>
                 <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
               </div>
             )}
-            {S.exp.fmt !== 'pdf' && !!p.sendTo?.length && (
+            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
               <div className={s.row2}>
                 {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
               </div>
@@ -319,7 +331,7 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
       <span className={s.dimSm}>{tx('Handlingene gjelder bare de valgte bildene.')}</span>
       <span className={s.addHead}>{tx('Eksport')}</span>
       <div className={s.seg}>
-        {([['jpg', 'JPEG'], ['png', 'PNG']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
+        {([['jpg', 'JPEG'], ['png', 'PNG'], ['webp', 'WebP'], ['tiff', 'TIFF']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
       </div>
       <button type="button" className={s.primary} data-pd-batch-zip="" disabled={busy} onClick={() => void c.batchZip().then((z) => z && onZip?.(z))}>{tx(busy ? 'Eksporterer …' : 'Eksporter alle som ZIP')}</button>
       {j?.kind === 'export' && (
@@ -390,6 +402,19 @@ function BatchStrip({ c, S, tx }: EditorProps) {
 
 /** «Legg til»: elementer i fire grupper (Innhold, Former og grafikk, Lys og effekter, Medier) – ingen duplikater. */
 function AddPanel({ c, S, tx, pickFile }: EditorProps) {
+  // menighetens merkevareprofil (L3): font for nye tekstlag og «Sett inn logo». Uten profil: som før.
+  const { files } = useServices()
+  const { profile } = useBrandProfile()
+  const brandLogo = brandLogoId(profile)
+  // fonten nye tekster får fra profilen: bare når malprofilen er på (logoen settes inn bare når du ber om det)
+  const tplProfile = useTemplateProfile().profile
+  const insertBrandLogo = async () => {
+    if (!brandLogo) return
+    const b = await files.blob(brandLogo).catch(() => null)
+    if (!b) return c.flash('Logoen kunne ikke hentes.')
+    c.ui({ logoOpen: false })
+    await c.addBlob(b.type ? b : new Blob([b], { type: 'image/png' }), tx('Logo'), null, undefined, undefined, { logo: true })
+  }
   const group = (label: Phrase, btns: [Phrase, () => void, string, (boolean | undefined)?, Phrase?][]) => (
     <div className={s.addGroup} role="group" aria-label={tx(label)}>
       <span className={s.addHead}>{tx(label)}</span>
@@ -408,12 +433,17 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
       <span className={s.eyebrowSm}>{tx('Legg til')}</span>
       {group('Innhold', [
         ['Bilde', () => pickFile(), 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5h.01', undefined, 'Velg et bilde fra enheten'],
-        ['Tekst', () => c.addText(), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
+        ['Tekst', () => c.addText({ font: brandTextFont(tplProfile) }), 'M5 6h14M12 6v13M9 19h6', undefined, 'Legg til en tekst du kan skrive i'],
         ['QR-kode', () => c.addQr(), 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z', undefined, 'QR-kode til en nettside, e-post, telefon, SMS eller tekst'],
         ['Logo', () => c.ui({ logoOpen: !S.logoOpen }), 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z', S.logoOpen, 'Velg menighetens logo'],
       ])}
       {S.logoOpen && (
         <div className={s.logoBox}>
+          {brandLogo && (
+            <button type="button" className={s.pillDark} data-pd-brand-logo="" title={tx('Setter inn logoen fra menighetens merkevareprofil')} onClick={() => void insertBrandLogo()}>
+              {tx('Sett inn logo')}
+            </button>
+          )}
           <button type="button" className={s.pillDark} data-ch-felles-logo="1" onClick={() => c.openPicker('cloud', { logo: true }, 'ressurser')}>
             {tx('Fellesmappe')}
           </button>
@@ -443,6 +473,22 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
   )
 }
 
+/** «Forslag …» (L8): designforslag for det åpne prosjektet – hele forslaget, bare farger eller bare fonter (kan angres). */
+function SuggestButton({ c, d, tx }: { c: EditorProps['c']; d: PdDoc; tx: EditorProps['tx'] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className={s.pillDark} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setOpen(true)}>{tx('Forslag …')}</button>
+      {open && (
+        <SuggestDialog mode="doc" format={{ w: d.w, h: d.h }} onClose={() => setOpen(false)}
+          onUse={(n) => { setOpen(false); c.applySuggestion(n) }}
+          onColors={(sc) => c.setDocScheme(sc)}
+          onFonts={(f) => c.applySuggestedFonts(f)} />
+      )}
+    </>
+  )
+}
+
 function StylePanel({ c, S, tx }: EditorProps) {
   const d = S.doc
   if (!d) return null
@@ -452,6 +498,7 @@ function StylePanel({ c, S, tx }: EditorProps) {
     <div className={s.stack}>
       <span className={s.eyebrowSm}>{tx('Malfarger')}</span>
       <ColorBar value={d.scheme ?? null} onChange={(sc) => c.setDocScheme(sc)} tx={tx} scope="doc" />
+      <SuggestButton c={c} d={d} tx={tx} />
       <div className={s.hr} />
       <span className={s.eyebrowSm}>{tx('Farge på nye elementer')}</span>
       <div className={s.swatches}>
@@ -918,7 +965,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     const r = { left: inline.left, top: inline.top }
     const b = textBox(il)
     return (
-      <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), weight: il.weight, italic: il.italic } })}
+      <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), ...pdFace(il) } })}
         scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} onDone={() => setInline(null)} />
     )
   })() : null
@@ -1044,13 +1091,21 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     if (!id || batch) return [paste, { label: tx('Velg alle'), keys: K('Mod+A'), disabled: batch, onSelect: () => c.selectAll() }, ...edit, ...view]
     const Lm = d.layers.find((q) => q.id === id)
     const many = c.selIds().length > 1
+    // laget (gruppen/markeringen) som bilde: tegnet med Photo-motoren fra en kopi, dokumentet røres ikke (layer-menu.ts)
+    const canImg = layerExportIds(c, id).length > 0
+    const asImage: MenuItem[] = [
+      { label: tx('Kopier som bilde'), separator: true, disabled: !canImg, onSelect: () => void layerAction(c, 'copy', id) },
+      { label: tx('Last ned som PNG'), disabled: !canImg, onSelect: () => void layerAction(c, 'png', id) },
+      { label: tx('Last ned som WebP'), disabled: !canImg, onSelect: () => void layerAction(c, 'webp', id) },
+    ]
     // låst lag: bare det som ikke endrer laget (kopier, dupliser, skjul) og «Lås opp»
     if (Lm?.locked && !many) {
       return [
         { label: tx('Lås opp'), onSelect: () => c.patchL(id, { locked: false }) },
         { label: tx('Kopier'), keys: K('Mod+C'), separator: true, onSelect: () => c.copyLayers(false) },
         { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
-        { label: Lm.hidden ? tx('Vis') : tx('Skjul'), onSelect: () => c.patchL(id, { hidden: !Lm.hidden }) },
+        ...asImage,
+        { label: Lm.hidden ? tx('Vis') : tx('Skjul'), separator: true, onSelect: () => c.patchL(id, { hidden: !Lm.hidden }) },
         ...edit,
         ...view,
       ]
@@ -1060,6 +1115,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       { label: tx('Klipp ut'), keys: K('Mod+X'), onSelect: () => c.copyLayers(true) },
       paste,
       { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
+      ...asImage,
       ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+G'), separator: true, onSelect: () => c.ungroup() }] : []),
       { label: tx('Flytt fram'), separator: !many && !Lm?.grp, onSelect: () => c.move(id, 1) },
       { label: tx('Flytt bak'), onSelect: () => c.move(id, -1) },
@@ -1129,7 +1185,11 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
           const p = pt(e)
           // fra «⋯» på det valgte laget: menyen gjelder det valgte (ikke laget som tilfeldigvis ligger øverst der)
           const fromSel = (e.target as Element).closest?.('[data-pd-selbox]') && c.selL()
-          const hitL = fromSel ? c.selL() : c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null
+          // Shift+F10 / menytasten sender en hendelse midt på det valgte laget (useStageNav): menyen gjelder da det valgte,
+          // også når et annet lag ligger over midtpunktet. Ekte høyreklikk bruker treffsjekken som før.
+          const sel0 = e.nativeEvent.isTrusted ? null : c.selL()
+          const fromKey = sel0 && hit({ layers: [sel0] }, p[0], p[1]) ? sel0 : null
+          const hitL = fromSel ? c.selL() : fromKey ?? (c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null)
           if (hitL) c.ui({ sel: hitL.id, multi: [] })
           setMenu({ x: e.clientX, y: e.clientY, id: hitL?.id ?? null })
         }}

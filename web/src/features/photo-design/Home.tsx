@@ -10,6 +10,12 @@ import { applyScheme, liveScheme, tplDoc } from './engine/palette'
 import { docFonts, render } from './engine/render'
 import type { Phrase, Tx } from './texts'
 import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
+import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { PROJECT_SCHEMA, type PdEntry } from './repo'
+import { SuggestDialog } from './SuggestPanel'
+import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
+import { TemplateProfileSwitch } from '../brand/TemplateProfileSwitch'
+import { fontLoads } from '../../components/text/legacy-style'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -44,7 +50,7 @@ const fontsDone = new Set<string>()
 const finalDocs = new Set<string>()
 function fontsLoaded(d: PdDoc): boolean {
   try {
-    return [...d.layers, ...(d.back?.layers ?? [])].every((l) => l.type !== 'text' || fontReady(l.font, l.weight, !!l.italic))
+    return [...d.layers, ...(d.back?.layers ?? [])].every((l) => l.type !== 'text' || fontLoads(l).every((f) => fontReady(f.font, f.weight, f.italic)))
   } catch {
     return false
   }
@@ -166,9 +172,24 @@ function LibPreview({ t, scheme, tx }: { t: LibPhoto; scheme: Scheme | null; tx:
   return <canvas ref={ref} />
 }
 
+/** «Ny versjon finnes» (L6): kopien av en delt mal har en nyere versjon. Ingenting overskrives automatisk. */
+function NewVer({ c, p, tx }: { c: PhotoController; p: PdEntry; tx: Tx }) {
+  const e = c.newerOf(p)
+  if (!e) return null
+  return (
+    <div className={s.newVer} data-pd-newver={e.ver ?? 1}>
+      <b>{tx('Ny versjon finnes (v{n})', { n: e.ver ?? 1 })}</b>
+      <button type="button" className={s.chip} data-pd-newver-update="" title={tx('Lager en ny kopi fra den nye versjonen. Denne kopien beholdes.')} onClick={() => void c.updateCopy(p)}>{tx('Oppdater')}</button>
+      <button type="button" className={s.chip} data-pd-newver-keep="" title={tx('Behold kopien som den er og skjul meldingen for denne versjonen.')} onClick={() => c.keepVersion(p)}>{tx('Behold')}</button>
+    </div>
+  )
+}
+
 export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
   const [w, h] = c.fmtWH()
   const [libOpen, setLibOpen] = useState(false)
+  // designforslag (L8): 3–5 maler ut fra anledning, format og stil
+  const [sugOpen, setSugOpen] = useState(false)
   useEffect(() => {
     void c.loadLib()
   }, [c])
@@ -225,7 +246,10 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
         <div className={s.rowBetween}>
           <span className={s.eyebrow}>{tx('2 · Mal')}</span>
           {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
-          <button type="button" className={s.pillDark} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
+          <span className={s.chips}>
+            <button type="button" className={s.pillDark} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
+            <button type="button" className={s.pillDark} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
+          </span>
         </div>
         <span className={s.note}>{tx('Velg en ferdig mal i «Ny mal …» (alle maler, kategorier, søk og farger), eller start med en tom side.')}</span>
         {/* «Ny mal»: tom side (egne maler står under «Mine maler») */}
@@ -252,9 +276,15 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
           </div>
         )}
       </section>
+      {sugOpen && <SuggestDialog mode="new" format={{ w, h }} onClose={() => setSugOpen(false)} onUse={(d) => { setSugOpen(false); c.createSuggested(d) }} />}
       {libOpen && (
         <TemplatePicker title={tx('Ny mal')} lead={tx('Velg hvordan den nye malen skal starte.')} onClose={() => setLibOpen(false)}
-          head={<ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />}
+          head={<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {/* malenes originale design er standard; ett klikk tar bort et fargevalg */}
+            <OriginalDesignButton on={S.scheme == null} onClick={() => c.setScheme(null)} />
+            <ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />
+            <TemplateProfileSwitch />
+          </div>}
           startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl"
           start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> }]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger. Fargene øverst gjelder alle malene; en mal du har gitt egne farger i editoren, beholder dem.')} cancelLabel={tx('Avbryt')}
@@ -282,6 +312,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
               <button type="button" className={s.projThumb} style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
               <div className={s.projText}><span>{p.name}</span><span>{p.w} × {p.h}</span></div>
               <button type="button" className={s.projDel} title={tx('Slett mal')} aria-label={tx('Slett mal')} onClick={() => void c.delProject(p)}>×</button>
+              <NewVer c={c} p={p} tx={tx} />
               {c.sharedOn() && <button type="button" className={s.chip} data-pd-publish="" disabled={S.busy === 'share'} title={tx('Del en kopi med menigheten. Din mal forblir privat.')} onClick={() => void c.publishTpl(p)}>{tx('Del med menigheten')}</button>}
             </div>
           ))}
@@ -295,7 +326,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             {(S.sharedTpls ?? []).map((e) => (
               <div key={e.id} className={s.projCard} data-pd-shared-tpl={e.name}>
                 <button type="button" className={s.projThumb} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} aria-label={tx('Bruk «{name}»', { name: e.name })} onClick={() => void c.useSharedTpl(e)} />
-                <div className={s.projText}><span>{e.name}</span><span>{e.w} × {e.h}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span></div>
+                <div className={s.projText}><span>{e.name}</span><span>{e.w} × {e.h}{(e.ver ?? 1) > 1 ? ` · v${e.ver}` : ''}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span></div>
                 <button type="button" className={s.projDel} title={tx('Slett for menigheten')} aria-label={tx('Slett for menigheten')} onClick={() => void c.delSharedTpl(e)}>×</button>
               </div>
             ))}
@@ -329,6 +360,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
                   {S.cats.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
                 </select>
                 <button type="button" className={s.projDel} title={tx('Slett prosjekt')} aria-label={tx('Slett prosjekt')} onClick={() => void c.delProject(p)}>×</button>
+                <NewVer c={c} p={p} tx={tx} />
               </div>
             ))}
           </div>
@@ -338,6 +370,8 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
         <span className={s.eyebrow}>{tx('Sikkerhetskopi')}</span>
         <button type="button" className={s.pillDark} onClick={onBackup}>{tx('Last ned sikkerhetskopi')}</button>
         <button type="button" className={s.pillDark} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
+        {/* prosjektpakke .mlproj (L10): ett prosjekt med alle medier, til flytting mellom PC-er */}
+        <ProjectPackageButtons schema={PROJECT_SCHEMA} projects={projects} buttonClassName={s.pillDark} onImported={() => void c.refresh()} />
       </section>
     </div>
   )

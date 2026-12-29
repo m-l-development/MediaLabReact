@@ -1784,6 +1784,83 @@ update public.memberships set status = 'active' where user_id = '00000000-0000-4
 select ch_test.cnt('Grunnoppsett: én rad per menighet og område, versjon 4', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'loopstudio:week' and version = 4 and data ->> 'header' = 'C'$q$, 1);
 select ch_test.cnt('Grunnoppsett: hver lagring er loggført (uten innholdet)', $q$select 1 from public.audit_logs where action = 'settings.update' and church_id = '61616161-0000-4000-8000-000000000061' and not (meta ? 'data')$q$, 5);
 
+-- ---------- Merkevareprofil: bare Admin og Designer per menighet (church_settings «brand:profile», 20261203120000) ----------
+-- G1: 61 Admin, 62 medlem (blir Designer), 68 vanlig medlem. G2: 63 Admin, 64 medlem (blir Designer i G2). Logo er null.
+set local role postgres;
+insert into public.app_users (id, email, full_name, status) values ('00000000-0000-4000-8000-000000000068', 'g68@test.invalid', 'G 68', 'active');
+insert into public.user_identities (provider, subject, user_id) values ('https://test.invalid/auth/v1', 'sub-g68', '00000000-0000-4000-8000-000000000068');
+insert into public.memberships (user_id, church_id) values ('00000000-0000-4000-8000-000000000068', '61616161-0000-4000-8000-000000000061');
+select ch_test.cnt('Merkevare: tillatelsestabellen har RLS og ingen klientrettigheter', $q$select 1 from pg_class where oid = 'public.church_permissions'::regclass and relrowsecurity and not exists (select 1 from information_schema.role_table_grants g where g.table_schema = 'public' and g.table_name = 'church_permissions' and g.grantee in ('anon', 'authenticated'))$q$, 1);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.err('Merkevare: medlem kan ikke opprette profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":""}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke opprette en tom profil ({})', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke lagre andre nøkler i området', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"annet":"x"}', 0)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke gi seg selv Designer', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true)$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+select ch_test.ok('Merkevare: Admin oppretter profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 0)$q$);
+select ch_test.ok('Merkevare: Admin endrer profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1e40af"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 1)$q$);
+select ch_test.err('Merkevare: Admin kan ikke gi Designer til en som ikke er medlem', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000064', 'brand_profile_edit', true)$q$, '22023');
+select ch_test.err('Merkevare: ukjent tillatelse avvises', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'admin', true)$q$, '22023');
+select ch_test.cnt('Merkevare: Admin gir Designer', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true) @> '{"changed":true,"granted":true}'$q$, 1);
+select ch_test.cnt('Merkevare: å gi på nytt endrer ingenting (ingen ny logg)', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true) @> '{"changed":false}'$q$, 1);
+select ch_test.cnt('Merkevare: Admin ser Designer i listen', $q$select 1 from jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061')) x where x ->> 'user_id' = '00000000-0000-4000-8000-000000000062' and x ->> 'permission' = 'brand_profile_edit' and x ->> 'granted_by_name' = 'G 61'$q$, 1);
+set local role postgres;
+select ch_test.cnt('Merkevare: tildelingen er loggført (utfører, bruker, menighet, handling)', $q$select 1 from public.audit_logs where action = 'church_permission.grant' and actor_user_id = '00000000-0000-4000-8000-000000000061' and target_type = 'app_users' and target_id = '00000000-0000-4000-8000-000000000062' and church_id = '61616161-0000-4000-8000-000000000061' and meta ->> 'permission' = 'brand_profile_edit'$q$, 1);
+set local role authenticated;
+-- Designer (62) i G1
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.cnt('Merkevare: Designer ser can_edit, men ikke Admin', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"can_edit":true,"can_admin":false}'$q$, 1);
+select ch_test.ok('Merkevare: Designer endrer profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 2)$q$);
+select ch_test.cnt('Merkevare: Designer ser bare sin egen tillatelse', $q$select jsonb_array_elements(public.church_permissions_list(null))$q$, 1);
+select ch_test.err('Merkevare: Designer kan ikke gi Designer videre', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000068', 'brand_profile_edit', true)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke fjerne sin egen eller andres tillatelse', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', false)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke endre Faste bilder (Admin-felt)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[{"id":"r9"}]}', 4)$q$, '42501');
+select ch_test.err('Merkevare: Designer kan ikke tildele roller', $q$select public.assign_role('00000000-0000-4000-8000-000000000068', 'church_admin', '61616161-0000-4000-8000-000000000061', null)$q$, '42501');
+select ch_test.err('Merkevare: Designer i G1 kan ikke lagre profilen til G2', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1}', 0)$q$, '42501');
+-- vanlig medlem (68) i G1
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g68","aal":"aal1"}';
+select ch_test.cnt('Merkevare: medlem kan lese profilen (uten can_edit)', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"version":3,"data":{"guide":"Bruk grønt"},"can_edit":false,"can_admin":false}'$q$, 1);
+select ch_test.err('Merkevare: medlem kan ikke endre profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#ff0000"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 3)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke tømme profilen ({})', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 3)$q$, '42501');
+select ch_test.err('Merkevare: medlem kan ikke legge til andre nøkler', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#0f766e"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt","x":1}', 3)$q$, '42501');
+select ch_test.cnt('Merkevare: medlem ser ingen tillatelser', $q$select jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061'))$q$, 0);
+select ch_test.ok('Merkevare: andre områder er uendret (medlem lagrer Thumbnail Studio)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'thumbstudio:cats', '{"cats":[]}', 1)$q$);
+select ch_test.ok('Merkevare: bare det eksakte området er begrenset (brand:other)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:other', '{"guide":"x"}', 0)$q$);
+-- G2: Admin 63 gir 64 Designer i G2; per menighet
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+select ch_test.err('Merkevare: Admin i G2 kan ikke gi Designer i G1', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000068', 'brand_profile_edit', true)$q$, '42501');
+select ch_test.err('Merkevare: Admin i G2 kan ikke lese G1 sin profil', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
+select ch_test.cnt('Merkevare: Admin i G2 ser ikke G1 sine tillatelser', $q$select jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061'))$q$, 0);
+select ch_test.ok('Merkevare: Admin i G2 gir Designer i G2', $q$select public.church_permission_set('62626262-0000-4000-8000-000000000062', '00000000-0000-4000-8000-000000000064', 'brand_profile_edit', true)$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g64","aal":"aal1"}';
+select ch_test.ok('Merkevare: Designer i G2 oppretter G2 sin profil', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1,"logo":null,"colors":{},"fonts":{},"guide":"G2"}', 0)$q$);
+select ch_test.err('Merkevare: Designer i G2 kan ikke lagre G1 sin profil', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1}', 3)$q$, '42501');
+set local role anon;
+select ch_test.err('Merkevare: ikke innlogget kan ikke lese eller endre tillatelser', $q$select public.church_permissions_list(null)$q$, '42501');
+-- fjerne: Admin trekker tilbake, Designer mister skrivetilgang med en gang
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+select ch_test.cnt('Merkevare: Admin fjerner Designer', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', false) @> '{"changed":true,"granted":false}'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
+select ch_test.err('Merkevare: tidligere Designer kan ikke lenger endre profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 3)$q$, '42501');
+select ch_test.cnt('Merkevare: tidligere Designer kan fortsatt lese profilen', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile') @> '{"can_edit":false}'$q$, 1);
+set local role postgres;
+select ch_test.cnt('Merkevare: fjerningen er loggført (utfører, bruker, menighet, handling)', $q$select 1 from public.audit_logs where action = 'church_permission.revoke' and actor_user_id = '00000000-0000-4000-8000-000000000061' and target_id = '00000000-0000-4000-8000-000000000062' and church_id = '61616161-0000-4000-8000-000000000061'$q$, 1);
+-- deaktivert Designer har ingen skrivetilgang; fjernet medlemskap sletter tillatelsen (loggført)
+update public.memberships set status = 'disabled' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g64","aal":"aal1"}';
+select ch_test.err('Merkevare: deaktivert Designer kan ikke lagre', $q$select public.church_settings_save('62626262-0000-4000-8000-000000000062', 'brand:profile', '{"v":1}', 1)$q$, '42501');
+set local role postgres;
+select ch_test.cnt('Merkevare: deaktivering beholder tillatelsen', $q$select 1 from public.church_permissions where user_id = '00000000-0000-4000-8000-000000000064'$q$, 1);
+update public.memberships set status = 'removed' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+select ch_test.cnt('Merkevare: fjernet medlemskap sletter tillatelsen', $q$select 1 from public.church_permissions where user_id = '00000000-0000-4000-8000-000000000064'$q$, 0);
+select ch_test.cnt('Merkevare: automatisk fjerning er loggført', $q$select 1 from public.audit_logs where action = 'church_permission.revoke' and target_id = '00000000-0000-4000-8000-000000000064' and meta ->> 'auto' = 'membership_removed'$q$, 1);
+update public.memberships set status = 'active' where user_id = '00000000-0000-4000-8000-000000000064' and church_id = '62626262-0000-4000-8000-000000000062';
+select ch_test.cnt('Merkevare: profilen har Designerens siste versjon', $q$select 1 from public.church_settings where church_id = '61616161-0000-4000-8000-000000000061' and scope = 'brand:profile' and version = 3 and updated_by = '00000000-0000-4000-8000-000000000062'$q$, 1);
+delete from public.memberships where user_id = '00000000-0000-4000-8000-000000000068';
+
 -- ---------- Filer i bruk kan ikke slettes (grunnoppsett og menighetens logo) ----------
 -- G1 sitt grunnoppsett «loopstudio:week» refererer g1-delt.png (blokken over). G2 får g2-delt.png som logo.
 set local role postgres;
@@ -2439,6 +2516,42 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a
 select ch_test.cnt('Innboks: organisere (Tidligere mottatt)', $q$select 1 where public.inbox_set_status(array(select (x ->> 'id')::uuid from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x), 'archived') = 1$q$, 1);
 select ch_test.cnt('Innboks: slette gir nøkkelen til serveren', $q$select unnest(public.inbox_delete(array(select (x ->> 'id')::uuid from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x)))$q$, 1);
 set local role postgres;
+
+-- ---------- Dropbox (L9): kryptert token bare for serveren, status uten hemmeligheter ----------
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.cnt('Dropbox: nettleseren kan ikke lese tabellen', $q$select 1 from public.dropbox_links$q$, 0);
+select ch_test.err('Dropbox: nettleseren kan ikke lagre token', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: nettleseren kan ikke hente token', $q$select public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2')$q$, '42501');
+select ch_test.err('Dropbox: nettleseren kan ikke slette via serverfunksjonen', $q$select public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-c2')$q$, '42501');
+select ch_test.cnt('Dropbox: status før tilkobling', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean = false and (public.dropbox_status() ->> 'allowed')::boolean$q$, 1);
+set local role anon;
+select ch_test.err('Dropbox: anonym får ikke status', $q$select public.dropbox_status()$q$, '42501');
+set local role postgres;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.ok('Dropbox: serveren lagrer koblingen for brukeren', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'Sender C', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$);
+select ch_test.ok('Dropbox: ny tilkobling erstatter den gamle', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-c2', 'dbid:CCCCCCCCCCCCCCCCCCCCCCCC', 'Sender C', 'v1.AAAAAAAAAAAAAAAA.' || repeat('C', 60))$q$);
+select ch_test.err('Dropbox: ukjent bruker avvises', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-finnes-ikke', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: Menighetsbrukeren kan ikke kobles til', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', '0a0a0a0a-0000-4000-8000-0000000000aa', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'v1.AAAAAAAAAAAAAAAA.' || repeat('B', 60))$q$, '42501');
+select ch_test.err('Dropbox: klartekst-token avvises (bare kryptert format)', $q$select public.dropbox_link_store('https://test.invalid/auth/v1', 'sub-d1', 'dbid:AAAAAAAAAAAAAAAAAAAAAAAA', 'X', 'sl.klartekst-token-som-ikke-er-kryptert')$q$, '23514');
+select ch_test.cnt('Dropbox: serveren henter brukerens egen kobling', $q$select 1 where public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2') ->> 'refresh_enc' = 'v1.AAAAAAAAAAAAAAAA.' || repeat('C', 60) and public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-c2') ->> 'account_id' = 'dbid:CCCCCCCCCCCCCCCCCCCCCCCC'$q$, 1);
+select ch_test.cnt('Dropbox: annen bruker får ingen kobling', $q$select 1 where public.dropbox_link_get('https://test.invalid/auth/v1', 'sub-d1') is null$q$, 1);
+set local role postgres;
+select ch_test.cnt('Dropbox: én rad per bruker', $q$select 1 from public.dropbox_links where user_id = '00000000-0000-4000-8000-0000000000c2'$q$, 1);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
+select ch_test.cnt('Dropbox: status viser tilkobling uten token', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean and public.dropbox_status() ->> 'account_name' = 'Sender C' and not public.dropbox_status() ? 'refresh_enc' and not public.dropbox_status() ? 'account_id'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-d1","aal":"aal1"}';
+select ch_test.cnt('Dropbox: annen bruker ser ikke koblingen', $q$select 1 where (public.dropbox_status() ->> 'connected')::boolean = false$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
+select ch_test.cnt('Dropbox: Menighetsbrukeren får ikke koble til', $q$select 1 where (public.dropbox_status() ->> 'allowed')::boolean = false$q$, 1);
+set local role postgres;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.cnt('Dropbox: sletting for annen bruker rører ikke koblingen', $q$select 1 where public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-d1') = false$q$, 1);
+select ch_test.cnt('Dropbox: serveren sletter koblingen', $q$select 1 where public.dropbox_link_delete('https://test.invalid/auth/v1', 'sub-c2')$q$, 1);
+set local role postgres;
+select ch_test.cnt('Dropbox: koblingen er borte', $q$select 1 from public.dropbox_links$q$, 0);
+select ch_test.atleast('Dropbox: tilkobling og frakobling er loggført', $q$select 1 from public.audit_logs where action in ('dropbox.connect', 'dropbox.disconnect') and actor_user_id = '00000000-0000-4000-8000-0000000000c2'$q$, 2);
 
 -- ---------- Logging ----------
 select ch_test.atleast('Logg: rolletildeling er loggført med utfører', $q$select 1 from public.audit_logs where action = 'user_roles.insert' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);

@@ -48,7 +48,7 @@ test('Thumbnail: alle maler, søk, sortering, fargetema og egne farger på en fe
   await page.getByRole('button', { name: /Ny mal/ }).click()
   const dlg = page.getByRole('dialog', { name: 'Ny mal' })
   const lib = dlg.locator('[data-tpl-lib]')
-  await libraryWorks(lib, 'GEN-01', 198)
+  await libraryWorks(lib, 'GEN-01', 238)
   await pickerOptions(page, dlg)
   await page.locator('[data-theme-opt="wbl"]').click()
   await expect(dlg.locator('[data-theme-name]')).toHaveText('Hvit og blå')
@@ -78,9 +78,9 @@ test('Photo: popup med alle maler (grunnmaler + designsamlingen), søk, sorterin
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
-  // alle ferdige maler samlet: 18 egne + 100 fra designsamlingen («Tomt» står for seg)
-  await expect(lib.locator('[data-tpl-item]')).toHaveCount(118)
-  const total = 118
+  // alle ferdige maler samlet: 18 egne + 100 fra designsamlingen + 20 i malbølge 1 + 45 i malbølge 2 («Tomt» står for seg)
+  await expect(lib.locator('[data-tpl-item]')).toHaveCount(183)
+  const total = 183
   await libraryWorks(lib, '001', total)
   await page.locator('[data-pd-scheme] [data-theme-btn]').first().click()
   await page.locator('[data-theme-opt="wbl"]').click()

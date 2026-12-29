@@ -65,6 +65,53 @@ describe('Thumbnail Studio: maler delt med menigheten (TB-A43E52)', () => {
   })
 })
 
+describe('Thumbnail Studio: versjoner av delte maler (L6)', () => {
+  it('del samme mal igjen: ny versjon av samme delte mal, ingen kopi til', async () => {
+    const k = kit()
+    await k.c.publishTpl(k.c.s.tpls[0] as Template)
+    expect(k.shared[0]).toMatchObject({ ver: 1, src: 't1' })
+    const id = k.shared[0]?.id
+    await k.c.publishTpl(k.c.s.tpls[0] as Template)
+    expect(k.shared).toHaveLength(1)
+    expect(k.shared[0]).toMatchObject({ id, ver: 2, src: 't1' })
+  })
+  it('hentet kopi husker opprinnelsen; «Ny versjon finnes» etter oppdatering; Oppdater overskriver ikke', async () => {
+    const k = kit()
+    await k.c.publishTpl(k.c.s.tpls[0] as Template)
+    const e = k.shared[0] as SharedTpl
+    k.c.fetchSharedTpl(e)
+    const copy = k.c.s.tpls[1] as Template
+    expect(copy.from).toEqual({ id: e.id, ver: 1 })
+    await k.c.loadSharedTpls()
+    expect(k.c.newerOf(copy)).toBeNull()
+    // noen oppdaterer den delte malen for menigheten
+    k.c.openSharedTpl(e)
+    await k.c.updateSharedTpl()
+    expect(k.shared[0]?.ver).toBe(2)
+    expect(k.c.newerOf(copy)?.ver).toBe(2)
+    // Oppdater: ny kopi fra v2, den gamle er uendret og får ikke meldingen lenger
+    const before = JSON.stringify(copy)
+    k.c.updateCopy(copy)
+    expect(k.c.s.tpls).toHaveLength(3)
+    expect(JSON.stringify(k.c.s.tpls[1])).toBe(before)
+    expect(k.c.s.tpls[2]?.from).toEqual({ id: e.id, ver: 2 })
+    expect(k.c.newerOf(copy)).toBeNull()
+    expect(k.c.newerOf(k.c.s.tpls[2] as Template)).toBeNull()
+  })
+  it('Behold skjuler meldingen for den versjonen og huskes i lagringen', () => {
+    const store = new Map<string, string>()
+    const k = kit([tpl('t1', 'sunday'), { ...tpl('c1', 'sunday'), from: { id: 'sX', ver: 1 } }])
+    ;(k.deps as unknown as { storage: unknown }).storage = { get: (x: string) => store.get(x) ?? null, set: (x: string, v: string) => void store.set(x, v) }
+    ;(k.c as unknown as { set: (p: object) => void }).set({ sharedTpls: [{ id: 'sX', catId: 'sunday', name: 'X', doc: docWith('ch:a'), thumb: '', by: '', updated: 1, ver: 3 }] })
+    const copy = k.c.s.tpls[1] as Template
+    expect(k.c.newerOf(copy)?.ver).toBe(3)
+    k.c.keepVersion(copy)
+    expect(k.c.newerOf(copy)).toBeNull()
+    expect(JSON.parse(store.get('thumbstudio.keptver') ?? '{}')).toEqual({ c1: 3 })
+    expect(k.c.s.tpls[1]).toEqual(copy)
+  })
+})
+
 describe('Thumbnail Studio: send mal til et medlem (TB-09177E)', () => {
   it('send: medlemmene hentes, og malen sendes med menighetens bilder', async () => {
     const k = kit()
@@ -87,5 +134,15 @@ describe('Thumbnail Studio: send mal til et medlem (TB-09177E)', () => {
     await k2.c.loadInbox()
     await k2.c.respondShare(k2.c.s.inbox[0]!, false)
     expect(k2.c.s.tpls).toHaveLength(1)
+  })
+})
+
+describe('Thumbnail Studio: opprinnelsen lagres (L6)', () => {
+  it('TEMPLATE_SCHEMA beholder gyldig from; eldre maler uten from er uendret', async () => {
+    const { TEMPLATE_SCHEMA } = await import('./repo')
+    const ok = TEMPLATE_SCHEMA.validate({ catId: 'sunday', order: 0, thumb: '', doc: docWith('m:bilde'), from: { id: 's1', ver: 3 } })
+    expect(ok.ok && ok.value.from).toEqual({ id: 's1', ver: 3 })
+    const old = TEMPLATE_SCHEMA.validate({ catId: 'sunday', order: 0, thumb: '', doc: docWith('m:bilde') })
+    expect(old.ok && 'from' in old.value).toBe(false)
   })
 })

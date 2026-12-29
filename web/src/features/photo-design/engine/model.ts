@@ -6,6 +6,8 @@ import type { Paint } from '../../thumbnail-studio/engine/paint'
 import type { Shadow } from '../../../shared/render/outline'
 import type { QrSpec } from '../../../shared/qr/qr'
 import { stretchFamily, stretchReady } from '../../../shared/fonts/loader'
+import { hasSnitt, weightsOf } from '../../../shared/fonts/catalog'
+import { realFace } from '../../../components/text/legacy-style'
 import type { TextStyle } from '../../../components/fontpicker/TextStyle.jsx'
 import { normalizeStyle, SHAPES as TS_SHAPES, wOf } from '../../../components/fontpicker/TextStyle.jsx'
 export type { Paint, Shadow }
@@ -23,6 +25,13 @@ export const FORMATS: readonly Format[] = [
   { k: 'sq', l: 'Instagram 1:1', w: 1080, h: 1080 }, { k: 'p45', l: 'Instagram 4:5', w: 1080, h: 1350 }, { k: 'story', l: 'Story 9:16', w: 1080, h: 1920 },
   { k: 'wide', l: '16:9', w: 1920, h: 1080 }, { k: 'a4', l: 'A4 plakat', w: 2480, h: 3508, mm: [210, 297] },
   { k: 'a3', l: 'A3 plakat', w: 3508, h: 4961, mm: [297, 420] }, { k: 'card', l: 'Visittkort', w: 1004, h: 650, mm: [85, 55] },
+  // Formater med samme størrelse som et eldre (TikTok = Story, Presentasjon og
+  // Kirkeskjerm = 16:9, de tre A5-formatene) står etter det, så oppslag på størrelse (w × h) gir det eldre formatet.
+  { k: 'ytbanner', l: 'YouTube kanalbanner', w: 2560, h: 1440 }, { k: 'tiktok', l: 'TikTok', w: 1080, h: 1920 },
+  { k: 'pres', l: 'Presentasjon 16:9', w: 1920, h: 1080 }, { k: 'screen', l: 'Kirkeskjerm', w: 1920, h: 1080 }, { k: 'screen4k', l: 'Kirkeskjerm 4K', w: 3840, h: 2160 },
+  { k: 'newsletter', l: 'Nyhetsbrev', w: 1200, h: 628 }, { k: 'fbevent', l: 'Facebook-arrangement', w: 1920, h: 1005 },
+  { k: 'diploma', l: 'Diplom A4 liggende', w: 3508, h: 2480, mm: [297, 210] }, { k: 'inv-a5', l: 'Invitasjon A5', w: 1748, h: 2480, mm: [148, 210] },
+  { k: 'flyer-a5', l: 'Flygeblad A5', w: 1748, h: 2480, mm: [148, 210] }, { k: 'prog-a5', l: 'Gudstjenesteprogram A5', w: 1748, h: 2480, mm: [148, 210] },
 ]
 export const DPI = 300
 export const BLEED_MM = 3
@@ -98,7 +107,7 @@ interface Base {
 
 /** Fargefeltene et lag kan ha. */
 /** Malens opprinnelige farger på laget: tekst/flate/strek, markering bak tekst, toning på bilder og fargen i hver skygge. */
-export interface TplColors { color?: string; fill?: string; fill2?: string | null; strokeC?: string; barColor?: string; tint?: string | null; sh?: string[] }
+export interface TplColors { color?: string; fill?: string; fill2?: string | null; strokeC?: string; barColor?: string; tint?: string | null; sh?: string[]; /** Fargestoppene i gradientene (`paint`), i rekkefølge. */ pst?: string[] }
 
 /** Malfarger: tre farger og hvilken som er bakgrunn, tekst og støttefarge (indekser i c). k = ferdig kombinasjon eller «custom». */
 export interface Scheme { k: string; c: [string, string, string]; r: [number, number, number] }
@@ -125,6 +134,14 @@ export interface ImageLayer extends Base {
   radii?: number[] | null
   /** Panorama: kildebildene og innstillingene bildet ble satt sammen med («Rediger panorama …» åpner dem igjen). */
   pano?: PanoRecipe | null
+  /** Kildebildets størrelse i px (mangler i eldre dokumenter; da brukes det lastede bildet). Se shared/image/focus.ts. */
+  srcW?: number
+  srcH?: number
+  /**
+   * Motivpunktet som andel av kildebildet (0…1), lagret ved layoutbytte, formatbytte og bildebytte, så utsnittet følger
+   * med til et felt med en annen form. Brukes bare så lenge det stemmer med cx/cy (ellers vinner utsnittet). Tegnes ikke.
+   */
+  focus?: { x: number | null; y: number | null } | null
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */
@@ -259,6 +276,8 @@ export interface PdDoc {
   batch?: Batch | null
   /** Kategorien prosjektet ligger i på startsiden (TB-8E2793). Mangler/null = uten kategori. Maler bruker `tpl.cat`. */
   cat?: string | null
+  /** Kopi av en mal delt med menigheten: den delte malens id og versjonen kopien ble laget fra (L6, «Ny versjon finnes»). */
+  from?: { id: string; ver: number } | null
   created: number
   updated: number
 }
@@ -278,10 +297,19 @@ export function glowLayer(o: Partial<GlowLayer> = {}): GlowLayer {
 
 let MC: CanvasRenderingContext2D | null = null
 
+/**
+ * Snittet laget tegnes med: lagret tykkelse og kursiv, men bare det fonten faktisk har (Q2T-03: ingen falsk fet/kursiv
+ * fra nettleseren). Fonter utenfor katalogen: som lagret.
+ */
+export function pdFace(L: { font: string; weight: number; italic?: boolean | undefined }): { weight: number; italic: boolean } {
+  return realFace(L.weight || 400, !!L.italic, weightsOf(L.font), hasSnitt(L.font, 'i'))
+}
+
 /** Canvas-fonten for et tekstlag: kursiv og bredde bare når laget har dem (bredden bare når den er lastet). */
 export function pdFont(L: TextLayer, size = L.size): string {
   const fam = L.stretch && L.stretch !== 100 && stretchReady(L.font, L.stretch) ? stretchFamily(L.font, L.stretch) : L.font
-  return `${L.italic ? 'italic ' : ''}${L.weight || 400} ${size}px "${fam}", Archivo, sans-serif`
+  const f = pdFace(L)
+  return `${f.italic ? 'italic ' : ''}${f.weight} ${size}px "${fam}", Archivo, sans-serif`
 }
 
 /** Tekstboksens størrelse (bredeste linje × antall linjer), med strekk (tsx/tsy). */

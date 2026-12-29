@@ -19,6 +19,7 @@ const resolveSupabaseEnv = envGuard.resolveSupabaseEnv as (env: Record<string, s
 }
 const scanText = envGuard.scanText as (text: string, opts: { target: string; secrets?: [string, string | undefined][] }) => string[]
 const { SCAN_EXT, REFS, DEV_SITE, PROD_SITE } = envGuard
+const serverSecrets = envGuard.serverSecrets as (env: Record<string, string | undefined>) => [string, string | undefined][]
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const LEGACY = path.resolve(ROOT, '../media-lab')
@@ -61,8 +62,8 @@ export function connecthubEnv(): Plugin {
           const p = path.join(d, e.name)
           if (e.isDirectory()) walk(p)
           else if (SCAN_EXT.test(e.name)) {
-            // som dagens bygg: også den kjente hemmelige verdien fra byggemiljøet (SMTP-passordet), oppgitt ved navn
-            for (const f of scanText(fs.readFileSync(p, 'utf8'), { target, secrets: [['CONNECTHUB_SMTP_PASSWORD', process.env.CONNECTHUB_SMTP_PASSWORD]] })) hits.push(`${path.relative(dir, p)}: ${f}`)
+            // som dagens bygg: også de kjente hemmelige verdiene fra byggemiljøet (SMTP-passordet, Dropbox), oppgitt ved navn
+            for (const f of scanText(fs.readFileSync(p, 'utf8'), { target, secrets: serverSecrets(process.env) })) hits.push(`${path.relative(dir, p)}: ${f}`)
           }
         }
       }

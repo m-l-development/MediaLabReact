@@ -1,5 +1,6 @@
 import type { MessageKey } from '../../shared/i18n/messages'
 import { createStore, type Store } from '../../shared/lib/store'
+import { freeCanvas } from '../../shared/lib/free-canvas'
 import { blurArea, colorArea } from './engine/blur'
 import { FillRunner } from './engine/fill'
 import { defaultGrow } from './engine/inpaint'
@@ -158,6 +159,7 @@ export class IsolateController {
       return
     }
     this.token++
+    const old = this.canvases()
     this.orig = canvas
     this.src = null
     this.base = null
@@ -170,8 +172,28 @@ export class IsolateController {
     this.effect = null
     this.lastRun = null
     this.segmenter.forgetImage()
+    this.releaseLater(old)
     const clean = name.replace(/\.[^.]+$/, '').replace(/[^\wæøåÆØÅ .-]+/g, '').trim().slice(0, 60) || 'bilde'
     this.set({ ...initial(), phase: 'crop', name: clean, dims: `${canvas.width} × ${canvas.height}`, frame: this.state.get().frame + 1 })
+  }
+
+  /** Alle lerretene kontrolleren holder (bildet, mellomtrinn, angresteg). */
+  private canvases(): HTMLCanvasElement[] {
+    return [this.orig, this.base, this.src, this.out, this.effect?.before, this.lastRun?.src, ...this.history.map((h) => h.src), ...this.future.map((h) => h.src)].filter((c): c is HTMLCanvasElement => !!c)
+  }
+
+  /**
+   * Gamle lerreter (forrige bilde, angresteg) frigjøres straks de ikke brukes lenger – Safari gir lerretsminnet tilbake
+   * først ved søppeltømming (målt: ett 4000 × 3000-lerret per økt ble liggende). Litt forsinket, så en tegning som
+   * allerede er satt i gang ikke treffer et frigjort lerret; lerreter som fortsatt er i bruk, røres ikke.
+   */
+  private releaseLater(list: readonly HTMLCanvasElement[]): void {
+    const set = new Set(list)
+    if (!set.size) return
+    setTimeout(() => {
+      const live = this.alive ? new Set(this.canvases()) : new Set<HTMLCanvasElement>()
+      for (const c of set) if (!live.has(c)) freeCanvas(c)
+    }, 1500)
   }
 
   private aspectRatio(aspect: Aspect): number {
@@ -944,6 +966,7 @@ export class IsolateController {
 
   reset(): void {
     this.token++
+    this.releaseLater(this.canvases())
     this.orig = null
     this.src = null
     this.base = null
@@ -965,6 +988,7 @@ export class IsolateController {
   dispose(): void {
     this.alive = false
     this.token++
+    this.releaseLater(this.canvases())
     this.segmenter.dispose()
     this.filler.dispose()
     this.orig = null

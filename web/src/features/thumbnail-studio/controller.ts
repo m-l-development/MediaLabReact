@@ -2,17 +2,30 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
 import { idle } from '../../shared/lib/idle'
-import type { SharedSetup } from '../../services/shared-setup'
+import { same, type SharedSetup } from '../../services/shared-setup'
+import { bump, newerFor, originOf, parseKept, publishInto, type Kept } from '../../services/shared-versions'
 import { cleanCategory, cleanDoc, DEFAULT_CATS, type Category, type Template } from './engine/backup'
+import type { ThumbRemote, ThumbReport } from './repo'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf as rescueSig } from '../cloud-projects/rescue'
+import { mergeThumb } from './merge'
+
+/** Signaturen nødlageret sammenligner med (malens innhold og navn). */
+const tsSig = (doc: Doc, name: string): string => rescueSig({ doc, name })
 import { COMBOS, ink, luma, profileOf, recolor } from './engine/colors'
 import { CUSTOM_START, type ThemeValue } from '../../shared/templates/theme'
 import type { ImageCache } from './engine/images'
-import { base, BASE_KEYS, layout, type BaseKey } from './engine/layouts'
+import { base, BASE_KEYS, layout, LAYOUT_KEYS, type BaseKey } from './engine/layouts'
+import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library'
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
-import { legacyClear, thumbTextStyle } from './engine/styled'
+import { extOf, type ExportType } from '../../shared/export/encode'
+import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import type { LayerExportSpec } from '../../shared/export/layer-export'
+import { thumbLayerSpec } from './engine/layer-export'
+import { legacyClear, thumbLossy, thumbTextStyle } from './engine/styled'
+import { legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import type { Phrase, Vars } from './texts'
@@ -62,7 +75,7 @@ export type LayerPatch = { x?: number; y?: number; w?: number; h?: number } & Re
 export type Picker = { kind: 'media' | 'cloud'; target: AddTarget } | null
 
 /** En mal som er delt med menigheten (TB-A43E52): alle medlemmer kan hente, redigere og oppdatere den. */
-export interface SharedTpl { id: string; catId: string; name: string; doc: Doc; thumb: string; by: string; updated: number }
+export interface SharedTpl { id: string; catId: string; name: string; doc: Doc; thumb: string; by: string; updated: number; /** Versjon (mangler = 1) og malen den ble delt fra (L6). */ ver?: number; src?: string }
 
 /** Send mal til et medlem (TB-09177E). */
 export interface Peer { id: string; name: string }
@@ -75,8 +88,12 @@ export interface State {
   sendFor: { tpl: Template; peers: Peer[] | null; busy: boolean } | null
   /** Menighetens delte maler (null = ikke hentet / ikke tilgjengelig). */
   sharedTpls: SharedTpl[] | null
+  /** Versjoner som ble tatt vare på ved en konflikt (se KeptVersion). */
+  kept: KeptVersion[]
   /** Malen fra menigheten som er åpnet i editoren («Oppdater for menigheten» lagrer tilbake). */
   sharedEdit: { id: string; name: string } | null
+  /** «Behold»: egne maler der en nyere versjon av den delte malen er skjult (mal-id → versjon). */
+  keptVer: Kept
   ready: boolean
   view: View
   cats: Category[]
@@ -87,6 +104,8 @@ export interface State {
   tplId: string | null
   tplName: string
   dirty: boolean
+  /** S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi. */
+  tsConflict: ThumbReport['conflicts'] | null
   baseEdit: boolean
   layoutId: string
   sel: string | null
@@ -102,7 +121,7 @@ export interface State {
   maskEdit: { id: string; image: HTMLCanvasElement; mask: Uint8ClampedArray; busy: boolean } | null
   exp: boolean
   expRes: '1080' | '4k'
-  expFmt: 'png' | 'jpg'
+  expFmt: 'png' | 'jpg' | 'webp' | 'tiff'
   expT: boolean
   expBusy: boolean
   expSize: number | null
@@ -128,7 +147,8 @@ export interface State {
   lib: LibTemplate[] | null
   palOpen: boolean
   previews: Record<string, string>
-  ctx: { x: number; y: number; p: { x: number; y: number }; on: boolean } | null
+  /** Høyreklikkmenyen; `id` = laget som ble høyreklikket (null = tom flate). */
+  ctx: { x: number; y: number; p: { x: number; y: number }; on: boolean; id?: string | null } | null
   viewMenu: boolean
   layoutMode: string
   customLayout: ColumnLayout | null
@@ -158,6 +178,16 @@ export interface Deps {
     saveCats(c: readonly Category[]): Promise<void>
     listTpls(): Promise<Template[]>
     saveTpls(t: readonly Template[]): Promise<Template[]>
+    /** S-P-03: hva siste lagring møtte fra andre faner (valgfritt; null = vanlig lagring). */
+    takeReport?(): ThumbReport | null
+    catsAfterMerge?(): Promise<Category[] | null>
+    /** Standardkategoriene som vises når ingenting er lagret (grunnlaget for sammenslåing ved første lagring). */
+    assumeCats?(cats: readonly Category[]): void
+    resolveConflicts?(c: ThumbReport['conflicts'], choice: 'both' | 'mine' | 'theirs'): Promise<Map<string, string>>
+    watch?(fn: (m: ThumbRemote) => void): () => void
+    changedElsewhere?(): Promise<boolean>
+    /** Malen slik den sist ble lest eller lagret (ikke det som venter på lagring). */
+    savedOf?(id: string): { doc: Doc; name: string } | null
   }
   /** Åpner filvelgeren for et nytt bilde. */
   pickFile(target: AddTarget): void
@@ -177,6 +207,8 @@ export interface Deps {
   isolate?(src: string, apply: (png: Blob, name: string) => void): void
   /** Menighetens felles kategorier (null uten ConnectHub). */
   shared: SharedSetup<{ cats: unknown[] }> | null
+  /** Beskjed mellom faner i samme nettleser om at kategoriene (grunnoppsettene) er lagret. */
+  catsBus?: { post(): void; listen(fn: () => void): () => void } | undefined
   /** Deler et lokalt bilde i Fellesmappe. → `ch:<id>`. */
   shareImage(src: string): Promise<string>
   /** Send mal til et medlem i menigheten (TB-09177E); mangler uten ConnectHub. */
@@ -212,6 +244,34 @@ const ADV_KEY = 'thumbstudio.advanced'
 const LAYOUT_KEY = 'thumbstudio.layout'
 const CUSTOM_KEY = 'thumbstudio.layoutCustom'
 const CLIP_KEY = 'thumbstudio.clip'
+/**
+ * Grunnoppsett som er lagret lokalt, men ennå ikke bekreftet lagret hos menigheten: `{ church, v }` der `v` er
+ * menighetsversjonen endringen bygde på. Ved oppstart beholdes da den lokale (nyere) versjonen i stedet for å bli
+ * overskrevet av menighetens eldre kopi.
+ */
+const UNSYNCED_KEY = 'thumbstudio.catsUnsynced'
+/** Sist sette versjon av menighetens kategorier (versjon og data): grunnlaget for sammenslåing ved oppstart. */
+const SEEN_KEY = 'thumbstudio.catsSeen'
+/** En versjon som tapte en sammenslåing og ikke fikk plass som eget grunnoppsett (tas vare på på enheten). */
+const CONFLICT_KEY = 'thumbstudio.catsConflict'
+
+/** Innholdsavtrykk av et lagret dokument (huskes per objekt; lagrede grunnoppsett byttes ut, de endres ikke på stedet). */
+const sigs = new WeakMap<object, string>()
+export function docSig(d: Doc): string {
+  let v = sigs.get(d)
+  if (v) return v
+  const s = JSON.stringify(d)
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i)
+    a = Math.imul(a ^ ch, 0x01000193)
+    b = Math.imul(b ^ ch, 0x5bd1e995) ^ (b >>> 13)
+  }
+  v = (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36)
+  sigs.set(d, v)
+  return v
+}
 export const PANELS: readonly PanelKey[] = ['add', 'layers', 'canvas', 'props']
 export const PRESETS: Record<string, ColumnLayout> = {
   std: { cols: [['add', 'layers'], ['canvas'], ['props']], tabs: [false, false, false] },
@@ -281,6 +341,12 @@ interface Drag {
 export const PREV_ERR = 'err:'
 
 /** En ferdig mal i det samlede biblioteket (oppsett eller designsamlingen). */
+/** Usynket lokal endring av kategoriene: versjonen den bygde på, når, og kategoriene som er endret (med «før»). */
+interface Unsynced { church: string; v: number; at: number; edits: Record<string, Category | null> }
+
+/** En versjon av et grunnoppsett som tapte en konflikt og ikke fikk plass i kategorien (tas vare på på enheten). */
+export interface KeptVersion { id: string; at: number; catId: string; catName: string; name: string; doc: Doc }
+
 export interface ReadyTpl { id: string; key: string; name: string; desc: string; cat: string; order: number; doc: () => Doc; lib?: LibTemplate }
 
 export class ThumbController {
@@ -296,7 +362,6 @@ export class ThumbController {
   private autoTimer: ReturnType<typeof setTimeout> | undefined
   private autoBusy = false
   private autoWarned = false
-  private sharedAt = 0
   private sharedTimer: ReturnType<typeof setTimeout> | undefined
   private refMap = new Map<string, string>()
   private sizeKey = ''
@@ -308,7 +373,11 @@ export class ThumbController {
   private pendFile: Blob | null = null
   private offImg: (() => void) | null = null
   private offStyled: (() => void) | null = null
+  private unwatch: (() => void) | null = null
+  /** Siste persistTpls feilet (QL-03). */
+  private persistFailed = false
   private stopShared: (() => void) | null = null
+  private offBus: (() => void) | null = null
   private now: () => number
   private quiet = false
   private lastLoc = ''
@@ -321,6 +390,7 @@ export class ThumbController {
   constructor(deps: Deps) {
     this.d = deps
     this.now = deps.now ?? Date.now
+    this.offBus = deps.catsBus?.listen(() => void this.reloadCats()) ?? null
     const st = deps.storage
     const lm = st.get(LAYOUT_KEY)
     const custom = (() => {
@@ -331,12 +401,12 @@ export class ThumbController {
       }
     })()
     this.state = createStore<State>({
-      sharedTpls: null, sharedEdit: null, inbox: [], sendFor: null,
-      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false,
+      sharedTpls: null, sharedEdit: null, keptVer: parseKept(st.get('thumbstudio.keptver')), inbox: [], sendFor: null,
+      ready: false, view: 'home', cats: [], tpls: [], catId: null, editCats: false, doc: null, tplId: null, tplName: '', dirty: false, tsConflict: null,
       baseEdit: false, layoutId: 'main', sel: null, multi: [], barSel: null, hist: [], fut: [], gx: [], gy: [], msg: null, ai: null, maskEdit: null,
       exp: false, expRes: '1080', expFmt: 'png', expT: false, expBusy: false, expSize: null, save: false, logoOpen: false, shapeOpen: false,
       libOpen: false, busyImg: false, zoom: 1, cropId: null, cropBox: { cL: 0, cT: 0, cR: 0, cB: 0 }, narrow: false,
-      autoSave: st.get(AUTO_KEY) === '1', adv: st.get(ADV_KEY) === '1', autoAt: '', newOpen: false, newMode: 'new', newPal: 'default', newCustom: null, libCat: LIB_CATS[0], lib: null, palOpen: false, previews: {},
+      autoSave: st.get(AUTO_KEY) === '1', adv: st.get(ADV_KEY) === '1', autoAt: '', newOpen: false, newMode: 'new', newPal: 'default', newCustom: null, libCat: LIB_CATS[0], lib: null, palOpen: false, previews: {}, kept: [],
       ctx: null, viewMenu: false, layoutMode: lm === 'custom' && !custom ? 'std' : (lm ?? 'std'), customLayout: custom, lcOpen: false,
       lcDraft: null, colTab: {}, addColor: null, dropOn: null, backupBusy: false, sharedReady: false, sharedExists: false, picker: null, tick: 0, fontPreview: null,
     })
@@ -351,6 +421,8 @@ export class ThumbController {
       clearTimeout(bt)
       bt = setTimeout(() => this.alive && this.set((s) => ({ tick: s.tick + 1 })), 80)
     }) ?? null
+    // S-P-03: varsler fra andre faner og ved fokus
+    this.unwatch = deps.repo?.watch?.((m) => void this.onRemote(m)) ?? null
   }
 
   get s(): State {
@@ -366,6 +438,8 @@ export class ThumbController {
   }
 
   dispose(): void {
+    // QL-07: ulagrede endringer tas vare på i nødlageret før editoren ryddes bort (alle veier ut)
+    this.rescueNow()
     this.alive = false
     // malskissene (blob:-adresser) frigjøres når verktøyet lukkes – før ble de liggende i minnet til siden ble lastet på nytt
     for (const b of this.blobs) URL.revokeObjectURL(b)
@@ -376,7 +450,12 @@ export class ThumbController {
     clearTimeout(this.sharedTimer)
     this.offImg?.()
     this.offStyled?.()
+    this.unwatch?.()
     this.stopShared?.()
+    this.offBus?.()
+    // en lagret endring som ventet på å bli sendt til menigheten, sendes nå – før ble den forkastet, og neste åpning
+    // hentet menighetens eldre grunnoppsett tilbake (og la det over det lokale)
+    if (this.syncQueued) void this.syncShared()
   }
 
   // ---------- oppstart ----------
@@ -399,7 +478,12 @@ export class ThumbController {
       }
     }
     if (!this.alive) return
-    this.set({ ready: true, cats: cats ?? clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base))), tpls })
+    if (!cats) {
+      cats = clone(DEFAULT_CATS.filter((x) => this.baseKeys().includes(x.base)))
+      this.d.repo.assumeCats?.(cats)
+    }
+    this.set({ ready: true, cats, tpls })
+    this.set({ kept: this.loadKept() })
     void this.loadInbox()
     this.restore(loc)
     void this.initShared()
@@ -417,6 +501,7 @@ export class ThumbController {
       }
       const t = loc.tpl ? this.s.tpls.find((x) => x.id === loc.tpl && x.catId === c.id) : null
       if (t) this.enterEdit(clone(t.doc), t.id, t.name)
+      else this.offerNewRescue(c.id)
     } finally {
       this.quiet = false
       this.location(true)
@@ -463,8 +548,9 @@ export class ThumbController {
     try {
       const data = await sh.load()
       if (!this.alive) return
-      if (data) this.applyShared(data, true)
-      this.sharedAt = this.now()
+      // Ingen synk før menighetens versjon er hentet og forsont med det som er lagret lokalt (adoptShared). Lokale
+      // lagringer gjort i mellomtiden står i merket «ikke synket» og forsones her.
+      this.adoptShared(data, true)
       this.set({ sharedReady: true, sharedExists: !!data })
       this.stopShared = sh.watch()
     } catch {
@@ -472,11 +558,149 @@ export class ThumbController {
     }
   }
 
+  /** Menighetens kategorier som `Category[]` (samme rensing som før). */
+  private churchCats(data: { cats?: unknown } | null): Category[] {
+    const raw = Array.isArray(data?.cats) ? data.cats.slice(0, 30) : []
+    return raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
+  }
+
+  /** Kategoriene i menighetens form (bare ch:-bilder, uten asset:-lag): grunnlaget for alle sammenligninger. */
+  private norm(cats: readonly Category[]): Category[] {
+    return this.churchCats(this.sharedData(cats))
+  }
+
+  /**
+   * Menighetens versjon kommer inn (ved oppstart, fra en annen bruker, eller sammenslått av SharedSetup). Uten usynkede
+   * lokale endringer gjelder den som før. Med slike: er menigheten uendret siden de ble gjort, gjelder den lokale og
+   * sendes. Ellers forsones de kategori for kategori (reconcile) – bare kategoriene brukeren faktisk har endret.
+   */
+  private adoptShared(data: { cats?: unknown } | null, initial: boolean): void {
+    const sh = this.d.shared
+    const church = sh?.church?.id ?? ''
+    const mark = this.unsynced()
+    if (!sh || !mark || mark.church !== church) {
+      if (mark) this.setUnsynced(null)
+      if (data) this.applyShared(data, initial)
+      if (sh && data) this.setSeen(sh.version, data)
+      return
+    }
+    if (!data || mark.v === sh.version) {
+      // ingen andre har lagret siden: den lokale versjonen er den nyeste
+      this.queueSync()
+      return
+    }
+    const theirs = this.churchCats(data)
+    const theirAt = Date.parse(sh.info?.at ?? '') || 0
+    const r = this.reconcile(theirs, this.s.cats, mark.edits, mark.at > theirAt)
+    this.set({ cats: r.cats })
+    for (const c of r.cats) {
+      if (c.baseDoc) void this.d.images.loadAll(c.baseDoc)
+      for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
+    }
+    if (this.s.newOpen) void this.genReady(this.shown)
+    void this.d.repo.saveCats(r.cats).then(() => this.d.catsBus?.post(), () => this.flash('Klarte ikke å lagre.'))
+    this.setSeen(sh.version, data)
+    if (r.kept.length) this.keep(r.kept)
+    // det som nå avviker fra menighetens versjon, er brukerens (forsonte) endringer: de sendes
+    // (lokale kategorier med maler som ikke er delt, holdes utenfor som før)
+    const edits = Object.fromEntries(Object.entries(this.editsBetween(theirs, r.cats)).filter(([id]) => id in mark.edits || theirs.some((c) => c.id === id)))
+    if (Object.keys(edits).length) {
+      this.setUnsynced({ church, v: sh.version, at: mark.at, edits })
+      this.queueSync()
+    } else this.setUnsynced(null)
+    // én melding vises som vanlig; flere settes sammen, så ingen av dem skjules
+    const [one] = r.notes
+    if (r.notes.length === 1 && one) this.flash(one.p, one.v)
+    else if (r.notes.length) this.flashRaw(r.notes.map((x) => this.d.t(x.p, x.v)).join(' '))
+    else if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+  }
+
+  /**
+   * Forsoning av menighetens kategorier (`theirs`) med de lokale (`mine`). Bare kategorier i `edits` (endret lokalt
+   * siden sist synk; verdien er kategorien slik den var før endringen, i menighetens form, eller null = fantes ikke):
+   * - uendret hos menigheten siden «før» → den lokale gjelder;
+   * - slettet hos menigheten → kategorien gjenopprettes med de lokale endringene (og brukeren får vite det);
+   * - slettet lokalt, men endret hos menigheten → beholdes (og brukeren får vite det);
+   * - endret begge steder → den nyeste lagringen gjelder, og hvert grunnoppsett den andre har endret ulikt, legges
+   *   til som eget grunnoppsett; er det ikke plass, tas det vare på på enheten (listet på kategorisiden).
+   * Alle andre kategorier er menighetens. Lokale kategorier med maler som ikke er delt ennå, beholdes som før.
+   */
+  private reconcile(theirs: Category[], mine: Category[], edits: Record<string, Category | null>, mineWins: boolean): { cats: Category[]; kept: KeptVersion[]; notes: { p: Phrase; v?: Vars }[] } {
+    const notes: { p: Phrase; v?: Vars }[] = []
+    const kept: KeptVersion[] = []
+    const ids = new Set(theirs.map((c) => c.id))
+    const out: Category[] = theirs.slice()
+    for (const c of mine) if (!ids.has(c.id) && !(c.id in edits) && this.s.tpls.some((t) => t.catId === c.id)) out.push(c)
+    const docsOf = (c: Category) => [{ id: 'main', name: c.baseName || this.d.t('Grunnoppsett'), doc: c.baseDoc ?? null }, ...(c.layouts ?? []).map((l) => ({ id: l.id, name: l.name, doc: l.doc }))]
+    const docIn = (c: Category | null | undefined, id: string) => (c ? (docsOf(c).find((x) => x.id === id)?.doc ?? null) : null)
+    const eq = (a: unknown, b: unknown) => same(a ?? null, b ?? null)
+    let copies = 0
+    for (const id of Object.keys(edits)) {
+      const B = edits[id] ?? null
+      const Mo = mine.find((c) => c.id === id) ?? null
+      const M = Mo ? (this.norm([Mo])[0] ?? null) : null
+      const T = theirs.find((c) => c.id === id) ?? null
+      const at = out.findIndex((c) => c.id === id)
+      if (!Mo && !T) continue
+      if (!Mo && T) {
+        // slettet her: står ved lag hvis menigheten ikke har endret kategorien siden
+        if (B && eq(T, B)) out.splice(at, 1)
+        else notes.push({ p: 'Kategorien «{name}» ble ikke slettet, fordi en annen i menigheten har endret den.', v: { name: T.name } })
+        continue
+      }
+      if (Mo && !T) {
+        out.push(Mo)
+        if (B) notes.push({ p: 'Kategorien «{name}» var slettet av en annen i menigheten, men du hadde endringer i den som ikke var sendt. Den er gjenopprettet med endringene dine. Slett den igjen hvis den ikke skal være med.', v: { name: Mo.name } })
+        continue
+      }
+      if (!Mo || !M || !T) continue
+      if (eq(M, T) || (B && eq(T, B))) {
+        out[at] = Mo
+        continue
+      }
+      if (B && eq(M, B)) continue
+      // endret begge steder: den nyeste gjelder, og den andres avvikende grunnoppsett tas vare på
+      const winner = mineWins ? Mo : T
+      const loserN = mineWins ? T : M
+      const loserO = mineWins ? T : Mo
+      const winN = mineWins ? M : T
+      const label = this.d.t(mineWins ? 'menighetens versjon' : 'din versjon')
+      const extra: { id: string; name: string; doc: Doc }[] = []
+      for (const ld of docsOf(loserN)) {
+        if (!ld.doc) continue
+        if (eq(ld.doc, docIn(winN, ld.id))) continue
+        if (B && eq(ld.doc, docIn(B, ld.id))) continue
+        extra.push({ id: 'l' + uid(), name: `${ld.name} (${label})`.slice(0, 40), doc: clone(docIn(loserO, ld.id) ?? ld.doc) })
+      }
+      const room = Math.max(0, 4 - (winner.layouts ?? []).length)
+      const fit = extra.slice(0, room)
+      for (const e of extra.slice(room)) kept.push({ id: uid(), at: this.now(), catId: id, catName: winner.name, name: e.name, doc: e.doc })
+      copies += fit.length
+      out[at] = fit.length ? { ...winner, layouts: [...(winner.layouts ?? []), ...fit] } : winner
+    }
+    if (copies) notes.push({ p: 'Grunnoppsettet ble endret både her og av andre i menigheten. Endringene er slått sammen: den nyeste lagringen gjelder, og den andre versjonen er lagt til som eget grunnoppsett i kategorien ({n}).', v: { n: copies } })
+    if (kept.length) notes.push({ p: '{n} versjoner av grunnoppsettet fikk ikke plass i kategorien. De er tatt vare på på denne enheten og står under «Tatt vare på» på kategorisiden.', v: { n: kept.length } })
+    return { cats: out, kept, notes }
+  }
+
+  /** Kategoriene som avviker mellom `base` (menighetens form) og `cats`, med versjonen fra `base` (null = fantes ikke). */
+  private editsBetween(base: Category[], cats: readonly Category[]): Record<string, Category | null> {
+    const n = this.norm(cats)
+    const out: Record<string, Category | null> = {}
+    for (const c of n) {
+      const b = base.find((x) => x.id === c.id) ?? null
+      if (!b || !same(b, c)) out[c.id] = b
+    }
+    for (const b of base) if (!n.some((c) => c.id === b.id)) out[b.id] = b
+    return out
+  }
+
   /** Nyere felles kategorier fra menigheten (egne kategorier med maler beholdes til de deles). */
-  applyShared(data: { cats?: unknown }, initial: boolean): void {
-    this.sharedAt = this.now()
-    const raw = Array.isArray(data.cats) ? data.cats.slice(0, 30) : []
-    const shared = raw.map((c) => cleanCategory(c, () => null)).filter((c): c is Category => !!c)
+  applyShared(data: { cats?: unknown }, initial: boolean, merged = false): void {
+    void merged
+    // usynkede lokale endringer (også når SharedSetup har slått sammen ved samtidig lagring): forsones, legges ikke over
+    if (!initial && this.unsynced()) return this.adoptShared(data, false)
+    const shared = this.churchCats(data)
     const ids = new Set(shared.map((c) => c.id))
     const keep = this.s.cats.filter((c) => !ids.has(c.id) && this.s.tpls.some((t) => t.catId === c.id))
     const cats = shared.concat(keep)
@@ -485,8 +709,81 @@ export class ThumbController {
       for (const l of c.layouts ?? []) void this.d.images.loadAll(l.doc)
     }
     this.set({ cats })
+    // «Ny mal» står åpen: grunnoppsett som er endret, får ny skisse straks (nøkkelen følger innholdet)
+    if (this.s.newOpen) void this.genReady(this.shown)
     void this.d.repo.saveCats(cats).catch(() => undefined)
     if (!initial) this.flash('Grunnoppsettet er oppdatert med endringer fra menigheten.')
+  }
+
+  // ---------- versjoner som ble tatt vare på ved en konflikt ----------
+
+  /** Tatt vare på (fikk ikke plass som eget grunnoppsett) for en kategori. */
+  keptOf(catId: string | null): KeptVersion[] {
+    return this.s.kept.filter((k) => k.catId === catId)
+  }
+
+  private keep(list: KeptVersion[]): void {
+    const all = [...this.s.kept, ...list]
+    this.set({ kept: all })
+    this.saveKept(all)
+  }
+
+  private saveKept(all: KeptVersion[]): void {
+    try {
+      this.d.storage.set(CONFLICT_KEY, JSON.stringify(all))
+    } catch {
+      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+    }
+  }
+
+  private loadKept(): KeptVersion[] {
+    try {
+      const r = JSON.parse(this.d.storage.get(CONFLICT_KEY) || '[]') as unknown
+      if (!Array.isArray(r)) return []
+      const out: KeptVersion[] = []
+      for (const x of r as Record<string, unknown>[]) {
+        // eldre form (e70fbd6): hele kategorier som tapte – hvert grunnoppsett blir én oppføring
+        if (x && typeof x.id === 'string' && 'base' in x && !('catId' in x)) {
+          const c = cleanCategory(x, () => null)
+          if (!c) continue
+          if (c.baseDoc) out.push({ id: uid(), at: 0, catId: c.id, catName: c.name, name: c.baseName || this.d.t('Grunnoppsett'), doc: c.baseDoc })
+          for (const l of c.layouts ?? []) out.push({ id: uid(), at: 0, catId: c.id, catName: c.name, name: l.name, doc: l.doc })
+          continue
+        }
+        const doc = cleanDoc(x?.doc, () => null)
+        if (x && typeof x.id === 'string' && typeof x.catId === 'string' && doc) out.push({ id: x.id, at: Number(x.at) || 0, catId: x.catId, catName: String(x.catName ?? ''), name: String(x.name ?? ''), doc })
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
+  /** Legger en versjon som ble tatt vare på, inn igjen som eget grunnoppsett i kategorien. */
+  restoreKept(k: KeptVersion): void {
+    const c = this.s.cats.find((x) => x.id === k.catId)
+    if (!c) {
+      this.flash('Kategorien finnes ikke lenger. Lag en ny kategori, så kan du legge versjonen inn der.')
+      return
+    }
+    if ((c.layouts ?? []).length >= 4) {
+      this.flash('Høyst 5 grunnoppsett per kategori. Slett et først.')
+      return
+    }
+    void this.persistCats(this.s.cats.map((x) => (x.id === c.id ? { ...x, layouts: [...(x.layouts ?? []), { id: 'l' + uid(), name: k.name.slice(0, 40), doc: clone(k.doc) }] } : x))).then((ok) => {
+      if (!ok) return
+      const rest = this.s.kept.filter((x) => x.id !== k.id)
+      this.set({ kept: rest })
+      this.saveKept(rest)
+      this.flash('Versjonen er lagt til som eget grunnoppsett i kategorien.')
+    })
+  }
+
+  dropKept(k: KeptVersion): void {
+    if (!this.d.confirm('Slette den lagrede versjonen «{name}»? Den kan ikke hentes tilbake.', { name: k.name })) return
+    const rest = this.s.kept.filter((x) => x.id !== k.id)
+    this.set({ kept: rest })
+    this.saveKept(rest)
   }
 
   private sharedDoc(doc: Doc | null | undefined): Doc | null {
@@ -635,13 +932,16 @@ export class ThumbController {
     try {
       const doc = await this.churchDoc(t.doc)
       const thumb = await this.d.renderer.snapshot(doc, 240, false).catch(() => '')
-      const e: SharedTpl = { id: 's' + uid(), catId: t.catId, name: t.name, doc, thumb, by: S.by(), updated: this.now() }
+      // L6: `src` = din mal; deles den igjen, blir det en ny versjon av den delte malen i stedet for en kopi til
+      const e: SharedTpl = { id: 's' + uid(), catId: t.catId, name: t.name, doc, thumb, by: S.by(), updated: this.now(), ver: 1, src: t.id }
+      let again = false
       const l = await S.mutate((list) => {
-        if (list.length >= 40) throw new Error('full')
-        return [...list, e]
+        const r = publishInto(list, e, this.now(), 40)
+        again = r.again
+        return r.list
       })
       if (this.alive) this.set({ sharedTpls: l })
-      this.flash('Malen er delt med menigheten. Alle medlemmer kan hente og redigere den.')
+      this.flash(again ? 'Malen var delt fra før. Menigheten har fått en ny versjon av den.' : 'Malen er delt med menigheten. Alle medlemmer kan hente og redigere den.')
     } catch (x) {
       this.flash((x as Error)?.message === 'full' ? 'Menigheten har 40 delte maler, som er maks. Slett en først.' : 'Malen kunne ikke deles. Prøv igjen.')
     }
@@ -664,7 +964,7 @@ export class ThumbController {
       const name = String(this.s.tplName || '').trim().slice(0, 60) || se.name
       const l = await S.mutate((list) => {
         if (!list.some((x) => x.id === se.id)) throw new Error('missing')
-        return list.map((x) => (x.id === se.id ? { ...x, name, doc, thumb, by: S.by() || x.by, updated: this.now() } : x))
+        return list.map((x) => (x.id === se.id ? bump(x, { name, doc, thumb, by: S.by() || x.by }, this.now()) : x))
       })
       if (this.alive) this.set({ sharedTpls: l, sharedEdit: { id: se.id, name }, dirty: false })
       this.flash('Malen er oppdatert for menigheten.')
@@ -674,14 +974,37 @@ export class ThumbController {
   }
 
   /** «Hent som egen mal»: kopi blant dine personlige maler i kategorien. */
-  fetchSharedTpl(e: SharedTpl): void {
+  fetchSharedTpl(e: SharedTpl): boolean {
     if (this.tplsOf(e.catId).length >= MAX_TPL) {
       this.flash('Maks 5 maler per kategori. Slett en mal for å lage en ny.')
-      return
+      return false
     }
-    const n: Template = { id: 'new-' + uid(), catId: e.catId, name: e.name, doc: clone(e.doc), thumb: e.thumb, updated: this.now() }
+    // kopien husker den delte malen og versjonen (L6: «Ny versjon finnes»)
+    const n: Template = { id: 'new-' + uid(), catId: e.catId, name: e.name, doc: clone(e.doc), thumb: e.thumb, updated: this.now(), from: originOf(e) }
     void this.persistTpls([...this.s.tpls, n])
     this.flash('Malen er hentet som din egen mal.')
+    return true
+  }
+
+  /** «Ny versjon finnes» (L6): den delte malen en egen mal er hentet fra, når den har en nyere versjon som ikke er skjult. */
+  newerOf(t: Pick<Template, 'id' | 'from'>): SharedTpl | null {
+    return newerFor(t.from, this.s.sharedTpls, this.s.keptVer[t.id])
+  }
+
+  /** «Behold»: malen beholdes som den er, og meldingen skjules for denne versjonen. */
+  keepVersion(t: Pick<Template, 'id' | 'from'>): void {
+    const e = this.newerOf(t)
+    if (!e) return
+    const keptVer = { ...this.s.keptVer, [t.id]: e.ver ?? 1 }
+    this.d.storage.set('thumbstudio.keptver', JSON.stringify(keptVer))
+    this.set({ keptVer })
+  }
+
+  /** «Oppdater»: henter den nye versjonen som en ny egen mal. Den gamle beholdes uendret (meldingen skjules på den). */
+  updateCopy(t: Pick<Template, 'id' | 'from'>): void {
+    const e = this.newerOf(t)
+    if (!e) return
+    if (this.fetchSharedTpl(e)) this.keepVersion(t)
   }
 
   async delSharedTpl(e: SharedTpl): Promise<void> {
@@ -695,77 +1018,172 @@ export class ThumbController {
     }
   }
 
+  /**
+   * Lokale bilder (m:, db:) i grunnoppsettene lastes opp til menighetens filer én gang (refMap), og referansene byttes
+   * ut i de GJELDENDE kategoriene etter opplastingen. Før ble resultatet bygd på kategoriene fra da opplastingen startet,
+   * så et grunnoppsett brukeren lagret mens bildene ble lastet opp, ble overskrevet av den eldre versjonen.
+   */
   private async uploadLocalRefs(cats: Category[]): Promise<Category[]> {
-    let changed = false
-    const conv = async (v: string): Promise<string> => {
-      if (!v.startsWith('m:') && !v.startsWith('db:')) return v
-      const have = this.refMap.get(v)
-      if (have) return have
-      const ref = await this.d.shareImage(v)
-      this.refMap.set(v, ref)
-      await this.d.images.load(ref)
-      return ref
+    const local = (v: string | null | undefined): v is string => !!v && (v.startsWith('m:') || v.startsWith('db:'))
+    const refsOf = (doc: Doc | null | undefined): string[] => {
+      if (!doc) return []
+      const out: string[] = []
+      for (const l of doc.layers) {
+        if (l.type === 'image' && local(l.src)) out.push(l.src)
+        if (l.type === 'text' && local(l.fillSrc)) out.push(l.fillSrc)
+      }
+      if (local(doc.bg.src)) out.push(doc.bg.src)
+      return out
     }
-    const convDoc = async (doc: Doc | null | undefined): Promise<Doc | null> => {
+    for (const c of cats) {
+      for (const v of [...refsOf(c.baseDoc), ...(c.layouts ?? []).flatMap((l) => refsOf(l.doc))]) {
+        if (this.refMap.has(v)) continue
+        const ref = await this.d.shareImage(v)
+        this.refMap.set(v, ref)
+        await this.d.images.load(ref)
+      }
+    }
+    // referansene settes inn i kategoriene slik de er NÅ (et dokument uten noe å bytte beholdes uendret)
+    let changed = false
+    const has = (v: string | null | undefined): v is string => local(v) && this.refMap.has(v)
+    const swap = (doc: Doc | null | undefined): Doc | null => {
       if (!doc) return doc ?? null
+      if (!doc.layers.some((l) => (l.type === 'image' && has(l.src)) || (l.type === 'text' && has(l.fillSrc))) && !has(doc.bg.src)) return doc
+      changed = true
       const d = clone(doc)
       for (const l of d.layers) {
-        if (l.type === 'image' && l.src && !l.src.startsWith('ch:') && !l.src.startsWith('asset:')) {
-          const n = await conv(l.src)
-          if (n !== l.src) {
-            l.src = n
-            l.orig = null
-            changed = true
-          }
+        if (l.type === 'image' && has(l.src)) {
+          l.src = this.refMap.get(l.src) as string
+          l.orig = null
         }
-        if (l.type === 'text' && l.fillSrc && !l.fillSrc.startsWith('ch:')) {
-          const n = await conv(l.fillSrc)
-          if (n !== l.fillSrc) {
-            l.fillSrc = n
-            changed = true
-          }
-        }
+        if (l.type === 'text' && has(l.fillSrc)) l.fillSrc = this.refMap.get(l.fillSrc) as string
       }
-      if (d.bg.src && !d.bg.src.startsWith('ch:')) {
-        const n = await conv(d.bg.src)
-        if (n !== d.bg.src) {
-          d.bg = { ...d.bg, src: n, orig: null }
-          changed = true
-        }
-      }
+      if (has(d.bg.src)) d.bg = { ...d.bg, src: this.refMap.get(d.bg.src) as string, orig: null }
       return d
     }
-    const out: Category[] = []
-    for (const c of cats) {
-      const layouts = []
-      for (const l of c.layouts ?? []) layouts.push({ ...l, doc: (await convDoc(l.doc)) ?? l.doc })
-      out.push({ ...c, baseDoc: await convDoc(c.baseDoc), ...(c.layouts ? { layouts } : {}) })
-    }
-    if (changed) {
-      this.set({ cats: out })
-      await this.d.repo.saveCats(out).catch(() => undefined)
-    }
+    const out = this.s.cats.map((c) => {
+      const baseDoc = swap(c.baseDoc)
+      const layouts = c.layouts?.map((l) => ({ ...l, doc: swap(l.doc) ?? l.doc }))
+      return { ...c, baseDoc, ...(layouts ? { layouts } : {}) }
+    })
+    if (!changed) return this.s.cats
+    this.set({ cats: out })
+    await this.d.repo.saveCats(out).then(() => this.d.catsBus?.post(), () => undefined)
     return out
   }
 
+  /**
+   * En lokal endring av kategoriene (grunnoppsett) skal til menigheten. Merket «ikke synket» skrives FØR den lokale
+   * lagringen (og dermed før «lagret» vises), med menighetsversjonen endringen bygger på: den kjente versjonen når
+   * menighetens versjon er hentet, ellers den sist sette (eller -1 = ukjent). Merket overlever lukking og omlasting.
+   */
+  private markUnsynced(before: readonly Category[], after: readonly Category[]): void {
+    const sh = this.d.shared
+    if (!sh?.available) return
+    const church = sh.church?.id ?? ''
+    const old = this.unsynced()
+    const m = old && old.church === church ? old : null
+    const seen = this.seen()
+    const known = seen && seen.church === church ? this.churchCats(seen.data) : null
+    // «før» for en kategori: menighetens sist sette versjon (hvis kjent), ellers slik den var lokalt før endringen
+    const nb = this.norm(before)
+    const na = this.norm(after)
+    const edits = { ...(m?.edits ?? {}) }
+    for (const id of new Set([...nb.map((c) => c.id), ...na.map((c) => c.id)])) {
+      if (id in edits) continue
+      const b = nb.find((c) => c.id === id) ?? null
+      const a = na.find((c) => c.id === id) ?? null
+      if (b && a && same(a, b)) continue
+      edits[id] = known ? (known.find((c) => c.id === id) ?? null) : b
+    }
+    const v = m ? m.v : this.s.sharedReady ? sh.version : seen && seen.church === church ? seen.v : -1
+    this.setUnsynced({ church, v, at: this.now(), edits })
+  }
+
+  /** Endringen er lagret lokalt; den sendes til menigheten etter en kort pause (raske endringer samles). */
   private queueShared() {
     const sh = this.d.shared
-    if (!sh || !this.s.sharedReady || this.now() - this.sharedAt < 800) return
+    if (!sh) return
+    this.syncSeq++
+    // menighetens versjon hentes fortsatt: merket er skrevet, og initShared tar det når hentingen er ferdig
+    if (!this.s.sharedReady) return
+    this.queueSync()
+  }
+
+  private queueSync() {
     clearTimeout(this.sharedTimer)
-    this.sharedTimer = setTimeout(async () => {
-      let cats = this.s.cats
-      try {
-        cats = await this.uploadLocalRefs(cats)
-      } catch {
-        this.flash('Et bilde i grunnoppsettet kunne ikke deles. Det vises bare på denne enheten.')
-      }
-      const first = !sh.exists
-      const ok = await sh.save(this.sharedData(cats), 0)
-      if (ok && first && sh.exists) {
-        this.set({ sharedExists: true })
-        this.flash('Grunnoppsettet er nå felles for menigheten. Andre i menigheten ser endringene.')
-      }
-    }, 900)
+    this.syncQueued = true
+    this.sharedTimer = setTimeout(() => void this.syncShared(), 900)
+  }
+
+  /** Sender kategoriene (med grunnoppsettene) til menigheten. */
+  private async syncShared(): Promise<void> {
+    const sh = this.d.shared
+    if (!sh) return
+    this.syncQueued = false
+    clearTimeout(this.sharedTimer)
+    const seq = this.syncSeq
+    let cats = this.s.cats
+    try {
+      cats = await this.uploadLocalRefs(cats)
+    } catch {
+      this.flash('Et bilde i grunnoppsettet kunne ikke deles. Det vises bare på denne enheten.')
+    }
+    const first = !sh.exists
+    const data = this.sharedData(cats)
+    const ok = await sh.save(data, 0)
+    if (ok) {
+      this.setSeen(sh.version, sh.base ?? data)
+      const m = this.unsynced()
+      // ingen nyere endring i mellomtiden: menigheten har den nyeste versjonen. Ellers bygger de nyere endringene nå på
+      // versjonen vi nettopp lagret (før: merket sto på den gamle versjonen, og neste oppstart la menighetens over).
+      if (seq === this.syncSeq) this.setUnsynced(null)
+      else if (m) this.setUnsynced({ ...m, v: sh.version, edits: this.editsBetween(this.norm(cats), this.s.cats) })
+    }
+    if (ok && first && sh.exists) {
+      this.set({ sharedExists: true })
+      this.flash('Grunnoppsettet er nå felles for menigheten. Andre i menigheten ser endringene.')
+    }
+  }
+
+  private syncQueued = false
+  private syncSeq = 0
+
+  private unsynced(): Unsynced | null {
+    try {
+      const r = JSON.parse(this.d.storage.get(UNSYNCED_KEY) || 'null') as { church?: unknown; v?: unknown; at?: unknown; edits?: unknown } | null
+      if (!r || typeof r.church !== 'string' || typeof r.v !== 'number') return null
+      // eldre merke uten «edits» (e70fbd6): alle lokale kategorier regnes som endret, med ukjent «før»
+      const edits: Record<string, Category | null> = {}
+      if (r.edits && typeof r.edits === 'object') {
+        for (const [id, c] of Object.entries(r.edits as Record<string, unknown>)) edits[id] = c ? cleanCategory(c, () => null) : null
+      } else for (const c of this.s.cats) edits[c.id] = null
+      return { church: r.church, v: r.v, at: typeof r.at === 'number' ? r.at : 0, edits }
+    } catch {
+      return null
+    }
+  }
+
+  private setUnsynced(m: Unsynced | null): void {
+    this.d.storage.set(UNSYNCED_KEY, m ? JSON.stringify(m) : '')
+  }
+
+  /** Sist sette versjon hos menigheten (versjon og data), grunnlaget for sammenslåing ved oppstart. */
+  private seen(): { church: string; v: number; data: { cats?: unknown } } | null {
+    try {
+      const r = JSON.parse(this.d.storage.get(SEEN_KEY) || 'null') as { church?: unknown; v?: unknown; data?: unknown } | null
+      return r && typeof r.church === 'string' && typeof r.v === 'number' && r.data && typeof r.data === 'object' ? { church: r.church, v: r.v, data: r.data as { cats?: unknown } } : null
+    } catch {
+      return null
+    }
+  }
+
+  private setSeen(v: number, data: { cats?: unknown }): void {
+    try {
+      this.d.storage.set(SEEN_KEY, JSON.stringify({ church: this.d.shared?.church?.id ?? '', v, data }))
+    } catch {
+      // full lagringsplass: sammenslåing ved oppstart får da ukjent grunnlag (alt som er ulikt, regnes som endret)
+    }
   }
 
   // ---------- meldinger og lagring ----------
@@ -791,21 +1209,137 @@ export class ThumbController {
     return this.s.tpls.filter((t) => t.catId === id)
   }
 
-  private persistCats(cats: Category[]): Promise<void> {
+  private persistCats(cats: Category[]): Promise<boolean> {
+    // merket «ikke synket» skrives før den lokale lagringen, så en lukking/omlasting aldri mister endringen stille
+    this.markUnsynced(this.s.cats, cats)
     this.set({ cats })
+    if (this.s.newOpen) void this.genReady(this.shown)
     this.queueShared()
-    return this.d.repo.saveCats(cats).catch(() => this.flash('Klarte ikke å lagre.'))
+    return this.d.repo.saveCats(cats).then(
+      async () => {
+        this.catsUnsaved = false
+        this.d.catsBus?.post()
+        // S-P-03: kategoriene var også endret i en annen fane: begge tatt med
+        const merged = await this.d.repo.catsAfterMerge?.()
+        if (merged && this.alive) {
+          const rep = this.d.repo.takeReport?.()
+          this.set({ cats: merged })
+          if (this.s.newOpen) void this.genReady(this.shown)
+          this.flash(rep?.cats.some((x) => x) ? 'Kategorier var også endret i en annen fane. Dine endringer er brukt der begge endret det samme.' : 'Endringer fra en annen fane er tatt med.')
+        }
+        return true
+      },
+      () => {
+        this.catsUnsaved = true
+        this.flash('Klarte ikke å lagre.')
+        return false
+      },
+    )
+  }
+
+  /** Siste lagring av kategoriene feilet: endringene finnes bare her, og en ny lesing må ikke erstatte dem. */
+  private catsUnsaved = false
+
+  /** En annen fane har lagret kategoriene (grunnoppsett): les dem på nytt, så skisse og «Ny mal» følger med. */
+  private async reloadCats(): Promise<void> {
+    if (this.catsUnsaved) return
+    const before = this.s.cats
+    const cats = await this.d.repo.loadCats().catch(() => null)
+    if (!this.alive || !cats || !this.s.ready) return
+    // endret her mens lesingen pågikk: den lagringen slår sammen begge fanenes endringer (repo.saveCats)
+    if (this.s.cats !== before || this.catsUnsaved) return
+    this.set({ cats })
+    if (this.s.newOpen) void this.genReady(this.shown)
   }
 
   private async persistTpls(tpls: Template[]): Promise<Template[]> {
+    this.persistFailed = false
     this.set({ tpls })
     try {
       const saved = await this.d.repo.saveTpls(tpls)
       if (this.alive) this.set({ tpls: saved })
+      const rep = this.d.repo.takeReport?.() ?? null
+      if (rep && this.alive) this.afterPersist(rep, saved)
+      // QL-01: en nødlagret mal slettes bare når nøyaktig det innholdet nå er lagret (andre maler røres ikke)
+      // … og bare denne fanens egne oppføringer (QL-05)
+      for (const t of saved) {
+        const sig = tsSig(t.doc, t.name)
+        rescueClearIf(rescueKey(`ts.${t.id}`), sig)
+        rescueClearIf(rescueKey('ts.new'), sig)
+      }
       return saved
     } catch {
-      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+      this.persistFailed = true
+      // S-P-04: lagringen feilet – malen som er åpen, tas vare på i nødlageret og tilbys neste gang
+      if (this.rescueNow(true)) this.flash('Klarte ikke å lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner malen.')
+      else this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
       return tpls
+    }
+  }
+
+  // ---------- samtidighet (S-P-03 / S-T-01): samme maler i flere faner ----------
+
+  /** Lagringen møtte andre fanes endringer: vis det lagrede, si fra, og still konfliktvalget (mine er alt lagret som kopi). */
+  private afterPersist(rep: ThumbReport, saved: Template[]): void {
+    const S = this.s
+    if (S.view === 'edit' && S.tplId && rep.merged.includes(S.tplId)) {
+      const t = saved.find((x) => x.id === S.tplId)
+      if (t) this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [] })
+    }
+    if (rep.conflicts.length) this.set({ tsConflict: rep.conflicts })
+    if (rep.kept.length) this.flash('Ikke slettet: «{names}» ble endret i en annen fane.', { names: rep.kept.join('», «') })
+    else if (rep.revived.length) this.flash('«{names}» var slettet i en annen fane og er lagret på nytt.', { names: rep.revived.join('», «') })
+    else if (rep.merged.length) this.flash('Endringer fra en annen fane er tatt med.')
+  }
+
+  /** Brukerens valg i konfliktdialogen. «Behold begge» = fortsett i kopien. */
+  async resolveTsConflict(choice: 'both' | 'mine' | 'theirs'): Promise<void> {
+    const list = this.s.tsConflict
+    if (!list || !this.d.repo.resolveConflicts) return
+    this.set({ tsConflict: null })
+    if (choice === 'both') {
+      this.flash('Begge er beholdt: dine endringer ligger i kopien «(min versjon)».')
+      return
+    }
+    try {
+      await this.d.repo.resolveConflicts(list, choice)
+      const tpls = await this.d.repo.listTpls()
+      if (!this.alive) return
+      this.set({ tpls })
+      // editoren: fra kopien til originalen (med mine eller deres endringer)
+      const c = list.find((x) => x.copyId === this.s.tplId)
+      const t = c ? tpls.find((x) => x.id === c.originalId) : null
+      if (c && t) this.set({ tplId: t.id, tplName: t.name, doc: clone(t.doc), hist: [], fut: [], sel: null, multi: [], dirty: false })
+      this.flash(choice === 'mine' ? 'Dine endringer er brukt.' : 'Endringene fra den andre fanen er brukt.')
+    } catch {
+      this.set({ tsConflict: list })
+      this.flash('Klarte ikke å lagre. Lagringsplassen kan være full.')
+    }
+  }
+
+  /** Varsel fra en annen fane eller fokus: uten egne endringer lastes malene på nytt; ellers slås de sammen ved lagring. */
+  private async onRemote(m: ThumbRemote): Promise<void> {
+    if (!this.alive || this.s.tsConflict) return
+    if (m.type === 'focus' && !(await this.d.repo.changedElsewhere?.())) return
+    const S = this.s
+    if (S.view === 'edit' && S.dirty) {
+      if (S.autoSave && this.autoOk()) await this.autoRun()
+      else this.flash('Malene er endret i en annen fane. Endringene slås sammen når du lagrer.')
+      return
+    }
+    const tpls = await this.d.repo.listTpls().catch(() => null)
+    if (!tpls || !this.alive || this.s.dirty) return
+    this.set({ tpls })
+    const now = this.s
+    if (now.view === 'edit' && now.tplId && !now.baseEdit) {
+      const t = tpls.find((x) => x.id === now.tplId)
+      if (!t) {
+        this.set({ view: 'cat', doc: null, tplId: null, hist: [], fut: [], sel: null, multi: [] })
+        this.flash('Malen ble slettet i en annen fane.')
+      } else if (JSON.stringify(t.doc) !== JSON.stringify(now.doc) || t.name !== now.tplName) {
+        this.set({ doc: clone(t.doc), tplName: t.name, hist: [], fut: [], sel: null, multi: [], dirty: false })
+        this.flash('Malen er oppdatert med endringer fra en annen fane.')
+      }
     }
   }
 
@@ -814,6 +1348,7 @@ export class ThumbController {
   openCat(id: string): void {
     this.set({ view: 'cat', catId: id, editCats: false })
     this.location()
+    this.offerNewRescue(id)
     void this.loadSharedTpls()
     void this.loadInbox()
   }
@@ -895,8 +1430,10 @@ export class ThumbController {
     if (!c || !ref) return
     const doc = clone(ref)
     const lid = this.s.layoutId || 'main'
-    await this.persistCats(this.s.cats.map((x) => (x.id !== c.id ? x : lid === 'main' ? { ...x, baseDoc: doc } : { ...x, layouts: (x.layouts ?? []).map((y) => (y.id === lid ? { ...y, doc } : y)) })))
+    const ok = await this.persistCats(this.s.cats.map((x) => (x.id !== c.id ? x : lid === 'main' ? { ...x, baseDoc: doc } : { ...x, layouts: (x.layouts ?? []).map((y) => (y.id === lid ? { ...y, doc } : y)) })))
     if (!this.alive) return
+    // feilet lagringen, står «Klarte ikke å lagre.» igjen og endringen er fortsatt ulagret
+    if (!ok) return
     if (this.s.doc === ref) this.set({ dirty: false })
     if (!quiet) this.flash('Grunnoppsettet er lagret. Nye maler starter herfra.')
   }
@@ -930,9 +1467,11 @@ export class ThumbController {
 
   // ---------- maler ----------
 
-  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false): void {
+  enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
     this.bmCat = null
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
+    // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
+    if (!baseEdit && !noOffer) this.offerRescue(tplId)
     void ensureFonts(doc)
     void this.d.images.loadAll(doc)
     this.location()
@@ -940,6 +1479,81 @@ export class ThumbController {
       const f = this.pendFile
       this.pendFile = null
       void this.addFile(f, { mode: 'add' })
+    }
+  }
+
+  // ---------- nødlagring (S-P-04): lukking, omlasting og lagringsfeil ----------
+
+  /** Ulagrede endringer i malen som er åpen, skrives synkront til nettleserens nødlager. → false = ingenting / ikke plass. */
+  rescueNow(force = false): boolean {
+    const S = this.s
+    if (S.view !== 'edit' || !S.doc || S.baseEdit || (!S.dirty && !force)) return false
+    const name = String(S.tplName || '')
+    // QL-05: egen nøkkel per fane; grunnlaget (malen slik fanen sist leste eller lagret den) følger med
+    // grunnlaget er det som faktisk er lagret (listen i minnet kan alt ha det som feilet ved lagring)
+    const base = S.tplId ? (this.d.repo?.savedOf?.(S.tplId) ?? null) : null
+    return rescuePut(rescueKey(`ts.${S.tplId ?? 'new'}`), { doc: S.doc, name, catId: S.catId, tplId: S.tplId, base }, tsSig(S.doc, name))
+  }
+
+  /**
+   * Tilbyr ulagrede endringer i malen som nettopp ble åpnet (alle veier inn i editoren: fra listen, etter omlasting,
+   * ny mal). Er nøyaktig det innholdet allerede lagret, ryddes oppføringen stille; ellers spørres brukeren.
+   */
+  private offerRescue(tplId: string | null): void {
+    type R = { doc: Doc; name: string; catId: string | null; tplId: string | null; base?: { doc: Doc; name: string } | null }
+    for (const { key, r } of rescueEntries<R>(`ts.${tplId ?? 'new'}`)) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      const t = tplId ? this.s.tpls.find((x) => x.id === tplId) : null
+      // nøyaktig dette innholdet er allerede lagret: ryddes stille (aldri på grunnlag av tidspunkt)
+      if (t && r.sig && r.sig === tsSig(t.doc, t.name)) {
+        rescueClear(key)
+        continue
+      }
+      if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const cur = this.s.doc
+      let doc = r.data.doc
+      let name = r.data.name || this.s.tplName
+      let asCopy = false
+      if (cur && r.data.base && t) {
+        // lagret noen annen etter at endringene ble gjort: slås sammen; konflikt = endringene blir en ny mal (kopi)
+        const m = mergeThumb({ ...r.data.base, catId: t.catId, thumb: '' }, { doc: r.data.doc, name: r.data.name, catId: t.catId, thumb: '' }, { doc: cur, name: this.s.tplName, catId: t.catId, thumb: '' })
+        if (m.conflicts.length) asCopy = true
+        else {
+          doc = m.tpl.doc
+          name = m.tpl.name
+        }
+      }
+      if (asCopy) {
+        this.set({ tplId: null, tplName: `${name} (gjenopprettet)`.slice(0, 60), doc, hist: [], fut: [], dirty: true })
+        this.flash('Endringene kolliderte med en nyere lagring og er hentet tilbake som en ny mal. Lagre for å beholde den.')
+      } else {
+        this.set((s) => ({ doc, tplName: name, hist: s.doc ? [...s.hist, JSON.stringify(s.doc)].slice(-60) : s.hist, dirty: true }))
+        this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      }
+      // endringene står nå i editoren, men er ikke lagret: oppføringen flyttes til denne fanen og ryddes først ved lagring
+      rescueAdopt(key, `ts.${this.s.tplId ?? 'new'}`)
+      return
+    }
+  }
+
+  /** QL-02: en ny mal som aldri ble lagret, men tatt vare på da fanen ble lukket, tilbys når kategorien åpnes. */
+  private offerNewRescue(catId: string): void {
+    if (this.s.view === 'edit') return
+    for (const { key, r } of rescueEntries<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>('ts.new')) {
+      if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
+      if (r.data.catId && r.data.catId !== catId && this.s.cats.some((k) => k.id === r.data.catId)) continue
+      if (!this.d.confirm('Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      this.enterEdit(clone(r.data.doc), null, r.data.name || '', false, true)
+      this.set({ dirty: true })
+      this.flash('Endringene er hentet tilbake. Lagre for å beholde dem.')
+      rescueAdopt(key, 'ts.new')
+      return
     }
   }
 
@@ -1043,6 +1657,8 @@ export class ThumbController {
 
   /** Nye skisser legges inn samlet én gang per bilde (ikke én oppdatering av hele dialogen per skisse). */
   private putPrev(key: string, base: string, img: string): void {
+    // en ny versjon av et grunnoppsett: skissene av de eldre versjonene fjernes (de skal aldri vises igjen)
+    this.dropStale(base)
     this.pend[key] = img
     if (img && img !== PREV_ERR) this.lastPrev.set(base, img)
     if (img.startsWith('blob:')) {
@@ -1169,12 +1785,48 @@ export class ThumbController {
 
 
   previewOf(c: Category, k: string): string | undefined {
-    return this.readyPreviewOf({ key: k + ':' + c.id })
+    return this.readyPreviewOf({ key: this.startKey(c, k) })
   }
 
-  /** Grunnoppsettene i «Ny mal» som elementer i skissekøen (nøkkel per kategori). */
+  /**
+   * Skissenøkkelen for et kort under «Start fra». For et grunnoppsett inneholder den et avtrykk av nøyaktig det
+   * dokumentet `layoutDoc` (og dermed «Ny mal») bruker. En lagret endring – fra editoren, «Tilbakestill», ny standard
+   * eller menigheten – gir derfor en ny nøkkel og en ny skisse; den gamle skissen kan ikke vises for en nyere versjon.
+   */
+  startKey(c: Category, k: string): string {
+    if (!k.startsWith('base:')) return k + ':' + c.id
+    const id = k.slice(5)
+    const own = id !== 'main' ? (c.layouts ?? []).find((x) => x.id === id)?.doc : null
+    const src = own ?? c.baseDoc ?? null
+    return k + ':' + c.id + '@' + (src ? docSig(src) : 'std-' + c.base)
+  }
+
+  /** Grunnoppsettene i «Ny mal» som elementer i skissekøen (nøkkel per kategori og versjon). */
   private baseItems(c: Category): { key: string; doc: () => Doc }[] {
-    return this.layoutsOf(c).map((l) => ({ key: 'base:' + l.id + ':' + c.id, doc: () => this.layoutDoc(c, l.id) }))
+    return this.layoutsOf(c).map((l) => ({ key: this.startKey(c, 'base:' + l.id), doc: () => this.layoutDoc(c, l.id) }))
+  }
+
+  /** Skisser av eldre versjoner av samme grunnoppsett fjernes (og blob-adressene frigjøres) når en nyere er laget. */
+  private dropStale(cur: string): void {
+    const at = cur.indexOf('@')
+    if (!cur.startsWith('base:') || at < 0) return
+    const pre = cur.slice(0, at + 1)
+    const old = (k: string) => k.startsWith(pre) && k.split('|')[0] !== cur
+    const urls = new Set<string>()
+    for (const [k, v] of this.lastPrev) {
+      if (!old(k)) continue
+      urls.add(v)
+      this.lastPrev.delete(k)
+    }
+    for (const k of Object.keys(this.pend)) if (old(k)) delete this.pend[k]
+    const stale = Object.entries(this.s.previews).filter(([k]) => old(k))
+    for (const [, v] of stale) urls.add(v)
+    if (stale.length) this.set((st) => ({ previews: Object.fromEntries(Object.entries(st.previews).filter(([k]) => !old(k))) }))
+    for (const u of urls) {
+      if (!u.startsWith('blob:')) continue
+      URL.revokeObjectURL(u)
+      this.blobs = this.blobs.filter((b) => b !== u)
+    }
   }
 
   private async genPrev(c: Category) {
@@ -1199,39 +1851,65 @@ export class ThumbController {
     }
     const n = this.tplsOf(c.id).length + 1
     this.set({ newOpen: false })
-    this.enterEdit(o.doc(), null, `${c.name} ${n}`)
+    // S-T-01: oppsettets lag merkes når malen lages, så «Bytt oppsett» bare bytter lag som bevislig er oppsettets
+    const d = o.doc()
+    d.layoutSigs = sigsOf(d)
+    this.enterEdit(d, null, `${c.name} ${n}`)
   }
 
-  /** Bytter oppsett og tar med person, navn, tema og egne bilder. */
+  /**
+   * Bytter oppsett (S-T-01, engine/swap-layout.ts): oppsettets lag byttes; brukerens egne lag beholdes, bilder i felt
+   * følger med til ledige felt med beskjæring og utsnitt, og personbilde/navn/tema uten plass legges til side og settes
+   * inn igjen i et senere oppsett. Ett angresteg; meldingen sier hva som ble beholdt og lagt til side.
+   */
   applyLayout(nd: Doc): void {
     const cur = this.s.doc
     if (!cur) return
-    const role = (d: Doc, r: string) => d.layers.find((l) => l.role === r)
-    const oP = role(cur, 'person')
-    const nP = role(nd, 'person')
-    if (oP?.type === 'image' && nP?.type === 'image' && oP.src) Object.assign(nP, { src: oP.src, orig: oP.orig ?? null, cT: oP.cT || 0, cB: oP.cB || 0, cL: oP.cL || 0, cR: oP.cR || 0 })
-    for (const r of ['name', 'theme']) {
-      const a = role(cur, r)
-      const b = role(nd, r)
-      if (a?.type === 'text' && b?.type === 'text' && String(a.text || '').trim()) b.text = a.text
+    const dims = (src: string) => {
+      const e = this.d.images.get(src)
+      return e ? { w: e.img.naturalWidth, h: e.img.naturalHeight } : null
     }
-    const own = cur.layers.filter((l): l is ImageLayer => l.type === 'image' && !l.role && !!l.src && !l.src.startsWith('asset:'))
-    const slots = nd.layers.filter((l): l is ImageLayer => l.type === 'image' && !l.role && !l.src)
-    slots.forEach((l, i) => {
-      const o = own[i]
-      if (o) Object.assign(l, { src: o.src, orig: o.orig ?? null })
-    })
+    const { doc: n, report: r } = swapLayout(cur, nd, { dims, known: this.layoutLayers(), bases: this.s.cats.flatMap((c) => [c.baseDoc, ...(c.layouts ?? []).map((x) => x?.doc)]).filter((x): x is Doc => !!x) })
     this.edit((d) => {
-      d.bg = nd.bg
-      d.vig = nd.vig
-      d.layers = nd.layers
-      if (nd.lay) d.lay = nd.lay
+      d.bg = n.bg
+      d.vig = n.vig
+      d.layers = n.layers
+      if (n.lay) d.lay = n.lay
       else delete d.lay
+      d.layoutSigs = n.layoutSigs
+      if (n.slots) d.slots = n.slots
+      else delete d.slots
     })
     this.bmCat = null
     this.set({ sel: null, multi: [], barSel: null })
-    void this.d.images.loadAll(nd)
-    this.flash('Oppsettet er byttet. Trykk angre for å gå tilbake.')
+    void this.d.images.loadAll({ ...cur, ...n })
+    const parts: string[] = [this.d.t('Oppsettet er byttet.')]
+    if (r.kept) parts.push(this.d.t('{n} egne lag er beholdt der de var.', { n: r.kept }))
+    if (r.parkedImages) parts.push(this.d.t('{n} bilder fikk ikke felt og ligger der de var; de settes inn i neste oppsett med ledige felt.', { n: r.parkedImages }))
+    if (r.parkedRoles.includes('person')) parts.push(this.d.t('Oppsettet har ikke personfelt: personbildet er lagt til side nederst til høyre og settes inn igjen i neste oppsett med personfelt.'))
+    if (r.parkedRoles.some((x) => x !== 'person')) parts.push(this.d.t('Navn eller tema er beholdt som egen tekst (oppsettet har ikke plass til dem).'))
+    if (r.restored.length) parts.push(this.d.t('Innhold som var lagt til side, er satt inn igjen.'))
+    if (parts.length === 1) this.flash('Oppsettet er byttet. Trykk angre for å gå tilbake.')
+    else this.flashRaw([...parts, this.d.t('Trykk angre for å gå tilbake.')].join(' '))
+  }
+
+  /** Lag i kjente oppsett (signatur → bildefeltets standardutsnitt), så swapLayout kjenner igjen oppsettets lag i eldre dokumenter. */
+  private layoutLayers(): Map<string, Pick<ImageLayer, 'fit' | 'px' | 'py' | 'zoom'> | null> {
+    const m = new Map<string, Pick<ImageLayer, 'fit' | 'px' | 'py' | 'zoom'> | null>()
+    const add = (d: Doc | null | undefined) => {
+      for (const l of d?.layers ?? []) {
+        const k = sigOf(l)
+        if (!m.get(k)) m.set(k, l.type === 'image' ? { fit: l.fit, px: l.px, py: l.py, zoom: l.zoom } : null)
+      }
+    }
+    for (const k of LAYOUT_KEYS) add(layout(k))
+    for (const k of BASE_KEYS) add(base(k))
+    for (const c of this.s.cats) {
+      add(c.baseDoc)
+      for (const x of c.layouts ?? []) add(x?.doc)
+    }
+    for (const t of this.s.lib ?? []) add(t.doc)
+    return m
   }
 
   async leaveEdit(): Promise<void> {
@@ -1282,9 +1960,16 @@ export class ThumbController {
     }
     const idx = tpls.findIndex((t) => t.id === id)
     const saved = await this.persistTpls(tpls)
+    // QL-03: feilet lagringen, er malen ikke lagret: ingen «Malen er lagret», og den er fortsatt ulagret
+    if (this.persistFailed) return
     const finalId = saved[idx]?.id ?? id
     if (!this.alive) return
     this.set((s) => ({ tplId: finalId, tplName: name, dirty: s.doc === ref ? false : s.dirty, save: quiet ? s.save : false }))
+    // hele tilstanden denne fanen viser, er lagret: fanens egen nødlagring for malen er overflødig
+    if (this.s.doc === ref) {
+      rescueClear(rescueKey(`ts.${finalId}`))
+      if (mode === 'new' || id !== finalId) rescueClear(rescueKey('ts.new'))
+    }
     this.location(true)
     if (!quiet) this.flash('Malen er lagret.')
   }
@@ -1381,11 +2066,25 @@ export class ThumbController {
     })
   }
 
-  /** Fontpopupen: ny stil for tekstlaget (lagres uendret). Eldre lag får verdiene sine flyttet inn i stilen første gang. */
+  /**
+   * Fontpopupen og tekstverktøylinjen: ny stil for tekstlaget (samme vei for begge, én tilstand).
+   * - Lag med stil: stilen lagres uendret; `weight`/`italic` på laget følger stilen (N-03).
+   * - Eldre lag (T1): endres bare størrelse, plassering, linje-/bokstavavstand, fet eller kursiv, skrives det til lagets
+   *   egne felt – laget forblir eldre, og malens øvrige egenskaper står urørt. Ellers konverteres laget som før; ville
+   *   konverteringen miste noe (T3), spørres brukeren først (Avbryt = ingen endring).
+   */
   setTextStyle(id: string, ts: TextStyle): void {
     const l = this.layer(id)
     if (!l || l.type !== 'text') return
-    this.setL(id, { ...legacyClear(l), textStyle: ts }, 'ts:' + id)
+    if (!l.textStyle) {
+      const lp = legacyPatch(l, thumbTextStyle(l), ts, { lsPx: false, valign: true })
+      if (lp) {
+        if (Object.keys(lp).length) this.setL(id, lp as LayerPatch, 'ts:' + id)
+        return
+      }
+      if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+    }
+    this.setL(id, { ...legacyClear(l), ...styleWeight(ts), textStyle: ts }, 'ts:' + id)
   }
 
   /** Stilen popupen viser for laget (eldre lag: lagets egne verdier). */
@@ -1415,10 +2114,12 @@ export class ThumbController {
     if (!l || l.type !== 'text') return
     const patch: LayerPatch = { ...p }
     if (!l.textStyle) {
-      const w2 = this.weights(p.font)
-      patch.weight = w2.includes(l.weight) ? l.weight : (w2[Math.min(3, w2.length - 1)] ?? 400)
+      // eldre lag tegnes med lagets tykkelse: nærmeste tykkelse fonten har, med samme fet-status (F-17; før: tilfeldig
+      // nr. 4 i listen). Kursiv bare når fonten har ekte kursiv (ingen simulering). Størrelse, avstand, farge osv. urørt.
+      patch.weight = nearestWeight(l.weight, [...this.weights(p.font)])
       if (l.italic && !hasSnitt(p.font, 'i')) patch.italic = false
     }
+    // lag med stil: bare font og bredde endres; fet/kursiv i stilen beholdes og tegnes når fonten har snittet
     this.setL(id, patch)
   }
 
@@ -2085,7 +2786,17 @@ export class ThumbController {
     if (t && !(m.length > 1 && m.includes(t.id))) this.set({ sel: t.id, multi: [], barSel: null })
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1920
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080
-    this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0 } })
+    this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0, id: t?.id ?? null } })
+  }
+
+  /** Lagbildet for lagmenyens «Kopier som bilde» / «Last ned som …» (engine/layer-export.ts). Tegnes fra en kopi. */
+  layerSpec(ids: readonly string[]): LayerExportSpec | null {
+    return this.s.doc && ids.length ? thumbLayerSpec(this.s.doc, ids, this.d.renderer, this.d.images) : null
+  }
+
+  /** Navnet på malen (til filnavnet for lagbildet). */
+  docName(): string {
+    return this.s.tplName || this.cat()?.name || ''
   }
 
   /** «Forrige visning» (Alt+0): settes av arbeidsflaten (useStageNav), brukes av høyreklikkmenyen. */
@@ -2305,9 +3016,10 @@ export class ThumbController {
     this.set({ cropId: null })
   }
 
+  /** «Fjern tomme kanter» i beskjæringsdialogen: innenfor rammen som står i dialogen nå (F-27). */
   cropTrim(): void {
     const l = this.layer(this.s.cropId)
-    const t = l?.type === 'image' ? this.d.renderer.alphaBox(l.src) : null
+    const t = l?.type === 'image' ? this.d.renderer.alphaBox(l.src, this.s.cropBox) : null
     if (t) this.set({ cropBox: t })
     else this.flash('Bildet har ingen gjennomsiktige kanter å fjerne.')
   }
@@ -2315,7 +3027,8 @@ export class ThumbController {
   trim(id: string): void {
     const l = this.layer(id)
     if (!l || l.type !== 'image' || !l.src) return
-    const b = this.d.renderer.alphaBox(l.src)
+    // F-27: innenfor lagets gjeldende beskjæring (før ble hele originalen trimmet, og beskjæringen forsvant)
+    const b = this.d.renderer.alphaBox(l.src, { cL: l.cL, cT: l.cT, cR: l.cR, cB: l.cB })
     if (!b) {
       this.flash('Bildet har ingen gjennomsiktige kanter å fjerne.')
       return
@@ -2360,10 +3073,38 @@ export class ThumbController {
     void this.calcSize()
   }
 
-  private expKey(): { key: string; scale: number; type: string; transparent: boolean } {
+  private expKey(): { key: string; scale: number; type: ExportType; transparent: boolean } {
     const S = this.s
-    const transparent = S.expT && S.expFmt === 'png'
-    return { key: `${S.expRes}|${S.expFmt}|${transparent ? 1 : 0}`, scale: S.expRes === '4k' ? 2 : 1, type: S.expFmt === 'jpg' ? 'image/jpeg' : 'image/png', transparent }
+    // gjennomsiktig bakgrunn: alle formater med alfa (PNG, WebP, TIFF), ikke JPG
+    const transparent = S.expT && S.expFmt !== 'jpg'
+    return { key: `${S.expRes}|${S.expFmt}|${transparent ? 1 : 0}`, scale: S.expRes === '4k' ? 2 : 1, type: S.expFmt === 'jpg' ? 'jpeg' : S.expFmt, transparent }
+  }
+
+  /**
+   * Bildelag som må forstørres mye i valgt oppløsning (kildebildet har for få bildepunkter): de gir et varsel i
+   * eksportvinduet, men eksporten stoppes ikke. Samme utsnitt og skalering som tegningen (drawFit i engine/render.ts).
+   */
+  lowRes(): LowResItem[] {
+    const doc = this.s.doc
+    if (!doc) return []
+    const scale = this.s.expRes === '4k' ? 2 : 1
+    const cl = (v: number | undefined) => Math.max(0, Math.min(0.95, +(v ?? 0) || 0))
+    const items: LowResItem[] = []
+    for (const l of doc.layers) {
+      if (l.type !== 'image' || l.hidden || !(l.op > 0) || !l.src) continue
+      if (l.x >= W || l.y >= H || l.x + l.w <= 0 || l.y + l.h <= 0) continue
+      const e = this.d.images.get(l.src)
+      const nw = e?.img.naturalWidth ?? 0
+      const nh = e?.img.naturalHeight ?? 0
+      if (!nw || !nh) continue
+      const left = cl(l.cL)
+      const top = cl(l.cT)
+      const right = Math.min(cl(l.cR), 0.95 - left)
+      const bottom = Math.min(cl(l.cB), 0.95 - top)
+      const f = upscale(nw * (1 - left - right), nh * (1 - top - bottom), l.w, l.h, scale, l.fit, l.zoom)
+      items.push({ name: l.name || (l.role === 'person' ? 'Person' : 'Bilde'), factor: f })
+    }
+    return lowResLayers(items)
   }
 
   async calcSize(): Promise<void> {
@@ -2383,18 +3124,20 @@ export class ThumbController {
   }
 
   /** Bildet i valgt oppløsning og format (gjenbruker det som ble laget for størrelsen). */
-  async exportBlob(): Promise<Blob> {
+  async exportBlob(o: { signal?: AbortSignal; onProgress?: (p: number) => void } = {}): Promise<Blob> {
     const S = this.s
     if (!S.doc) throw new Error('doc')
     const k = this.expKey()
-    const b = this.expCache && this.expCache.key === k.key && this.expCache.doc === S.doc ? this.expCache.b : await this.d.renderer.exportBlob(S.doc, k.scale, k.type, { transparent: k.transparent })
+    const b = this.expCache && this.expCache.key === k.key && this.expCache.doc === S.doc ? this.expCache.b : await this.d.renderer.exportBlob(S.doc, k.scale, k.type, { transparent: k.transparent, ...o })
     if (!b) throw new Error('blob')
     return b
   }
 
-  exportName(): string {
+  /** Filnavnet; med filen får navnet endelsen filen faktisk har (PNG når nettleseren ikke kan lage WebP). */
+  exportName(b?: Blob): string {
     const S = this.s
-    return `${slug(S.tplName || this.cat()?.name || '')}-${S.expRes === '4k' ? '4k' : '1080p'}.${S.expFmt}`
+    const ext = b ? extOf(b, S.expFmt) : S.expFmt
+    return `${slug(S.tplName || this.cat()?.name || '')}-${S.expRes === '4k' ? '4k' : '1080p'}.${ext}`
   }
 
   setExpBusy(v: boolean): void {
@@ -2484,6 +3227,19 @@ export class ThumbController {
     void this.d.repo.saveCats(cats).catch(() => undefined)
     this.queueShared()
     return this.persistTpls(tpls).then(() => undefined)
+  }
+
+  /** Kategori for en mal fra en prosjektpakke (.mlproj): samme kategori hvis den finnes og har plass, ellers første med plass. */
+  packageCat(catId: string): string {
+    const room = (id: string) => this.s.cats.some((k) => k.id === id) && this.tplsOf(id).length < MAX_TPL
+    if (room(catId)) return catId
+    return this.s.cats.find((k) => room(k.id))?.id ?? this.s.cats[0]?.id ?? catId
+  }
+
+  /** Henter malene på nytt fra lageret (etter import av en prosjektpakke). */
+  async reloadTpls(): Promise<void> {
+    const tpls = await this.d.repo.listTpls().catch(() => null)
+    if (tpls && this.alive) this.set({ tpls })
   }
 
   setBackupBusy(v: boolean): void {

@@ -1,0 +1,21 @@
+/* Tekstverktøylinjen i panelet (TextQuickBar): samme utseende som fontpopupens verktøylinje og Font-feltet
+   (FontPicker.css, fast mørkt tema). Én rad; brytes på smale paneler. */
+.fp-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fp-quick .fp-tool > button {
+  min-width: 38px;
+}
+
+.fp-quick .fp-tool > button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: help;
+}
+
+.fp-quick .fp-size input {
+  width: 48px;
+}

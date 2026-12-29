@@ -30,6 +30,7 @@
     "e2e-dev",
     "e2e-prod",
     "e2e-real",
+    "e2e-regresjon",
     "tools"
   ]
 }

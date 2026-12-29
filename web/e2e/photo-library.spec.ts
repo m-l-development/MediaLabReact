@@ -14,11 +14,11 @@ test('ferdig mal: velg fra kategorien, legg inn bilde, lagre, åpne igjen og eks
   page.on('pageerror', (e) => errors.push(e.message))
   if (info.project.name !== 'mobil') await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/app/photo-design')
-  // ett malbibliotek på siden: «Alle maler» + de fem kategoriene; Photos egne maler er fordelt i dem
+  // ett malbibliotek på siden: «Alle maler» + de fem innholdskategoriene og de fire anledningskategoriene (malbølge 2); Photos egne maler er fordelt i dem
   await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
-  await expect(lib.locator('[data-tpl-cats] button')).toHaveCount(6)
-  await expect(lib.locator('[data-tpl-item]')).toHaveCount(118)
+  await expect(lib.locator('[data-tpl-cats] button')).toHaveCount(10)
+  await expect(lib.locator('[data-tpl-item]')).toHaveCount(183)
   const nums = await lib.locator('[data-tpl-cats] button span').allTextContents()
   expect(nums.slice(1).reduce((s, x) => s + Number(x), 0)).toBe(Number(nums[0]))
   // «Tomt» (ny mal) står for seg, utenfor biblioteket
@@ -26,10 +26,10 @@ test('ferdig mal: velg fra kategorien, legg inn bilde, lagre, åpne igjen og eks
   await expect(page.locator('[data-pd-new] [data-tpl="blank"]')).toHaveCount(1)
   await lib.locator('[data-tpl-cats] button', { hasText: 'Program, ukeplan og kalender' }).click()
   await expect(lib.locator('[data-tpl-item="week"]')).toHaveCount(1)
-  await expect(lib.locator('[data-tpl-item]')).toHaveCount(23)
+  await expect(lib.locator('[data-tpl-item]')).toHaveCount(27)
   await expect(lib.locator('[data-tpl-item]').first()).toBeVisible()
   await lib.locator('[data-tpl-cats] button', { hasText: 'Festival og konsert' }).click()
-  await expect(lib.locator('[data-tpl-item]')).toHaveCount(21)
+  await expect(lib.locator('[data-tpl-item]')).toHaveCount(26)
   await lib.locator('[data-tpl-cats] button', { hasText: 'Arrangement og plakater' }).click()
   await lib.locator('[data-tpl-item="001"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()

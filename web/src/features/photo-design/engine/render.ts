@@ -15,6 +15,7 @@ import { StyledLayers } from '../../../components/fontpicker/styled-raster'
 import { styledSpec } from '../../../components/fontpicker/styled-layer'
 import { DEFAULT_PALETTE } from '../../../components/fontpicker/app-fonts'
 import type { FontEntry } from '../../../components/fontpicker/FontPicker.jsx'
+import { fontLoads } from '../../../components/text/legacy-style'
 
 type G = CanvasRenderingContext2D
 
@@ -390,6 +391,25 @@ export function histOf(E: MediaEntry, adj: Adj | null, dev: Dev | null): Histogr
   return histogram(id)
 }
 
+/** Høyeste mellomlager i visningen (piksler): utsnitt av store bilder kan trenge mer enn `preview` for hele bildet. */
+export const PREVIEW_MAX = 4096
+
+/**
+ * Lengste side i mellomlageret som visningen tegner bildet fra (F-26). Kopien må ha minst tegneskalaen: bildets
+ * lengste side × `cover`-skalaen × visningsskalaen. Før ble feltets lengste side × zoom brukt, som bare stemmer når
+ * feltet har samme form som bildet: en beskåret del av en bred logo ble tegnet fra en kopi på en tredjedel av
+ * oppløsningen (uskarp). `preview` begrenser den **synlige delen** (ikke hele bildet), med PREVIEW_MAX som tak, og
+ * aldri over originalen (baseOf skalerer aldri opp). Eksport bruker `full` og er uendret.
+ */
+export function previewSize(iw: number, ih: number, w: number, h: number, cz: number, scale: number, preview: number): number {
+  const s = Math.max(Math.abs(w) / iw, Math.abs(h) / ih) * (cz || 1)
+  const need = Math.max(iw, ih) * s * scale * 1.15
+  // andelen av bildet som vises (1 = hele): taket gjelder den synlige delen
+  const frac = Math.min(1, Math.max(Math.abs(w) / s / iw, Math.abs(h) / s / ih))
+  const cap = Math.round(Math.min(PREVIEW_MAX, Math.max(preview, preview / Math.max(frac, 1e-3))))
+  return clamp(Math.ceil(need / 256) * 256, 256, Math.max(256, cap))
+}
+
 /** Utsnitt: innholdet dekker rammen (w × h) med zoom cz og forskyvning cx/cy (−1…1). */
 export function cover(sw: number, sh: number, w: number, h: number, cz: number, cx: number, cy: number) {
   const s = Math.max(w / sw, h / sh) * (cz || 1)
@@ -596,8 +616,7 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
         g.fillText(o.phText || 'Dra inn et bilde', 0, 0)
       }
     } else {
-      const need = Math.max(w, h) * o.scale * (L.cz || 1) * 1.15
-      const maxD = o.full ? 8192 : clamp(Math.ceil(need / 256) * 256, 256, o.preview || 1600)
+      const maxD = o.full ? 8192 : previewSize(E.w, E.h, w, h, L.cz, o.scale, o.preview || 1600)
       const before = M.before === L.id
       const P = processed(E, before ? ADJ : L.adj, M.masks.get(L.id), maxD, before ? null : cleanDev(L.dev))
       const k = P.width / E.w
@@ -1006,7 +1025,8 @@ export async function pdStyledReady(d: PdDoc, scale: number, M: Media): Promise<
 export function docFonts(d: PdDoc): Promise<unknown> {
   const texts = [...d.layers, ...(d.back?.layers ?? [])].filter((l): l is TextLayer => l.type === 'text')
   return Promise.all([
-    loadFonts(texts.map((l) => ({ font: l.font, weight: l.weight, italic: !!l.italic }))),
+    // N-03: lag med fontpopupens stil laster også stilens tykkelse/kursiv (lagets egne felt kan være eldre)
+    loadFonts(texts.flatMap((l) => fontLoads(l))),
     ...texts.filter((l) => l.stretch && l.stretch !== 100).map((l) => loadStretch(l.font, l.stretch ?? 100, l.weight, !!l.italic)),
     loadGrain(),
     ...texts.filter((l) => (l.grunge ?? 0) > 0).map((l) => loadGrunge(l.grunge ?? 0)),

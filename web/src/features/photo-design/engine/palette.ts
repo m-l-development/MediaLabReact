@@ -67,10 +67,15 @@ function sat(h: string): number {
 }
 
 /** Alle fargene på laget som følger fargevalget (også markering, toning og skygger – ikke bare tekst og flate). */
+const stopsOf = (L: PdLayer): { pst?: string[] } => {
+  const p = L.type === 'shape' || L.type === 'text' ? L.paint : null
+  const st = p?.flatMap((x) => ('st' in x ? x.st.map((s) => s[1]) : [])) ?? []
+  return st.length ? { pst: st } : {}
+}
 const colorsOf = (L: PdLayer): TplColors => {
   const sh = L.shadows?.length ? { sh: L.shadows.map((x) => x.c) } : {}
-  if (L.type === 'text') return { color: L.color, strokeC: L.strokeC, ...(L.barColor ? { barColor: L.barColor } : {}), ...sh }
-  if (L.type === 'shape') return { fill: L.fill, fill2: L.fill2, strokeC: L.strokeC, ...sh }
+  if (L.type === 'text') return { color: L.color, strokeC: L.strokeC, ...(L.barColor ? { barColor: L.barColor } : {}), ...sh, ...stopsOf(L) }
+  if (L.type === 'shape') return { fill: L.fill, fill2: L.fill2, strokeC: L.strokeC, ...sh, ...stopsOf(L) }
   if (L.type === 'glow') return { color: L.color }
   if (L.type === 'image') return { ...(L.tint ? { tint: L.tint } : {}), ...sh }
   return { ...sh }
@@ -102,14 +107,133 @@ function under(layers: PdLayer[], cols: Map<string, TplColors>, below: number, b
 }
 
 /**
+ * «Menighetens profil» (malprofilen) – skånsom: malens bakgrunn og nøytrale farger (hvit, svart, grå, beige) beholdes,
+ * så en lys mal forblir lys og en mørk mal mørk. Bare malens mettede farger (aksenter, fargede flater og tekster) byttes
+ * mot profilens tre farger (hovedfarge, sekundærfarge, aksent) etter hvor mye de brukes – den mest brukte blir
+ * hovedfargen osv. Malens fargevariasjon (opptil tre farger) og kontraster beholdes; teksten sikres lesbar til slutt.
+ */
+export const BRAND_K = 'brand'
+/** Som BRAND_K, men malens bakgrunn og flater over hele siden beholdes (Campaign Studios røde tråd, felles aksent). */
+export const BRAND_BG_K = 'brand-bg'
+
+/** Kroma (0–1): forskjellen mellom sterkeste og svakeste kanal. Krem, beige, grå, svart og hvitt er nøytrale (< 0,2). */
+function chroma(h: string): number {
+  const [r, g, b] = hexRgb(h)
+  return (Math.max(r, g, b) - Math.min(r, g, b)) / 255
+}
+
+function toHsl(h: string): [number, number, number] {
+  const [r, g, b] = hexRgb(h).map((v) => v / 255) as [number, number, number]
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn
+  if (!d) return [0, 0, l]
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [hh * 60, s, l]
+}
+function fromHsl(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+  return '#' + [r, g, b].map((v) => Math.round(Math.min(1, Math.max(0, v + m)) * 255).toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Profilfargen `b` med omtrent samme lyshet som malens farge `o`: fargetonen og metningen følger profilen, lys/mørk
+ * følger malen (lyset justeres i HSL, så fargen ikke blir grå slik en blanding med hvitt/svart gir).
+ */
+function toneLike(b: string, o: string): string {
+  const want = luma(o)
+  if (Math.abs(luma(b) - want) <= 35) return b
+  const [h, s] = toHsl(b)
+  let lo = 0, hi = 1
+  for (let i = 0; i < 16; i++) {
+    const l = (lo + hi) / 2
+    const y = luma(fromHsl(h, s, l))
+    if (Math.abs(y - want) <= 12) return fromHsl(h, s, l)
+    if (y < want) lo = l
+    else hi = l
+  }
+  return fromHsl(h, s, (lo + hi) / 2)
+}
+
+function brandColors(layers: PdLayer[], bg0: string | null, s: Scheme, cols: Map<string, TplColors>, dims?: { w: number; h: number }): { bg: string | null; cols: Map<string, TplColors> } {
+  // BRAND_BG_K: malens bakgrunn og flater over hele siden beholdes (kampanjens røde tråd: bare aksentene blir felles)
+  const keepBg = s.k === BRAND_BG_K
+  const full = (L: PdLayer) => keepBg && L.type === 'shape' && !!dims && L.w >= dims.w * 0.95 && L.h >= dims.h * 0.95
+  const keep = new Set<string>()
+  if (keepBg) {
+    if (bg0 && HEX.test(bg0)) keep.add(bg0.toLowerCase())
+    for (const L of layers) if (full(L)) for (const c of [(cols.get(L.id) as TplColors).fill, (cols.get(L.id) as TplColors).fill2]) if (typeof c === 'string' && HEX.test(c)) keep.add(c.toLowerCase())
+  }
+  const weight = new Map<string, number>()
+  const add = (h: string | null | undefined, n: number) => {
+    if (typeof h !== 'string' || !HEX.test(h) || chroma(h) < 0.2 || keep.has(h.toLowerCase())) return
+    const k = h.toLowerCase()
+    weight.set(k, (weight.get(k) ?? 0) + n)
+  }
+  layers.forEach((L, i) => {
+    if (L.hidden || isToning(layers, i)) return
+    const o = cols.get(L.id) as TplColors
+    if (L.type === 'text') {
+      add(o.color, L.size * L.size * Math.max(1, String(L.text).length) * 0.5)
+      add(o.barColor, L.size * L.size * 4)
+    } else if (L.type === 'shape') {
+      add(o.fill, L.w * L.h)
+      add(o.fill2, (L.w * L.h) / 2)
+      if (L.strokeW > 0) add(o.strokeC, (L.w + L.h) * L.strokeW * 2)
+    } else if (L.type === 'glow') add(o.color, L.w * L.h * 0.3)
+  })
+  if (bg0 && !keepBg) add(bg0, Number.MAX_SAFE_INTEGER / 4)
+  const rank = [...weight.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+  const orig = new Map([...cols.entries()].map(([k, v]) => [k, { ...v }]))
+  const to = new Map(rank.map((k, i) => [k, toneLike(s.c[i % 3] as string, k)]))
+  const m = (h: string | null | undefined): string | null | undefined => (typeof h === 'string' && HEX.test(h) ? (to.get(h.toLowerCase()) ?? h) : h)
+  // toninger over bilder får samme bytte som flaten de går over i (ellers en synlig skjøt); de teller ikke i rangeringen
+  layers.forEach((L) => {
+    const o = cols.get(L.id) as TplColors
+    if (o.sh) o.sh = o.sh.map((c) => m(c) as string)
+    if (o.pst) o.pst = o.pst.map((c) => m(c) as string)
+    if (L.type === 'text') {
+      o.color = m(o.color) as string
+      o.strokeC = m(o.strokeC) as string
+      if (o.barColor) o.barColor = m(o.barColor) as string
+    } else if (L.type === 'image') {
+      if (o.tint) o.tint = m(o.tint) ?? null
+    } else if (L.type === 'shape') {
+      o.fill = m(o.fill) as string
+      o.fill2 = m(o.fill2) ?? null
+      o.strokeC = m(o.strokeC) as string
+    } else if (L.type === 'glow') o.color = m(o.color) as string
+  })
+  const bg = (m(bg0) as string | null | undefined) ?? bg0
+  // lesbar tekst: står teksten på en flate i nesten samme lyshet, brukes den av fargene som skiller seg mest
+  const cand = [...s.c, '#ffffff', '#111111']
+  const pick = (base: string) => cand.reduce((a, b) => (Math.abs(luma(b) - luma(base)) > Math.abs(luma(a) - luma(base)) ? b : a))
+  layers.forEach((L, i) => {
+    const o = cols.get(L.id) as TplColors
+    if (L.type !== 'text' || !o.color || !HEX.test(o.color)) return
+    // bare tekst som var lesbar i malen (en bevisst svak kontrast i malen beholdes)
+    const c0 = (orig.get(L.id) as TplColors).color
+    const b0 = under(layers, orig, i, bg0, L.x, L.y)
+    if (!c0 || !HEX.test(c0) || !b0 || Math.abs(luma(c0) - luma(b0)) < MIN_CONTRAST) return
+    const b = under(layers, cols, i, bg, L.x, L.y)
+    if (b && Math.abs(luma(o.color) - luma(b)) < MIN_CONTRAST) o.color = pick(b)
+  })
+  return { bg, cols }
+}
+
+/** Profilens fargevalg (skånsomt, se brandColors): hovedfarge, sekundærfarge og aksent. */
+export const brandScheme = (c: { primary: string; secondary: string; accent: string }, keepBackground = false): Scheme => ({ k: keepBackground ? BRAND_BG_K : BRAND_K, c: [c.primary, c.secondary, c.accent], r: [0, 1, 2] })
+
+/**
  * Fargene en side får med fargevalget `s` (regnet ut fra malens opprinnelige farger): bakgrunnen → bakgrunnsfarge,
  * aksenter (mettede farger, strek, lys) → støttefarge, nøytrale flater og tekst som skiller seg fra bakgrunnen → tekstfarge,
  * dempet tekst → en blanding av tekst og bakgrunn. Til slutt sikres lesbar tekst mot flaten den står på.
  */
-function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null): { bg: string | null; cols: Map<string, TplColors> } {
+function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null, dims?: { w: number; h: number }): { bg: string | null; cols: Map<string, TplColors> } {
   const cols = new Map<string, TplColors>()
   for (const L of layers) cols.set(L.id, { ...(L.tc ?? colorsOf(L)) })
   if (!s) return { bg: bg0, cols }
+  if (s.k === BRAND_K || s.k === BRAND_BG_K) return brandColors(layers, bg0, s, cols, dims)
   const R = rolesOf(s)
   const mid = mix(R.text, R.bg, 0.35)
   const tB = bg0 && HEX.test(bg0) ? bg0 : '#ffffff'
@@ -157,12 +281,12 @@ function sideColors(layers: PdLayer[], bg0: string | null, s: Scheme | null): { 
   return { bg, cols }
 }
 
-function applySide(layers: PdLayer[], bgNow: string | null, bg0: string | null, prev: Scheme | null, next: Scheme | null): { layers: PdLayer[]; bg: string | null } {
+function applySide(layers: PdLayer[], bgNow: string | null, bg0: string | null, prev: Scheme | null, next: Scheme | null, dims?: { w: number; h: number }): { layers: PdLayer[]; bg: string | null } {
   // malens opprinnelige farger tas vare på første gang (også for prosjekter som ble laget før fargevalget fantes)
   // eldre prosjekter: tc mangler markering/toning/skygger – de ble aldri endret av fargevalget før, så dagens verdier er malens
   const base = layers.map((L) => ({ ...L, tc: L.tc ? { ...colorsOf(L), ...L.tc } : colorsOf(L) } as PdLayer))
-  const was = sideColors(base, bg0, prev)
-  const now = sideColors(base, bg0, next)
+  const was = sideColors(base, bg0, prev, dims)
+  const now = sideColors(base, bg0, next, dims)
   const out = base.map((L) => {
     const a = was.cols.get(L.id) ?? {}, b = now.cols.get(L.id) ?? {}
     const o: Record<string, unknown> = { ...L }
@@ -172,6 +296,12 @@ function applySide(layers: PdLayer[], bgNow: string | null, bg0: string | null, 
       if ((L as unknown as Record<string, unknown>)[k] === (a as Record<string, unknown>)[k]) o[k] = (b as Record<string, unknown>)[k]
     }
     if (L.shadows?.length && b.sh) o.shadows = L.shadows.map((x, j) => (a.sh?.[j] === x.c && b.sh?.[j] ? { ...x, c: b.sh[j] as string } : x))
+    // gradientenes fargestopp (bare de som fortsatt har fargen det forrige valget ga)
+    const paint = (L.type === 'shape' || L.type === 'text') ? L.paint : null
+    if (paint?.length && b.pst) {
+      let j = 0
+      o.paint = paint.map((p) => ('st' in p ? { ...p, st: p.st.map((s) => { const k = j++; return a.pst?.[k] === s[1] && b.pst?.[k] ? [s[0], b.pst[k]] as [number, string] : s }) } : p))
+    }
     return o as unknown as PdLayer
   })
   return { layers: out, bg: bgNow === was.bg ? now.bg : bgNow }
@@ -189,7 +319,7 @@ function bg2Of(bg20: string | null | undefined, bg0: string | null | undefined, 
 export function applyScheme(d: PdDoc, s: Scheme | null): PdDoc {
   const prev = d.scheme ?? null
   const bg0 = d.bg0 === undefined ? d.bg : d.bg0
-  const front = applySide(d.layers, d.bg, bg0, prev, s)
+  const front = applySide(d.layers, d.bg, bg0, prev, s, d)
   const out: PdDoc = { ...d, bg: front.bg, bg0, layers: front.layers, scheme: s }
   if (d.bg2 != null || d.bg20 != null) {
     const bg20 = d.bg20 === undefined ? d.bg2 : d.bg20
@@ -199,7 +329,7 @@ export function applyScheme(d: PdDoc, s: Scheme | null): PdDoc {
   }
   if (d.back) {
     const b0 = d.back.bg0 === undefined ? d.back.bg : d.back.bg0
-    const back = applySide(d.back.layers, d.back.bg, b0, prev, s)
+    const back = applySide(d.back.layers, d.back.bg, b0, prev, s, d)
     out.back = { ...d.back, bg: back.bg, bg0: b0, layers: back.layers }
   }
   return out
@@ -236,6 +366,8 @@ export const lowContrast = (s: Scheme): boolean => Math.abs(luma(rolesOf(s).text
 /** Photos fargevalg (tre farger + roller) som felles tema-verdi: egne farger = [bakgrunn, tekst, støtte]. */
 export function themeOf(sc: Scheme | null): ThemeValue {
   if (!sc) return null
+  // profilen vises i den felles velgeren som egne farger (profilknappen ved siden av er markert)
+  if (sc.k === BRAND_K || sc.k === BRAND_BG_K) return { k: 'custom', c: [sc.c[0], sc.c[1], sc.c[2]] }
   if (sc.k !== 'custom') return { k: sc.k }
   const R = rolesOf(sc)
   return { k: 'custom', c: [R.bg, R.text, R.off] }
