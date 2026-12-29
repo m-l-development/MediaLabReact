@@ -63,7 +63,7 @@ export function NewDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }
         const img = o.k === 'blank' ? '' : c.previewOf(cat, o.k)
         return {
           id: o.k, name: o.translate ? tx(o.name as Phrase) : o.name, desc: tx(o.desc as Phrase), onPick: () => c.pickNew(cat, o),
-          preview: img === PREV_ERR ? <PrevError tx={tx} onRetry={() => c.retryPrev(o.k + ':' + cat.id)} /> : img ? <img src={img} alt="" /> : o.k !== 'blank' ? <span>{tx('Lager skisse …')}</span> : null,
+          preview: img === PREV_ERR ? <PrevError tx={tx} onRetry={() => c.retryPrev(c.startKey(cat, o.k))} /> : img ? <img src={img} alt="" /> : o.k !== 'blank' ? <span>{tx('Lager skisse …')}</span> : null,
         }
       })}
       libLabel={tx('Ferdige maler')} libNote={tx('Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger.')} cancelLabel={tx('Avbryt')}
