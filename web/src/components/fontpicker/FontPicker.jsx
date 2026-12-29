@@ -152,6 +152,7 @@ export default function FontPicker({
   // skal ikke fonten som havner under pekeren forhåndsvises på lerretet – først når pekeren faktisk flyttes.
   const openPt = useRef(null);
   const moved = useRef(true);
+  const under = useRef(null); // fonten under pekeren: mouseenter kommer før pointermove, så den vises når flyttingen er sett
 
   if (current) ensureFontCss(current, base);
 
@@ -287,7 +288,7 @@ export default function FontPicker({
         aria-expanded={open}
         onClick={(e) => {
           if (open) { close(); return; }
-          if (fit) { openPt.current = { x: e.clientX, y: e.clientY }; moved.current = false; }
+          if (fit) { openPt.current = { x: e.clientX, y: e.clientY }; moved.current = false; under.current = null; }
           setOpen(true);
         }}
       >
@@ -301,10 +302,13 @@ export default function FontPicker({
           className={fit ? "fp-pop fp-fit" : "fp-pop"}
           style={fit ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight } : { left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
           onKeyDown={onKey}
-          onMouseLeave={() => onPreview?.(null)}
+          onMouseLeave={() => { under.current = null; onPreview?.(null); }}
           onPointerMove={fit ? (e) => {
             const p = openPt.current;
-            if (!moved.current && (!p || e.pointerType !== "mouse" || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 2)) moved.current = true;
+            if (!moved.current && (!p || e.pointerType !== "mouse" || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 2)) {
+              moved.current = true;
+              if (under.current) onPreview?.(under.current);
+            }
           } : undefined}
           role="dialog"
           aria-label="Velg font"
@@ -367,7 +371,7 @@ export default function FontPicker({
                   sample={sample}
                   base={base}
                   onPick={pick}
-                  onHover={(font) => { setActive(i); if (!fit || moved.current) onPreview?.(font); }}
+                  onHover={(font) => { setActive(i); under.current = font; if (!fit || moved.current) onPreview?.(font); }}
                   onFav={toggleFav}
                 />
               </div>
