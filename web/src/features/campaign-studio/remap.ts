@@ -1,6 +1,6 @@
 import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
-import { shapeLayer, textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
 import { mark, occupancy, placeImage, placeTexts, type Where } from './place'
 import { adaptFormat } from './adapt'
@@ -159,7 +159,14 @@ const unpark = (key: string): string => key.slice(5)
 const PARK_TEXT = new Set<string>(['heading', 'quote', 'sub', 'body', 'meta'])
 
 /** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
-export interface RemapOpts { dims?: ((src: string) => Dims | null | undefined) | null }
+export interface RemapOpts {
+  dims?: ((src: string) => Dims | null | undefined) | null
+  /** Tekster satt inn fra arrangementsinformasjonen (Page.applied): alltid innhold, også når de er like eksempelteksten. */
+  applied?: Readonly<Record<string, string>> | null
+}
+
+/** Dekkevnen til et bilde som ligger bak layoutens tekst (andel av bildets egen). */
+const DIM = 0.35
 
 /**
  * Flytter innholdet til en ferdig bygget side (`built`): tema + layout, eller en annen mal. Rent.
@@ -177,8 +184,19 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const images: { L: ImageLayer; n: number; parked: boolean }[] = []
   const user: PdLayer[] = []
   const keptDecor: PdLayer[] = []
-  for (const L of old.layers) {
+  // Eksempeltekster som kom med forrige layoutbytte, ryddes bort hvis brukeren ikke har tatt noen av dem i bruk. Har
+  // brukeren skrevet i ett av feltene, kan de andre være bevisste (et klokkeslett ved en egen rad), og alle beholdes.
+  const sampleOf = (L: TextLayer): boolean => opt.applied?.[L.id] == null && untouched(L, info.base[L.id])
+  const engaged = old.layers.some((L) => L.type === 'text' && info.base[L.id]?.fresh && opt.applied?.[L.id] == null && !sampleOf(L))
+  for (const L0 of old.layers) {
+    // et bilde som var dempet bak teksten, får sin egen dekkevne tilbake (en dekkevne brukeren har satt, beholdes)
+    const own = info.base[L0.id]?.op
+    const L: PdLayer = L0.type === 'image' && own != null && Math.abs((L0.op ?? 1) - own * DIM) < 0.005 ? { ...L0, op: own } : L0
     const key = info.slots[L.id]
+    if (L.type === 'text' && key && !isParked(key) && !engaged && info.base[L.id]?.fresh && sampleOf(L)) {
+      replaced.push({ layerId: L.id, label: label(L) })
+      continue
+    }
     // Q-01: parkert bilde (`park:image:n`) er fortsatt sidens bilde og får plass igjen når layouten har en
     if (key && isParked(key) && L.type === 'image' && roleOf(unpark(key)) === 'image') {
       images.push({ L, n: keyNo(unpark(key)), parked: true })
@@ -187,7 +205,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // F-09: parkert tekst får plass igjen etter sin rolle (aldri erstattet: det er innhold)
     if (key && isParked(key) && L.type === 'text') {
       const pr = roleOf(unpark(key)) as string
-      texts.push({ L, role: (PARK_TEXT.has(pr) ? pr : 'body') as Role, n: keyNo(unpark(key)), parked: true })
+      texts.push({ L, role: (PARK_TEXT.has(pr) ? pr : 'body') as Role, n: keyNo(unpark(key)), parked: true, sample: sampleOf(L) })
       continue
     }
     const role = isParked(key) ? null : roleOf(key)
@@ -202,12 +220,12 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       const b = info.base[L.id]
       if (role === 'label') {
         // layoutens egen etikett (uendret) erstattes; en etikett brukeren har skrevet om, er innhold
-        if (b?.text != null && b.text === L.text) replaced.push({ layerId: L.id, label: label(L) })
+        if (b?.text != null && b.text === L.text && opt.applied?.[L.id] == null) replaced.push({ layerId: L.id, label: label(L) })
         else texts.push({ L, role: 'body', n: 100 + keyNo(key), parked: false })
       } else {
         // F-09: en tekst som står i et felt med en annen rolle (en overskrift i et sitatfelt), går hjem til sin egen
         const home = b?.home && PARK_TEXT.has(roleOf(b.home) as string) ? b.home : key
-        texts.push({ L, role: roleOf(home) as Role, n: keyNo(home), parked: false, sample: untouched(L, b) })
+        texts.push({ L, role: roleOf(home) as Role, n: keyNo(home), parked: false, sample: sampleOf(L) })
       }
     } else if (L.type === 'text' && info.base[L.id]?.text != null && info.base[L.id]?.text !== L.text) {
       // layoutens egen tekst (f.eks. sitattegnet) som brukeren har skrevet om: innhold
@@ -227,7 +245,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // samme rolle og nummer: det parkerte laget først (det hadde plassen før en annen tekst kom dit som reserve)
   // layoutens urørte eksempeltekster sist, så de aldri tar plassen til brukerens innhold
   const order = [...texts].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
-  const extraTexts: { L: TextLayer; role: Role; n: number }[] = []
+  const extraTexts: { L: TextLayer; role: Role; n: number; sample?: boolean }[] = []
   // etikettfeltene er bare for etiketter brukeren har skrevet om
   const allText = built.doc.layers.filter((L): L is TextLayer => L.type === 'text' && !!built.info.slots[L.id])
   // først hvert sitt eget felt (rad 3 blir i rad 3 selv om rad 1 og 2 er urørt), så første ledige med passende rolle.
@@ -332,10 +350,10 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
   // flate legges bilder bak teksten og tekst nederst. Ingenting slettes, og alt meldes.
   const grid = occupancy(built, m, layers)
-  const grids = [grid, occupancy(built, m, layers, undefined, 'texts'), occupancy(built, m, layers, undefined, 'images')] as const
+  const grids = [grid, occupancy(built, m, layers, undefined, 'texts'), occupancy(built, m, layers, undefined, 'full'), occupancy(built, m, layers, undefined, 'empty')] as const
   const ks = Math.min(w / old.w, h / old.h)
   const bottomTexts: TextLayer[] = []
-  const parkedTexts = extraTexts.map(({ L: O, role, n }) => {
+  const parkedTexts = extraTexts.map(({ L: O, role, n, sample }) => {
     let T: TextLayer = { ...O, rot: 0, ...(ks !== 1 ? { size: Math.max(8, O.size * ks), ls: (O.ls ?? 0) * ks } : {}) }
     // lesbar på den nye bakgrunnen (teksten kan ha stått på et bilde før): samme farge som layoutens overskrift.
     // En farge brukeren har valgt selv, beholdes.
@@ -352,19 +370,13 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const kf = Math.min(1, (w - 2 * m) / tb0.w, (h - 2 * m) / tb0.h)
     if (kf < 1) T = { ...T, size: Math.max(8, Math.floor(T.size * kf * 0.98)), ls: (T.ls ?? 0) * kf }
     T = { ...T, align: 'center' }
-    return { O, role, n, T, ob, recolor, ownColor }
+    return { O, role, n, T, ob, recolor, ownColor, sample }
   })
   placeTexts(grids, parkedTexts.map((x) => x.T), m).forEach(({ layer: layer0, rect: spot, onImage }, i) => {
     let layer = layer0
     const { O, role, n, ob, recolor: recolor0, ownColor } = parkedTexts[i] as (typeof parkedTexts)[number]
-    // på et bilde: fargen layouten bruker der (helsides bilde), hvit på en tom bildeplass (den er mørk)
-    let recolor = recolor0
-    if (onImage && spot && !ownColor) {
-      const cx = (spot.x0 + spot.x1) / 2
-      const cy = (spot.y0 + spot.y1) / 2
-      const full = layers.some((L) => L.type === 'image' && !!L.src && L.w * L.h >= w * h * 0.7 && Math.abs(L.x - cx) < L.w / 2 && Math.abs(L.y - cy) < L.h / 2)
-      recolor = full ? (newText[0]?.color ?? '#ffffff') : '#ffffff'
-    }
+    // på et helsides bilde: fargen layoutens egen tekst har der
+    const recolor = onImage && spot && !ownColor ? (newText[0]?.color ?? '#ffffff') : recolor0
     if (recolor) layer = { ...layer, color: recolor }
     const T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
     if (spot) layers.push(T)
@@ -373,6 +385,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // grunnlaget følger plasseringens skalering og farge, så det ikke tolkes som brukerens egen endring når teksten
     // kommer tilbake i et felt
     if (ob) base[O.id] = { ...ob, ...(ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob.color != null ? { color: recolor } : {}) }
+    // en eksempeltekst forblir en eksempeltekst mens den er parkert
+    if (parkedTexts[i]!.sample) base[O.id] = baseOf(T, true)
     unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra', where: spot ? 'free' : 'bottom' })
   })
   // bildene etter tekstene, i de største ledige flatene, med samme form som feltet før (samme utsnitt)
@@ -388,24 +402,18 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     if (where === 'free') {
       mark(grid, rect, m * 0.25)
       layers.push(I)
-    } else behind.push(I)
+    } else behind.push({ ...I, op: (I.op ?? 1) * DIM })
     slots[O.id] = `park:image:${n}`
     const ob = info.base[O.id]
-    if (ob) base[O.id] = ob
+    // dempet bak teksten, så den er lesbar; bildets egen dekkevne huskes
+    const { op: _op, ...b0 } = ob ?? baseOf(O)
+    if (ob || where === 'behind') base[O.id] = { ...b0, ...(where === 'behind' ? { op: O.op ?? 1 } : {}) }
     unplaced.push({ layerId: O.id, kind: 'image', label: label(O), reason: 'extra', where })
   }
   // uten ledig flate: rett under layoutens første tekst (over bildeplasser og flater, under all tekst)
   if (behind.length) {
     const ti = layers.findIndex((L) => L.type === 'text')
-    // toning i bakgrunnsfargen over bildene, så layoutens tekst er lesbar. Layoutens eget lag: erstattes ved neste bytte.
-    const bg = built.doc.bg && /^#[0-9a-f]{6}$/i.test(built.doc.bg) ? built.doc.bg : luma(newText[0]?.color ?? '#000000') > 128 ? '#111111' : '#ffffff'
-    const veil = behind.map((I, i) => {
-      const V = shapeLayer({ name: 'Toning', x: I.x, y: I.y, w: I.w, h: I.h, fill: bg, op: 0.72 })
-      slots[V.id] = `scrim:${90 + i}`
-      base[V.id] = baseOf(V)
-      return V
-    })
-    layers.splice(ti < 0 ? layers.length : ti, 0, ...behind, ...veil)
+    layers.splice(ti < 0 ? layers.length : ti, 0, ...behind)
   }
   // tekst uten ledig flate: nederst i det sikre området som før, øverst i lagrekkefølgen
   let y = h - m
@@ -414,6 +422,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     layers.push({ ...T0, x: w / 2, y: Math.max(m + th / 2, y - th / 2) })
     y -= th + m * 0.3
   }
+  // layoutens egne eksempeltekster som står igjen: kom med dette byttet
+  for (const N of allText) if (!used.has(N.id) && base[N.id]?.text != null) base[N.id] = { ...base[N.id]!, fresh: true }
   const empty = newText.filter((N) => !used.has(N.id)).length + freeImg.size
   const newBinds: Record<string, EventKey> = {}
   for (const [id, k] of Object.entries(built.binds)) if (!take.has(id)) newBinds[id] = k
@@ -499,7 +509,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
       if (posOver) kept.push({ layerId: O.id, label: label(O), what: 'plassering' })
       out.push(T)
       const nb = baseOf(T, role === 'label' || role === 'glyph')
-      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}), ...(b?.home != null ? { home: b.home } : {}) }
+      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}), ...(b?.home != null ? { home: b.home } : {}), ...(b?.fresh ? { fresh: true } : {}) }
       continue
     }
     // flatene (paneler) får det nye temaets flatefarge, hvis brukeren ikke har farget dem selv

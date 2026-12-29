@@ -107,17 +107,17 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       }
       const pg = page as Page
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims })
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, applied: pg.applied })
       else if (choice.kind === 'template') {
-        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims })
+        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims, applied: pg.applied })
         r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }
       } else if (choice.kind === 'copy') {
         const o = cur.pages.find((x) => x.id === choice.pageId)
         if (!o) return null
         const ol = o.layout
         r = ol?.layoutId && layoutById(ol.layoutId) && ol.source !== 'template'
-          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims })
-          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims })
+          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims, applied: pg.applied })
+          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims, applied: pg.applied })
       }
       if (!r) return null
       // en annen mal enn kampanjens: identiteten lagres på siden
