@@ -63,7 +63,15 @@ interface LayerBase {
   blur?: number
   /** Skygger (CSS box-shadow/text-shadow) i dokumentpiksler; mangler = bare `shadow` som før. */
   shadows?: Shadow[] | null
+  /**
+   * Lagt til side ved «Bytt oppsett» fordi det nye oppsettet ikke hadde plass (park-modellen, som Campaign Q-01):
+   * 'person'/'name'/'theme' = innholdet fra rollen, 'image' = bilde fra et bildefelt. Settes inn igjen i neste oppsett
+   * som har plass. Mangler/null = vanlig lag.
+   */
+  park?: ParkKey | null
 }
+
+export type ParkKey = 'person' | 'name' | 'theme' | 'image'
 
 /** En skygge: forskyvning, uskarphet, spredning (former), farge, og om den er innvendig. */
 export interface Shadow { x: number; y: number; b: number; s?: number; c: string; inset?: boolean }
@@ -150,6 +158,12 @@ export interface ImageLayer extends LayerBase, Outline {
   fill?: string | null
   /** Bildefiltre F01–F13 i rekkefølge (engine/filters.ts); mangler = ingen, så eldre prosjekter tegnes som før. */
   filters?: ImgFilter[] | null
+  /**
+   * Motivpunktet som andel av (det beskårne) kildebildet, lagret når bildet flyttes til et felt med en annen form
+   * («Bytt oppsett»), samme modell som Photo/Campaign (shared/image/focus.ts). Brukes bare så lenge det stemmer med
+   * px/py. Tegnes ikke.
+   */
+  focus?: { x: number | null; y: number | null } | null
 }
 
 export interface ShapeLayer extends LayerBase, Outline {
@@ -214,6 +228,11 @@ export interface Doc {
   lay?: string
   /** Antall bildefelt i en ferdig mal med flere enn MAX_IMG (grensen for egne bilder blir da antall felt). */
   slots?: number
+  /**
+   * Oppsettets lag (lag-ID → signatur da oppsettet ble lagt inn, engine/swap-layout.ts). «Bytt oppsett» bytter bare lag
+   * som fortsatt er uendret; alt annet er brukerens. Mangler = eldre dokument (gjenkjennes mot kjente oppsett).
+   */
+  layoutSigs?: Record<string, string>
 }
 
 /** Kort, tilfeldig ID (samme form som dagens app: små bokstaver og tall). */

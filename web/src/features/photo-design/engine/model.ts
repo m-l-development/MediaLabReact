@@ -6,6 +6,8 @@ import type { Paint } from '../../thumbnail-studio/engine/paint'
 import type { Shadow } from '../../../shared/render/outline'
 import type { QrSpec } from '../../../shared/qr/qr'
 import { stretchFamily, stretchReady } from '../../../shared/fonts/loader'
+import { hasSnitt, weightsOf } from '../../../shared/fonts/catalog'
+import { realFace } from '../../../components/text/legacy-style'
 import type { TextStyle } from '../../../components/fontpicker/TextStyle.jsx'
 import { normalizeStyle, SHAPES as TS_SHAPES, wOf } from '../../../components/fontpicker/TextStyle.jsx'
 export type { Paint, Shadow }
@@ -23,7 +25,7 @@ export const FORMATS: readonly Format[] = [
   { k: 'sq', l: 'Instagram 1:1', w: 1080, h: 1080 }, { k: 'p45', l: 'Instagram 4:5', w: 1080, h: 1350 }, { k: 'story', l: 'Story 9:16', w: 1080, h: 1920 },
   { k: 'wide', l: '16:9', w: 1920, h: 1080 }, { k: 'a4', l: 'A4 plakat', w: 2480, h: 3508, mm: [210, 297] },
   { k: 'a3', l: 'A3 plakat', w: 3508, h: 4961, mm: [297, 420] }, { k: 'card', l: 'Visittkort', w: 1004, h: 650, mm: [85, 55] },
-  // L5 (plan-videreutvikling-2026-12, punkt 9). Formater med samme størrelse som et eldre (TikTok = Story, Presentasjon og
+  // Formater med samme størrelse som et eldre (TikTok = Story, Presentasjon og
   // Kirkeskjerm = 16:9, de tre A5-formatene) står etter det, så oppslag på størrelse (w × h) gir det eldre formatet.
   { k: 'ytbanner', l: 'YouTube kanalbanner', w: 2560, h: 1440 }, { k: 'tiktok', l: 'TikTok', w: 1080, h: 1920 },
   { k: 'pres', l: 'Presentasjon 16:9', w: 1920, h: 1080 }, { k: 'screen', l: 'Kirkeskjerm', w: 1920, h: 1080 }, { k: 'screen4k', l: 'Kirkeskjerm 4K', w: 3840, h: 2160 },
@@ -295,10 +297,19 @@ export function glowLayer(o: Partial<GlowLayer> = {}): GlowLayer {
 
 let MC: CanvasRenderingContext2D | null = null
 
+/**
+ * Snittet laget tegnes med: lagret tykkelse og kursiv, men bare det fonten faktisk har (Q2T-03: ingen falsk fet/kursiv
+ * fra nettleseren). Fonter utenfor katalogen: som lagret.
+ */
+export function pdFace(L: { font: string; weight: number; italic?: boolean | undefined }): { weight: number; italic: boolean } {
+  return realFace(L.weight || 400, !!L.italic, weightsOf(L.font), hasSnitt(L.font, 'i'))
+}
+
 /** Canvas-fonten for et tekstlag: kursiv og bredde bare når laget har dem (bredden bare når den er lastet). */
 export function pdFont(L: TextLayer, size = L.size): string {
   const fam = L.stretch && L.stretch !== 100 && stretchReady(L.font, L.stretch) ? stretchFamily(L.font, L.stretch) : L.font
-  return `${L.italic ? 'italic ' : ''}${L.weight || 400} ${size}px "${fam}", Archivo, sans-serif`
+  const f = pdFace(L)
+  return `${f.italic ? 'italic ' : ''}${f.weight} ${size}px "${fam}", Archivo, sans-serif`
 }
 
 /** Tekstboksens størrelse (bredeste linje × antall linjer), med strekk (tsx/tsy). */

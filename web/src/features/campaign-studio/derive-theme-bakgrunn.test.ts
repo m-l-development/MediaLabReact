@@ -5,6 +5,7 @@ import { shapeLayer, type PdDoc, type PdLayer } from '../photo-design/engine/mod
 import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import baseline from './derive-theme.baseline.json'
 import { templateBackground, themeFromTemplate } from './derive-theme'
+import { underlayEnabled } from './identity'
 
 /**
  * F-04 steg 3: malens bakgrunn når den er en gradient, et mønster eller har korn (`templateBackground`).
@@ -32,7 +33,7 @@ describe('ingen endring i brukeropplevelsen', () => {
     }
   })
 
-  it('templateBackground og identity.ts brukes ikke av appen (bare av tester)', () => {
+  it('identity.ts brukes bare av compose.ts og thread.ts, bak flagget, som er av; templateBackground brukes ikke', () => {
     const root = join(__dirname, '..', '..')
     const users: string[] = []
     const walk = (dir: string) => {
@@ -47,7 +48,8 @@ describe('ingen endring i brukeropplevelsen', () => {
       }
     }
     walk(root)
-    expect(users).toEqual([])
+    expect(users.map((p) => p.replaceAll('\\', '/').split('/').pop()).sort()).toEqual(['compose.ts', 'free-area.ts', 'layouts.ts', 'thread.ts']) // free-area.ts og layouts.ts: bare typer
+    expect(underlayEnabled()).toBe(false)
   })
 })
 

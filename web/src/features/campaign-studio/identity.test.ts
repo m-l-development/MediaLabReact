@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { FORMATS, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import { adaptFormat } from './adapt'
-import { classifyLayers, collides, COLLISION_LIMITS, IDENTITY_CLASSES, isContentClass, isUncertain, roleStylesOf, underlayOf, type LayerInfo } from './identity'
+import { classifyLayers, collides, compositeParts, COLLISION_LIMITS, IDENTITY_CLASSES, isContentClass, isUncertain, roleStylesOf, underlayOf, type LayerInfo } from './identity'
 import { LAYOUTS } from './layouts'
 
 /**
@@ -127,24 +127,30 @@ describe('classifyLayers: alle lag i alle maler får en klasse', () => {
 describe('underlayOf: malens grafikk 1:1, innholdet tatt ut', () => {
   it('i malens eget format: underlagets lag = malens bg/decor/ornament-lag (alle felt unntatt id), i samme rekkefølge, for alle 165 maler', () => {
     let kept = 0
+    const composed: Record<string, number> = {}
     for (const t of lib) {
       const d = t.doc
       const info = classifyLayers(d)
       const u = underlayOf(d, d)
-      const want = info.filter((i) => IDENTITY_CLASSES.has(i.cls)).map((i) => strip(d.layers[i.index] as PdLayer))
+      const part = compositeParts(d, info)
+      if (part.size) composed[t.id] = part.size
+      const mine = info.filter((i) => IDENTITY_CLASSES.has(i.cls) || part.has(i.index))
+      const want = mine.map((i) => strip(d.layers[i.index] as PdLayer))
       expect(u.doc.layers.map(strip), t.id).toEqual(want)
       expect(u.layers.map((x) => x.layer)).toEqual(u.doc.layers)
-      expect(u.layers.map((x) => x.src)).toEqual(info.filter((i) => IDENTITY_CLASSES.has(i.cls)).map((i) => i.index))
+      expect(u.layers.map((x) => x.src)).toEqual(mine.map((i) => i.index))
       // dokumentets egen bakgrunn (farge, gradient, fyll, vignett) følger med
       expect({ w: u.doc.w, h: u.doc.h, bg: u.doc.bg, bg2: u.doc.bg2, bgAng: u.doc.bgAng, fill: u.doc.fill, vig: u.doc.vig }).toEqual({ w: d.w, h: d.h, bg: d.bg, bg2: d.bg2, bgAng: d.bgAng, fill: d.fill, vig: d.vig })
       // aldri innhold eller bilder; nye, unike lag-ID-er
-      expect(u.layers.every((x) => !isContentClass(x.cls) && x.layer.type !== 'image')).toBe(true)
+      expect(u.layers.every((x) => (!isContentClass(x.cls) || part.has(x.src)) && x.layer.type !== 'image' && x.layer.type !== 'text' || x.cls === 'ornament')).toBe(true)
       const ids = new Set(u.doc.layers.map((L) => L.id))
       expect(ids.size).toBe(u.doc.layers.length)
       expect(d.layers.some((L) => ids.has(L.id))).toBe(false)
       kept += u.layers.length
     }
-    expect(kept).toBe(127 + 331 + 41)
+    // delene av sammensatte former (samme farge, overlapper) er med, også når det står tekst på dem
+    expect(composed).toEqual({ '013': 6, '058': 1, 'P1-03': 2, 'P2-03': 31, 'P2-25': 2 })
+    expect(kept - Object.values(composed).reduce((a, b) => a + b, 0)).toBe(127 + 331 + 41)
   })
 
   it('«over innholdet»: korn og pynt som lå over tekst/bilder i malen, merkes top', () => {
@@ -156,7 +162,8 @@ describe('underlayOf: malens grafikk 1:1, innholdet tatt ut', () => {
     const fmts = ['sq', 'story', 'wide'].map((k) => FORMATS.find((f) => f.k === k)!)
     for (const t of lib) {
       const info = classifyLayers(t.doc)
-      const idx = info.filter((i) => IDENTITY_CLASSES.has(i.cls)).map((i) => i.index)
+      const part = compositeParts(t.doc, info)
+      const idx = info.filter((i) => IDENTITY_CLASSES.has(i.cls) || part.has(i.index)).map((i) => i.index)
       for (const f of fmts) {
         const u = underlayOf(t.doc, f)
         // i malens eget format brukes malen uendret (som malens egen komposisjon, template-fidelity.test.ts)

@@ -1,5 +1,5 @@
 -- ConnectHub · Merkevareprofil: bare Admin eller «Designer» i menigheten kan endre den (L3). Vanlig PostgreSQL.
--- Pakke C i docs/migreringer-2026-12.md. Tilbakeføring: supabase/checks/rollback_20261203120000.sql.
+-- Tilbakeføring: supabase/checks/rollback_20261203120000.sql.
 --
 --   - Ny tillatelse per menighet: «Designer» (brand_profile_edit) i en egen tabell, church_permissions. Den er ikke en rolle
 --     i user_roles (der er church_admin én per menighet, og rollene styrer mye annet). Designer gir bare rett til å

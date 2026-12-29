@@ -161,6 +161,19 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
             </div>
           ))}
           <button type="button" className={s.addLayout} data-ch-layout-add="1" onClick={() => c.addLayout()}>+ {tx('Nytt grunnoppsett')}</button>
+          {/* versjoner som tapte en konflikt og ikke fikk plass: ligger på enheten til brukeren legger dem inn eller sletter dem */}
+          {c.keptOf(cat.id).length > 0 && (
+            <div data-ts-kept="">
+              <span className={s.eyebrowSm}>{tx('Tatt vare på (fikk ikke plass i kategorien)')}</span>
+              {c.keptOf(cat.id).map((k) => (
+                <div key={k.id} className={s.layoutRow} data-ts-kept-item={k.name}>
+                  <b>{k.name}</b>
+                  <button type="button" className={s.btnSmall} onClick={() => c.restoreKept(k)}>{tx('Legg til som grunnoppsett')}</button>
+                  <button type="button" className={s.textBtnDanger} onClick={() => c.dropKept(k)}>{tx('Slett')}</button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <ol className={s.steps}>

@@ -7,6 +7,7 @@ import { adjustImage } from '../../photo-design/engine/render'
 import { advActive, type AdvAdj } from '../../../shared/image/AdvAdjust'
 import type { Pic } from '../../../shared/lib/blob-image'
 import { freeCanvas } from '../../../shared/lib/free-canvas'
+import { opaqueBox } from '../../../shared/image/trim'
 import { encode, type ExportType } from '../../../shared/export/encode'
 import type { ImageCache, LoadedImage } from './images'
 import { H, W, type Background, type Doc, type GlowLayer, type ImageLayer, type Layer, type ShapeLayer, type TextLayer, type Vignette } from './model'
@@ -15,6 +16,7 @@ import { activeFilters, blurScale, drawOverlays, loadGrain, pixelFilter, REF_W }
 import { normalizeStyle } from '../../../components/fontpicker/TextStyle.jsx'
 import type { FontEntry } from '../../../components/fontpicker/FontPicker.jsx'
 import { lastStyled, styledLayers, thumbSpec } from './styled'
+import { fontLoads } from '../../../components/text/legacy-style'
 
 /**
  * Tegning av et dokument på et lerret (samme resultat som dagens app). `s` = skala fra 1920 × 1080,
@@ -795,38 +797,24 @@ export class Renderer {
     return url
   }
 
-  /** Gjennomsiktige kanter i bildet som beskjæring (andel av bredde/høyde), eller null. */
-  alphaBox(src: string | null): { cL: number; cT: number; cR: number; cB: number } | null {
+  /**
+   * Gjennomsiktige kanter som beskjæring (andel av originalens bredde/høyde), eller null. F-27: regnes **innenfor den
+   * gjeldende beskjæringen** (`within`, lagets cL/cT/cR/cB eller dialogens ramme), så «Fjern tomme kanter» etter en
+   * beskjæring arbeider på resultatet av den og aldri viser igjen det som er beskåret bort. Samme regel som Photo
+   * (shared/image/trim.ts). Bare metadata; originalfilen røres ikke.
+   */
+  alphaBox(src: string | null, within?: { cL?: number; cT?: number; cR?: number; cB?: number } | null): { cL: number; cT: number; cR: number; cB: number } | null {
     const e = this.images.get(src)
     if (!e) return null
     const nw = e.img.naturalWidth
     const nh = e.img.naturalHeight
-    const k = Math.min(1, 500 / Math.max(nw, nh))
-    const w = Math.max(1, Math.round(nw * k))
-    const h = Math.max(1, Math.round(nh * k))
-    const ac = canvas(w, h)
-    const g = ctx(ac)
-    g.drawImage(e.img, 0, 0, w, h)
-    const d = g.getImageData(0, 0, w, h).data
-    freeCanvas(ac)
-    let x0 = w
-    let y0 = h
-    let x1 = -1
-    let y1 = -1
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if ((d[(y * w + x) * 4 + 3] ?? 0) > 16) {
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (y < y0) y0 = y
-          if (y > y1) y1 = y
-        }
-      }
-    }
-    if (x1 < 0) return null
-    const p = 0.005
-    const r = { cL: Math.max(0, x0 / w - p), cT: Math.max(0, y0 / h - p), cR: Math.max(0, 1 - (x1 + 1) / w - p), cB: Math.max(0, 1 - (y1 + 1) / h - p) }
-    return r.cL + r.cT + r.cR + r.cB < 0.01 ? null : r
+    if (!nw || !nh) return null
+    const c = { cL: within?.cL || 0, cT: within?.cT || 0, cR: within?.cR || 0, cB: within?.cB || 0 }
+    const b = opaqueBox(e.img, nw, nh, { x: c.cL * nw, y: c.cT * nh, w: nw * (1 - c.cL - c.cR), h: nh * (1 - c.cT - c.cB) }, { sample: 1000, alpha: 16 })
+    if (!b) return null
+    const r = { cL: b.x / nw, cT: b.y / nh, cR: Math.max(0, 1 - (b.x + b.w) / nw), cB: Math.max(0, 1 - (b.y + b.h) / nh) }
+    // ingenting å fjerne (under 0,1 % totalt utover gjeldende beskjæring)
+    return r.cL - c.cL + (r.cT - c.cT) + (r.cR - c.cR) + (r.cB - c.cB) < 0.001 ? null : r
   }
 }
 
@@ -840,7 +828,8 @@ export function ensureFonts(doc: Doc): Promise<unknown> {
   // og kornruten til filtrene (F10 Korn, F13 Papir), så eksporten får kornet med
   const texts = doc.layers.filter((l): l is TextLayer => l.type === 'text')
   return Promise.all([
-    loadFonts(texts.map((l) => ({ font: l.font, weight: l.weight, italic: !!l.italic }))),
+    // N-03: lag med fontpopupens stil laster også stilens tykkelse/kursiv (lagets egne felt kan være eldre)
+    loadFonts(texts.flatMap((l) => fontLoads(l))),
     // fonter i en annen bredde (Archivo 78 % …) lastes som egne familier
     ...texts.filter((l) => l.stretch && l.stretch !== 100).map((l) => loadStretch(l.font, l.stretch ?? 100, l.weight, !!l.italic)),
     loadGrain(),

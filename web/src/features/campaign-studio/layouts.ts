@@ -1,6 +1,7 @@
 import { applyScheme } from '../photo-design/engine/palette'
 import { glowLayer, imageLayer, shapeLayer, textBox, textLayer, uid, type Format, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import type { EventKey, PageLayout, SlotBase } from './model'
+import { contrast, spotFor, worstContrast, type Spot } from './free-area'
 import type { RoleStyles, Underlay } from './identity'
 import { schemeOf, type Theme } from './themes'
 
@@ -450,8 +451,23 @@ function themeBackground(d: PdDoc, t: Theme | null): void {
 const textRoles = new Set<Role>(TEXT_ROLES)
 
 /** Verdiene temaet satte på et lag (grunnlag for å se hva brukeren har endret selv). */
+/** Kort avtrykk (FNV-1a) av en verdi, for sammenligning. */
+function print(v: unknown): string {
+  let h = 0x811c9dc5
+  for (const c of JSON.stringify(v)) h = Math.imul(h ^ (c.codePointAt(0) as number), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+/** Formateringen av en eksempeltekst utenom det grunnlaget ellers husker: er den endret, er teksten brukerens. */
+export const textFmt = (L: TextLayer): string => JSON.stringify([
+  !!L.italic, !!L.upper, L.align, Math.round((L.rot || 0) * 10), Math.round((L.op ?? 1) * 100), !!L.locked, !!L.hidden, L.hl ? 1 : 0, L.shadow || 0, Math.round(((L.ls || 0) / (L.size || 1)) * 100), Math.round((L.lh || 0) * 100), Math.round(((L.strokeW || 0) / (L.size || 1)) * 100), L.blend ?? '',
+  L.strokeW ? L.strokeC : '', L.stretch ?? 100, L.arc || 0, !!L.bar, !!L.justify, L.grunge || 0, L.blur || 0,
+  // stilen fra fontpopupen, maling, bilde i bokstavene og skygger kan være store: bare et kort avtrykk lagres
+  print([L.textStyle ?? null, L.paint?.length ? L.paint : null, L.fillSrc ?? null, L.shadows?.length ? L.shadows : null]),
+])
+
 export function baseOf(L: PdLayer, text?: boolean): SlotBase {
-  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text } : {}) }
+  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text, fmt: textFmt(L) } : {}) }
   if (L.type === 'shape') return { font: null, color: L.fill, size: L.w, weight: 0, x: L.x, y: L.y }
   if (L.type === 'glow') return { font: null, color: L.color, size: L.w, weight: 0, x: L.x, y: L.y }
   return { font: null, color: null, size: 'w' in L ? L.w : 0, weight: 0, x: L.x, y: L.y }
@@ -465,16 +481,17 @@ export function baseOf(L: PdLayer, text?: boolean): SlotBase {
  * Malidentitet (F-04, bak flagg – se identity.ts `underlayEnabled`): `under` = malens egen grafikk (underlaget) i formatet,
  * `roles` = malens rollestiler (overskrift, flater, streker). Mangler begge = siden bygges som før.
  */
-export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null }
+export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null; /** (internt) layouten bygges som del av en større side: ingen pynt, og tekststørrelsene regnes fra hele siden */ inner?: { basis: number } }
 
 export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }, opts?: BuildOpts): Built {
+  if (opts?.under) return buildOnTemplate(t, layout, f, content, opts.under, opts.roles)
   const { w, h } = f
   const now = Date.now()
   const land = isLandscape(f)
   const m = marginOf(f, t)
   const mn = Math.min(w, h)
   // tekststørrelsen følger flaten litt også i høye/brede formater (ellers blir teksten liten på Story og plakat)
-  const basis = Math.max(mn, Math.sqrt(w * h) * 0.9)
+  const basis = opts?.inner?.basis ?? Math.max(mn, Math.sqrt(w * h) * 0.9)
   const S = { x0: m, y0: m, w: w - 2 * m, h: h - 2 * m }
   const doc: PdDoc = { id: uid('p'), name: layout.name, w, h, bg: C.bg, layers: [], created: now, updated: now }
   themeBackground(doc, t)
@@ -482,8 +499,7 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   const boxes: Built['boxes'] = {}
   const binds: Record<string, EventKey> = {}
   const count: Record<string, number> = {}
-  // malunderlaget erstatter temaets tilnærmede pynt (tplDeco) med malens egne lag
-  const deco = opts?.under ? [] : themeDeco(t, f)
+  const deco = opts?.inner ? [] : themeDeco(t, f)
   for (const d of deco.filter((x) => !x.top)) {
     doc.layers.push(d.layer)
     slots[d.layer.id] = d.key
@@ -542,13 +558,67 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   // malens egen gradient (samme farger som i malen)
   if (t?.bg2 && t.bg === 'gradient') out.bg2 = t.bg2
   if (opts?.roles) applyRoles(out, slots, boxes, opts.roles)
-  if (opts?.under) applyUnderlay(out, slots, opts.under)
   const base: Record<string, SlotBase> = {}
   for (const L of out.layers) {
     const k = slots[L.id]
-    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:'))
+    // layoutens egne tekster (etiketter, tegn og eksempeltekster) huskes, så de ikke forveksles med brukerens innhold
+    if (k) base[L.id] = baseOf(L, k.startsWith('label:') || k.startsWith('glyph:') || content?.texts?.[k] == null)
   }
-  return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base, ...(opts?.under ? { under: 'own' as const } : {}) }, boxes, binds, theme: t }
+  return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
+}
+
+/**
+ * Layouten på malens egen grafikk: bygges i det rolige området (eller på et kort) som en egen liten side og flyttes på
+ * plass, så boksene, størrelsene og liggende/stående variant følger området – ikke hele flaten. Tekstfargene velges mot
+ * det som faktisk ligger bak.
+ */
+function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content: { texts?: Record<string, string> } | undefined, under: Underlay, roles?: RoleStyles | null): Built {
+  const spot = spotFor(layout, under, f)
+  const { rect } = spot
+  const size = { w: Math.round(rect.w), h: Math.round(rect.h) }
+  const basis = Math.max(Math.min(f.w, f.h), Math.sqrt(f.w * f.h) * 0.9) * (spot.mode === 'card' ? 0.9 : 1)
+  const b = buildPageFull(t, layout, size, content, { roles: roles ?? null, inner: { basis } })
+  const { slots } = b.info
+  const page: PdDoc = { ...b.doc, w: f.w, h: f.h }
+  page.layers = b.doc.layers.map((L) => ({ ...L, x: L.x + rect.x, y: L.y + rect.y }))
+  for (const k of Object.keys(b.boxes)) {
+    const x = b.boxes[k] as TextBoxSpec
+    b.boxes[k] = { ...x, x0: x.x0 + rect.x, x1: x.x1 + rect.x, y0: x.y0 + rect.y, y1: x.y1 + rect.y }
+  }
+  if (spot.mode === 'card') {
+    const bleed = layout.slots.some((s) => s.bleed)
+    const card = shapeLayer({ id: uid('s'), name: 'Kort', x: rect.x + size.w / 2, y: rect.y + size.h / 2, w: size.w, h: size.h, fill: b.doc.bg ?? '#ffffff', ...(b.doc.bg2 ? { fill2: b.doc.bg2, gAng: b.doc.bgAng ?? 180 } : {}), radius: bleed ? 0 : Math.round(Math.min(size.w, size.h) * 0.03) })
+    slots[card.id] = 'deco:kort'
+    page.layers = [card, ...page.layers]
+  } else if (spot.range) readableOn(page, slots, t, roles, spot.range)
+  applyUnderlay(page, slots, under, spot)
+  const base: Record<string, SlotBase> = {}
+  for (const L of page.layers) {
+    const k = slots[L.id]
+    if (k) base[L.id] = baseOf(L, L.type === 'text' && b.info.base[L.id]?.text != null)
+  }
+  return { ...b, doc: page, info: { ...b.info, slots, base, under: 'own' } }
+}
+
+/** Lesbare farger for tekst og streker som står rett på malens grafikk (tekst på ugjennomsiktige flater er alt valgt mot flaten). */
+function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r: RoleStyles | null | undefined, range: [string, string]): void {
+  const hex = /^#[0-9a-f]{6}$/i
+  const pool = [r?.heading?.layer.color, ...(t?.colors ?? []), '#ffffff', '#111111'].filter((c): c is string => !!c && hex.test(c))
+  const best = (min: number) => pool.find((c) => worstContrast(c, range) >= min) ?? (worstContrast('#ffffff', range) > worstContrast('#111111', range) ? '#ffffff' : '#111111')
+  const solid = d.layers.filter((L) => L.type === 'shape' && roleOf(slots[L.id]) === 'panel' && (L.op ?? 1) > 0.5)
+  const onPanel = (L: PdLayer) => solid.some((P) => P.type === 'shape' && Math.abs(L.x - P.x) < P.w / 2 && Math.abs(L.y - P.y) < P.h / 2)
+  // malens tonede flate beholdes når området har omtrent temaets bakgrunn; ellers en svak tone av tekstfargen
+  const sameBg = !!t && hex.test(t.colors[0]) && Math.max(contrast(t.colors[0], range[0]), contrast(t.colors[0], range[1])) < 1.35
+  d.layers = d.layers.map((L) => {
+    if (onPanel(L)) return L
+    if (L.type === 'text' && hex.test(L.color)) {
+      const min = L.size >= Math.min(d.w, d.h) * 0.06 ? 3.5 : 4.5
+      return worstContrast(L.color, range) >= min ? L : { ...L, color: best(min), op: 1 }
+    }
+    if (L.type === 'shape' && roleOf(slots[L.id]) === 'rule' && hex.test(L.fill) && worstContrast(L.fill, range) < 2) return { ...L, fill: best(4.5) }
+    if (L.type === 'shape' && roleOf(slots[L.id]) === 'panel' && (L.op ?? 1) <= 0.5 && !sameBg) return { ...L, fill: best(4.5) }
+    return L
+  })
 }
 
 /**
@@ -556,7 +626,7 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
  * fyll, vignett) og malens grafikklag 1:1 med plassnøklene `deco:mal:<n>` – under layoutens lag, og over dem for lag som lå
  * over innholdet i malen (korn, kantbånd). Nye lag-ID-er, så samme underlag kan brukes på mange sider.
  */
-function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay): void {
+function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay, spot: Spot): void {
   const src = u.doc
   d.bg = src.bg
   d.bg0 = src.bg
@@ -569,9 +639,11 @@ function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay): vo
   const below: PdLayer[] = []
   const above: PdLayer[] = []
   u.layers.forEach((x, n) => {
+    if (spot.drop.includes(n)) return
     const L = { ...structuredClone(x.layer), id: uid(x.layer.type[0]) } as PdLayer
     slots[L.id] = `deco:mal:${n}`
-    ;(x.top ? above : below).push(L)
+    // bare korn og lignende over hele flaten blir liggende øverst; annen pynt skal aldri dekke innholdet
+    ;(x.top && x.cls === 'bg' && x.sub === 'korn' ? above : below).push(L)
   })
   d.layers = [...below, ...d.layers, ...above]
 }
@@ -585,6 +657,15 @@ function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay): vo
 function applyRoles(d: PdDoc, slots: Record<string, string>, boxes: Record<string, TextBoxSpec>, r: RoleStyles): void {
   const mn = Math.min(d.w, d.h)
   const H = r.heading?.layer
+  // det overskriften faktisk står på: en ugjennomsiktig flate, et bilde (null = behold layoutens farge) eller bakgrunnen
+  const behind = (L: PdLayer): string | null => {
+    for (const P of [...d.layers.slice(0, d.layers.indexOf(L))].reverse()) {
+      if (P.type !== 'image' && P.type !== 'shape') continue
+      if ((P.op ?? 1) <= 0.5 || Math.abs(L.x - P.x) >= P.w / 2 || Math.abs(L.y - P.y) >= P.h / 2) continue
+      return P.type === 'shape' && !P.fill2 && /^#[0-9a-f]{6}$/i.test(P.fill) ? P.fill : null
+    }
+    return d.bg ?? '#ffffff'
+  }
   d.layers = d.layers.map((L) => {
     const role = roleOf(slots[L.id])
     if (H && L.type === 'text' && role === 'heading') {
@@ -592,7 +673,8 @@ function applyRoles(d: PdDoc, slots: Record<string, string>, boxes: Record<strin
       if (!b) return L
       const k = (size: number) => (H.size ? size / H.size : 1)
       const size = Math.max(b.size0, Math.round((r.heading?.size ?? 0) * mn))
-      const col = /^#[0-9a-f]{6}$/i.test(H.color) && Math.abs(lumaOf(H.color) - lumaOf(d.bg ?? '#ffffff')) >= 60 ? H.color : L.color
+      const on = behind(L)
+      const col = on && /^#[0-9a-f]{6}$/i.test(on) && /^#[0-9a-f]{6}$/i.test(H.color) && contrast(H.color, on) >= 4.5 ? H.color : L.color
       const T: TextLayer = {
         ...L, font: H.font, weight: H.weight, upper: H.upper, size, ls: size * (H.ls || 0) / (H.size || 1), color: col,
         strokeC: H.strokeC, strokeW: (H.strokeW || 0) * k(size),
@@ -606,7 +688,7 @@ function applyRoles(d: PdDoc, slots: Record<string, string>, boxes: Record<strin
     if (L.type === 'shape' && role === 'panel' && r.panel) {
       const P = r.panel.layer
       const pm = Math.max(1, Math.min(P.w, P.h))
-      const rad = P.radii?.length ? Math.min(...P.radii) : P.radius
+      const rad = Math.min(pm * 0.1, P.radii?.length ? Math.min(...P.radii) : P.radius) // en pille blir en avrundet flate, ikke en ellipse
       return { ...L, radius: Math.round((rad / pm) * Math.min(L.w, L.h)), ...(P.strokeW > 0 ? { strokeW: Math.max(1, (P.strokeW / pm) * Math.min(L.w, L.h)), strokeC: P.strokeC } : {}) }
     }
     if (L.type === 'shape' && role === 'rule' && r.rule) {

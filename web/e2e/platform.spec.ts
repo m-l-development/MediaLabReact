@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { LEGACY_PORT } from './ports'
 
 const IMAGE = path.resolve(import.meta.dirname, '../../media-lab/public/images/fredag.jpeg')
 
@@ -91,10 +92,10 @@ test('mappene, verktøy-lenker og tilbake/fram i nettleseren', async ({ page }) 
 test('dagens forside er erstattet: /home og gamle adresser sender til den nye appen (307)', async ({ request }) => {
   // full overgang 2026-10-17 (docs/lansering.md); innloggingen er den samme som før
   for (const [from, to] of [['/home', '/app/'], ['/media-lab.dc.html', '/app/'], ['/photodesign', '/app/photo-design'], ['/fellesmappe', '/app/admin#/filer/felles']]) {
-    const r = await request.get('http://localhost:5190' + from, { maxRedirects: 0 })
+    const r = await request.get(`http://localhost:${LEGACY_PORT}` + from, { maxRedirects: 0 })
     expect([from, r.status(), r.headers().location]).toEqual([from, 307, to])
   }
-  expect((await request.get('http://localhost:5190/login', { maxRedirects: 0 })).status()).toBe(200)
+  expect((await request.get(`http://localhost:${LEGACY_PORT}/login`, { maxRedirects: 0 })).status()).toBe(200)
 })
 
 test('ny versjon: arbeidet lagres, «Senere» skjuler, «Oppdater nå» laster inn igjen uten tap (PLT-04)', async ({ page }, info) => {

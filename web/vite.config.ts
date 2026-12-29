@@ -79,6 +79,21 @@ const withMiddleware = (fn: Middleware) => ({
   configurePreviewServer: (s: PreviewServer) => void s.middlewares.use(fn),
 })
 
+/**
+ * Samme isolering som på Vercel (media-lab/vercel.json): COOP og COEP gir AI-verktøyene (ONNX Runtime) SharedArrayBuffer
+ * og dermed flere tråder. Uten COEP kjører de på én kjerne. ML_NO_ISOLATION=1 slår den av (til sammenligning).
+ */
+function isolationHeaders(): Plugin {
+  return {
+    name: 'media-lab-web:isolation-headers',
+    ...withMiddleware((_req, res, next) => {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+      if (process.env.ML_NO_ISOLATION !== '1') res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+      next()
+    }),
+  }
+}
+
 /** ConnectHub-API-et lokalt med samme handler som på Vercel (media-lab/server/handlers/ch.js). */
 function connecthubApiLocal(): Plugin {
   return {
@@ -206,6 +221,7 @@ function sharedAssets(): Plugin {
 export default defineConfig({
   base: '/app/',
   plugins: [
+    isolationHeaders(),
     react(),
     // De genererte visningene i Loop Studio ('use no memo', over 5000 linjer) og den uendrede motoren tas ikke gjennom
     // React Compiler: de ville uansett ikke blitt endret, og analysen tok over 10 sekunder.
@@ -221,6 +237,8 @@ export default defineConfig({
   preview: { port: 4180, strictPort: true },
   // Ingen kildekart i produksjon (som dagens app): de ville tatt med kildetekst fra avhengigheter i dist/.
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
+  // Egne filnavn på trådskriptene fra og med COEP: en fil i nettleserens hurtigbuffer uten hodet ville blitt blokkert.
+  worker: { rolldownOptions: { output: { entryFileNames: 'assets/coep-[name]-[hash].js' } } },
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts', 'e2e-dev/**/*.test.ts', 'e2e-prod/**/*.test.ts', 'tools/**/*.test.ts'],

@@ -3,7 +3,7 @@ import { adaptFormat } from './adapt'
 import { buildPageFull, defaultSequence, layoutById, TPL_LAYOUT } from './layouts'
 import { copyPage, eventValue, fillPage, formatOf, newPage, themeOfPage, type EventInfo, type Group, type Page, type PageLayout } from './model'
 import { identityOpts, underlayEnabled } from './identity'
-import { templateBuilt } from './remap'
+import { rebaseFormat, templateBuilt } from './remap'
 import type { Theme, TplRef } from './themes'
 
 /**
@@ -86,9 +86,14 @@ export function makePage(choice: Choice, f: Format, o: { groupId: string; event:
     }
     const c = copyPage(src)
     let doc = c.stored.doc
-    if (doc.w !== f.w || doc.h !== f.h) doc = { ...adaptFormat(doc, f), id: doc.id }
+    let lay2 = lay
+    if (doc.w !== f.w || doc.h !== f.h) {
+      const next = { ...adaptFormat(doc, f), id: doc.id }
+      if (lay) lay2 = rebaseFormat(doc, next, lay)
+      doc = next
+    }
     if (!choice.content) doc = { ...doc, layers: doc.layers.map((L) => (L.type === 'image' ? ({ ...L, src: null, mask: null } as ImageLayer) : L)) }
-    return { ...c, groupId: o.groupId, stored: { ...c.stored, doc, thumb: '' }, layout: lay ? { ...lay, source: 'copy' } : { themeId: null, layoutId: null, source: 'copy', slots: {}, base: {} } }
+    return { ...c, groupId: o.groupId, stored: { ...c.stored, doc, thumb: '' }, layout: lay2 ? { ...lay2, source: 'copy' } : { themeId: null, layoutId: null, source: 'copy', slots: {}, base: {} } }
   }
   const d = newDoc(f.w, f.h, 'blank')
   return newPage({ ...d, name: f.l }, f.l, { groupId: o.groupId, layout: { themeId: null, layoutId: null, source: 'blank', slots: {}, base: {} } })

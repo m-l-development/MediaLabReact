@@ -168,6 +168,37 @@ export function identityOpts(doc: PdDoc, f: Pick<Format, 'w' | 'h'>): { under: U
 
 // ---------- underlaget: malens egen side minus innholdet ----------
 
+/**
+ * Flater bak tekst som er deler av en sammensatt form: malen bygger f.eks. en buet form av flere avrundede flater i samme
+ * farge. Står noen av delene som pynt og andre som «flate bak tekst», ville formen blitt stykket opp; delene følger derfor
+ * hverandre når de har samme farge og overlapper.
+ */
+export function compositeParts(doc: PdDoc, info: readonly LayerInfo[]): Set<number> {
+  const fill = (i: LayerInfo) => {
+    const L = doc.layers[i.index] as PdLayer
+    return L.type === 'shape' && HEX.test(L.fill) && (L.op ?? 1) > 0.9 ? L.fill.toLowerCase() : null
+  }
+  const out = new Set<number>()
+  const queue = info.filter((i) => (i.cls === 'decor' || (i.cls === 'bound' && i.sub === 'flate-bak-tekst')) && fill(i))
+  const isIn = queue.filter((i) => i.cls === 'decor')
+  // en form som bare består av flater bak tekst, regnes også som malens grafikk når minst tre henger sammen
+  const touches = (a: LayerInfo, b: LayerInfo) => fill(a) === fill(b) && inter(a.box, b.box) > 0
+  for (const i of queue) if (i.cls === 'bound' && queue.filter((o) => o !== i && touches(i, o)).length >= 2) isIn.push(i)
+  for (let k = 0; k < isIn.length; k++) for (const i of queue) if (!isIn.includes(i) && touches(isIn[k] as LayerInfo, i)) isIn.push(i)
+  for (const i of isIn) if (i.cls === 'bound') out.add(i.index)
+  // illustrasjoner er tegnet som flere stier i samme tegneflate: boksen er lik for alle og sier ikke hvor stien ligger,
+  // så stiene følger hverandre
+  const art = new Map<string, LayerInfo[]>()
+  for (const i of info) {
+    const L = doc.layers[i.index] as PdLayer
+    if (L.type !== 'shape' || L.kind !== 'path') continue
+    const k = [i.box.x0, i.box.y0, i.box.x1, i.box.y1].map(Math.round).join()
+    art.set(k, [...(art.get(k) ?? []), i])
+  }
+  for (const g of art.values()) if (g.length >= 2) for (const i of g) if (i.cls === 'bound') out.add(i.index)
+  return out
+}
+
 export interface UnderLayer {
   layer: PdLayer
   cls: LayerClass
@@ -193,12 +224,13 @@ export interface Underlay {
  */
 export function underlayOf(doc: PdDoc, f: Pick<Format, 'w' | 'h'>): Underlay {
   const info = classifyLayers(doc)
+  const part = compositeParts(doc, info)
   const same = f.w === doc.w && f.h === doc.h
   const src: PdDoc = same ? doc : adaptFormat(doc, f)
   let seenContent = false
   const layers: UnderLayer[] = []
   for (const i of info) {
-    if (isContentClass(i.cls)) {
+    if (isContentClass(i.cls) && !part.has(i.index)) {
       seenContent = true
       continue
     }

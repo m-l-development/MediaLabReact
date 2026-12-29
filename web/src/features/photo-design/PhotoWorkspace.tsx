@@ -24,6 +24,7 @@ import { clearFxCache } from '../../shared/fx/fx'
 import { Home } from './Home'
 import { PdRepo, type PdStore } from './repo'
 import { tr, useTx, type Phrase, type Vars } from './texts'
+import { ConflictDialog } from '../cloud-projects/ConflictDialog'
 import { PanoDialog } from './PanoDialog'
 import { backupPhoto, importLegacyPhoto, restorePhoto } from './transfer'
 import { useLang, useT } from '../../shared/i18n/i18n'
@@ -123,7 +124,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         async upload(blob, name) {
           const ch = activeChurch(me())?.id
           if (!ch) throw new Error('church')
-          const f = await files.upload(await fitUpload(blob, name), { churchId: ch, folder: 'bilder' })
+          const f = await files.upload(await fitUpload(blob, name, { keepAlpha: true }), { churchId: ch, folder: 'bilder' })
           return 'ch:' + f.id
         },
         blob: (ref) => (ref.startsWith('ch:') ? files.blob(ref.slice(3)) : Promise.resolve(null)),
@@ -158,6 +159,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         return
       }
       if (!(repo instanceof PdRepo)) return
+      // S-P-04: et nytt prosjekt som aldri ble lagret, men tatt vare på da fanen ble lukket
+      void c.offerRescue('pd.new', null)
       const n = await importLegacyPhoto(userId, assets, repo).catch(() => {
         c.flash('Prosjektene fra forrige versjon kunne ikke hentes nå. De ligger urørt og prøves igjen neste gang du åpner verktøyet.')
         return 0
@@ -250,7 +253,15 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }
     }
     window.addEventListener('beforeunload', before)
-    return () => window.removeEventListener('beforeunload', before)
+    // S-P-04: lukking/omlasting: ulagrede endringer skrives til nødlageret (synkront) og tilbys ved neste åpning
+    const hide = () => {
+      c.rescueNow()
+    }
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('beforeunload', before)
+      window.removeEventListener('pagehide', hide)
+    }
   }, [c])
 
   // Tastatur og innliming
@@ -494,6 +505,14 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
             c.closePicker()
             void c.addBlob(p.blob, p.name, null, undefined, picker.target.replace, { logo: !!picker.target.logo })
           }} />
+      )}
+      {S.pdConflict && (
+        // S-P-03: samme prosjekt endret i en annen fane; mine er alt lagret som kopi
+        <ConflictDialog title={tx('Endret både her og i en annen fane')} attr="pd"
+          intro={tx('Det samme er endret både her og i en annen fane. Dine endringer er allerede lagret som en egen kopi («{name}»), så ingenting går tapt om fanen lukkes.', { name: `${S.pdConflict.name} (min versjon)` })}
+          note={tx('«Behold begge»: du fortsetter i kopien, og den andre fanens versjon blir liggende. «Bruk mine»: dine endringer skrives over den andre fanens. «Bruk deres»: kopien slettes, og den andre fanens versjon åpnes.')}
+          items={[]} labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
+          onPick={(ch) => void c.resolvePdConflict(ch)} />
       )}
       {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
       <input ref={fileInput} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => {
