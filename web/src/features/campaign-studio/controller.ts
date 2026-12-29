@@ -11,7 +11,7 @@ import {
   addVersion, applyEventUpdate, CAMPAIGN_SCHEMA, copyCampaign, copyPage, eventValue, fillPage, formatOf, groupOf, MAX_PAGES, themeIn, themeOfPage, newCampaign, newPage, normalizeOrder, planEventUpdate, restoreVersion,
   type Campaign, type EventInfo, type EventKey, type Group, type Page, type UpdateItem,
 } from './model'
-import { applyTheme, type Kept, type RemapResult } from './remap'
+import { rebaseFormat, applyTheme, type Kept, type RemapResult } from './remap'
 import { customPage, groupTheme as groupThemeOf, ownTheme, threadPage, threadPages, type Thread } from './thread'
 import type { Phrase, Vars } from './texts'
 import { revOf } from '../../domain/project'
@@ -1091,6 +1091,8 @@ export class CampaignController {
     }
     const doc = adaptFormat(p.stored.doc, f, { dims: dims ?? null })
     const np: Page = { ...copyPage(p, `${p.name.replace(/\s+–\s+[^–]+$/, '')} – ${f.l}`), stored: { ...structuredClone(p.stored), doc: { ...doc, id: uid('p') }, thumb: '' } }
+    // F-09: grunnlaget følger formatet, ellers ble pynt og eksempeltekster tatt for brukerens egne
+    if (np.layout) np.layout = rebaseFormat(p.stored.doc, doc, np.layout)
     this.commit('nytt format', [np.id], (c) => {
       const i = c.pages.findIndex((x) => x.id === pageId)
       const pages = [...c.pages]

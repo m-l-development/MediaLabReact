@@ -3,9 +3,9 @@ import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, textBox, textLayer, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { buildPageFull, LAYOUTS, layoutById, marginOf } from './layouts'
 import { adaptFormat } from './adapt'
-import type { PageLayout } from './model'
+import { EMPTY_EVENT, eventContent, type PageLayout } from './model'
 import { fitRect, freeRect, MIN_IMG, occupancy, overlap, placeImage, type Rect } from './place'
-import { applyTheme, isParked, remapLayout, type RemapResult } from './remap'
+import { applyTheme, isParked, rebaseFormat, remapLayout, type RemapResult } from './remap'
 import { themeById } from './themes'
 
 /**
@@ -320,7 +320,7 @@ describe('F-09: funn fra uavhengig kontroll', () => {
     const op = (d: PdDoc) => d.layers.find((L) => L.id === id)!.op
     expect(op(r.doc)).toBeCloseTo(0.9 * 0.35)
     const story = adaptFormat(r.doc, fmt('story'))
-    const themed = applyTheme(story, r.info, themeById('natt')!)
+    const themed = applyTheme(story, rebaseFormat(r.doc, story, r.info), themeById('natt')!)
     for (const p of [{ doc: r.doc, info: r.info }, { doc: story, info: r.info }, { doc: themed.doc, info: themed.layout }]) {
       const back = remapLayout({ stored: { doc: p.doc }, layout: p.info }, T, 'forside-bilde', fmt('sq'))
       expect(op(back.doc)).toBeCloseTo(0.9)
@@ -337,13 +337,13 @@ describe('F-09: funn fra uavhengig kontroll', () => {
     const r = remapLayout(full('forside-bilde', f), T, 'redaksjonell', f)
     const samples = r.doc.layers.filter((L): L is TextLayer => L.type === 'text' && !!r.info.base[L.id]?.fresh)
     expect(samples.length).toBeGreaterThan(0)
-    const next = (applied: Record<string, string>, doc = r.doc) => remapLayout({ stored: { doc }, layout: r.info }, T, 'sitat', f, { applied }).doc.layers.map((L) => L.id)
-    for (const S of samples) expect(next({})).not.toContain(S.id)
+    const next = (ids: string[], doc = r.doc) => remapLayout({ stored: { doc }, layout: r.info }, T, 'sitat', f, { content: new Set(ids) }).doc.layers.map((L) => L.id)
+    for (const S of samples) expect(next([])).not.toContain(S.id)
     // lik eksempelteksten, men satt inn fra arrangementet
-    expect(next({ [samples[0]!.id]: samples[0]!.text })).toContain(samples[0]!.id)
+    expect(next([samples[0]!.id])).toContain(samples[0]!.id)
     // brukeren har skrevet i ett av feltene: de andre kan være bevisste
     const used = { ...r.doc, layers: r.doc.layers.map((L) => (L.id === samples[0]!.id ? ({ ...L, text: 'Mitt' } as PdLayer) : L)) }
-    for (const S of samples.filter((x) => /^(heading|sub|body|meta|quote):/.test(r.info.slots[x.id]!))) expect(next({}, used)).toContain(S.id)
+    for (const S of samples.filter((x) => /^(heading|sub|body|meta|quote):/.test(r.info.slots[x.id]!))) expect(next([], used)).toContain(S.id)
   })
 
   it('en parkert eksempeltekst tar aldri feltet fra brukerens tekst', () => {
@@ -367,6 +367,52 @@ describe('F-09: funn fra uavhengig kontroll', () => {
         const L = r.doc.layers.find((x) => x.id === u.layerId) as TextLayer
         expect(Math.abs(lum(L.color) - lum(r.doc.bg as string)), `${f.k} ${b}`).toBeGreaterThan(60)
       }
+    }
+  })
+
+  it('koblet tekst er innhold når arrangementet har en verdi, også når den er lik eksempelteksten («Kirken»)', () => {
+    const e = { ...EMPTY_EVENT, place: 'Kirken' }
+    expect([...eventContent({ binds: { a: 'place', b: 'title' }, applied: { c: 'x' } }, e)].sort()).toEqual(['a', 'c'])
+    const f = fmt('sq')
+    const r = remapLayout(full('tekstside', f), T, 'delt', f)
+    const id = Object.keys(r.newBinds).find((k) => r.newBinds[k] === 'place')
+    if (!id) throw new Error('«Delt flate» har ikke stedsfelt')
+    const go = (ev: typeof e) => remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, 'sitat', f, { content: eventContent({ binds: r.newBinds, applied: {} }, ev) }).doc.layers.some((L) => L.id === id)
+    expect(go(e)).toBe(true)
+    expect(go(EMPTY_EVENT)).toBe(false)
+  })
+
+  it('en eksempeltekst brukeren har formatert (kursiv, rotasjon, dekkevne, justering …), beholdes', () => {
+    const f = fmt('sq')
+    const r = remapLayout(full('forside-bilde', f), T, 'redaksjonell', f)
+    const S = r.doc.layers.find((L): L is TextLayer => L.type === 'text' && !!r.info.base[L.id]?.fresh && /^(sub|body|meta):/.test(r.info.slots[L.id] ?? ''))!
+    for (const c of [{ italic: true }, { rot: 5 }, { op: 0.5 }, { align: 'right' }, { upper: !S.upper }, { locked: true }, { shadow: 12 }]) {
+      const doc = { ...r.doc, layers: r.doc.layers.map((L) => (L.id === S.id ? ({ ...L, ...c } as PdLayer) : L)) }
+      expect(remapLayout({ stored: { doc }, layout: r.info }, T, 'sitat', f).doc.layers.some((L) => L.id === S.id), JSON.stringify(c)).toBe(true)
+    }
+  })
+
+  it('formatbytte: ingenting dobles, eksempeltekster ryddes fortsatt, og brukerens tekst beholder feltet', () => {
+    for (const a of LAYOUTS) {
+      const r = remapLayout(full('forside-bilde', fmt('sq')), T, a.id, fmt('sq'))
+      const story = adaptFormat(r.doc, fmt('story'))
+      const info = rebaseFormat(r.doc, story, r.info)
+      const n = remapLayout({ stored: { doc: story }, layout: info }, T, 'sitat', fmt('story'))
+      expect(n.unplaced.filter((u) => u.reason === 'kept-decor'), a.id).toEqual([])
+      const samples = story.layers.filter((L) => L.type === 'text' && info.base[L.id]?.fresh)
+      for (const S of samples) expect(n.doc.layers.some((L) => L.id === S.id), a.id).toBe(false)
+    }
+  })
+
+  it('temabytte: parkert tekst er lesbar mot den nye bakgrunnen', () => {
+    const lum = (c: string) => [1, 3, 5].reduce((q, i, k) => q + parseInt(c.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][k]!, 0)
+    const f = fmt('sq')
+    for (const [from, to] of [['klassisk', 'natt'], ['natt', 'klassisk']] as const) {
+      const r = remapLayout(full('forside-typo', f), themeById(from)!, 'sitat', f)
+      const t = applyTheme(r.doc, r.info, themeById(to)!, themeById(from))
+      const parked = t.doc.layers.filter((L): L is TextLayer => L.type === 'text' && isParked(t.layout.slots[L.id]))
+      expect(parked.length).toBeGreaterThan(0)
+      for (const L of parked) expect(Math.abs(lum(L.color) - lum(t.doc.bg as string)), `${from} → ${to}`).toBeGreaterThan(85)
     }
   })
 })

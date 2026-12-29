@@ -198,7 +198,7 @@ export function placeTexts(grids: readonly [Grid, Grid, Grid, Grid], texts: read
   let best: PlacedText[] = []
   let bestOcc: Uint8Array[] = []
   let bestN = -1
-  const tries = [...TEXT_STEPS.slice(0, 4).map((k) => ({ k, use: 2 })), ...TEXT_STEPS.map((k) => ({ k, use: 3 })), ...TEXT_STEPS.map((k) => ({ k, use: 4 }))]
+  const tries = [...TEXT_STEPS.slice(0, 3).map((k) => ({ k, use: 2 })), ...TEXT_STEPS.slice(0, 3).map((k) => ({ k, use: 3 })), ...TEXT_STEPS.map((k) => ({ k, use: 4 }))]
   for (const { k, use } of tries) {
     const gs = grids.map((g) => ({ ...g, occ: g.occ.slice() }))
     const out = texts.map((T): PlacedText => {

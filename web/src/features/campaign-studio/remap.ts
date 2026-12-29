@@ -4,7 +4,7 @@ import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, t
 import { carryCrop, type Dims } from '../../shared/image/focus'
 import { mark, occupancy, placeImage, placeTexts, type Where } from './place'
 import { adaptFormat } from './adapt'
-import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, themeDeco, type Built, type Role } from './layouts'
+import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, textFmt, themeDeco, type Built, type Role } from './layouts'
 import type { EventKey, PageLayout, SlotBase } from './model'
 import { schemeOf, themeBg2, themeById, type Theme } from './themes'
 
@@ -124,7 +124,38 @@ const keyNo = (k: string): number => Number(k.split(':')[1]) || 0
 /** Er teksten layoutens egen eksempeltekst, uten endringer i tekst, skrift, farge, størrelse eller plassering? */
 function untouched(L: TextLayer, b: SlotBase | undefined): boolean {
   return b?.text != null && b.text === L.text && L.font === b.font && L.weight === b.weight && L.color === b.color
-    && Math.abs(L.size - b.size) <= 0.5 && !decorChanged(L, b)
+    && Math.abs(L.size - b.size) <= 0.5 && !decorChanged(L, b) && (b.fmt == null || b.fmt === textFmt(L))
+}
+
+/**
+ * Grunnlaget etter et formatbytte (adaptFormat flytter og skalerer lagene): det brukeren ikke hadde endret, regnes fortsatt
+ * som uendret, og egne endringer beholdes i forhold til det nye. Ellers ble pynt og eksempeltekster tatt for brukerens.
+ */
+export function rebaseFormat(old: PdDoc, next: PdDoc, layout: PageLayout): PageLayout {
+  const was = new Map(old.layers.map((L) => [L.id, L]))
+  const base: Record<string, SlotBase> = { ...layout.base }
+  for (const N of next.layers) {
+    const O = was.get(N.id)
+    const b = base[N.id]
+    if (!O || !b) continue
+    const o = baseOf(O)
+    const n = baseOf(N)
+    const same = b.x != null && b.y != null && Math.abs((o.x ?? 0) - b.x) <= 1 && Math.abs((o.y ?? 0) - b.y) <= 1
+    base[N.id] = {
+      ...b, size: o.size > 0 ? b.size * (n.size / o.size) : b.size,
+      ...(b.x == null || b.y == null ? {} : same ? { x: n.x as number, y: n.y as number } : { x: b.x * (next.w / old.w), y: b.y * (next.h / old.h) }),
+      ...(b.fmt != null && O.type === 'text' && N.type === 'text' && b.fmt === textFmt(O) ? { fmt: textFmt(N) } : {}),
+    }
+  }
+  return { ...layout, base }
+}
+
+/** Lesbar farge fra temaet for en tekst rett på bakgrunnen, eller null når den er lesbar som den er (eller står på et bilde). */
+function readable(L: TextLayer, bg: string | null | undefined, theme: Theme, doc: PdDoc): string | null {
+  const hex = /^#[0-9a-f]{6}$/i
+  if (!bg || !hex.test(bg) || !hex.test(L.color) || Math.abs(luma(L.color) - luma(bg)) >= 90) return null
+  if (doc.layers.some((I) => I.type === 'image' && !!I.src && (I.op ?? 1) > 0.5 && Math.abs(L.x - I.x) < I.w / 2 && Math.abs(L.y - I.y) < I.h / 2)) return null
+  return theme.colors.find((c) => hex.test(c) && Math.abs(luma(c) - luma(bg)) >= 120) ?? (luma(bg) > 128 ? '#111111' : '#ffffff')
 }
 
 /** Det nøyaktige feltet innholdet hører til: `rolle:nummer`. En omskrevet etikett (body:100 + n) hører til etikettfeltet. */
@@ -161,8 +192,8 @@ const PARK_TEXT = new Set<string>(['heading', 'quote', 'sub', 'body', 'meta'])
 /** Valg for layoutbytte. `dims`: størrelsen på et lastet bilde (eldre lag uten srcW/srcH), se shared/image/focus.ts. */
 export interface RemapOpts {
   dims?: ((src: string) => Dims | null | undefined) | null
-  /** Tekster satt inn fra arrangementsinformasjonen (Page.applied): alltid innhold, også når de er like eksempelteksten. */
-  applied?: Readonly<Record<string, string>> | null
+  /** Tekster fra arrangementsinformasjonen (eventContent): alltid innhold, også når de er like eksempelteksten. */
+  content?: ReadonlySet<string> | null
 }
 
 /** Dekkevnen til et bilde som ligger bak layoutens tekst (andel av bildets egen). */
@@ -186,8 +217,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const keptDecor: PdLayer[] = []
   // Eksempeltekster som kom med forrige layoutbytte, ryddes bort hvis brukeren ikke har tatt noen av dem i bruk. Har
   // brukeren skrevet i ett av feltene, kan de andre være bevisste (et klokkeslett ved en egen rad), og alle beholdes.
-  const sampleOf = (L: TextLayer): boolean => opt.applied?.[L.id] == null && untouched(L, info.base[L.id])
-  const engaged = old.layers.some((L) => L.type === 'text' && info.base[L.id]?.fresh && opt.applied?.[L.id] == null && !sampleOf(L))
+  const sampleOf = (L: TextLayer): boolean => !opt.content?.has(L.id) && untouched(L, info.base[L.id])
+  const engaged = old.layers.some((L) => L.type === 'text' && info.base[L.id]?.fresh && !opt.content?.has(L.id) && !sampleOf(L))
   for (const L0 of old.layers) {
     // et bilde som var dempet bak teksten, får sin egen dekkevne tilbake (en dekkevne brukeren har satt, beholdes)
     const own = info.base[L0.id]?.op
@@ -220,7 +251,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       const b = info.base[L.id]
       if (role === 'label') {
         // layoutens egen etikett (uendret) erstattes; en etikett brukeren har skrevet om, er innhold
-        if (b?.text != null && b.text === L.text && opt.applied?.[L.id] == null) replaced.push({ layerId: L.id, label: label(L) })
+        if (b?.text != null && b.text === L.text && !opt.content?.has(L.id)) replaced.push({ layerId: L.id, label: label(L) })
         else texts.push({ L, role: 'body', n: 100 + keyNo(key), parked: false })
       } else {
         // F-09: en tekst som står i et felt med en annen rolle (en overskrift i et sitatfelt), går hjem til sin egen
@@ -303,7 +334,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const homeKey = `${t.role}:${t.n}`
     slots[O.id] = slotKey
     // i et etikettfelt huskes layoutens egen etikett, så brukerens fortsatt regnes som skrevet om
-    base[O.id] = { ...baseOf(themed, t.sample), ...(slotKey.startsWith('label:') ? { text: slot.text } : homeKey !== slotKey ? { home: homeKey } : {}) }
+    base[O.id] = { ...baseOf(themed, t.sample), ...(slotKey.startsWith('label:') && !t.sample ? { text: slot.text } : homeKey !== slotKey ? { home: homeKey } : {}) }
   }
   const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || Number(a.parked) - Number(b.parked) || a.n - b.n)
   const extraImgs: { L: ImageLayer; n: number }[] = []
@@ -471,7 +502,11 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
     const role = roleOf(key)
     // parkert innhold (Q-01) behandles som brukerlag: urørt
     if (!key || !role || isParked(key)) {
-      out.push(O)
+      // F-09: parkert tekst får lesbar farge mot temaets bakgrunn (ikke en farge brukeren har valgt, og ikke på et bilde)
+      const pb = info.base[S.id]
+      const c = O.type === 'text' && isParked(key) && pb?.color === O.color ? readable(O, sch.bg, theme, doc) : null
+      if (c && pb) base[S.id] = { ...pb, color: c }
+      out.push(c ? ({ ...O, color: c } as PdLayer) : O)
       continue
     }
     const b = info.base[S.id]
@@ -509,7 +544,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
       if (posOver) kept.push({ layerId: O.id, label: label(O), what: 'plassering' })
       out.push(T)
       const nb = baseOf(T, role === 'label' || role === 'glyph')
-      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}), ...(b?.home != null ? { home: b.home } : {}), ...(b?.fresh ? { fresh: true } : {}) }
+      base[S.id] = { ...nb, ...(fontOver && b ? { font: b.font } : {}), ...(weightOver && b ? { weight: b.weight } : {}), ...(sizeOver && b ? { size: b.size } : {}), ...(posOver && b ? { x: b.x as number, y: b.y as number } : {}), ...(b?.color != null && O.color !== b.color ? { color: b.color } : {}), ...(b?.text != null ? { text: b.text } : {}), ...(b?.home != null ? { home: b.home } : {}), ...(b?.fresh ? { fresh: true } : {}), ...(b?.fmt != null ? { fmt: b.fmt === textFmt(O) ? textFmt(T) : b.fmt } : {}) }
       continue
     }
     // flatene (paneler) får det nye temaets flatefarge, hvis brukeren ikke har farget dem selv

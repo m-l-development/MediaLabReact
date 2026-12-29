@@ -449,8 +449,13 @@ function themeBackground(d: PdDoc, t: Theme | null): void {
 const textRoles = new Set<Role>(TEXT_ROLES)
 
 /** Verdiene temaet satte på et lag (grunnlag for å se hva brukeren har endret selv). */
+/** Formateringen av en eksempeltekst utenom det grunnlaget ellers husker: er den endret, er teksten brukerens. */
+export const textFmt = (L: TextLayer): string => JSON.stringify([
+  !!L.italic, !!L.upper, L.align, Math.round((L.rot || 0) * 10), Math.round((L.op ?? 1) * 100), !!L.locked, !!L.hidden, L.hl ? 1 : 0, L.shadow || 0, Math.round(((L.ls || 0) / (L.size || 1)) * 100), Math.round((L.lh || 0) * 100), Math.round(((L.strokeW || 0) / (L.size || 1)) * 100), L.blend ?? '',
+])
+
 export function baseOf(L: PdLayer, text?: boolean): SlotBase {
-  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text } : {}) }
+  if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text, fmt: textFmt(L) } : {}) }
   if (L.type === 'shape') return { font: null, color: L.fill, size: L.w, weight: 0, x: L.x, y: L.y }
   if (L.type === 'glow') return { font: null, color: L.color, size: L.w, weight: 0, x: L.x, y: L.y }
   return { font: null, color: null, size: 'w' in L ? L.w : 0, weight: 0, x: L.x, y: L.y }

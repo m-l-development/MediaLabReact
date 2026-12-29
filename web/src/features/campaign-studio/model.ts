@@ -22,7 +22,7 @@ export interface EventInfo { title: string; date: string; time: string; place: s
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
 /** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
-export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number }
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number }
 
 /**
  * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
@@ -424,6 +424,7 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (typeof v.text === 'string') b.text = v.text.slice(0, 400)
       if (typeof v.home === 'string' && /^(heading|quote|sub|body|meta|image):\d{1,4}$/.test(v.home)) b.home = v.home
       if (v.fresh === true) b.fresh = true
+      if (typeof v.fmt === 'string') b.fmt = v.fmt.slice(0, 200)
       const bo = num(v.op)
       if (bo != null) b.op = Math.min(1, Math.max(0, bo))
       base[k.slice(0, 40)] = b
@@ -541,4 +542,12 @@ export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
     for (const v of c.versions) for (const a of v.assets ?? []) out.add(a)
     return [...out] as AssetId[]
   },
+}
+
+/**
+ * Tekstlag som er innhold uansett hva som står i dem: satt inn fra arrangementsinformasjonen, eller koblet til et felt som
+ * har en verdi (oppdateringen hopper over tekster som allerede er like, så `applied` alene er ikke nok). F-09.
+ */
+export function eventContent(p: Pick<Page, 'binds' | 'applied'>, e: EventInfo): ReadonlySet<string> {
+  return new Set([...Object.keys(p.applied), ...Object.entries(p.binds).filter(([, k]) => !!eventValue(e, k)).map(([id]) => id)])
 }
