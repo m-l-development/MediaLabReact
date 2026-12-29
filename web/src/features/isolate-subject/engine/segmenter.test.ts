@@ -46,6 +46,20 @@ describe('Segmenter: modellen lastes én gang og henger ikke', () => {
     vi.useRealTimers()
   })
 
+  it('klargjøring: henter aldri en modell som ikke er lastet ned fra før', async () => {
+    models({})
+    vi.stubGlobal('caches', { has: async () => true, open: async () => ({ keys: async () => [{ url: 'https://huggingface.co/onnx-community/ormbg-ONNX/resolve/main/onnx/model_uint8.onnx' }] }) })
+    const s = new Segmenter()
+    await s.warm('fast')
+    expect(pipeline).not.toHaveBeenCalled()
+    await s.warm('fine')
+    expect(pipeline).toHaveBeenCalledTimes(1)
+    // kjøringen bruker modellen som er klargjort
+    await run(s, 'fine')
+    expect(pipeline).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+
   it('flere kjøringer mens modellen lastes, deler samme nedlasting', async () => {
     models({})
     const s = new Segmenter()

@@ -1,3 +1,4 @@
+import { aiCapable } from './fill'
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
 import { Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
@@ -77,6 +78,18 @@ export class AiSegmenter {
       w.addEventListener('error', onErr)
       w.postMessage(q, transfer)
     })
+  }
+
+  /**
+   * Klargjør modellen i forkant (se Segmenter.warm). Ikke i Safari/iOS eller på enheter med lite minne. Blir AI-en ikke
+   * brukt, avsluttes tråden etter IDLE_MS som ellers.
+   */
+  warm(key: ModelKey): void {
+    if (typeof Worker === 'undefined' || this.loaded.has(key) || !aiCapable()) return
+    this.worker().postMessage({ id: 0, op: 'warm', key } satisfies SegRequest)
+    if (this.running) return
+    clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.kill(), IDLE_MS)
   }
 
   isModelLoaded(key: ModelKey): boolean {

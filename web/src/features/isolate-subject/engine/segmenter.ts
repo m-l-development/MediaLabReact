@@ -20,6 +20,17 @@ const RUN: Record<ModelKey, { gpu: string | null; wasm: string }> = {
 
 type Pipe = ((input: string) => Promise<RawImageLike | RawImageLike[]>) & { device?: string; dtype?: string; dispose?: () => Promise<void> }
 
+/** Ligger modellen (en .onnx-fil) i hurtigbufferen til transformers.js? */
+export async function isModelCached(key: ModelKey): Promise<boolean> {
+  try {
+    if (typeof caches === 'undefined' || !(await caches.has('transformers-cache'))) return false
+    const files = await (await caches.open('transformers-cache')).keys()
+    return files.some((r) => r.url.includes(`/${MODELS[key]}/`) && r.url.includes('.onnx'))
+  } catch {
+    return false
+  }
+}
+
 export type Phase = 'model' | 'run' | 'analyze' | 'seg'
 
 /** Modeller der WebGPU har feilet på denne maskinen (TB-7BF5C1): neste gang går vi rett til WASM uten å laste ned GPU-filen først. */
@@ -139,6 +150,17 @@ export class Segmenter {
       }
     }
     throw err ?? new Error('pipeline')
+  }
+
+  /**
+   * Klargjør modellen mens brukeren velger, så kjøringen starter med en gang. Bare når modellfilen allerede ligger i
+   * nettleserens hurtigbuffer: et valg skal aldri starte en stor nedlasting. Feil her er stille; kjøringen prøver selv.
+   */
+  async warm(key: ModelKey): Promise<void> {
+    if (this.pipes[key] || !(await isModelCached(key))) return
+    try {
+      await this.pipe(await loadTransformers(), key, () => undefined, false)
+    } catch { /* kjøringen melder feilen */ }
   }
 
   isModelLoaded(key: ModelKey): boolean {
