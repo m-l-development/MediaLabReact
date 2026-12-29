@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { CSP_PORT } from './ports'
 
 /**
  * PLT-13: den bygde appen (samme byggeprosess som produksjon, med utviklingsunntaket «uten backend» på, se
@@ -14,7 +15,7 @@ const PROD_CSP = vercel.headers.filter((h) => h.has).flatMap((h) => h.headers).f
 // localhost har ikke https; resten av regelen er uendret
 const CSP = PROD_CSP.replace(/;\s*upgrade-insecure-requests/, '')
 
-test.use({ baseURL: 'http://localhost:4180' })
+test.use({ baseURL: `http://localhost:${CSP_PORT}` })
 
 async function withCsp(page: Page) {
   expect(PROD_CSP).toContain("script-src 'self'")
