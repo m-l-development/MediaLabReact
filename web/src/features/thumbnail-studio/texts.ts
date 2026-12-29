@@ -629,7 +629,7 @@ export const EN = {
   'Bilde i teksten': 'Image in the text',
   'Bildet fyller bokstavene og kommer med i eksporten.': 'The image fills the letters and is included in the export.',
   'Ferdige maler': 'Ready-made templates',
-  'Alle': 'All',
+  'Alle': 'All',
   'Generell video': 'General video',
   'Bibelvideo': 'Bible video',
   'Direktesending': 'Livestream',
