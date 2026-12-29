@@ -226,7 +226,20 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
       // bildefyll i tekst). Derfor leses selve innholdet i alle prosjekter: lag, fyll, gruppemaler, versjoner i dokumentet
       // og versjonsmanifestenes `assets`. Brukes bare før et bilde slettes, så kostnaden er akseptabel.
       const rows = await request(store('readonly').getAll() as IDBRequest<ProjectEnvelope[]>)
-      return rows.filter((p) => (p.assets ?? []).includes(assetId) || JSON.stringify(p.doc ?? null).includes(assetId)).map((p) => p.id)
+      const ids = rows.filter((p) => (p.assets ?? []).includes(assetId) || JSON.stringify(p.doc ?? null).includes(assetId)).map((p) => p.id)
+      // QL-12: et bilde som bare finnes i ulagrede endringer i nødlageret (localStorage), er også i bruk
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (k?.startsWith('medialab.rescue.') && (localStorage.getItem(k) ?? '').includes(assetId)) {
+            ids.push(`rescue:${k}` as ProjectEnvelope['id'])
+            break
+          }
+        }
+      } catch {
+        // ingen tilgang til localStorage
+      }
+      return ids
     },
   }
 }

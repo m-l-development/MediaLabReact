@@ -605,8 +605,9 @@ export class PhotoController {
     if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
-    } catch {
-      // allerede borte
+    } catch (err) {
+      // QL-13: lagret på nytt i en annen fane siden listen ble lest: ikke slettet
+      if ((err as { code?: string } | null)?.code === 'project_conflict' && (err as { current?: unknown }).current) this.flash('Ikke slettet: prosjektet er endret i en annen fane. Se over det og slett på nytt om du vil.')
     }
     void this.refresh()
   }

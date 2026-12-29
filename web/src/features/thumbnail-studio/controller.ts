@@ -177,6 +177,8 @@ export interface Deps {
     resolveConflicts?(c: ThumbReport['conflicts'], choice: 'both' | 'mine' | 'theirs'): Promise<Map<string, string>>
     watch?(fn: (m: ThumbRemote) => void): () => void
     changedElsewhere?(): Promise<boolean>
+    /** Malen slik den sist ble lest eller lagret (ikke det som venter på lagring). */
+    savedOf?(id: string): { doc: Doc; name: string } | null
   }
   /** Åpner filvelgeren for et nytt bilde. */
   pickFile(target: AddTarget): void
@@ -1095,8 +1097,9 @@ export class ThumbController {
     if (S.view !== 'edit' || !S.doc || S.baseEdit || (!S.dirty && !force)) return false
     const name = String(S.tplName || '')
     // QL-05: egen nøkkel per fane; grunnlaget (malen slik fanen sist leste eller lagret den) følger med
-    const base = S.tplId ? (S.tpls.find((t) => t.id === S.tplId) ?? null) : null
-    return rescuePut(rescueKey(`ts.${S.tplId ?? 'new'}`), { doc: S.doc, name, catId: S.catId, tplId: S.tplId, base: base ? { doc: base.doc, name: base.name } : null }, tsSig(S.doc, name))
+    // grunnlaget er det som faktisk er lagret (listen i minnet kan alt ha det som feilet ved lagring)
+    const base = S.tplId ? (this.d.repo?.savedOf?.(S.tplId) ?? null) : null
+    return rescuePut(rescueKey(`ts.${S.tplId ?? 'new'}`), { doc: S.doc, name, catId: S.catId, tplId: S.tplId, base }, tsSig(S.doc, name))
   }
 
   /**

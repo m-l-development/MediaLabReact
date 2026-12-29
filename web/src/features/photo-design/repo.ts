@@ -241,8 +241,14 @@ export class PdRepo implements PdStore {
     }
   }
 
+  /**
+   * Sletter prosjektet – bare hvis det ikke er lagret på nytt i en annen fane siden denne fanen leste det (QL-13).
+   * Ellers ProjectConflictError (ingenting slettes).
+   */
   async remove(id: string): Promise<void> {
-    await this.projects.remove(id as ProjectId)
+    const env = this.envs.get(id)
+    if (env) await this.projects.removeIfRev(PROJECT_SCHEMA, id as ProjectId, revOf(env))
+    else await this.projects.remove(id as ProjectId)
     this.envs.delete(id)
     this.post(id, -1, 'removed')
   }

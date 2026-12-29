@@ -132,6 +132,12 @@ export class ThumbRepo {
     return out.sort((a, b) => a.order - b.order || a.t.updated - b.t.updated).map((x) => x.t)
   }
 
+  /** Malen slik den sist ble lest eller lagret her (grunnlaget for sammenslåing av nødlagrede endringer). */
+  savedOf(id: string): { doc: Doc; name: string } | null {
+    const e = this.envs.get(id)
+    return e ? { doc: e.doc.doc, name: e.name } : null
+  }
+
   /** Rapporten fra siste lagring (null = vanlig lagring). Leses én gang. */
   takeReport(): ThumbReport | null {
     const r = this.report
