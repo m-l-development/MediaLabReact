@@ -1,6 +1,6 @@
 'use no memo'
 // Leser fra kontrolleren (c.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
 import { choiceFor, choiceKey, fmtByKey, groupFor, ownFits, pickKey, pickOfGroup, tplFormat, type Choice, type TplPick } from './compose'
@@ -81,9 +81,21 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
 
   const fmt: Format | null = dlg.mode === 'add' ? fmtByKey(fmtK) : page ? { ...(formatOf(page.stored.doc) ?? { k: 'cur', l: '' }), w: page.stored.doc.w, h: page.stored.doc.h } : null
 
+  // F-03: bildene beholder utsnittet i det nye feltet; eldre lag uten srcW/srcH bruker størrelsen på det lastede bildet
+  const pageDoc = dlg.mode === 'change' ? (page?.stored.doc ?? null) : null
+  useEffect(() => {
+    if (pageDoc) media.need([pageDoc])
+  }, [pageDoc, media])
+  const loaded = useSyncExternalStore(media.subscribe, () => (pageDoc ? pageDoc.layers.map((L) => (L.type === 'image' && L.src && media.media.has(L.src) ? L.src : '')).join('|') : ''))
+  const dims = (src: string) => {
+    const E = media.media.get(src)
+    return E ? { w: E.w, h: E.h } : null
+  }
+
   const opts = useMemo<Opt[]>(() => {
     if (!cur || !fmt || (dlg.mode === 'change' && !page)) return []
     void tick
+    void loaded
     const make = (choice: Choice, name: string, theme: string, desc: string, g: Group | null, own: TplPick['theme'] | null, cap?: { texts: number; images: number }): Opt | null => {
       const key = `${g?.id ?? ''}|${choiceKey(choice)}`
       if (dlg.mode === 'add') {
@@ -94,17 +106,17 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       }
       const pg = page as Page
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt)
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims })
       else if (choice.kind === 'template') {
-        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name))
+        r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims })
         r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }
       } else if (choice.kind === 'copy') {
         const o = cur.pages.find((x) => x.id === choice.pageId)
         if (!o) return null
         const ol = o.layout
         r = ol?.layoutId && layoutById(ol.layoutId) && ol.source !== 'template'
-          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt)
-          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name))
+          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims })
+          : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims })
       }
       if (!r) return null
       // en annen mal enn kampanjens: identiteten lagres på siden
@@ -134,7 +146,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
     for (const o of list) pool.current.set(o.key, o)
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, fn, fmtK, withContent, tick, page, cur, home, others, other])
+  }, [tab, fn, fmtK, withContent, tick, loaded, page, cur, home, others, other])
 
   if (!cur || !fmt || (dlg.mode === 'change' && !page)) return null
   const chosen = sel ? (pool.current.get(sel) ?? null) : null

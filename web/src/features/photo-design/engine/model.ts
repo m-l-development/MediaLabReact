@@ -134,6 +134,14 @@ export interface ImageLayer extends Base {
   radii?: number[] | null
   /** Panorama: kildebildene og innstillingene bildet ble satt sammen med («Rediger panorama …» åpner dem igjen). */
   pano?: PanoRecipe | null
+  /** Kildebildets størrelse i px (mangler i eldre dokumenter; da brukes det lastede bildet). Se shared/image/focus.ts. */
+  srcW?: number
+  srcH?: number
+  /**
+   * Motivpunktet som andel av kildebildet (0…1), lagret ved layoutbytte, formatbytte og bildebytte, så utsnittet følger
+   * med til et felt med en annen form. Brukes bare så lenge det stemmer med cx/cy (ellers vinner utsnittet). Tegnes ikke.
+   */
+  focus?: { x: number | null; y: number | null } | null
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */

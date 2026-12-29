@@ -215,7 +215,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
         }} />
       )}
       {picker?.kind === 'cloud' && (
-        <CloudPicker title="cloud.pickLogo" start="ressurser" dropbox onClose={() => c.set({ picker: null })} onPick={(pk) => {
+        <CloudPicker title="cloud.pickLogo" start="ressurser" onClose={() => c.set({ picker: null })} onPick={(pk) => {
           c.set({ picker: null })
           void c.addFiles([new File([pk.blob], pk.name || 'logo.png', { type: pk.blob.type || 'image/png' })], 'logo')
         }} />

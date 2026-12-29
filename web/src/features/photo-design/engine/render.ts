@@ -391,6 +391,25 @@ export function histOf(E: MediaEntry, adj: Adj | null, dev: Dev | null): Histogr
   return histogram(id)
 }
 
+/** Høyeste mellomlager i visningen (piksler): utsnitt av store bilder kan trenge mer enn `preview` for hele bildet. */
+export const PREVIEW_MAX = 4096
+
+/**
+ * Lengste side i mellomlageret som visningen tegner bildet fra (F-26). Kopien må ha minst tegneskalaen: bildets
+ * lengste side × `cover`-skalaen × visningsskalaen. Før ble feltets lengste side × zoom brukt, som bare stemmer når
+ * feltet har samme form som bildet: en beskåret del av en bred logo ble tegnet fra en kopi på en tredjedel av
+ * oppløsningen (uskarp). `preview` begrenser den **synlige delen** (ikke hele bildet), med PREVIEW_MAX som tak, og
+ * aldri over originalen (baseOf skalerer aldri opp). Eksport bruker `full` og er uendret.
+ */
+export function previewSize(iw: number, ih: number, w: number, h: number, cz: number, scale: number, preview: number): number {
+  const s = Math.max(Math.abs(w) / iw, Math.abs(h) / ih) * (cz || 1)
+  const need = Math.max(iw, ih) * s * scale * 1.15
+  // andelen av bildet som vises (1 = hele): taket gjelder den synlige delen
+  const frac = Math.min(1, Math.max(Math.abs(w) / s / iw, Math.abs(h) / s / ih))
+  const cap = Math.round(Math.min(PREVIEW_MAX, Math.max(preview, preview / Math.max(frac, 1e-3))))
+  return clamp(Math.ceil(need / 256) * 256, 256, Math.max(256, cap))
+}
+
 /** Utsnitt: innholdet dekker rammen (w × h) med zoom cz og forskyvning cx/cy (−1…1). */
 export function cover(sw: number, sh: number, w: number, h: number, cz: number, cx: number, cy: number) {
   const s = Math.max(w / sw, h / sh) * (cz || 1)
@@ -597,8 +616,7 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
         g.fillText(o.phText || 'Dra inn et bilde', 0, 0)
       }
     } else {
-      const need = Math.max(w, h) * o.scale * (L.cz || 1) * 1.15
-      const maxD = o.full ? 8192 : clamp(Math.ceil(need / 256) * 256, 256, o.preview || 1600)
+      const maxD = o.full ? 8192 : previewSize(E.w, E.h, w, h, L.cz, o.scale, o.preview || 1600)
       const before = M.before === L.id
       const P = processed(E, before ? ADJ : L.adj, M.masks.get(L.id), maxD, before ? null : cleanDev(L.dev))
       const k = P.width / E.w

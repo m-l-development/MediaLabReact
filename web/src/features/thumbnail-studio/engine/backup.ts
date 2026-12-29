@@ -79,6 +79,11 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
   cleanObj(d.bg, doc.bg)
   cleanObj(d.vig, doc.vig)
   if (typeof doc.lay === 'string' && /^[a-z]{1,20}$/.test(doc.lay)) d.lay = doc.lay
+  // «Bytt oppsett»: oppsettets lag (lag-ID → signatur), engine/swap-layout.ts
+  if (isRec(doc.layoutSigs)) {
+    const ls = Object.entries(doc.layoutSigs).filter(([k, v]) => /^[a-z0-9]{1,40}$/i.test(k) && typeof v === 'string' && v.length <= 2400).slice(0, 200)
+    if (ls.length) d.layoutSigs = Object.fromEntries(ls) as Record<string, string>
+  }
   if (typeof doc.slots === 'number' && Number.isFinite(doc.slots) && doc.slots > MAX_IMG) d.slots = Math.min(MAX_SLOTS, Math.floor(doc.slots))
   if (!['color', 'gradient', 'image'].includes(d.bg.type)) d.bg.type = 'color'
   d.bg.src = cleanSrc(d.bg.src, local)
@@ -107,6 +112,14 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
       const fl = cleanFilters(l.filters)
       if (fl?.length) n.filters = fl
       if (typeof l.fill === 'string' && /^#[0-9a-f]{6}$/i.test(l.fill)) n.fill = l.fill
+      // motivpunktet i kildebildet («Bytt oppsett», engine/swap-layout.ts): andeler 0…1 eller null per akse
+      const fo = l.focus
+      if (isRec(fo)) {
+        const ax = (v: unknown): number | null | undefined => (v === null ? null : (NUM(v, 0, 1) ?? undefined))
+        const x = ax(fo.x)
+        const y = ax(fo.y)
+        if (x !== undefined && y !== undefined && (x !== null || y !== null)) n.focus = { x, y }
+      }
     }
     return n
   })
@@ -123,6 +136,8 @@ const nums = (v: unknown, n: number[], lo: number, hi: number): number[] | null 
  * stiplet/ensidig kant, fri form) etter kontroll. Mangler de, tegnes laget som før.
  */
 function cleanExtra(n: Layer, l: Record<string, unknown>, local: LocalMap) {
+  // «Bytt oppsett» (engine/swap-layout.ts): laget hører til oppsettet / er lagt til side
+  if (l.park === 'person' || l.park === 'name' || l.park === 'theme' || l.park === 'image') n.park = l.park
   if (typeof l.blend === 'string' && BLEND.has(l.blend)) n.blend = l.blend
   const bl = NUM(l.blur, 0, 400)
   if (bl) n.blur = bl
