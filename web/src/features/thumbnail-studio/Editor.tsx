@@ -254,6 +254,9 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
 /** Hva som dras i laglisten (et lag, eller en knapp fra «Legg til»). Bare under selve draget. */
 let dndPayload: { id?: string; add?: string } | null = null
 
+/** Farge på gruppemerket i laglisten: samme farge for lag i samme gruppe. */
+const grpColor = (g: string) => `hsl(${[...g].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7)},70%,60%)`
+
 function LayersPanel({ c, S, tx }: EditorProps) {
   const d = S.doc
   if (!d) return null
@@ -279,7 +282,7 @@ function LayersPanel({ c, S, tx }: EditorProps) {
                 onContextMenu={(e) => {
                   // samme lagmeny som på lerretet, for laget i raden
                   e.preventDefault()
-                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l)
+                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l, true)
                 }}
                 onDragStart={(e) => {
                   dndPayload = { id: l.id }
@@ -315,6 +318,7 @@ function LayersPanel({ c, S, tx }: EditorProps) {
                   else if (g.id) c.linkTo(g.id, l.id)
                 }}>
                 <span className={s.layerTag}>{tx(tag)}</span>
+                {l.grp && <span className={s.grpDot} title={tx('Gruppe')} role="img" aria-label={tx('Gruppe')} data-ts-grp="" style={{ background: grpColor(l.grp) }} />}
                 <LayerName value={l.name || autoName(l, tx)} display={lname(c, l, tx)} tx={tx} onRename={(v) => c.setL(l.id, { name: v === autoName(l, tx) ? '' : v })} />
                 {isKid && (
                   <button type="button" className={s.linked} title={tx('Koble fra laget')} aria-label={tx('Koble fra laget')} onClick={(e) => {
@@ -542,7 +546,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   }
   const onDown = (e: ReactPointerEvent) => {
     if (e.button) return
-    if (c.pointerDown(pt(e), e.shiftKey)) {
+    if (c.pointerDown(pt(e), e.shiftKey, e.altKey)) {
       e.preventDefault()
       track()
     } else if (e.shiftKey) e.preventDefault()
@@ -600,8 +604,11 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
             <canvas ref={canvas} width={W} height={H} className={s.canvas} aria-label={tx('Lerret')} data-ts-canvas="" />
             {dropHint && <div className={s.dropHint} data-ts-drop={dropHint} aria-live="polite">{tx(dropHint === 'replace' ? 'Slipp for å bytte bildet i det valgte laget' : 'Slipp for å legge til bildet')}</div>}
             <div ref={overlay} className={s.overlay} data-ts-overlay="1" onPointerDown={onDown} style={nav.panning || nav.space ? { cursor: 'inherit' } : undefined}
-              onDoubleClick={() => {
-                const l = c.layer(S.sel)
+              onDoubleClick={(e) => {
+                // i en gruppe eller blant flere valgte: laget under pekeren velges alene
+                const one = c.s.multi.length > 1 ? c.pointerHit(pt(e)) : null
+                if (one) c.select(one.id)
+                const l = one ?? c.layer(c.s.sel)
                 if (l?.type === 'image' && l.src) c.openCrop(l.id)
                 // tekst: redigeres direkte der den står (panelet er fortsatt et alternativ)
                 else if (l?.type === 'text' && !l.lock && canvas.current) {
@@ -652,7 +659,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div className={s.tips}>
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (Alt + dra: lag en kopi)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.narrow && (

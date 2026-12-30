@@ -218,6 +218,7 @@ export class CampaignController {
   }
 
   async open(id: string): Promise<void> {
+    this.editHistory = new Map()
     this.set({ busy: 'load' })
     try {
       // alltid lest på nytt (listen kan være eldre enn det en annen fane har lagret)
@@ -247,6 +248,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     await this.refresh()
     void this.sweep()
@@ -294,6 +296,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], hist: { undo: 0, redo: 0 } })
     if (id) await this.remove(id)
   }
@@ -714,6 +717,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     this.flash('Kampanjen ble slettet i en annen fane.')
     void this.refresh()
@@ -1280,8 +1284,12 @@ export class CampaignController {
   // ---------- editoren ----------
 
   /** Prosjektlageret den innebygde Photo-editoren bruker: siden leses fra og skrives til kampanjen. */
+  /** Angre-historikken for sidene editoren har vært på i den åpne kampanjen (bare i minnet). */
+  private editHistory = new Map<string, unknown>()
+
   pageStore(): PdStore {
     return {
+      history: this.editHistory,
       list: async (): Promise<PdEntry[]> => [],
       open: async (id: string): Promise<PdStored> => {
         const p = this.page(id)

@@ -1,4 +1,5 @@
 import { pasteElsewhere, pastedImage } from './paste'
+import { cleanPasted } from './paste-text'
 
 /**
  * Appens egen utklippstavle (lag, sider, slides, klipp) sammen med systemets. Når noe kopieres i appen, legges et merke på
@@ -7,8 +8,8 @@ import { pasteElsewhere, pastedImage } from './paste'
  */
 const TYPE = 'application/x-medialab'
 let seq = 0
-/** Kom det siste merket på systemets utklippstavle? Da betyr et manglende merke at noe nyere er kopiert et annet sted. */
-let written = false
+/** Kom det siste merket på systemets utklippstavle (også fra før omlasting)? Da betyr et manglende merke at noe nyere er kopiert et annet sted. */
+let written = true
 
 export const newStamp = (kind: string): string => `${kind}:${Date.now().toString(36)}-${(++seq).toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
@@ -67,4 +68,19 @@ export function readPaste(e: ClipboardEvent, stamp: string | null): 'own' | File
   // noe nyere uten bilde (f.eks. tekst fra Word) ligger der: ikke lim inn det gamle. Er tavlen sperret eller tom, brukes appens eget.
   if (written && e.clipboardData?.types?.length) return null
   return stamp ? 'own' : null
+}
+
+/**
+ * Som readPaste, for verktøy som også tar imot tekst utenfra. Word, Excel o.l. legger både tekst og et bilde av teksten på
+ * utklippstavlen: da gjelder teksten. Et bilde fra en nettside eller en fil gir bildet.
+ */
+export function readPasteText(e: ClipboardEvent, stamp: string | null): 'own' | File | { text: string } | null {
+  const got = readPaste(e, stamp)
+  if (got === 'own' || pasteElsewhere(e) || pasteStamp(e)) return got
+  const types = [...(e.clipboardData?.types ?? [])]
+  // en fil som ikke er et bilde (PDF o.l.): teksten er bare filnavnet
+  if (!got && types.includes('Files') && !types.includes('text/html')) return null
+  const text = cleanPasted(e.clipboardData?.getData?.('text/plain') ?? '')
+  if (got && !(text && !/^https?:\/\/\S+$/.test(text) && types.includes('text/html'))) return got
+  return text ? { text } : null
 }

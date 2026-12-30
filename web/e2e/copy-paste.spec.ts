@@ -123,11 +123,11 @@ test('Photo: et nyere bilde går foran et kopiert lag, og å bli i editoren beho
   await expect(layers).toHaveCount(3)
   await expect(page.locator('[data-layer]').filter({ hasText: /image|bilde/i })).toHaveCount(1)
 
-  // nyere tekst fra et annet program: det gamle laget limes ikke inn
+  // nyere tekst fra et annet program: den blir et tekstlag, og det gamle laget limes ikke inn
   await page.evaluate(() => navigator.clipboard.writeText('fra Word'))
   await page.keyboard.press('Control+v')
-  await page.waitForTimeout(300)
-  await expect(layers).toHaveCount(3)
+  await expect(layers).toHaveCount(4)
+  await expect(layers.filter({ hasText: 'fra Word' })).toHaveCount(1)
 
   // tilbake uten å ha lagret: tre valg, og Escape betyr «bli her»
   const back = page.getByRole('button', { name: /Prosjekter/ }).first()
@@ -136,7 +136,7 @@ test('Photo: et nyere bilde går foran et kopiert lag, og å bli i editoren beho
   await expect(dlg).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dlg).toHaveCount(0)
-  await expect(layers).toHaveCount(3)
+  await expect(layers).toHaveCount(4)
   // to raske klikk lukker ikke spørsmålet, og Tab blir i dialogen
   await back.dblclick()
   await expect(dlg).toBeVisible()
@@ -149,7 +149,7 @@ test('Photo: et nyere bilde går foran et kopiert lag, og å bli i editoren beho
   // lagret: prosjektet finnes etter omlasting, med alle lagene
   await page.reload()
   await page.locator('[data-pd-project] button, [data-project] button').first().click()
-  await expect(layers).toHaveCount(3)
+  await expect(layers).toHaveCount(4)
 })
 
 test('nettleserens tilbake mens spørsmålet er oppe: dialogen følger ikke med ut av verktøyet', async ({ page }) => {

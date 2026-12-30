@@ -3,6 +3,7 @@ import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
 import { createStore, type Store } from '../../shared/lib/store'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { fitPasted, wasCut } from '../../shared/lib/paste-text'
 import { intoView, layerClip, nextOffset, setLayerClip, type LayerClip } from './layer-clip'
 import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
@@ -205,6 +206,7 @@ export interface PDeps {
 }
 
 interface Snapshot { doc: PdDoc; masks: Map<string, MaskCanvas> }
+interface KeptHistory { past: Snapshot[]; future: Snapshot[]; sig: string }
 
 const HEX = /^#[0-9a-f]{6}$/i
 const SHAPE_AR: Record<string, number> = { rect: 0.625, rounded: 0.625, arrow: 0.625, parallelogram: 0.6, trapezoid: 0.65, bubble: 0.8, half: 0.5 }
@@ -254,6 +256,11 @@ export class PhotoController {
   private alive = true
   private past: Snapshot[] = []
   private future: Snapshot[] = []
+  /** Innebygd i Campaign: angre-historikken for sidene som er besøkt (side → historikk), se keepHistory. */
+  private get kept(): Map<string, KeptHistory> {
+    return (this.d.repo?.history ?? this.ownKept) as Map<string, KeptHistory>
+  }
+  private ownKept = new Map<string, KeptHistory>()
   private hk: string | null = null
   private ht = 0
   dirty = false
@@ -306,6 +313,8 @@ export class PhotoController {
     this.unwatch?.()
     clearTimeout(this.svT)
     clearTimeout(this.tt)
+    // Campaign lukker editoren når man går til «Alle sider»: verten holder på historikken (repo.history)
+    this.keepHistory()
     this.dropMedia()
     this.past = []
     this.future = []
@@ -596,8 +605,10 @@ export class PhotoController {
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
     // et annet prosjekt enn det som ble åpnet fra en delt mal (useSharedTpl setter den igjen etterpå)
     if (this.s.sharedFrom) this.set({ sharedFrom: null })
+    this.keepHistory()
     this.past = []
     this.future = []
+    this.takeHistory(doc, projectId)
     this.hk = null
     this.dirty = isNew
     this.fmtBase = null
@@ -629,6 +640,7 @@ export class PhotoController {
     // «Bli her» i konfliktdialogen som lagringen åpnet, eller en ny endring: ikke gå ut
     if (this.s.pdConflict) return
     this.dirty = false
+    this.keepHistory()
     this.set({ view: 'home', doc: null, projectId: null, sel: null, multi: [], expOpen: false })
     void this.refresh()
   }
@@ -1111,6 +1123,45 @@ export class PhotoController {
   }
 
   /**
+   * Campaign: tar vare på angre-historikken for siden som forlates, så Ctrl+Z virker når brukeren kommer tilbake til den.
+   * De siste sidene holder, færre når det er malt mye på masker (historikken har masker i full størrelse i minnet).
+   */
+  private keepHistory(): void {
+    const { doc, projectId, view } = this.s
+    if (this.standalone || !doc || !projectId || view !== 'edit') return
+    this.kept.delete(projectId)
+    if (this.past.length || this.future.length) this.kept.set(projectId, { past: this.past, future: this.future, sig: pdSig(syncBatch(doc)) })
+    const masks = () => new Set([...this.kept.values()].flatMap((h) => [...h.past, ...h.future].flatMap((x) => [...x.masks.values()].map((m) => m.c)))).size
+    while (this.kept.size > 6 || (this.kept.size > 1 && masks() > 16)) {
+      const [k, old] = this.kept.entries().next().value as [string, { past: Snapshot[]; future: Snapshot[] }]
+      this.kept.delete(k)
+      this.freeDropped([...old.past, ...old.future])
+    }
+  }
+
+  /** Henter historikken for siden igjen – bare når innholdet er nøyaktig det historikken gjelder (ikke byttet layout e.l.). */
+  private takeHistory(doc: PdDoc, id: string | null): void {
+    const h = id ? this.kept.get(id) : undefined
+    if (!id || !h) return
+    this.kept.delete(id)
+    if (h.sig !== pdSig(syncBatch(doc))) {
+      this.freeDropped([...h.past, ...h.future])
+      return
+    }
+    this.past = h.past
+    this.future = h.future
+    // bilder som bare finnes i angrestegene (f.eks. et bilde som ble slettet), må lastes på nytt
+    const seen = new Set<string>()
+    const layers = [...h.past, ...h.future].flatMap((s) => [...s.doc.layers, ...(s.doc.back?.layers ?? [])]).filter((L) => {
+      const k = L.type === 'image' ? L.src : L.type === 'text' ? `${L.fillSrc ?? ''}|${imageRefOf(L.textStyle) ?? ''}` : ''
+      if (!k || k === '|' || seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+    if (layers.length) void this.loadMedia({ ...doc, layers, back: null }, {}).then(() => this.alive && this.set((s) => ({ hist: s.hist + 1 })))
+  }
+
+  /**
    * Masker (lerreter i bildets størrelse, ett nytt per penselstrøk) i angresteg som faller ut av historikken, frigjøres
    * straks når ingen annen tilstand bruker dem – Safari gir dem ellers først tilbake ved søppeltømming.
    */
@@ -1288,6 +1339,17 @@ export class PhotoController {
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
+  }
+
+  /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag som får plass i bildet. */
+  addPastedText(text: string, o: { font?: string | null } = {}): void {
+    const d = this.s.doc
+    if (!d || d.batch) return
+    const f = fitPasted(text, d.w, d.h)
+    const tl = textLayer({ x: d.w / 2, y: d.h / 2, text: f.text, size: f.size, color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
+    if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
+    this.addLayer(tl)
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addShape(kind: string): void {
@@ -1801,16 +1863,18 @@ export class PhotoController {
     }
   }
 
-  private dragMany(ids: string[], p0: Pt): Interaction | null {
+  /** `copy` (Alt+dra): originalene blir liggende, og kopiene dras. Kopiene lages først når dragningen er i gang. */
+  private dragMany(ids: string[], p0: Pt, copy = false): Interaction | null {
     const d = this.s.doc
     if (!d) return null
     const set = new Set(ids)
-    const orig = new Map<string, Pt>()
+    let orig = new Map<string, Pt>()
     for (const L of d.layers) if (set.has(L.id) && !L.locked) orig.set(L.id, [L.x, L.y])
     if (!orig.size) return null
     const b0 = bounds(d.layers.filter((L) => orig.has(L.id)))
-    const P = snapPrep(d, [...orig.keys()])
+    const P = snapPrep(d, copy ? [] : [...orig.keys()])
     let moved = false
+    let still = false
     return {
       move: (p, ev) => {
         let dx = p[0] - p0[0]
@@ -1819,10 +1883,12 @@ export class PhotoController {
         if (!moved) {
           moved = true
           this.push()
+          if (copy) orig = this.cloneInPlace(new Set(orig.keys()))
         }
-        const sn = snapAt(d, P, { x0: b0.x0 + dx, x1: b0.x1 + dx, y0: b0.y0 + dy, y1: b0.y1 + dy }, 7 / this.sc(), 2 / this.sc(), !snapActive(ev.altKey))
+        const sn = snapAt(d, P, { x0: b0.x0 + dx, x1: b0.x1 + dx, y0: b0.y0 + dy, y1: b0.y1 + dy }, 7 / this.sc(), 2 / this.sc(), !snapActive(!copy && ev.altKey))
         dx += sn.dx
         dy += sn.dy
+        still = Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05
         this.set((s) => (s.doc ? {
           doc: { ...s.doc, layers: s.doc.layers.map((q) => {
             const o = orig.get(q.id)
@@ -1834,9 +1900,24 @@ export class PhotoController {
       },
       up: () => {
         this.set({ guides: null })
-        if (moved) this.queueSave()
+        // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+        const back = copy && moved && still ? this.past.pop() : null
+        if (back) {
+          this.restore(back)
+          this.hk = null
+          this.setSel(ids)
+        } else if (moved) this.queueSave()
       },
     }
+  }
+
+  /** Kopier av lagene på samme sted (Alt+dra), valgt og øverst. Gir plasseringen til kopiene. Angresteget er lagt av den som kaller. */
+  private cloneInPlace(ids: ReadonlySet<string>): Map<string, Pt> {
+    const gm: Record<string, string> = {}
+    const out = (this.s.doc?.layers ?? []).filter((L) => ids.has(L.id)).map((L) => ({ ...this.copyOf(L), x: L.x, y: L.y, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null }) as PdLayer)
+    this.set((s) => (s.doc ? { doc: { ...s.doc, layers: [...s.doc.layers, ...out] } } : null))
+    this.setSel(out.map((L) => L.id))
+    return new Map(out.map((L) => [L.id, [L.x, L.y] as Pt]))
   }
 
   /** Trykk utenfor dokumentet: ramme for å velge (eller fjern valget). */
@@ -1870,12 +1951,13 @@ export class PhotoController {
     const inSel = g.every((id) => cur.includes(id))
     if (add) return this.marquee(p, cur, () => this.setSel(inSel ? cur.filter((id) => !g.includes(id)) : [...cur, ...g]))
     const ids = inSel && cur.length > 1 ? cur : g
+    const copy = alt && !d.batch
     if (ids.length === 1) {
       if (L.id !== S.sel) this.setSel([L.id])
-      return this.dragMany([L.id], p)
+      return this.dragMany([L.id], p, copy)
     }
     this.setSel(ids)
-    return this.dragMany(ids, p)
+    return this.dragMany(ids, p, copy)
   }
 
   /** Effektlaget dras i markøren sin. */

@@ -1,5 +1,6 @@
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { wasCut } from '../../shared/lib/paste-text'
 import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
@@ -302,6 +303,17 @@ export function validLayout(Lx: unknown): ColumnLayout | null {
   return { cols, tabs: cols.map((_, i) => !!tabs[i]) }
 }
 
+/** Nye gruppemerker for kopierte lag: lag som var i samme gruppe, havner i samme nye gruppe. */
+function regroup(): (g: string | null | undefined) => string | null {
+  const m = new Map<string, string>()
+  return (g) => {
+    if (!g) return null
+    const n = m.get(g) ?? uid()
+    m.set(g, n)
+    return n
+  }
+}
+
 export function gbox(ls: readonly { x: number; y: number; w: number; h: number }[]): { x: number; y: number; w: number; h: number } {
   let x0 = Infinity
   let y0 = Infinity
@@ -342,6 +354,8 @@ interface Drag {
   snap: string
   /** Malens forløp ved starten av skaleringen (formen skaleres fra det, uten avrundingsfeil). */
   paint: Paint[] | null
+  /** Alt+dra: originalene blir liggende, og kopiene dras. */
+  copy: boolean
 }
 
 /**
@@ -2205,12 +2219,23 @@ export class ThumbController {
     this.edit((d) => Object.assign(d.vig, patch), 'vig:' + Object.keys(patch).join(','))
   }
 
+  /** Valget uten lag som ikke finnes lenger (etter Angre, Gjør om og Escape). */
+  private keepSel(): void {
+    this.set((s) => {
+      const has = (id: string | null) => !!id && !!s.doc?.layers.some((l) => l.id === id)
+      if ((!s.sel || has(s.sel)) && s.multi.every(has)) return null
+      const m = s.multi.filter(has)
+      return { sel: has(s.sel) ? s.sel : (m[m.length - 1] ?? null), multi: m.length > 1 ? m : [], barSel: null }
+    })
+  }
+
   undo(): void {
     this.lastKey = null
     this.set((s) => {
       const last = s.hist[s.hist.length - 1]
       return last && s.doc ? { doc: JSON.parse(last) as Doc, hist: s.hist.slice(0, -1), fut: [JSON.stringify(s.doc), ...s.fut].slice(0, 60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   redo(): void {
@@ -2219,6 +2244,7 @@ export class ThumbController {
       const next = s.fut[0]
       return next && s.doc ? { doc: JSON.parse(next) as Doc, fut: s.fut.slice(1), hist: [...s.hist, JSON.stringify(s.doc)].slice(-60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   select(id: string | null, shift = false): void {
@@ -2274,6 +2300,15 @@ export class ThumbController {
     const l = { ...l0, textStyle: thumbTextStyle(l0) }
     this.addLayer(l)
     return l.id
+  }
+
+  /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag; teksten krympes så den får plass. */
+  addPastedText(text: string): void {
+    const n = Math.max(text.split('\n').length, Math.ceil(text.length / 45))
+    const h = Math.min(920, Math.max(160, n * 105))
+    const l0 = L('text', { text, x: 260, y: Math.round((H - h) / 2), w: 1400, h })
+    this.addLayer({ ...l0, textStyle: thumbTextStyle(l0) })
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addGlow(): void {
@@ -2416,8 +2451,9 @@ export class ThumbController {
       return
     }
     const map = new Map(ids.map((id) => [id, uid()]))
+    const grp = regroup()
     this.edit((d) => {
-      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: map.get(l.id) ?? uid(), x: l.x + 40, y: l.y + 40, role: null, link: l.link ? (map.get(l.link) ?? l.link) : null })))
+      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: map.get(l.id) ?? uid(), x: l.x + 40, y: l.y + 40, role: null, link: l.link ? (map.get(l.link) ?? l.link) : null, grp: grp(l.grp) })))
     })
     const out = [...map.values()]
     this.set({ sel: out[out.length - 1] ?? null, multi: out, barSel: null })
@@ -2434,9 +2470,10 @@ export class ThumbController {
       c.x += 40
       c.y += 40
       c.role = null
+      c.grp = null
       d.layers.splice(i + 1, 0, c)
     })
-    this.set({ sel: nid })
+    this.set({ sel: nid, multi: [] })
   }
 
   moveZ(id: string, dir: 1 | -1): void {
@@ -2522,10 +2559,12 @@ export class ThumbController {
       dy = Math.round(at.y - (b.y + b.h / 2))
     }
     const roles = new Set(d.layers.map((l) => l.role).filter(Boolean))
+    const grp = regroup()
     const add = src.map((l) => {
       const c = clone(l)
       c.id = map[l.id] ?? uid()
       c.link = l.link ? (map[l.link] ?? null) : null
+      c.grp = grp(l.grp)
       c.x = Math.round(c.x + dx)
       c.y = Math.round(c.y + dy)
       if (c.role && roles.has(c.role)) c.role = null
@@ -2564,6 +2603,41 @@ export class ThumbController {
       else m.push(id)
       return { multi: m.length > 1 ? m : [], sel: m.length ? (m[m.length - 1] ?? null) : null, logoOpen: false }
     })
+  }
+
+  /** Lagene i samme gruppe (laget selv når det ikke er gruppert). */
+  grpOf(l: Layer): string[] {
+    return l.grp ? (this.s.doc?.layers ?? []).filter((x) => x.id === l.id || (x.grp === l.grp && !x.lock && !x.hidden)).map((x) => x.id) : [l.id]
+  }
+
+  private setSel(ids: readonly string[], last?: string): void {
+    const u = [...new Set(ids)]
+    this.set({ sel: last && u.includes(last) ? last : (u[u.length - 1] ?? null), multi: u.length > 1 ? u : [], logoOpen: false, shapeOpen: false, barSel: null })
+  }
+
+  /** Er det som er valgt, én hel gruppe? */
+  isGrouped(ids: readonly string[] = this.selIds()): boolean {
+    const g = this.layer(ids[0] ?? null)?.grp
+    return !!g && ids.every((id) => this.layer(id)?.grp === g)
+  }
+
+  group(): void {
+    const ids = this.selIds()
+    if (ids.length < 2) return
+    const g = uid()
+    this.edit((d) => {
+      for (const l of d.layers) if (ids.includes(l.id)) l.grp = g
+    })
+    this.flash('Lagene er gruppert. De velges, flyttes og skaleres nå sammen.')
+  }
+
+  ungroup(): void {
+    const gs = new Set(this.selIds().map((id) => this.layer(id)?.grp).filter(Boolean))
+    if (!gs.size) return
+    this.edit((d) => {
+      for (const l of d.layers) if (l.grp && gs.has(l.grp)) l.grp = null
+    })
+    this.flash('Gruppen er delt opp.')
   }
 
   moveGroup(dx: number, dy: number): void {
@@ -2699,14 +2773,20 @@ export class ThumbController {
   // ---------- dra og endre størrelse på lerretet ----------
 
   /** Trykk på lerretet (p i 1920 × 1080). */
-  pointerDown(p: { x: number; y: number }, shift: boolean): boolean {
+  pointerDown(p: { x: number; y: number }, shift: boolean, alt = false): boolean {
     const d = this.s.doc
     if (!d) return false
     const cur = this.layer(this.s.sel)
     const m = this.s.multi
     if (shift) {
       const t = hit(d.layers, p)
-      if (t) this.toggleMulti(t.id)
+      if (!t) return false
+      const g = this.grpOf(t)
+      if (g.length < 2) this.toggleMulti(t.id)
+      else {
+        const now = this.selIds()
+        this.setSel(g.every((id) => now.includes(id)) ? now.filter((id) => !g.includes(id)) : [...now, ...g])
+      }
       return false
     }
     const gm = m.length > 1 ? hit(d.layers.filter((x) => m.includes(x.id)), p) : null
@@ -2715,7 +2795,12 @@ export class ThumbController {
       this.set({ sel: null, multi: [], logoOpen: false, shapeOpen: false, barSel: null })
       return false
     }
-    this.begin('move', target, p, null)
+    // et lag i en gruppe: hele gruppen velges (ett lag alene: dobbeltklikk eller laglisten)
+    if (!gm && target !== cur) {
+      const g = this.grpOf(target)
+      if (g.length > 1) this.setSel(g, target.id)
+    }
+    this.begin('move', target, p, null, alt)
     return true
   }
 
@@ -2726,7 +2811,7 @@ export class ThumbController {
     return true
   }
 
-  private begin(mode: 'move' | 'resize', l: Layer, p: { x: number; y: number }, h: string | null) {
+  private begin(mode: 'move' | 'resize', l: Layer, p: { x: number; y: number }, h: string | null, copy = false) {
     const d = this.s.doc
     if (!d) return
     const m = this.s.multi
@@ -2736,12 +2821,29 @@ export class ThumbController {
     const mv = gb && gl ? gl.map((x) => x.id) : [l.id]
     const kids = mode === 'move' ? d.layers.filter((x) => x.link && mv.includes(x.link) && !mv.includes(x.id) && !x.lock).map((x) => ({ id: x.id, x: x.x, y: x.y })) : []
     this.drag = {
-      kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
+      copy, kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
       paint: mode === 'resize' && l.type === 'shape' && l.paint?.length ? clone(l.paint) : null,
       l0: gb ? { ...gb, rot: 0 } : { x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot || 0, type: l.type },
       group: gb && gl ? gl.map((x) => ({ id: x.id, x: x.x, y: x.y })) : null,
     }
     if (!inG && (this.s.sel !== l.id || m.length)) this.set({ sel: l.id, multi: [], logoOpen: false, shapeOpen: false, barSel: null })
+  }
+
+  /** Alt+dra er i gang: kopier (med koblede lag) legges øverst på samme sted, og draingen fortsetter med dem. */
+  private cloneDragged(g: Drag) {
+    const map = new Map([g.id, ...(g.group ?? []).map((q) => q.id), ...g.kids.map((q) => q.id)].map((id) => [id, uid()]))
+    const to = (id: string) => map.get(id) ?? id
+    const grp = regroup()
+    const single = !g.group
+    this.set((s) => {
+      if (!s.doc) return null
+      const d = clone(s.doc)
+      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: to(l.id), role: null, link: l.link ? to(l.link) : null, grp: single ? null : grp(l.grp) })))
+      return { doc: d, sel: s.sel ? to(s.sel) : null, multi: s.multi.map(to), barSel: null }
+    })
+    g.id = to(g.id)
+    g.group = g.group?.map((q) => ({ ...q, id: to(q.id) })) ?? null
+    g.kids = g.kids.map((q) => ({ ...q, id: to(q.id) }))
   }
 
   /** k = antall bildepunkter per skjermpunkt (terskel for hjelpelinjer og for når et trykk blir et drag). */
@@ -2758,6 +2860,7 @@ export class ThumbController {
       const snap = g.snap
       this.lastKey = null
       this.set((s) => ({ hist: [...s.hist, snap].slice(-60), fut: [], dirty: true }))
+      if (g.copy) this.cloneDragged(g)
     }
     let patch: { x: number; y: number; w?: number; h?: number }
     let gx: number[] = []
@@ -2766,7 +2869,7 @@ export class ThumbController {
       let x = L0.x + dx
       let y = L0.y + dy
       const th = 8 * k
-      if (snapActive(alt)) {
+      if (snapActive(alt && !g.copy)) {
         const xs = [0, W / 2, W]
         const ys = [0, H / 2, H]
         for (const o of doc.layers) {
@@ -2850,10 +2953,10 @@ export class ThumbController {
     return this.s.doc ? hit(this.s.doc.layers, p) : null
   }
 
-  /** Høyreklikkmenyen på lerretet (kopier, lim inn, speil, dupliser, slett). */
-  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null): void {
+  /** Høyreklikkmenyen (kopier, lim inn, speil, dupliser, slett). `one` (laglisten): bare laget, ikke hele gruppen. */
+  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null, one = false): void {
     const m = this.s.multi
-    if (t && !(m.length > 1 && m.includes(t.id))) this.set({ sel: t.id, multi: [], barSel: null })
+    if (t && !(m.length > 1 && m.includes(t.id)) && this.s.sel !== t.id) this.setSel(one ? [t.id] : this.grpOf(t), t.id)
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1920
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080
     this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0, id: t?.id ?? null } })
@@ -2889,10 +2992,19 @@ export class ThumbController {
     this.pointerUp()
     if (!g) return
     this.set((s) => ({ doc: JSON.parse(g.doc) as Doc, hist: s.hist.slice(0, g.n), fut: g.fut }))
+    this.keepSel()
   }
 
   pointerUp(): void {
+    const g = this.drag
     this.drag = null
+    // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+    const at = g?.copy && g.moved ? this.layer(g.id) : null
+    const from = g?.group?.find((q) => q.id === g.id) ?? g?.l0
+    if (g && at && from && at.x === from.x && at.y === from.y) {
+      this.set((s) => ({ doc: JSON.parse(g.snap) as Doc, hist: s.hist.slice(0, -1) }))
+      this.keepSel()
+    }
     this.lastKey = null
     if (this.s.gx.length || this.s.gy.length) this.set({ gx: [], gy: [] })
   }

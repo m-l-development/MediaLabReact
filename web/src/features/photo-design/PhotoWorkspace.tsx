@@ -12,7 +12,7 @@ import { useWorkspace } from '../../app/workspace-factory'
 import type { AssetId } from '../../domain/ids'
 import type { ToolId } from '../../domain/tool'
 import { userStore } from '../../infrastructure/local-user'
-import { readPaste } from '../../shared/lib/app-clipboard'
+import { readPaste, readPasteText } from '../../shared/lib/app-clipboard'
 import { askLeave } from '../../shared/ui/ask-leave'
 import { useStore } from '../../shared/lib/store'
 import { CloudPicker } from '../cloud-picker/CloudPicker'
@@ -375,10 +375,11 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     }
     const paste = (e: ClipboardEvent) => {
       if (popupOpen() || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
-      const got = readPaste(e, c.s.view === 'edit' ? c.clipStamp() : null)
+      const got = c.s.view === 'edit' && !c.s.doc?.batch ? readPasteText(e, c.clipStamp()) : readPaste(e, null)
       if (!got) return
       e.preventDefault()
       if (got === 'own') c.pasteLayers()
+      else if (!(got instanceof File)) c.addPastedText(got.text)
       else c.receive(got, got.name)
     }
     window.addEventListener('keydown', key)
