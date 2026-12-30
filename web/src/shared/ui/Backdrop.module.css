@@ -16,11 +16,11 @@
 
 .flat {
   opacity: 0;
-  background: radial-gradient(120% 90% at 50% 0%, #121213 0%, #0a0a0b 55%, #060606 100%);
+  background: var(--color-bg);
 }
 
 :root[data-theme='light'] .flat {
-  background: radial-gradient(120% 90% at 50% 0%, #ebe8e2 0%, #e4e1da 55%, #dcd8d0 100%);
+  background: var(--color-bg);
 }
 
 .root[data-variant='static'] .anim {

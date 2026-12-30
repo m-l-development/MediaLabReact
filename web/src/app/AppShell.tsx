@@ -48,7 +48,7 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
 
   return (
     <div className={styles.shell} ref={shell}>
-      {!bare && <Backdrop variant="lines" />}
+      {!bare && <Backdrop variant={isHub ? 'static' : 'lines'} />}
       <a className={styles.skip} href="#main">{t('app.skipToContent')}</a>
 
       {/* Loop Studio viser linjen bare over editoren på PC; startsiden og mobilen har sin egen */}
