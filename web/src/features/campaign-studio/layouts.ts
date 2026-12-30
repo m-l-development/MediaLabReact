@@ -597,6 +597,9 @@ function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format,
     const card = shapeLayer({ id: uid('s'), name: 'Kort', x: rect.x + size.w / 2, y: rect.y + size.h / 2, w: size.w, h: size.h, fill: b.doc.bg ?? '#ffffff', ...(b.doc.bg2 ? { fill2: b.doc.bg2, gAng: b.doc.bgAng ?? 180 } : {}), radius: bleed ? 0 : Math.round(Math.min(size.w, size.h) * 0.03) })
     slots[card.id] = 'deco:kort'
     page.layers = [card, ...page.layers]
+    // malens egne farger beholdes på kortet så lenge de kan leses (3:1)
+    const hex = /^#[0-9a-f]{6}$/i
+    if (hex.test(card.fill)) readableOn(page, slots, t, roles, [card.fill, card.fill2 && hex.test(card.fill2) ? card.fill2 : card.fill], 3.1)
   } else if (spot.range) readableOn(page, slots, t, roles, spot.range)
   applyUnderlay(page, slots, under, spot)
   const base: Record<string, SlotBase> = {}
@@ -611,7 +614,7 @@ function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format,
 }
 
 /** Lesbare farger for tekst og streker som står rett på malens grafikk (tekst på ugjennomsiktige flater er alt valgt mot flaten). */
-function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r: RoleStyles | null | undefined, range: [string, string]): void {
+function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r: RoleStyles | null | undefined, range: [string, string], most = 4.5): void {
   const hex = /^#[0-9a-f]{6}$/i
   const pool = [r?.heading?.layer.color, ...(t?.colors ?? []), '#ffffff', '#111111'].filter((c): c is string => !!c && hex.test(c))
   const best = (min: number) => pool.find((c) => worstContrast(c, range) >= min) ?? (worstContrast('#ffffff', range) > worstContrast('#111111', range) ? '#ffffff' : '#111111')
@@ -622,8 +625,8 @@ function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r:
   d.layers = d.layers.map((L) => {
     if (onPanel(L)) return L
     if (L.type === 'text' && hex.test(L.color)) {
-      const min = L.size >= Math.min(d.w, d.h) * 0.06 ? 3.5 : 4.5
-      return worstContrast(L.color, range) >= min ? L : { ...L, color: best(min), op: 1 }
+      const min = Math.min(most, L.size >= Math.min(d.w, d.h) * 0.06 ? 3.5 : 4.5)
+      return worstContrast(L.color, range) >= min ? L : { ...L, color: best(Math.max(min, 3.5)), op: 1 }
     }
     if (L.type === 'shape' && roleOf(slots[L.id]) === 'rule' && hex.test(L.fill) && worstContrast(L.fill, range) < 2) return { ...L, fill: best(4.5) }
     if (L.type === 'shape' && roleOf(slots[L.id]) === 'panel' && (L.op ?? 1) <= 0.5 && !sameBg) return { ...L, fill: best(4.5) }
