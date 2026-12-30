@@ -19,7 +19,7 @@ function kit() {
   const doc = (src: string): Doc => ({ ...emptyDoc(), layers: [L('image', { id: 'bilde', src, x: 0, y: 0, w: 100, h: 100 })] }) as Doc
   raw.set({ ready: true, cats: [{ id: 'sunday', name: 'Søndag', desc: '', base: 'sunday' }], cat: 'sunday', tpls: [] })
   c.enterEdit(doc('m:a'), null, 'A')
-  return { c, raw, doc, finish: (s: string) => finish(s), src: () => (c.s.doc?.layers[0] as ImageLayer).src }
+  return { c, raw, doc, finish: (s: string) => finish(s), src: () => (c.s.doc?.layers[0] as ImageLayer | undefined)?.src }
 }
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve() }
 
