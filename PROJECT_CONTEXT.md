@@ -25,7 +25,7 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - IndexedDB er alltid arbeidskopien. `web/src/services/projects/cloud-sync.ts` synkroniserer mot `cloud_projects` (migrering `20261203100000`), `features/campaign-studio/cloud-codec.ts` deler kampanjen i deler, `cloud.ts` styrer når, `CloudUi.tsx` er skjermene.
 - Skykoblingen (`env.cloud`) endres bare av synkroniseringen (`setCloud`, `saveIfRev` med `cloud`); `putIf` beholder den lagrede ellers.
 - Bilder beholder `m:<id>`; skydokumentet har et medieregister (hash, og fil-ID i Fellesmappe når brukeren har valgt det).
-- Skjult til databasen har funksjonene (`probe`). I produksjon i tillegg bare der `?sky=1` er brukt.
+- Skjult til databasen har funksjonene (`probe`). Ingen prøveperiode: når migreringen er kjørt i en database, gjelder det alle som bruker den.
 - Tester: `src/services/projects/cloud-sync.test.ts` (ekte SQL i PGlite) og `npx playwright test -c e2e-sky/playwright.config.ts` (to brukere, flere «PC-er», uten ekte database).
 
 ## Status

@@ -39,13 +39,6 @@ const PUSH_AFTER = 4000
 const POLL = 60_000
 const EMPTY: Partial<CloudState> = { link: null, status: 'none', error: '', by: null, conflicts: [], missing: [], localOnly: 0 }
 
-/** Prøves ut før alle får det (B-14): alltid på utenfor produksjon; i produksjon bare der `ml.cloud` er slått på (`?sky=1`). */
-export function cloudPilot(target: string | undefined, query: Readonly<Record<string, string>>, store: { get(k: string): string | null; set(k: string, v: string): void }): boolean {
-  if (query.sky === '1' || query.sky === '0') store.set('ml.cloud', query.sky)
-  const pick = store.get('ml.cloud')
-  return pick === '1' || (target !== 'production' && pick !== '0')
-}
-
 export class CampaignCloud {
   readonly state: Store<CloudState>
   readonly svc: CloudProjectsService

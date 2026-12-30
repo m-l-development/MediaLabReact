@@ -28,14 +28,12 @@ import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import { exportBase } from './export-names'
 import { useServices } from '../../app/services'
-import { backend } from '../../infrastructure/config'
-import { localStore } from '../../shared/lib/storage'
 import { fitUpload } from '../../shared/media/upload-fit'
 import { CloudSync } from '../../services/projects/cloud-sync'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { CAMPAIGN_SCHEMA } from './model'
 import { CAMPAIGN_CLOUD } from './cloud-codec'
-import { CampaignCloud, cloudPilot, type CloudState } from './cloud'
+import { CampaignCloud, type CloudState } from './cloud'
 import { CloudButton, CloudDialog, CloudListDialog, CloudNotices } from './CloudUi'
 import s from './CampaignStudio.module.css'
 
@@ -433,8 +431,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   const { projects, assets, settings } = useWorkspace()
   const { cloudProjects, files } = useServices()
   const [c] = useState(() => new CampaignController(projects))
-  // skyprosjekter: vises bare når databasen har dem, og foreløpig bare i prøveperioden (B-14)
-  const [cloud] = useState(() => (cloudProjects && cloudPilot(backend?.target, query, localStore)
+  // skyprosjekter: for alle, men vises bare når databasen har dem (probe)
+  const [cloud] = useState(() => (cloudProjects
     ? new CampaignCloud(c, cloudProjects, new CloudSync({
       cloud: cloudProjects, projects, assets, store: settings, adapter: CAMPAIGN_CLOUD,
       upload: async (b, name, churchId) => (await files.upload(await fitUpload(b, name, { keepAlpha: true }), { churchId, folder: 'bilder' })).id,
