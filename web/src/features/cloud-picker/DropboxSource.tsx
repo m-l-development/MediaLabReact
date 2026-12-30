@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useServices } from '../../app/services'
-import { DROPBOX_IMAGE, dropboxRef, type DropboxEntry, type DropboxPage, type DropboxService } from '../../services/dropbox'
+import { DROPBOX_IMAGE, dropboxRef, imageBlob, type DropboxEntry, type DropboxPage, type DropboxService } from '../../services/dropbox'
 import { useT } from '../../shared/i18n/i18n'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { Button } from '../../shared/ui/Button'
@@ -72,7 +72,7 @@ export function DropboxSource({ connected, onPick }: { connected: boolean; onPic
     setBusy(true)
     setMsg({ key: 'app.loading' })
     try {
-      const blob = await dropbox.download(e.path)
+      const blob = imageBlob(await dropbox.download(e.path), e.name)
       onPick({ ref: dropboxRef(e.path), id: e.path, name: e.name, blob })
     } catch (err) {
       setMsg(dropboxErrorKey(err))
