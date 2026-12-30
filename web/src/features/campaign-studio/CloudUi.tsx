@@ -122,7 +122,9 @@ export function CloudDialog({ c, cloud, tx }: { c: CampaignController; cloud: Ca
 }
 
 function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState; cloud: CampaignCloud; tx: Tx; onClose: () => void }) {
-  const { shares } = useServices()
+  const { shares, auth } = useServices()
+  const st = useStore(auth.state)
+  const myId = st.status === 'ready' ? (st.me?.id ?? '') : ''
   const [meta, setMeta] = useState<CloudProjectMeta | null>(null)
   const [members, setMembers] = useState<CloudMember[]>([])
   const [peers, setPeers] = useState<Peer[]>([])
@@ -135,13 +137,13 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
     const [m, v] = await Promise.all([cloud.svc.get(id), cloud.svc.versions(id)])
     setMeta(m)
     setVersions(v)
-    const own = m?.role === 'owner' || m?.role === 'admin'
-    setMembers(own ? await cloud.svc.members(id) : [])
+    setMembers(m ? await cloud.svc.members(id) : [])
     if (m?.role === 'owner' && m.church_id && shares) setPeers(await shares.peers(m.church_id).catch(() => []))
   }
+  // ikke som en handling: «Lagre i skyen» kan fortsatt være i gang når dialogen bytter innhold
+  const reload = () => void load().catch((e: unknown) => cloud.fail(e))
   useEffect(() => {
-    // ikke som en handling: «Lagre i skyen» kan fortsatt være i gang når dialogen bytter innhold
-    load().catch((e: unknown) => cloud.fail(e))
+    reload()
     // lastes når dialogen åpnes (og etter hver handling)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -203,7 +205,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
           }} data-cs-share-add="">{tx('Del')}</button>
         </div>
       )}
-      {meta && !owner && meta.role !== 'admin' && (
+      {meta && !owner && members.some((m) => m.user_id === myId) && (
         <div><button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
           if (window.confirm(tx('Fjerne deg selv fra kampanjen? Kopien på denne enheten blir liggende som din egen.'))) {
             void cloud.action(async () => {
@@ -235,7 +237,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
           <button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
             const n = name
             setName('')
-            void cloud.run().then(() => act(() => cloud.svc.saveVersion(id, 'manual', n)))
+            void cloud.saveVersion(n).then((ok) => { if (ok) reload() })
           }} data-cs-cver-save="">{tx('Lagre versjon')}</button>
         </div>
       )}
@@ -245,7 +247,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
             <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {when(v.created_at)}{v.created_by_name ? ` · ${v.created_by_name}` : ''}{v.keep && <em> · {tx('beskyttet')}</em>}</span>
             <span className={s.rowWrap}>
               {edits && <button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
-                if (window.confirm(tx('Gjenopprette denne versjonen for alle? Det som ligger der nå, tas vare på som en egen versjon.'))) void cloud.restore(v.id).then(() => act(async () => undefined))
+                if (window.confirm(tx('Gjenopprette denne versjonen for alle? Det som ligger der nå, tas vare på som en egen versjon.'))) void cloud.restore(v.id).then((ok) => { if (ok) reload() })
               }} data-cs-cver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>}
               {(owner || (edits && v.mine && v.kind === 'manual')) && <button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
                 if (window.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: v.name ?? when(v.created_at) }))) act(() => cloud.svc.deleteVersion(v.id))

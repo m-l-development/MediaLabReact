@@ -447,7 +447,9 @@ export class CampaignController {
       const c = this.s.cur
       if (!c || !this.env || this.env.doc.id !== c.id) return
       // skykoblingen eies av synkroniseringen (cloud-sync.ts): en eldre kopi i minnet skal aldri skrives tilbake
-      const { cloud: _cloud, ...env } = this.env
+      // (unntatt når kampanjen ble slettet i en annen fane og lagres på nytt: da finnes ingen lagret kobling å beholde)
+      const { cloud, ...rest } = this.env
+      const env = this.baseRev === null && cloud ? { ...rest, cloud } : rest
       try {
         const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
         this.env = saved
@@ -517,6 +519,8 @@ export class CampaignController {
   /** Tilbyr ulagrede endringer fra forrige økt (lukket fane, omlasting, lagringsfeil) når kampanjen åpnes. */
   private offerRescue(env: ProjectEnvelope<Campaign>): void {
     type D = { baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; baseSigs?: Record<string, string>; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }
+    // kan ikke endres nå: endringene blir liggende i nødlageret og tilbys hvis redigering blir gitt igjen
+    if (this.s.readOnly) return
     let first = true
     // alle oppføringer for kampanjen, fra alle faner og økter (QL-05)
     for (const { key, r } of rescueEntries<D>(`cs.${env.id}`)) {

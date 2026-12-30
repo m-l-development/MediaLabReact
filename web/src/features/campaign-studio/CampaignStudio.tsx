@@ -13,7 +13,8 @@ import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
-import { CampaignController, type CState } from './controller'
+import { CampaignController, type CEntry, type CState } from './controller'
+import type { ProjectId } from '../../domain/ids'
 import type { Conflict } from './merge'
 import { ConflictDialog as SharedConflictDialog } from '../cloud-projects/ConflictDialog'
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
@@ -653,6 +654,17 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   }
   const active = c.page(S.active)
 
+  /** En skykampanje sjekkes først: «ligger fortsatt i skyen» sies bare når alt her er lastet opp og skyen svarer. */
+  async function removeCampaign(e: CEntry) {
+    const safe = !!e.cloud && !!C?.on && !!cloud && await cloud.sync.safeToDrop(e.id as ProjectId).catch(() => false)
+    const q = !e.cloud ? 'Slette «{name}»? Dette kan ikke angres.'
+      : safe ? 'Slette «{name}» fra denne enheten? Kampanjen ligger fortsatt i skyen.'
+        : 'Slette «{name}» for godt fra denne enheten? Vi vet ikke om alt er lagret i skyen: den kan ha endringer som ikke er lastet opp, eller være slettet der. Dette kan ikke angres.'
+    if (!window.confirm(tx(q, { name: e.name }))) return
+    await c.remove(e.id)
+    if (e.cloud) await cloud?.sync.forget(e.cloud)
+  }
+
   return (
     <div className={s.tool} data-cs-view={S.ready ? S.view : 'loading'}>
       {S.view === 'home' && (
@@ -681,7 +693,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Kategori (tomt = ingen)'), e.cat ?? ''); if (v != null) void c.organize(e.id, { cat: v }) }}>{tx('Kategori')}</button>
                   <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Kopier')}</button>
-                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx(e.cloud ? 'Slette «{name}» fra denne enheten? Kampanjen ligger fortsatt i skyen.' : 'Slette «{name}»? Dette kan ikke angres.', { name: e.name }))) void c.remove(e.id).then(() => { if (e.cloud) void cloud?.sync.forget(e.cloud) }) }}>{tx('Slett')}</button>
+                  <button type="button" className={s.danger} onClick={() => { void removeCampaign(e) }}>{tx('Slett')}</button>
                 </div>
               </div>
             ))}

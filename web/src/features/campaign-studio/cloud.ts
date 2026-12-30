@@ -1,7 +1,7 @@
 import type { ProjectId } from '../../domain/ids'
 import { cloudErrorMessage, type CloudProjectMeta, type CloudProjectsService, type CloudUsage } from '../../services/cloud-projects'
 import { ServiceError } from '../../services/errors'
-import type { CloudMedia, CloudSync, MergeChoice, SyncResult } from '../../services/projects/cloud-sync'
+import { roleCanEdit, type CloudMedia, type CloudSync, type MergeChoice, type SyncResult } from '../../services/projects/cloud-sync'
 import type { ProjectCloudLink } from '../../domain/project'
 import { createStore, type Store } from '../../shared/lib/store'
 import type { CampaignController } from './controller'
@@ -162,6 +162,7 @@ export class CampaignCloud {
     if (!id) return
     const st = await this.sync.state(id).catch(() => null)
     if (!st || this.id !== id) return
+    this.c.setReadOnly(!!st.link && !roleCanEdit(st.link.role))
     this.set({ link: st.link, ...(st.link ? {} : { status: 'none' as const }) })
     if (st.link && st.pending && this.s.status === 'none') this.set({ status: 'waiting' })
   }
@@ -186,7 +187,12 @@ export class CampaignCloud {
     await this.c.flush()
     if (this.id !== id || this.c.held) return
     const st = await this.sync.state(id).catch(() => null)
-    if (!st?.link || this.id !== id) return
+    if (this.id !== id) return
+    if (!st?.link) {
+      // koblingen er fjernet i en annen fane
+      if (st && this.s.link) this.set({ ...EMPTY })
+      return
+    }
     if (st.pending) this.set({ status: 'saving' })
     const r = await this.sync.sync(id, choice ? { choice } : {})
     if (r.changed) await this.c.cloudChanged(id, r.by ?? null)
@@ -313,13 +319,28 @@ export class CampaignCloud {
   }
 
   /** Gjenoppretter en skyversjon for alle. Endringer her lastes opp først, så de også blir tatt vare på. */
-  async restore(versionId: string): Promise<void> {
-    await this.action(async () => {
-      await this.run()
-      const link = this.s.link
-      if (!link || this.s.status !== 'synced') throw new ServiceError('project_conflict')
+  async restore(versionId: string): Promise<boolean> {
+    return this.action(async () => {
+      const link = await this.uploaded()
       await this.svc.restore(link.id, versionId, link.version)
       await this.run()
     })
+  }
+
+  /** Navngitt versjon av kampanjen slik den er her nå (lastes opp først). */
+  async saveVersion(name: string): Promise<boolean> {
+    return this.action(async () => {
+      const link = await this.uploaded()
+      await this.svc.saveVersion(link.id, 'manual', name)
+    })
+  }
+
+  /** Alt her er lastet opp; ellers feil (versjonen ville manglet endringene). */
+  private async uploaded(): Promise<ProjectCloudLink> {
+    await this.run()
+    const id = this.id
+    const st = id ? await this.sync.state(id) : null
+    if (!st?.link || st.pending || this.s.status !== 'synced') throw new ServiceError('not_uploaded')
+    return st.link
   }
 }

@@ -229,6 +229,105 @@ describe('skysynkronisering mellom to PC-er', () => {
     expect((await a.cloud.list('campaign-studio')).length).toBe(1)
   })
 
+  it('lokal lagring midt i en henting: de andres endringer blir ikke satt tilbake', async () => {
+    const { a, b, id, bid } = await shared()
+    await edit(a, id, (c) => ({ ...c, name: 'Nytt navn', event: { ...c.event, title: 'Ny tittel' }, pages: c.pages.filter((p) => p.id !== 'pB') }))
+    await a.sync.sync(id)
+    const get = b.cloud.parts
+    let once = true
+    b.cloud.parts = async (...x) => {
+      if (once) {
+        once = false
+        await edit(b, bid, (c) => ({ ...c, pages: [...c.pages, page('N')] }))
+      }
+      return get(...x)
+    }
+    expect((await b.sync.sync(bid)).state).toBe('synced')
+    await a.sync.sync(id)
+    for (const d of [(await read(a, id)).doc, (await read(b, bid)).doc]) {
+      expect(d.name).toBe('Nytt navn')
+      expect(d.event.title).toBe('Ny tittel')
+      expect(d.pages.map((p) => p.id)).toEqual(['pA', 'pN'])
+    }
+  })
+
+  it('ingen laster opp noe når ingen har endret noe', async () => {
+    const { a, b, id, cid, bid } = await shared()
+    await edit(a, id, setText('A', 'x'))
+    await a.sync.sync(id)
+    for (let i = 0; i < 4; i++) {
+      await b.sync.sync(bid)
+      await a.sync.sync(id)
+    }
+    expect((await a.cloud.head([cid]))[0]?.version).toBe(2)
+  })
+
+  it('uten grunnlag gir ulike navn et valg, ikke en stille tilbakestilling', async () => {
+    const { a, b, id, cid, bid } = await shared()
+    await edit(a, id, (c) => ({ ...c, name: 'Annas navn' }))
+    await a.sync.sync(id)
+    await b.ws.settings.set(`cloudbase:${cid}`, null)
+    await edit(b, bid, setText('B', 'y'))
+    const r = await b.sync.sync(bid)
+    expect(r.state).toBe('conflict')
+    expect(r.conflicts).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'field', key: 'name' })]))
+  })
+
+  it('svaret på en opplasting går tapt: ingen konflikt med seg selv', async () => {
+    const { a, id } = await shared()
+    await edit(a, id, setText('A', 'én'))
+    const save = a.cloud.save
+    a.cloud.save = (async (x: Parameters<typeof save>[0]) => {
+      await save(x)
+      throw new ServiceError('timeout')
+    }) as typeof save
+    expect((await a.sync.sync(id)).state).toBe('offline')
+    a.cloud.save = save
+    await edit(a, id, setText('A', 'to'))
+    expect(await a.sync.sync(id)).toMatchObject({ state: 'synced' })
+    expect((await read(a, id)).doc.pages.length).toBe(2)
+    expect((await read(a, id)).cloud?.version).toBe(3)
+  })
+
+  it('én kopi, også når lagringen må prøves flere ganger', async () => {
+    const { a, b, cid, bid } = await shared()
+    await a.cloud.setMember(cid, { userId: USERS.bo.id }, 'viewer')
+    await edit(b, bid, setText('A', 'én'))
+    const create = b.ws.projects.create
+    b.ws.projects.create = (async (...x: Parameters<typeof create>) => {
+      const r = await create(...x)
+      await edit(b, bid, setText('A', 'to'))
+      return r
+    }) as typeof create
+    expect(await b.sync.sync(bid)).toMatchObject({ state: 'synced', copied: true })
+    const rows = (await b.ws.projects.list('campaign-studio')).filter((r) => r.id !== bid)
+    expect(rows).toHaveLength(1)
+    expect(text((await read(b, rows[0]?.id as ProjectId)).doc, 'A')).toBe('to')
+  })
+
+  it('får redigere igjen uten at noen har endret innholdet', async () => {
+    const { a, b, cid, bid } = await shared()
+    await a.cloud.setMember(cid, { userId: USERS.bo.id }, 'viewer')
+    await edit(b, bid, setText('A', 'x'))
+    await b.sync.sync(bid)
+    expect((await read(b, bid)).cloud?.role).toBe('viewer')
+    await a.cloud.setMember(cid, { userId: USERS.bo.id }, 'editor')
+    await b.sync.sync(bid)
+    expect((await read(b, bid)).cloud?.role).toBe('editor')
+  })
+
+  it('sletting på enheten er trygg bare når alt er i skyen', async () => {
+    const { a, id, cid } = await shared()
+    expect(await a.sync.safeToDrop(id)).toBe(true)
+    await edit(a, id, setText('A', 'x'))
+    a.offline = true
+    expect(await a.sync.safeToDrop(id)).toBe(false)
+    a.offline = false
+    expect(await a.sync.safeToDrop(id)).toBe(true)
+    await a.cloud.remove(cid)
+    expect(await a.sync.safeToDrop(id)).toBe(false)
+  })
+
   it('en fane som lagrer med gammel kopi i minnet, endrer ikke skykoblingen', async () => {
     const { a, b, id, bid } = await shared()
     const old = await read(b, bid)

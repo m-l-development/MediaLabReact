@@ -474,6 +474,7 @@ export const EN = {
   'en annen': 'someone else',
   'Kampanjen er endret både her og i skyen. Det andre er tatt med automatisk; disse må du velge for. Endringene dine ligger trygt på denne enheten til du har valgt.': 'The campaign has been changed both here and in the cloud. Everything else is merged automatically; you must choose for these. Your changes are safe on this device until you have chosen.',
   'Slette «{name}» fra denne enheten? Kampanjen ligger fortsatt i skyen.': 'Delete “{name}” from this device? The campaign is still in the cloud.',
+  'Slette «{name}» for godt fra denne enheten? Vi vet ikke om alt er lagret i skyen: den kan ha endringer som ikke er lastet opp, eller være slettet der. Dette kan ikke angres.': 'Permanently delete “{name}” from this device? We cannot tell whether everything is saved in the cloud: it may have changes that are not uploaded, or be deleted there. This cannot be undone.',
   'I skyen': 'In the cloud',
   'Prosjektfil': 'Project file',
 } as const

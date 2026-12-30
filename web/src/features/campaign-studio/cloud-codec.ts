@@ -42,8 +42,14 @@ export const CAMPAIGN_CLOUD: CloudAdapter<Campaign, Conflict> = {
   },
 
   merge(base, mine, theirs, choice) {
-    // uten grunnlag: et tomt grunnlag, så sider og grupper som bare finnes på én side, alltid beholdes
-    const r = mergeCampaign(base ?? { ...theirs, pages: [], groups: [] }, mine, theirs, choice)
+    // uten grunnlag: sider og grupper som bare finnes på én side, beholdes alltid, og felt som er ulike, blir en konflikt
+    // (vi vet ikke hvem som endret dem)
+    const x = '\u0000'
+    const none = (): Campaign => ({
+      ...theirs, pages: [], groups: [], name: x, folder: x, cat: x, thread: x as unknown as null,
+      event: Object.fromEntries(Object.keys(theirs.event).map((k) => [k, x])) as unknown as Campaign['event'],
+    })
+    const r = mergeCampaign(base ?? none(), mine, theirs, choice)
     return { doc: r.doc, conflicts: r.conflicts, foreign: r.foreign }
   },
 

@@ -2,6 +2,7 @@ import type { AssetId, ProjectId } from '../../domain/ids'
 import { revOf, type ProjectCloudLink, type ProjectEnvelope } from '../../domain/project'
 import type { AssetService } from '../assets/asset-service'
 import { sha256 } from '../assets/hash'
+import { same } from '../../shared/lib/merge3'
 import { missingParts, type CloudProject, type CloudProjectsService, type CloudRole, type CloudTool } from '../cloud-projects'
 import { ServiceError } from '../errors'
 import { localRefsOf } from './package'
@@ -57,6 +58,8 @@ export interface SyncResult<TConflict> {
 }
 
 interface BaseRecord { version: number; doc: CloudSkeleton; parts: Record<string, string> }
+/** `prev`: grunnlaget før, til koblingen i prosjektet også er skrevet (avbrudd eller samtidig lagring imellom). */
+interface BaseStore extends BaseRecord { prev?: BaseRecord }
 export interface SyncStore { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void> }
 
 export interface CloudSyncDeps<TDoc, TConflict> {
@@ -168,8 +171,17 @@ export class CloudSync<TDoc, TConflict> {
 
   // ---------- lagret tilstand ----------
 
-  private base = (id: string) => this.d.store.get<BaseRecord | null>(`cloudbase:${id}`)
-  private setBase = (id: string, b: BaseRecord | null) => this.d.store.set(`cloudbase:${id}`, b)
+  /** Grunnlaget for den versjonen prosjektet er koblet til (null = mangler). */
+  private async base(id: string, version: number): Promise<BaseRecord | null> {
+    const r = await this.d.store.get<BaseStore | null>(`cloudbase:${id}`)
+    if (!r) return null
+    if (r.version === version) return r
+    return r.prev?.version === version ? r.prev : null
+  }
+  private setBase(id: string, b: BaseRecord, prev: BaseRecord | null = null): Promise<void> {
+    const old = prev && { version: prev.version, doc: prev.doc, parts: prev.parts }
+    return this.d.store.set(`cloudbase:${id}`, old && old.version !== b.version ? { ...b, prev: old } : b)
+  }
   private async mediaIndex(id: string): Promise<MediaIndex> {
     return (await this.d.store.get<MediaIndex | null>(`cloudmedia:${id}`)) ?? {}
   }
@@ -240,15 +252,17 @@ export class CloudSync<TDoc, TConflict> {
 
   /** Fjerner koblingen: prosjektet blir et vanlig lokalt prosjekt. */
   async unlink(id: ProjectId): Promise<void> {
-    const env = await this.d.projects.open(this.d.adapter.schema, id)
-    await this.d.projects.setCloud(id, null)
-    if (env.cloud) await this.forget(env.cloud.id)
+    // etter en synkronisering som er i gang: den ville ellers skrevet koblingen tilbake
+    return exclusive(id, async () => {
+      const env = await this.d.projects.open(this.d.adapter.schema, id)
+      await this.d.projects.setCloud(id, null)
+      if (env.cloud) await this.forget(env.cloud.id)
+    })
   }
 
   /** Rydder synkroniseringsdata for et skyprosjekt som ikke lenger finnes på enheten. */
   async forget(cloudId: string): Promise<void> {
-    await this.setBase(cloudId, null)
-    await this.d.store.set(`cloudmedia:${cloudId}`, null)
+    for (const k of ['cloudbase', 'cloudmedia', 'cloudtry', 'cloudcopy']) await this.d.store.set(`${k}:${cloudId}`, null)
   }
 
   // ---------- synkronisering ----------
@@ -276,8 +290,14 @@ export class CloudSync<TDoc, TConflict> {
       const head = (await cloud.head([L.id]))[0]
       if (!head) return { state: 'lost' }
       if (head.deleted) return { state: 'deleted', by: head.deleted_by_name ?? null }
-      const rec = await this.base(L.id)
-      const base = rec && rec.version === L.version ? rec : null
+      const base = await this.base(L.id, L.version)
+      if (!canEdit(L.role) && role === undefined) {
+        // rollen følger ikke med i `head`: den som bare kan se, sjekker om redigering er gitt
+        const p = await cloud.get(L.id)
+        if (!p) return { state: 'lost' }
+        role = p.role
+        if (canEdit(role)) await projects.setCloud(id, { ...L, role: role as 'editor' })
+      }
       const editable = canEdit(role === undefined ? L.role : role)
       const dirty = revOf(env) > L.syncedRev
 
@@ -285,13 +305,23 @@ export class CloudSync<TDoc, TConflict> {
         const p = await cloud.get<CloudSkeleton>(L.id)
         if (!p) return { state: 'lost' }
         role = p.role
-        const parts = await this.partsOf(L.id, p.parts, rec?.parts)
+        const parts = await this.partsOf(L.id, p.parts, base?.parts)
         const theirs = this.decode(p.doc, parts)
         const rev = revOf(env)
+        // opplastingen lyktes, men svaret kom aldri: skyen har nettopp det vi sendte, og det er grunnlaget (ellers ble det
+        // en konflikt med oss selv)
+        const tried = await this.d.store.get<{ rev: number; doc: CloudSkeleton } | null>(`cloudtry:${L.id}`)
+        if (tried && canEdit(p.role) && tried.rev <= rev && same(tried.doc, p.doc)) {
+          await this.addMedia(L.id, theirs.media)
+          await this.setBase(L.id, { version: p.version, doc: p.doc, parts }, base)
+          await this.d.store.set(`cloudtry:${L.id}`, null)
+          await projects.setCloud(id, link(p, tried.rev))
+          continue
+        }
         // `cloudbase` skrives før koblingen: avbrytes det imellom, regnes grunnlaget som manglende (aldri som feil grunnlag)
         const save = async (doc: TDoc, syncedRev: number): Promise<boolean> => {
           await this.addMedia(L.id, theirs.media)
-          await this.setBase(L.id, { version: p.version, doc: p.doc, parts })
+          await this.setBase(L.id, { version: p.version, doc: p.doc, parts }, base)
           try {
             await projects.saveIfRev(adapter.schema, { ...env, name: adapter.nameOf(doc), doc }, { expectedRev: rev, cloud: link(p, syncedRev) })
             return true
@@ -304,11 +334,11 @@ export class CloudSync<TDoc, TConflict> {
         if (!dirty || !canEdit(p.role)) {
           if (dirty) {
             // redigeringstilgangen er borte: endringene her legges i en egen, lokal kopi før skyens innhold hentes
-            const copy = adapter.schema.reidentify ? adapter.schema.reidentify(env.doc) : env.doc
-            await projects.create(adapter.schema, `${env.name} (min kopi)`.slice(0, 120), copy)
+            await this.keepCopy(L.id, env)
             st.copied = true
           }
           if (!(await save(adapter.keepLocal(theirs.doc, env.doc), rev + 1))) continue
+          if (dirty) await this.d.store.set(`cloudcopy:${L.id}`, null)
           st.changed = true
           st.by = p.updated_by_name
           return { state: 'synced' }
@@ -330,7 +360,8 @@ export class CloudSync<TDoc, TConflict> {
       if (!dirty && !editable) return { state: 'synced' }
       const { skel, parts } = await this.encode(env.doc, media)
       // bare lokale ting er endret (versjonslisten, skisser): ingenting å laste opp
-      if (base && JSON.stringify(skel.parts) === JSON.stringify(base.doc.parts) && JSON.stringify(skel.body) === JSON.stringify(base.doc.body)) {
+      // (`same`: databasen gir feltene i en annen rekkefølge enn vi skrev dem)
+      if (base && same(skel, base.doc)) {
         if (dirty) await projects.setCloud(id, { ...L, syncedRev: revOf(env) })
         return { state: 'synced' }
       }
@@ -340,6 +371,7 @@ export class CloudSync<TDoc, TConflict> {
         id: L.id, tool: adapter.tool, name: adapter.nameOf(env.doc), folder: adapter.folderOf(env.doc), doc: skel, expectedVersion: L.version,
         autoVersion: true,
       }
+      await this.d.store.set(`cloudtry:${L.id}`, { rev: revOf(env), doc: skel })
       try {
         let saved
         try {
@@ -349,7 +381,7 @@ export class CloudSync<TDoc, TConflict> {
           saved = await cloud.save({ ...input, parts: send(parts.keys()) })
         }
         await this.addMedia(L.id, media)
-        await this.setBase(L.id, { version: saved.version, doc: skel, parts: Object.fromEntries(parts) })
+        await this.setBase(L.id, { version: saved.version, doc: skel, parts: Object.fromEntries(parts) }, base)
         await projects.setCloud(id, { ...L, version: saved.version, syncedRev: revOf(env) })
         return { state: 'synced' }
       } catch (e) {
@@ -364,6 +396,40 @@ export class CloudSync<TDoc, TConflict> {
       }
     }
     return { state: 'error', error: new ServiceError('project_conflict') }
+  }
+
+  /**
+   * Endringene her i en egen, lokal kopi. Avbrytes synkroniseringen etterpå og kjøres på nytt, oppdateres samme kopi (til
+   * brukeren selv har endret den), så det aldri blir en ny for hvert forsøk.
+   */
+  private async keepCopy(cloudId: string, env: ProjectEnvelope<TDoc>): Promise<void> {
+    const { projects, store, adapter } = this.d
+    const doc = adapter.schema.reidentify ? adapter.schema.reidentify(env.doc) : env.doc
+    const name = `${env.name} (min kopi)`.slice(0, 120)
+    const mark = await store.get<{ id: ProjectId; rev: number } | null>(`cloudcopy:${cloudId}`)
+    if (mark) {
+      const old = await projects.open(adapter.schema, mark.id).catch(() => null)
+      if (old && revOf(old) === mark.rev) {
+        try {
+          const saved = await projects.saveIfRev(adapter.schema, { ...old, doc }, { expectedRev: mark.rev })
+          await store.set(`cloudcopy:${cloudId}`, { id: saved.id, rev: revOf(saved) })
+          return
+        } catch (e) {
+          if (!isProjectConflict(e)) throw e
+        }
+      }
+    }
+    const made = await projects.create(adapter.schema, name, doc)
+    await store.set(`cloudcopy:${cloudId}`, { id: made.id, rev: revOf(made) })
+  }
+
+  /**
+   * Kan prosjektet slettes på denne enheten uten at noe går tapt? Laster opp det som venter, og svarer ja bare når skyen
+   * svarer og har alt.
+   */
+  async safeToDrop(id: ProjectId): Promise<boolean> {
+    const r = await this.sync(id)
+    return r.state === 'synced' && !(await this.state(id)).pending
   }
 
   // ---------- bilder ----------
