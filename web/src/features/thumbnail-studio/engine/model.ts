@@ -57,6 +57,8 @@ interface LayerBase {
   name: string
   /** Koblet til et annet lag (flytter seg sammen med det). */
   link?: string | null
+  /** Gruppe (Ctrl/⌘+G): lag med samme verdi velges og flyttes sammen. Mangler/null = ikke gruppert. */
+  grp?: string | null
   /** Blandemodus (canvas globalCompositeOperation, f.eks. 'multiply', 'overlay'); mangler = vanlig. */
   blend?: string | null
   /** Uskarphet i dokumentpiksler; mangler = ingen. */

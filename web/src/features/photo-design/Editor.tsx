@@ -1141,7 +1141,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       paste,
       { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
       ...asImage,
-      ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+G'), separator: true, onSelect: () => c.ungroup() }] : []),
+      ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+Shift+G'), separator: true, onSelect: () => c.ungroup() }] : []),
       { label: tx('Flytt fram'), separator: !many && !Lm?.grp, onSelect: () => c.move(id, 1) },
       { label: tx('Flytt bak'), onSelect: () => c.move(id, -1) },
       ...(!many ? [{ label: tx('Til fremst'), onSelect: () => c.moveToEnd(id, 'front') }, { label: tx('Til bakerst'), onSelect: () => c.moveToEnd(id, 'back') }] : []),
@@ -1215,7 +1215,8 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
           const sel0 = e.nativeEvent.isTrusted ? null : c.selL()
           const fromKey = sel0 && hit({ layers: [sel0] }, p[0], p[1]) ? sel0 : null
           const hitL = fromSel ? c.selL() : fromKey ?? (c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null)
-          if (hitL) c.ui({ sel: hitL.id, multi: [] })
+          // høyreklikk på ett av flere valgte lag: menyen gjelder alle (Kopier, Grupper, Slett …)
+          if (hitL && !(c.s.multi.length > 1 && c.s.multi.includes(hitL.id))) c.ui({ sel: hitL.id, multi: [] })
           setMenu({ x: e.clientX, y: e.clientY, id: hitL?.id ?? null })
         }}
         onPointerDown={(e) => {
@@ -1332,7 +1333,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div ref={tips} className={s.tips} data-pd-tips="">
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (Alt + dra: lag en kopi)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.dragOver && <div className={s.dropOv}>{tx('Slipp bildet her')}</div>}

@@ -57,7 +57,8 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     editing,
     g('Lag og verktøy', 'Layers and tools', [
       s('Mod+A', 'Velg alle lag', 'Select all layers'),
-      s('Mod+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Mod+G / Mod+Shift+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Alt + dra', 'Lag en kopi av laget', 'Make a copy of the layer'),
       s('V', 'Flytt', 'Move'),
       s('C', 'Beskjær (bildelag)', 'Crop (image layer)'),
       s('B', 'Pensel for utklipp (bildelag)', 'Cut-out brush (image layer)'),
@@ -72,6 +73,8 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     editing,
     g('Lag', 'Layers', [
       s('Mod+A', 'Velg alle lag', 'Select all layers'),
+      s('Mod+G / Mod+Shift+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Alt + dra', 'Lag en kopi av laget', 'Make a copy of the layer'),
       s('Mod+S', 'Lagre', 'Save'),
       s('Shift+H / Shift+V', 'Speilvend vannrett / loddrett', 'Flip horizontal / vertical'),
       s('Enter / Escape (beskjæring)', 'Bruk / avbryt beskjæring', 'Apply / cancel crop'),

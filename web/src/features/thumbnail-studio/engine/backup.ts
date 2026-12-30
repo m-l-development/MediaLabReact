@@ -93,6 +93,7 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
     const n = cleanObj(L(l.type as LayerType), l) as Layer
     n.id = typeof l.id === 'string' && /^[a-z0-9]{1,40}$/i.test(l.id) ? l.id : uid()
     if (typeof l.link === 'string' && /^[a-z0-9]{1,40}$/i.test(l.link)) n.link = l.link
+    if (typeof l.grp === 'string' && /^[a-z0-9]{1,40}$/i.test(l.grp)) n.grp = l.grp
     cleanExtra(n, l, local)
     if (n.type === 'text') {
       if (typeof l.barW === 'number' && Number.isFinite(l.barW)) n.barW = l.barW

@@ -9,7 +9,7 @@ import { useWorkspace } from '../../app/workspace-factory'
 import type { AssetId } from '../../domain/ids'
 import type { ToolId } from '../../domain/tool'
 import { legacyDefaults, SharedSetup } from '../../services/shared-setup'
-import { readPaste } from '../../shared/lib/app-clipboard'
+import { readPaste, readPasteText } from '../../shared/lib/app-clipboard'
 import { askLeave } from '../../shared/ui/ask-leave'
 import { useLang, useT } from '../../shared/i18n/i18n'
 import { toolTitleKey } from '../../shared/i18n/messages'
@@ -354,6 +354,12 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         c.selectAll()
         return
       }
+      if (mod && !e.altKey && (k === 'g' || k === 'G')) {
+        e.preventDefault()
+        if (e.shiftKey) c.ungroup()
+        else c.group()
+        return
+      }
       // visning (som i Figma: Shift+1 tilpass, Shift+0 100 %; + / − zoom; 0 tilpass). Ikke Ctrl+± / Ctrl+0: nettleserens zoom
       if (!mod && !e.altKey && (k === '0' || k === '+' || k === '=' || k === '-' || k === '_' || (e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit0')))) {
         e.preventDefault()
@@ -396,10 +402,11 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       if (popupOpen()) return
       const st = c.s
       if (st.exp || st.save || st.newOpen || st.picker || st.maskEdit || st.cropId || document.querySelector('[data-ctx-menu]')) return
-      const got = readPaste(e, st.view === 'edit' ? c.clipStamp() : null)
+      const got = st.view === 'edit' ? readPasteText(e, c.clipStamp()) : readPaste(e, null)
       if (!got) return
       e.preventDefault()
       if (got === 'own') c.pasteLayers(null)
+      else if (!(got instanceof File)) c.addPastedText(got.text)
       else c.receive(got)
     }
     window.addEventListener('keydown', key)

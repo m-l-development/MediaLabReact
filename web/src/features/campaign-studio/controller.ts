@@ -218,6 +218,7 @@ export class CampaignController {
   }
 
   async open(id: string): Promise<void> {
+    this.editHistory.clear()
     this.set({ busy: 'load' })
     try {
       // alltid lest på nytt (listen kan være eldre enn det en annen fane har lagret)
@@ -1271,8 +1272,12 @@ export class CampaignController {
   // ---------- editoren ----------
 
   /** Prosjektlageret den innebygde Photo-editoren bruker: siden leses fra og skrives til kampanjen. */
+  /** Angre-historikken for sidene editoren har vært på i den åpne kampanjen (bare i minnet). */
+  private readonly editHistory = new Map<string, unknown>()
+
   pageStore(): PdStore {
     return {
+      history: this.editHistory,
       list: async (): Promise<PdEntry[]> => [],
       open: async (id: string): Promise<PdStored> => {
         const p = this.page(id)
