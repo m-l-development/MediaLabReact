@@ -1,0 +1,62 @@
+# AI-verktøyene med ekte modeller (Hugging Face), målt mot main på samme maskin. Ikke med i den vanlige kontrollen:
+# modellene lastes ned fra nettet. Kjøres for hånd, eller når målingen selv endres på en gren.
+name: AI med ekte modeller
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, connecthub]
+    paths: [.github/workflows/ai-real.yml, web/e2e-real/ai-speed.mjs]
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, engine: chromium }
+          - { os: macos-latest, engine: webkit }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: etter
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: for
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        run: |
+          for d in etter/media-lab etter/web for/media-lab for/web; do (cd $d && npm ci --no-audit --no-fund) & done; wait
+          cd etter/web && npx playwright install ${{ matrix.engine }}
+      - name: Mål
+        run: |
+          (cd for/web && npx vite --config e2e/vite.e2e.config.ts --port 5191 --strictPort > ../../for.log 2>&1 &)
+          (cd etter/web && npx vite --config e2e/vite.e2e.config.ts --port 5192 --strictPort > ../../etter.log 2>&1 &)
+          for p in 5191 5192; do curl -s --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:$p/app/; curl -s -m 600 -o /dev/null http://localhost:$p/vendor/transformers-3.5.1/transformers.min.js; done
+          cd etter/web && node e2e-real/ai-speed.mjs ${{ matrix.engine }} for=http://localhost:5191 etter=http://localhost:5192
+        env:
+          ML_TEST_NO_BACKEND: '1'
+
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        run: |
+          (cd media-lab && npm ci --no-audit --no-fund) & (cd web && npm ci --no-audit --no-fund) & wait
+          cd web && npx playwright install chrome
+      - name: Ekte modeller (masker, utfylling og undertekster)
+        working-directory: web
+        run: npx playwright test -c e2e-real --trace off

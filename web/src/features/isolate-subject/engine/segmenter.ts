@@ -1,7 +1,7 @@
 import { hasWebGpu, loadTransformers, progressTracker, type RawImageLike, type SamInputs, type SamModelLike, type SamProcessorLike, type TransformersLib } from '../../../services/ai/transformers'
 import { localStore } from '../../../shared/lib/storage'
 import { isDegenerate, type Mask } from './mask'
-import { alphaAtSize, makeCanvas, toBlob } from './raster'
+import { alphaAtSize, makeCanvas, rgbaOf, shrink } from './raster'
 
 /**
  * Modellene (IS-03, IS-04, IS-06). Objekt var BiRefNet_lite, men den feiler i Chrome 154 både på WebGPU (shaderfeil)
@@ -18,7 +18,16 @@ const RUN: Record<ModelKey, { gpu: string | null; wasm: string }> = {
   fast: { gpu: 'fp32', wasm: 'fp32' },
 }
 
-type Pipe = ((input: string) => Promise<RawImageLike | RawImageLike[]>) & { device?: string; dtype?: string; dispose?: () => Promise<void> }
+/** Korteste side modellen ser (ormbg 1024 × 1024, MODNet 512). Større bilder skaleres ned før de sendes til AI-tråden. */
+const MODEL_SIDE: Record<ModelKey, number> = { fine: 1024, fast: 512 }
+/** Lengste side SlimSAM ser. */
+const SAM_SIDE = 1024
+export const bgScale = (key: ModelKey, W: number, H: number): number => Math.min(1, MODEL_SIDE[key] / Math.min(W, H))
+export const samScale = (W: number, H: number): number => Math.min(1, SAM_SIDE / Math.max(W, H))
+/** Størrelsen masken skal ha (originalbildets), når bildet som analyseres er skalert ned. */
+export interface Size { width: number; height: number }
+
+type Pipe = ((input: unknown) => Promise<RawImageLike | RawImageLike[]>) & { device?: string; dtype?: string; dispose?: () => Promise<void> }
 
 export type Phase = 'model' | 'run' | 'analyze' | 'seg'
 
@@ -26,7 +35,7 @@ export type Phase = 'model' | 'run' | 'analyze' | 'seg'
 export const GPU_FAIL_KEY = 'ml.isolate.gpuFail'
 const GPU_FAIL_DAYS = 30
 /** En GPU-kjøring som ikke svarer innen dette, regnes som feilet, og WASM brukes i stedet (ellers hang verktøyet for alltid). */
-export const GPU_RUN_TIMEOUT_MS = 90_000
+export const GPU_RUN_TIMEOUT_MS = 40_000
 
 function readGpuFails(): Partial<Record<ModelKey, number>> {
   try {
@@ -107,17 +116,22 @@ export class Segmenter {
   private embedding: { src: HTMLCanvasElement; inputs: SamInputs; emb: Record<string, unknown> } | null = null
 
   /** Nedlastinger som pågår: et nytt klikk, nytt bilde eller bytte av modus venter på den samme i stedet for å starte en ny. */
-  private loading = new Map<string, Promise<Pipe>>()
+  private loading = new Map<string, { p: Promise<Pipe>; listeners: Set<(n: number) => void> }>()
 
   private pipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
     const cached = this.pipes[key]
     if (cached && !(wasmOnly && cached.device !== 'wasm')) return Promise.resolve(cached)
     const id = `${key}:${wasmOnly ? 'wasm' : 'any'}`
     const running = this.loading.get(id)
-    if (running) return running
+    if (running) {
+      // viser fremdriften også for den som kom til senere
+      running.listeners.add(onPct)
+      return running.p
+    }
+    const listeners = new Set([onPct])
     // en nedlasting som stopper opp, avbrytes og fjernes fra køen, så neste forsøk starter på nytt
-    const p = stallGuard((activity) => this.loadPipe(T, key, (n) => { activity(); onPct(n) }, wasmOnly)).finally(() => this.loading.delete(id))
-    this.loading.set(id, p)
+    const p = stallGuard((activity) => this.loadPipe(T, key, (n) => { activity(); for (const f of listeners) f(n) }, wasmOnly)).finally(() => this.loading.delete(id))
+    this.loading.set(id, { p, listeners })
     return p
   }
 
@@ -145,45 +159,46 @@ export class Segmenter {
     return !!this.pipes[key]
   }
 
-  private async infer(pipe: Pipe, url: string, W: number, H: number): Promise<Mask> {
-    const out = await pipe(url)
+  /**
+   * Pikslene gis rett til modellen. Før gikk bildet i full størrelse via en PNG-fil (koding, dekoding og flere kopier):
+   * målt til rundt 2 s ekstra per kjøring og flere hundre MB for et 12 MP-bilde.
+   */
+  private async infer(pipe: Pipe, img0: RawImageLike, W: number, H: number): Promise<Mask> {
+    const out = await pipe(img0)
     const img = Array.isArray(out) ? out[0] : out
     if (!img) throw new Error('Tomt svar fra modellen')
     return alphaAtSize(img.toCanvas(), W, H, img.channels === 4 ? 3 : 0)
   }
 
   /** Bakgrunnsfjerning med Person (MODNet) eller Objekt (ormbg). */
-  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src): Promise<Mask> {
     const T = await loadTransformers()
     onPhase(this.pipes[key] ? 'run' : 'model')
     let pipe = await this.pipe(T, key, onPct, false)
     onPhase('run')
-    const url = URL.createObjectURL(await toBlob(src))
+    const small = shrink(src, bgScale(key, src.width, src.height))
+    const raw = new T.RawImage(rgbaOf(small), small.width, small.height, 4)
+    let a: Mask | null = null
+    const onGpu = pipe.device !== 'wasm'
     try {
-      let a: Mask | null = null
-      const onGpu = pipe.device !== 'wasm'
-      try {
-        const run = this.infer(pipe, url, src.width, src.height)
-        a = onGpu ? await withTimeout(run, GPU_RUN_TIMEOUT_MS) : await run
-        if (pipe.dtype === 'fp16' && isDegenerate(a)) a = null
-      } catch (e) {
-        if (!onGpu) throw e
-      }
-      if (!a) {
-        markGpuFailed(key)
-        onPhase('model')
-        pipe = await this.pipe(T, key, onPct, true)
-        onPhase('run')
-        a = await this.infer(pipe, url, src.width, src.height)
-      }
-      return a
-    } finally {
-      URL.revokeObjectURL(url)
+      const run = this.infer(pipe, raw, size.width, size.height)
+      a = onGpu ? await withTimeout(run, GPU_RUN_TIMEOUT_MS) : await run
+      if (pipe.dtype === 'fp16' && isDegenerate(a)) a = null
+    } catch (e) {
+      if (!onGpu) throw e
     }
+    if (!a) {
+      markGpuFailed(key)
+      onPhase('model')
+      pipe = await this.pipe(T, key, onPct, true)
+      onPhase('run')
+      a = await this.infer(pipe, raw, size.width, size.height)
+    }
+    return a
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */
-  async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false): Promise<Mask | null> {
+  async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false, size: Size = src): Promise<Mask | null> {
     const T = await loadTransformers()
     if (!this.sam) {
       onPhase('model')
@@ -199,17 +214,8 @@ export class Segmenter {
     const { model, proc } = this.sam
     if (!this.embedding || this.embedding.src !== src) {
       onPhase('analyze')
-      const k = Math.min(1, 1024 / Math.max(src.width, src.height))
-      const small = makeCanvas(Math.round(src.width * k), Math.round(src.height * k))
-      small.getContext('2d')?.drawImage(src, 0, 0, small.width, small.height)
-      const url = URL.createObjectURL(await toBlob(small))
-      let raw: unknown
-      try {
-        raw = await T.RawImage.read(url)
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-      const inputs = await proc(raw)
+      const small = shrink(src, samScale(src.width, src.height))
+      const inputs = await proc(new T.RawImage(rgbaOf(small), small.width, small.height, 4))
       this.embedding = { src, inputs, emb: await model.get_image_embeddings(inputs) }
     }
     onPhase('seg')
@@ -282,10 +288,10 @@ export class Segmenter {
     }
     if (!on) return null
     g.putImageData(id, 0, 0)
-    const a = alphaAtSize(m, src.width, src.height)
+    const a = alphaAtSize(m, size.width, size.height)
     if (b) {
-      const W = src.width
-      const H = src.height
+      const W = size.width
+      const H = size.height
       const X0 = Math.floor(b.x0 * W)
       const X1 = Math.ceil(b.x1 * W)
       const Y0 = Math.floor(b.y0 * H)

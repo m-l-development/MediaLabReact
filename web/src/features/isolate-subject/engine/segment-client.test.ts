@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./raster', () => ({ shrink: (c: unknown) => c, makeCanvas: () => ({}), alphaAtSize: () => null, rgbaOf: () => null }))
+const { AiSegmenter, CancelledError, SILENT_MS } = await import('./segment-client')
+const { StallError } = await import('./segmenter')
+
+class FakeWorker extends EventTarget {
+  static all: FakeWorker[] = []
+  sent: { id: number; op: string }[] = []
+  dead = false
+  constructor() {
+    super()
+    FakeWorker.all.push(this)
+  }
+  postMessage(m: { id: number; op: string }) { this.sent.push(m) }
+  terminate() { this.dead = true }
+  say(data: object) { this.dispatchEvent(new MessageEvent('message', { data })) }
+}
+const src = { width: 4000, height: 3000 } as HTMLCanvasElement
+const start = (s: InstanceType<typeof AiSegmenter>) => s.removeBackground('fine', src, () => undefined, () => undefined)
+const tick = () => vi.advanceTimersByTimeAsync(0)
+const last = () => FakeWorker.all[FakeWorker.all.length - 1] as FakeWorker
+
+describe('AiSegmenter: avbryt og låst tråd', () => {
+  beforeEach(() => {
+    FakeWorker.all = []
+    vi.useFakeTimers()
+    vi.stubGlobal('Worker', FakeWorker)
+    vi.stubGlobal('createImageBitmap', async () => ({ close: () => undefined }))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('avbryt under kjøringen: kallet avvises straks, tråden avsluttes, og neste kjøring får en ny', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'phase', phase: 'run' })
+    s.cancel()
+    expect(await p).toBeInstanceOf(CancelledError)
+    expect(last().dead).toBe(true)
+    const q = start(s)
+    await tick()
+    expect(FakeWorker.all).toHaveLength(2)
+    const mask = new Uint8ClampedArray([1])
+    last().say({ id: 2, type: 'done', mask })
+    expect(await q).toBe(mask)
+  })
+
+  it('avbryt under en nedlasting med fremdrift: nedlastingen går ferdig, så modellen ikke lastes ned på nytt', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'phase', phase: 'model' })
+    last().say({ id: 1, type: 'pct', pct: 40 })
+    s.cancel()
+    expect(await p).toBeInstanceOf(CancelledError)
+    expect(last().dead).toBe(false)
+    expect(last().sent.at(-1)).toEqual({ id: 1, op: 'drop' })
+    void start(s).catch(() => undefined)
+    await tick()
+    expect(FakeWorker.all).toHaveLength(1)
+    s.dispose()
+  })
+
+  it('avbryt under en nedlasting som har stoppet opp: tråden avsluttes', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'phase', phase: 'model' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    s.cancel()
+    expect(await p).toBeInstanceOf(CancelledError)
+    expect(last().dead).toBe(true)
+  })
+
+  it('avbryt før bildet er klargjort: ingenting sendes til tråden', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    s.cancel()
+    expect(await p).toBeInstanceOf(CancelledError)
+    expect(FakeWorker.all).toHaveLength(0)
+  })
+
+  it('en tråd som blir helt stille, avsluttes med StallError i stedet for å henge', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'phase', phase: 'run' })
+    await vi.advanceTimersByTimeAsync(SILENT_MS + 1)
+    expect(await p).toBeInstanceOf(StallError)
+    expect(last().dead).toBe(true)
+  })
+
+  it('feil i tråden (f.eks. tomt for minne): neste forsøk får en ny tråd', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'error', name: 'RangeError', message: 'out of memory' })
+    expect((await p as Error).message).toBe('out of memory')
+    expect(last().dead).toBe(true)
+  })
+})

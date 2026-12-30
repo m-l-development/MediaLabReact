@@ -373,6 +373,7 @@ export const EN = {
   'Last ned sikkerhetskopi': 'Download backup',
   'Last opp egen logo …': 'Upload your own logo …',
   'LASTER …': 'LOADING …',
+  'AI-en stoppet opp. Prøv igjen.': 'The AI stalled. Please try again.',
   'Laster ned AI-modellen … {pct} %': 'Downloading the AI model … {pct} %',
   'Lastet ned · {size}': 'Downloaded · {size}',
   'Legg til': 'Add',

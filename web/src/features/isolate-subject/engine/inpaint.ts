@@ -23,6 +23,12 @@ export interface FillOptions {
 
 const R = 3 // bitene er (2R+1)² = 7×7
 const PW = 2 * R + 1
+/**
+ * Flere hullpiksler enn dette på ett nivå: bare en lett finpuss der. Kildene fra nivået over er allerede funnet, så de
+ * følges opp i full oppløsning med et kort søk rundt. Uten dette tok et stort område i et mobilbilde (12 MP) nesten et
+ * minutt på en rask maskin, og flere minutter på en telefon.
+ */
+const HEAVY = 60_000
 
 /** Utvidelsen som brukes når brukeren ikke har valgt (dekker kantutjevning og tynne skygger rundt tekst og objekter). */
 export function defaultGrow(W: number, H: number): number {
@@ -188,8 +194,13 @@ export function inpaint(rgba: Uint8ClampedArray, W: number, H: number, remove: M
 
   // arbeidsmengde per nivå (til fremdriften)
   // nok runder til at strukturen vokser inn fra kantene (ca. R piksler per runde), flere på grove (billige) nivåer
-  const itersFor = (k: number) => { const top = k === pyr.length - 1; return Math.min(top ? 12 : 10, Math.max(k === 0 ? 3 : 4, Math.ceil(depth / 2 ** k / R) + (top ? 4 : 1))) }
-  const work = pyr.map((l, k) => itersFor(k) * l.hole.reduce((s, v) => s + v, 0) + 1)
+  const holes = pyr.map((l) => l.hole.reduce((s, v) => s + v, 0))
+  const light = (k: number) => k < pyr.length - 1 && (holes[k] as number) > HEAVY
+  const itersFor = (k: number) => {
+    if (light(k)) return 1
+    const top = k === pyr.length - 1; return Math.min(top ? 12 : 10, Math.max(k === 0 ? 3 : 4, Math.ceil(depth / 2 ** k / R) + (top ? 4 : 1)))
+  }
+  const work = pyr.map((_, k) => itersFor(k) * (holes[k] as number) * (light(k) ? 0.4 : 1) + 1)
   const total = work.reduce((s, v) => s + v, 0)
   let doneWork = 0
   let lastPct = -1
@@ -283,12 +294,12 @@ export function inpaint(rgba: Uint8ClampedArray, W: number, H: number, remove: M
         // tilfeldig søk rundt beste kilde, med stadig mindre radius
         const s0 = nnf[t] as number
         const bx = s0 % lw, by = (s0 / lw) | 0
-        for (let rad = Math.max(lw, lh); rad >= 1; rad >>= 1) {
+        for (let rad = light(k) ? 4 : Math.max(lw, lh); rad >= 1; rad >>= 1) {
           const cx = Math.round(bx + (random() * 2 - 1) * rad), cy = Math.round(by + (random() * 2 - 1) * rad)
           if (cx >= R && cy >= R && cx < lw - R && cy < lh - R) tryS(t, cy * lw + cx)
         }
         // av og til en helt ny kilde (unngår at hele hullet låser seg på én bit)
-        tryS(t, randomSrc())
+        if (!light(k)) tryS(t, randomSrc())
       }
     }
     const acc = new Float32Array(N * 3)
@@ -299,10 +310,11 @@ export function inpaint(rgba: Uint8ClampedArray, W: number, H: number, remove: M
       wsum.fill(0)
       const ds = sharp < 0 ? [] : targets.map((t) => (nd[t] as number) / (PW * PW)).sort((a, b) => a - b)
       const sig2 = Math.max(1, ds[Math.floor(ds.length * sharp)] ?? 1)
+      // høyst 60 piksler inn: dypere ble vekten for liten for Float32, og det ble en tynn, lys strek midt i store områder
       for (const t of targets) {
         const s = nnf[t] as number
         const tx = t % lw, ty = (t / lw) | 0, sx = s % lw, sy = (s / lw) | 0
-        const wt = (sharp < 0 ? 1 : Math.exp(-(nd[t] as number) / (PW * PW) / (2 * sig2))) * Math.pow(1.3, -(inside[t] as number))
+        const wt = (sharp < 0 ? 1 : Math.exp(-(nd[t] as number) / (PW * PW) / (2 * sig2))) * Math.pow(1.3, -Math.min(60, inside[t] as number))
         for (let dy = -R; dy <= R; dy++) {
           const Y = ty + dy
           if (Y < 0 || Y >= lh) continue

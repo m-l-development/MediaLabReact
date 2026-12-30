@@ -7,7 +7,7 @@ import { defaultGrow } from './engine/inpaint'
 import { pendingMask, applyKeyMask, hitMark, type Mark } from './engine/marks'
 import { colorKey, cropBox, hasContent, invertMask, isGraphic, maxMask, refineMask, subtractMask, textStrokes, type Mask } from './engine/mask'
 import { ACCEPT, cloneCanvas, crop, keyBox, loadToCanvas, makeCanvas, maskCanvas, MAX_BYTES, putRgba, rgbaOf, toBlob } from './engine/raster'
-import { AiSegmenter } from './engine/segment-client'
+import { AiSegmenter, CancelledError } from './engine/segment-client'
 import { StallError, type ModelKey, type Phase } from './engine/segmenter'
 
 export type Kind = 'person' | 'object' | 'logo' | 'text'
@@ -38,6 +38,8 @@ export interface UiState {
   /** Valgt under «Hva skal beholdes» / «Hva skal fjernes». Et valg står bare i én av dem. */
   keepSet: Target[]
   removeSet: Target[]
+  /** Feilen kan løses ved å prøve det samme på nytt («Prøv igjen» vises). */
+  retry: boolean
   /** Styrken på uskarpheten (1–100). */
   blur: number
   /** Hvor mange piksler det merkede utvides (kanter og skygger rundt objektet). */
@@ -81,7 +83,7 @@ export const COLORS: readonly { hex: string; label: MessageKey }[] = [
 const FULL: CropRect = { x: 0, y: 0, w: 1, h: 1 }
 
 const initial = (): UiState => ({
-  phase: 'empty', mode: null, busy: null, pct: 0, soft: 0, tight: 0, cropToSubject: false, fillMode: 'fill', editFill: 'fill', fillColor: '#ffffff', tab: 'keep', keepSet: [], removeSet: [], blur: 50, edge: 4, pending: null, redoSize: 0, bgType: 'none',
+  phase: 'empty', mode: null, busy: null, pct: 0, soft: 0, tight: 0, cropToSubject: false, fillMode: 'fill', editFill: 'fill', fillColor: '#ffffff', tab: 'keep', keepSet: [], removeSet: [], retry: false, blur: 50, edge: 4, pending: null, redoSize: 0, bgType: 'none',
   bg: '#ffffff', cmp: 0, error: null, note: null, name: '', dims: '', ready: false, marks: [], markKeep: true,
   historySize: 0, done: false, adv: false, crop: FULL, aspect: 'free', frame: 0, editing: false,
 })
@@ -124,16 +126,19 @@ export class IsolateController {
   private seed = 0
   private token = 0
   private alive = true
+  /** Ferdige lerreter for visningen, så glidebrytere og merking ikke regner ut hele bildet på nytt ved hver bevegelse. */
+  private outKey: { src: HTMLCanvasElement; refined: object; key: string; offset: { x: number; y: number } } | null = null
+  private tint: { src: HTMLCanvasElement; pend: Mask; refined: object | null; color: boolean; c: HTMLCanvasElement } | null = null
   private refined: { alpha: Mask; tight: number; soft: number; result: ReturnType<typeof refineMask> } | null = null
   private out: HTMLCanvasElement | null = null
   private segmenter = new AiSegmenter()
 
   private set(patch: Partial<UiState>) {
-    this.state.set((s) => ({ ...s, ...patch }))
+    this.state.set((s) => ({ ...s, ...patch, retry: patch.retry ?? ('error' in patch ? false : s.retry) }))
   }
 
   private redraw(patch: Partial<UiState> = {}) {
-    this.state.set((s) => ({ ...s, ...patch, frame: s.frame + 1 }))
+    this.state.set((s) => ({ ...s, ...patch, retry: 'error' in patch ? false : s.retry, frame: s.frame + 1 }))
   }
 
   get source(): HTMLCanvasElement | null {
@@ -158,7 +163,7 @@ export class IsolateController {
       this.set({ error: 'isolate.error.read' })
       return
     }
-    this.token++
+    this.stopAi()
     const old = this.canvases()
     this.orig = canvas
     this.src = null
@@ -179,7 +184,7 @@ export class IsolateController {
 
   /** Alle lerretene kontrolleren holder (bildet, mellomtrinn, angresteg). */
   private canvases(): HTMLCanvasElement[] {
-    return [this.orig, this.base, this.src, this.out, this.effect?.before, this.lastRun?.src, ...this.history.map((h) => h.src), ...this.future.map((h) => h.src)].filter((c): c is HTMLCanvasElement => !!c)
+    return [this.orig, this.base, this.src, this.out, this.tint?.c, this.effect?.before, this.lastRun?.src, ...this.history.map((h) => h.src), ...this.future.map((h) => h.src)].filter((c): c is HTMLCanvasElement => !!c)
   }
 
   /**
@@ -260,7 +265,7 @@ export class IsolateController {
   }
 
   private startWork(src: HTMLCanvasElement) {
-    this.token++
+    this.stopAi()
     this.src = src
     this.base = src
     this.alpha = null
@@ -296,7 +301,7 @@ export class IsolateController {
 
   recrop(): void {
     if (this.state.get().busy || !this.orig) return
-    this.token++
+    this.stopAi()
     this.src = null
     this.pend = null
     this.alpha = null
@@ -375,6 +380,41 @@ export class IsolateController {
     this.alpha = null
     this.pend = null
     this.redraw({ mode: null, marks: [], ready: false, note: null, error: null, cmp: 0, busy: null, editing: false })
+  }
+
+  // ---------- Avbryt ----------
+
+  /** Stopper AI-arbeid som pågår, så et nytt bilde eller valg aldri må vente på det gamle. */
+  private stopAi(): void {
+    this.token++
+    this.dropTint()
+    if (!this.state.get().busy) return
+    this.segmenter.cancel()
+    this.filler.cancel()
+  }
+
+  private dropTint(): void {
+    if (this.tint) freeCanvas(this.tint.c)
+    this.tint = null
+  }
+
+  /** «Avbryt» mens AI-en jobber: verktøyet kan brukes med en gang, og bildet er som før kjøringen. */
+  cancelRun(): void {
+    const s = this.state.get()
+    if (!s.busy) return
+    this.stopAi()
+    this.set({ busy: null, pct: 0, error: null, note: 'isolate.cancelled' })
+    // utfyllingen var i gang uten et resultat å vise: tilbake til bildet og merkene før kjøringen
+    if (!s.pending && this.effect) {
+      this.undo()
+      this.future = this.future.slice(0, -1)
+      this.set({ redoSize: this.future.length, note: 'isolate.cancelled' })
+    }
+  }
+
+  /** «Bruk rask utfylling»: ikke vent på AI-utfyllingen. */
+  quickFill(): void {
+    if (this.state.get().busy) this.filler.quick()
   }
 
   // ---------- Hva skal beholdes / hva skal fjernes ----------
@@ -524,7 +564,7 @@ export class IsolateController {
       }
       this.redraw({ busy: null, pct: 0, ready: true, marks: [], mode, error: null, note: note ?? 'isolate.run.done' })
     } catch (e) {
-      if (!stale()) this.set({ busy: null, pct: 0, error: this.offlineOr('isolate.error.model', e) })
+      if (!stale()) this.set({ busy: null, pct: 0, error: this.offlineOr('isolate.error.model', e), retry: true })
     }
   }
 
@@ -668,7 +708,7 @@ export class IsolateController {
       putRgba(out, res.rgba)
       this.src = out
       this.segmenter.forgetImage()
-      this.redraw({ busy: null, pct: 0, ready: true, marks: [], error: null, note: res.why === 'device' ? 'isolate.fill.deviceNote' : res.why === 'failed' ? 'isolate.fill.patchNote' : null, pending: 'fill' })
+      this.redraw({ busy: null, pct: 0, ready: true, marks: [], error: null, note: res.why === 'quick' ? null : res.why === 'device' ? 'isolate.fill.deviceNote' : res.why === 'failed' ? 'isolate.fill.patchNote' : null, pending: 'fill' })
     } catch {
       if (tok === this.token && this.alive) this.set({ busy: null, pct: 0, error: 'isolate.fill.failed' })
     }
@@ -772,7 +812,7 @@ export class IsolateController {
       if (tok === this.token) this.set({ busy: null })
       return m
     } catch (e) {
-      if (tok === this.token) this.set({ busy: null, error: this.offlineOr('isolate.error.notFound', e) })
+      if (tok === this.token) this.set({ busy: null, error: e instanceof CancelledError ? null : this.offlineOr('isolate.error.notFound', e) })
       return null
     }
   }
@@ -808,6 +848,9 @@ export class IsolateController {
     const refined = this.refinedMask()
     if (!refined) return { canvas: src, offset: { x: 0, y: 0 } }
     const s = this.state.get()
+    const key = `${s.cropToSubject}|${s.bgType === 'color' ? s.bg : ''}`
+    const o = this.outKey
+    if (this.out && o && o.src === src && o.refined === refined && o.key === key) return { canvas: this.out, offset: o.offset }
     const cut = cloneCanvas(src)
     const cg = cut.getContext('2d')
     if (!cg) return null
@@ -825,7 +868,52 @@ export class IsolateController {
       og.fillRect(0, 0, box.w, box.h)
     }
     og.drawImage(cut, -box.x, -box.y)
+    freeCanvas(cut)
+    this.outKey = { src, refined, key, offset: { x: box.x, y: box.y } }
     return { canvas: out, offset: { x: box.x, y: box.y } }
+  }
+
+  /** Bildet med det merkede i rødt og resten i grønt. Lages én gang per merking (ikke per bevegelse når det dras). */
+  private tinted(src: HTMLCanvasElement, pend: Mask): HTMLCanvasElement {
+    const W = src.width
+    const H = src.height
+    const color = this.state.get().bgType === 'color'
+    const refined = this.refinedMask()
+    const old = this.tint
+    if (old && old.src === src && old.pend === pend && old.refined === refined && old.color === color) return old.c
+    if (old) freeCanvas(old.c)
+    const c = cloneCanvas(src)
+    this.tint = { src, pend, refined, color, c }
+    const g = c.getContext('2d')
+    const pc = maskCanvas(pend, W, H)
+    const red = pc.getContext('2d')
+    const t = makeCanvas(W, H)
+    const tg = t.getContext('2d')
+    if (!g || !red || !tg) return c
+    red.globalCompositeOperation = 'source-in'
+    red.fillStyle = 'rgb(255,77,77)'
+    red.fillRect(0, 0, W, H)
+    tg.fillStyle = 'rgba(61,220,132,0.45)'
+    tg.fillRect(0, 0, W, H)
+    tg.drawImage(pc, 0, 0)
+    if (refined) {
+      // Med maske: merkingen vises bare på motivet, og bakgrunnen er gjennomsiktig (som i dag).
+      const m = maskCanvas(refined.mask, W, H)
+      tg.globalCompositeOperation = 'destination-in'
+      tg.drawImage(m, 0, 0)
+      if (!color) {
+        g.globalCompositeOperation = 'destination-in'
+        g.drawImage(m, 0, 0)
+        g.globalCompositeOperation = 'source-over'
+      }
+      freeCanvas(m)
+    }
+    g.globalAlpha = 0.55
+    g.drawImage(t, 0, 0)
+    g.globalAlpha = 1
+    freeCanvas(pc)
+    freeCanvas(t)
+    return c
   }
 
   /** Visningen: forhåndsvisning av merking (grønt/rødt), resultat og «før/etter»-sammenligning. */
@@ -836,6 +924,7 @@ export class IsolateController {
     const W = src.width
     const H = src.height
     const tint = s.mode === 'point' && !!this.pend
+    if (!tint) this.dropTint()
     let ox = 0
     let oy = 0
     let cw = W
@@ -853,42 +942,7 @@ export class IsolateController {
     if (!g) return null
     g.clearRect(0, 0, cw, ch)
     if (tint && this.pend) {
-      g.drawImage(src, 0, 0)
-      const pc = maskCanvas(this.pend, W, H)
-      const red = pc.getContext('2d')
-      if (red) {
-        red.globalCompositeOperation = 'source-in'
-        red.fillStyle = 'rgb(255,77,77)'
-        red.fillRect(0, 0, W, H)
-      }
-      const t = makeCanvas(W, H)
-      const tg = t.getContext('2d')
-      const refined = this.refinedMask()
-      if (tg) {
-        tg.fillStyle = 'rgba(61,220,132,0.45)'
-        tg.fillRect(0, 0, W, H)
-        tg.drawImage(pc, 0, 0)
-        if (refined) {
-          // Med maske: merkingen vises bare på motivet, og bakgrunnen er gjennomsiktig (som i dag).
-          const m = maskCanvas(refined.mask, W, H)
-          tg.globalCompositeOperation = 'destination-in'
-          tg.drawImage(m, 0, 0)
-          tg.globalCompositeOperation = 'source-over'
-          if (s.bgType !== 'color') {
-            const cut = cloneCanvas(src)
-            const cg = cut.getContext('2d')
-            if (cg) {
-              cg.globalCompositeOperation = 'destination-in'
-              cg.drawImage(m, 0, 0)
-            }
-            g.clearRect(0, 0, W, H)
-            g.drawImage(cut, 0, 0)
-          }
-        }
-        g.globalAlpha = 0.55
-        g.drawImage(t, 0, 0)
-        g.globalAlpha = 1
-      }
+      g.drawImage(this.tinted(src, this.pend), 0, 0)
     } else {
       g.drawImage(res ? res.canvas : src, 0, 0)
       // «Før»: originalen (bildet etter beskjæring), også når bare pikslene er endret (fyll, farge, uskarp) uten maske
@@ -965,7 +1019,7 @@ export class IsolateController {
   }
 
   reset(): void {
-    this.token++
+    this.stopAi()
     this.releaseLater(this.canvases())
     this.orig = null
     this.src = null
@@ -988,6 +1042,7 @@ export class IsolateController {
   dispose(): void {
     this.alive = false
     this.token++
+    this.dropTint()
     this.releaseLater(this.canvases())
     this.segmenter.dispose()
     this.filler.dispose()

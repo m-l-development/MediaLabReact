@@ -133,6 +133,10 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       cutout: (src, kind, onProgress) => cutout.run(src, kind, onProgress),
       selectObject: (image, x, y) => cutout.select(image, x, y),
       aiFill: (rgba, W, H, mask, opt, onProgress) => filler.fill(rgba, W, H, mask, opt, onProgress),
+      cancelAi: () => {
+        cutout.cancel()
+        filler.cancel()
+      },
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v), remove: (k) => userStore.remove(k) },
       confirm: (p, v) => window.confirm(say(p, v)),
       prompt: (p, def) => window.prompt(say(p), def),

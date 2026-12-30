@@ -1,3 +1,4 @@
+import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
 import { createStore, type Store } from '../../shared/lib/store'
@@ -185,7 +186,9 @@ export interface PDeps {
    * «Fjern objekt»: fyller området (mask 255 = fjern) med AI (LaMa, rekonstruerer det som er bak) eller, når AI ikke
    * kan brukes, innholdsbevisst utfylling. Samme motor som Isolate Subject.
    */
-  aiFill?(rgba: Uint8ClampedArray, W: number, H: number, mask: Uint8ClampedArray, opt: { grow: number; seed: number; ai: boolean }, onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<{ rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' }>
+  aiFill?(rgba: Uint8ClampedArray, W: number, H: number, mask: Uint8ClampedArray, opt: { grow: number; seed: number; ai: boolean }, onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<{ rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' | 'quick' }>
+  /** Avbryter AI-arbeid som pågår (cutout, selectObject og aiFill avvises med CancelledError). */
+  cancelAi?(): void
   storage: { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
   confirm(p: Phrase, v?: Vars): boolean
   prompt(p: Phrase, def?: string): string | null
@@ -2255,8 +2258,16 @@ export class PhotoController {
     this.set({ maskEdit: null })
   }
 
+  /** «Avbryt» mens AI-en jobber. */
+  cancelAi(): void {
+    this.d.cancelAi?.()
+  }
+
   closeMaskEdit(): void {
-    if (this.s.fillBusy) return
+    if (this.s.fillBusy) {
+      this.cancelAi()
+      return
+    }
     this.set({ maskEdit: null })
   }
 
@@ -2332,8 +2343,8 @@ export class PhotoController {
       this.patchL(L.id, { src })
       this.set({ maskEdit: null })
       this.flash(note ?? (mode === 'blur' ? 'Området er gjort uskarpt. Angre henter originalen tilbake.' : 'Objektet er fjernet og bakgrunnen fylt inn med AI. Angre henter originalen tilbake.'))
-    } catch {
-      this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
+    } catch (e) {
+      if (!(e instanceof CancelledError)) this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
     } finally {
       this.set({ fillBusy: null })
     }
@@ -2393,7 +2404,7 @@ export class PhotoController {
     const src = baseOf(E, 1024)
     this.set({ busy: 'model' })
     try {
-      const m = await this.d.cutout(src, 'object', (phase) => this.set({ busy: phase }))
+      const m = await this.d.cutout(src, 'object', (phase, pct) => this.set({ busy: phase, pct }))
       const g = m?.getContext('2d', { willReadFrequently: true })
       if (!m || !g) {
         this.flash('Fant ikke noe tydelig motiv i bildet.')
@@ -2404,10 +2415,10 @@ export class PhotoController {
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] ?? 0
       this.addPxLoc(id, encodeMask(a, m.width, m.height))
       this.flash('Motivet er valgt med AI. Juster eksponering, kontrast, metning eller temperatur – «Snu» justerer alt unntatt motivet.')
-    } catch {
-      this.flash('AI-modellen kunne ikke lastes. Prøv igjen, eller mal masken selv.')
+    } catch (e) {
+      if (!(e instanceof CancelledError)) this.flash('AI-modellen kunne ikke lastes. Prøv igjen, eller mal masken selv.')
     } finally {
-      this.set({ busy: '' })
+      this.set({ busy: '', pct: 0 })
     }
   }
 
@@ -2451,10 +2462,13 @@ export class PhotoController {
         this.flash('Fant ikke noe tydelig motiv. Prøv den andre modellen eller bruk penselen.')
         return
       }
+      // laget kan være slettet eller et annet prosjekt åpnet mens AI-en jobbet
+      if (!this.s.doc?.layers.some((q) => q.id === L.id)) return
       this.commitMask(L, { c: m, v: (this.M.masks.get(L.id)?.v ?? 0) + 1 })
       this.flash('Motivet er klippet ut. Bruk penselen for å rette opp.')
-    } catch {
-      this.flash(typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å klippe ut motivet i denne nettleseren.')
+    } catch (e) {
+      if (e instanceof CancelledError) return
+      this.flash(e instanceof Error && e.name === 'StallError' ? 'AI-en stoppet opp. Prøv igjen.' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å klippe ut motivet i denne nettleseren.')
     } finally {
       if (this.alive) this.set({ busy: '', pct: 0 })
     }

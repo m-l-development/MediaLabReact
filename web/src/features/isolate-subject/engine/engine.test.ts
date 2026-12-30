@@ -99,6 +99,23 @@ describe('fyll med omgivelser', () => {
     expect(inpaint(new Uint8ClampedArray(16), 2, 2, new Uint8ClampedArray(4))).toBe(false)
   })
 
+  it('stort område: fylles helt inn til midten, uten synlig strek der avstanden til kanten er stor', () => {
+    const W = 900, H = 900
+    const rgba = new Uint8ClampedArray(W * H * 4)
+    const remove = new Uint8ClampedArray(W * H)
+    for (let i = 0; i < W * H; i++) {
+      const x = i % W, y = (i / W) | 0
+      const hole = Math.hypot(x - 450, y - 450) < 400
+      const v = hole ? 255 : 20 + ((x * 7 + y * 13) % 5)
+      rgba.set([v, v, v, 255], i * 4)
+      if (hole) remove[i] = 255
+    }
+    expect(inpaint(rgba, W, H, remove, { seed: 2 })).toBe(true)
+    let max = 0
+    for (let i = 0; i < W * H; i++) max = Math.max(max, rgba[i * 4] as number)
+    expect(max).toBeLessThanOrEqual(25)
+  })
+
   it('bygger opp mønsteret bak (striper fortsetter), ikke en uskarp flekk', () => {
     // loddrette striper, 4 px svart / 4 px hvit, med et hull midt i
     const W = 96, H = 96

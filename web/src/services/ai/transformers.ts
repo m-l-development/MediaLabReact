@@ -29,10 +29,10 @@ export type ProgressCallback = (p: ProgressInfo) => void
 
 export interface TransformersLib {
   env: { allowLocalModels: boolean; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
-  pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: string) => Promise<RawImageLike | RawImageLike[]>>
+  pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: unknown) => Promise<RawImageLike | RawImageLike[]>>
   SamModel: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamModelLike> }
   AutoProcessor: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamProcessorLike> }
-  RawImage: { read(url: string): Promise<unknown>; fromTensor(t: unknown): RawImageLike }
+  RawImage: { new (data: Uint8ClampedArray, width: number, height: number, channels: 4): RawImageLike; fromTensor(t: unknown): RawImageLike }
   /** Generisk ONNX-modell (f.eks. LaMa): innganger og utganger etter navn. */
   AutoModel: { from_pretrained(id: string, opts: { config: { model_type: string }; subfolder: string; model_file_name: string; dtype: string; device: string; progress_callback?: ProgressCallback }): Promise<OnnxModelLike> }
   Tensor: new (type: string, data: Float32Array | BigInt64Array, dims: number[]) => unknown

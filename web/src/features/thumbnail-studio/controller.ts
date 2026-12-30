@@ -1,3 +1,4 @@
+import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
@@ -204,6 +205,8 @@ export interface Deps {
     select(image: HTMLCanvasElement, x: number, y: number): Promise<Uint8ClampedArray | null>
   }
   cutout(src: string, kind: 'person' | 'object', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<string>
+  /** Avbryter AI-utklippet som pågår (cutout avvises med CancelledError). */
+  cancelAi?(): void
   /** Henter et bilde fra en annen kilde (f.eks. menighetens filer, ch:) inn i Dine medier (m:), så AI-utklipp og finjustering virker. */
   toLocal?(src: string): Promise<string | null>
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */
@@ -2951,11 +2954,17 @@ export class ThumbController {
       this.setL(id, { src, orig: (cur?.type === 'image' && cur.orig?.startsWith('m:') && cur.orig) || from })
       this.set({ ai: null })
       this.flash('Bakgrunnen er fjernet. Under «Beskjær» kan du kutte bildet.')
-    } catch {
+    } catch (e) {
       if (!this.alive) return
       this.set({ ai: null })
-      this.flash(typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.')
+      if (e instanceof CancelledError) return
+      this.flash(e instanceof Error && e.name === 'StallError' ? 'AI-en stoppet opp. Prøv igjen.' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.')
     }
+  }
+
+  /** «Avbryt» mens bakgrunnen fjernes. */
+  cancelAi(): void {
+    this.d.cancelAi?.()
   }
 
   /** Kan bakgrunnen fjernes? Egne bilder (m:) alltid; andre bilder når de kan hentes inn i Dine medier. */

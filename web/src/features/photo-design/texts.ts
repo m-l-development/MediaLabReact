@@ -530,6 +530,7 @@ export const EN = {
   'Klikk for å legge til punkt. Dra for å flytte. Dobbeltklikk på et punkt fjerner det.': 'Click to add a point. Drag to move. Double-click a point to remove it.',
   'Klikk på et lag i bildet for å redigere det. Dra bilder inn i vinduet, eller lim inn med Ctrl/Cmd + V. Dra et bilde oppå en bildeplass for å bytte det.': 'Click a layer in the image to edit it. Drag images into the window or paste with Ctrl/Cmd + V. Drop an image on an image placeholder to replace it.',
   'Klipp ut motiv med AI': 'Cut out subject with AI',
+  'AI-en stoppet opp. Prøv igjen.': 'The AI stalled. Please try again.',
   'Klipper ut motivet …': 'Cutting out the subject …',
   'Koblede farger': 'Linked colours',
   'Kontakt': 'Contact',

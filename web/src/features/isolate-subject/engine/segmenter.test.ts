@@ -8,13 +8,14 @@ const pipeline = vi.fn<(task: string, model: string, opts: { device: string; dty
 const gpu = { ok: true }
 
 vi.mock('../../../services/ai/transformers', () => ({
-  loadTransformers: async () => ({ pipeline }),
+  loadTransformers: async () => ({ pipeline, RawImage: class {} }),
   hasWebGpu: async () => gpu.ok,
   progressTracker: () => () => undefined,
 }))
 vi.mock('./raster', () => ({
-  toBlob: async () => new Blob(),
   makeCanvas: () => ({}),
+  shrink: (c: unknown) => c,
+  rgbaOf: () => new Uint8ClampedArray(4),
   alphaAtSize: (c: { mask: Mask }) => c.mask,
 }))
 
@@ -40,7 +41,6 @@ describe('Segmenter: modellen lastes én gang og henger ikke', () => {
     pipeline.mockReset()
     gpu.ok = true
     localStorage.clear()
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -123,7 +123,6 @@ describe('Segmenter: nedlasting som stopper opp', () => {
     pipeline.mockReset()
     gpu.ok = false
     localStorage.clear()
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
   })
   afterEach(() => vi.useRealTimers())
 

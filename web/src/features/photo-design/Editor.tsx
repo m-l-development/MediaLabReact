@@ -607,7 +607,7 @@ function MaskDialog({ c, S, tx }: EditorProps) {
       </div>
       {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
       <div className={s.row2}>
-        <button type="button" className={s.smallBtn} disabled={!!fb} onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
+        <button type="button" className={s.smallBtn} data-pd-mask-cancel="" onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
         {e.purpose === 'remove'
           ? (
             <>
@@ -1338,6 +1338,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
         <div className={s.busy} role="status">
           <span>{tx(S.busy === 'model' ? 'Laster ned AI-modell …' : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
           {S.busy === 'model' && S.pct > 0 && <span className={s.dimSm}>{S.pct} %</span>}
+          {(S.busy === 'model' || S.busy === 'run') && <button type="button" className={s.smallBtn} data-pd-ai-cancel="" onClick={() => c.cancelAi()}>{tx('Avbryt')}</button>}
         </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={tx('Lagmeny')} onClose={() => setMenu(null)} items={menuItems(menu.id)} />}

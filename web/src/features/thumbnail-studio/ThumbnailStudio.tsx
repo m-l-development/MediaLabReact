@@ -126,6 +126,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         const d = await assets.derive(id, png, { name: 'cutout', params: { kind } }, 'thumbnail-studio', `${(a?.name ?? 'bilde').replace(/\.[^.]+$/, '')}-utklipp.png`)
         return `m:${d.id}`
       },
+      cancelAi: () => cutout.cancel(),
       maskEdit: {
         // felles maskeredigering: original + maske fra utklippet, ny versjon i Dine medier, «Velg objekt» med SlimSAM
         async open(orig, cut) {

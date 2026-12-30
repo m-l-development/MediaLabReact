@@ -1,3 +1,4 @@
+import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import { legacyTextStyle } from '../../components/fontpicker/styled-layer'
@@ -410,6 +411,7 @@ export class MotionController {
       window.removeEventListener('keydown', this.immKey)
     }
     this.alive = false
+    this.aiStop?.abort()
     cancelAnimationFrame(this.raf)
     clearInterval(this.voI)
     clearTimeout(this.toastT)
@@ -4490,6 +4492,13 @@ export class MotionController {
 
   /* ---------- AI og eksport ---------- */
 
+  private aiStop: AbortController | null = null
+
+  /** «Avbryt» mens undertekstene lages. */
+  cancelAI(): void {
+    this.aiStop?.abort()
+  }
+
   async runAI(): Promise<void> {
     const p = this.s.proj
     if (!p || this.s.ai.busy) return
@@ -4499,11 +4508,22 @@ export class MotionController {
     }
     if (p.subs.length && !this.d.confirm('Erstatte undertekstene som finnes?')) return
     this.set((s) => ({ ai: { ...s.ai, busy: true, msg: { p: 'Starter …' }, err: false } }))
+    const stop = (this.aiStop = new AbortController())
+    const projectId = this.s.projectId
     try {
-      const subs = await transcribe(p, this.getBlob, { lang: this.s.ai.lang, model: this.s.ai.model, onProgress: (m, v) => this.alive && this.set((s) => ({ ai: { ...s.ai, msg: v ? { p: m, v } : { p: m } } })) })
+      const subs = await transcribe(p, this.getBlob, { lang: this.s.ai.lang, model: this.s.ai.model, signal: stop.signal, onProgress: (m, v) => this.alive && this.set((s) => ({ ai: { ...s.ai, msg: v ? { p: m, v } : { p: m } } })) })
+      // et annet prosjekt er åpnet i mellomtiden: tekstene hører ikke til der
+      if (!this.s.proj || this.s.projectId !== projectId) {
+        this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: null } }))
+        return
+      }
       if (subs.length) this.setProj((q) => ({ ...q, subs }))
       this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: subs.length ? { p: '{n} undertekster er laget. Les over og rett feil.', v: { n: subs.length } } : { p: 'Fant ingen tale i klippene.' } } }))
     } catch (e) {
+      if (e instanceof CancelledError) {
+        this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: { p: 'Avbrutt.' } } }))
+        return
+      }
       this.set((s) => ({ ai: { ...s.ai, busy: false, err: true, msg: { p: 'Klarte ikke å lage undertekster. {err}', v: { err: e instanceof Error ? this.d.t(e.message) : '' } } } }))
     }
   }
