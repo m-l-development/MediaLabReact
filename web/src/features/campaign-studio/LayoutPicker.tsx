@@ -98,6 +98,8 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
     if (!cur || !fmt || (dlg.mode === 'change' && !page)) return []
     void tick
     void loaded
+    // sidens egen grafikk leses én gang for alle layoutene (velgeren måler den da også bare én gang)
+    const mine = tab === 'group' && page ? pageIdentity(cur, page, undefined, true) : null
     const make = (choice: Choice, name: string, theme: string, desc: string, g: Group | null, own: TplPick['theme'] | null, cap?: { texts: number; images: number }): Opt | null => {
       const key = `${g?.id ?? ''}|${choiceKey(choice)}`
       if (dlg.mode === 'add') {
@@ -109,7 +111,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       const pg = page as Page
       const content = eventContent(pg, cur.event)
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, content, ident: choice.under ? identityOpts(choice.under, fmt) : tab === 'group' ? pageIdentity(cur, pg, undefined, true) : null })
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, content, ident: choice.under ? identityOpts(choice.under, fmt) : mine })
       else if (choice.kind === 'template') {
         r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims, content })
         r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }

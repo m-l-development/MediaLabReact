@@ -1,8 +1,8 @@
 import { bounds } from '../photo-design/engine/layout'
 import { uid, type Format, type PdDoc, type PdLayer, type ShapeLayer, type TextLayer } from '../photo-design/engine/model'
 import { adaptFormat } from './adapt'
-import { isLandscape, marginOf, type BuildOpts, type LayoutVariant, type Role } from './layouts'
-import type { Campaign, Page, PageLayout } from './model'
+import { decoChanged, DOC_BASE, docBase, isLandscape, marginOf, ownBackground, type BuildOpts, type LayoutVariant, type Role } from './layouts'
+import type { Campaign, Page, PageLayout, SlotBase } from './model'
 
 /**
  * Malidentitet (F-04, steg 1): hva i en Photo-mal som er malens grafiske identitet og hva som er innhold.
@@ -208,6 +208,10 @@ export interface UnderLayer {
   src: number
   /** Nummeret i plassnøkkelen `deco:mal:<n>` når underlaget er lest fra en side (ellers plassen i listen). */
   n?: number
+  /** Lag fra siden som ikke er den nye malens (omfarget bakgrunn, egen flate): legges inn med denne ID-en, uten plassnøkkel. */
+  keepId?: string
+  /** Brukeren har endret laget: det utelates aldri for å gi plass til teksten. */
+  stay?: boolean
   /** Lå over innhold i malen (f.eks. korn eller et kantbånd øverst): legges over layoutens lag. */
   top: boolean
 }
@@ -216,6 +220,8 @@ export interface Underlay {
   doc: PdDoc
   /** Lagene i `doc.layers`, i samme rekkefølge, med klasse og plass i malen. */
   layers: UnderLayer[]
+  /** Malens egen bakgrunn når `doc` har bakgrunnen brukeren har satt på siden, så den fortsatt regnes som brukerens. */
+  docBase?: SlotBase
 }
 
 /**
@@ -308,8 +314,8 @@ export function tplDocOf(c: Pick<Campaign, 'groups'> | null | undefined, theme: 
 
 /**
  * Underlaget lest fra siden selv: grafikken slik den står der nå (også det brukeren har flyttet, farget eller slettet), så
- * rød tråd og layoutbytte ikke trenger malens dokument. Kortet blir liggende der det er. Rollestilene hentes fra malen når
- * kampanjen har den. Null = siden har ikke malunderlag.
+ * rød tråd og layoutbytte ikke trenger malens dokument. Kortet blir liggende der det er. Rollestilene er lagret på siden
+ * (eldre sider: hentes fra malen når kampanjen har den). Null = siden har ikke malunderlag.
  */
 export function pageIdentity(c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'stored' | 'layout'>, f?: Pick<Format, 'w' | 'h'>, moveCard = false): BuildOpts | null {
   const { doc } = p.stored
@@ -324,15 +330,75 @@ export function pageIdentity(c: Pick<Campaign, 'groups'> | null | undefined, p: 
     const b = bounds([L])
     const full = b.x0 <= doc.w * 0.02 && b.y0 <= doc.h * 0.02 && b.x1 >= doc.w * 0.98 && b.y1 >= doc.h * 0.98
     const top = full && firstContent >= 0 && doc.layers.indexOf(L) > firstContent
-    return { layer: structuredClone(by.get(L.id) ?? L), cls: full ? 'bg' : 'decor', sub: top ? 'korn' : null, src: -1, n: Number(info.slots[L.id]?.split(':')[2]) || 0, top }
+    return { layer: structuredClone(by.get(L.id) ?? L), cls: full ? 'bg' : 'decor', sub: top ? 'korn' : null, src: -1, n: Number(info.slots[L.id]?.split(':')[2]) || 0, top, ...(decoChanged(L, info.base[L.id]) ? { stay: true } : {}) }
   })
-  const under: Underlay = { doc: { ...structuredClone({ ...src, layers: [] as PdLayer[] }), layers: layers.map((u) => u.layer) }, layers }
+  const under: Underlay = { doc: { ...structuredClone({ ...src, layers: [] as PdLayer[] }), layers: layers.map((u) => u.layer) }, layers, ...(ownBackground(doc, info) ? { docBase: info.base[DOC_BASE] as SlotBase } : {}) }
   const card = moveCard ? null : doc.layers.find((L) => info.slots[L.id] === 'deco:kort')
-  const tpl = tplDocOf(c, ownId(info))
+  // stilene lagret på siden først: gruppen kan ha fått en annen mal enn siden
+  const tpl = info.roles ? null : tplDocOf(c, ownId(info))
   return {
-    under, roles: tpl ? identityOpts(tpl, to).roles : null,
+    under, roles: info.roles ?? (tpl ? identityOpts(tpl, to).roles : null),
     ...(card?.type === 'shape' && !f ? { spot: { mode: 'card' as const, rect: { x: card.x - card.w / 2, y: card.y - card.h / 2, w: card.w, h: card.h }, range: null, drop: [] } } : {}),
   }
+}
+
+const ownCache = new WeakMap<PdDoc, { info: PageLayout; under: Underlay; out: Underlay }[]>()
+/**
+ * Underlaget `u` slik det står på siden som skal bygges om med samme mal: grafikk brukeren har endret (farge, plass, skjult …),
+ * brukes i stedet for malens, og grafikk brukeren har slettet, kommer ikke tilbake. Egen bakgrunn på siden beholdes. Da måles
+ * også ledig plass og lesbare tekstfarger mot det som faktisk vises. Uten egne endringer returneres `u` selv.
+ */
+export function ownUnder(u: Underlay, doc: PdDoc, info: PageLayout): Underlay {
+  const hit = ownCache.get(doc)?.find((x) => x.info === info && x.under === u)
+  if (hit) return hit.out
+  const src = doc.w === u.doc.w && doc.h === u.doc.h ? doc : adaptFormat(doc, u.doc)
+  const now = new Map(src.layers.map((L) => [L.id, L]))
+  const byKey = new Map<string, { page: PdLayer; id: string }>()
+  const gone = new Set<string>()
+  const live = new Set(doc.layers.map((L) => L.id))
+  for (const [id, k] of Object.entries(info.slots)) if (k.startsWith('deco:mal:')) {
+    if (live.has(id)) byKey.set(k, { page: now.get(id) as PdLayer, id })
+    else gone.add(k)
+  }
+  let changed = false
+  const layers = u.layers.flatMap((x, i): UnderLayer[] => {
+    const n = x.n ?? i
+    const k = `deco:mal:${n}`
+    const P = byKey.get(k)
+    if (!P && gone.has(k)) {
+      changed = true
+      return []
+    }
+    const O = P && doc.layers.find((L) => L.id === P.id)
+    if (!P || !O || !decoChanged(O, info.base[P.id])) return [{ ...x, n }]
+    changed = true
+    const b = bounds([P.page])
+    const full = b.x0 <= src.w * 0.02 && b.y0 <= src.h * 0.02 && b.x1 >= src.w * 0.98 && b.y1 >= src.h * 0.98
+    return [{ ...x, n, stay: true, layer: structuredClone(P.page), cls: full ? x.cls : x.cls === 'bg' ? 'decor' : x.cls }]
+  })
+  const bg = ownBackground(src, info)
+  const out = changed || bg ? { ...u, doc: { ...u.doc, ...bg, layers: layers.map((x) => x.layer) }, layers, ...(bg ? { docBase: u.docBase ?? docBase(u.doc) } : {}) } : u
+  ownCache.set(doc, [...(ownCache.get(doc) ?? []).slice(-8), { info, under: u, out }])
+  return out
+}
+
+/**
+ * Flater over hele siden som følger med til en ny mal eller layout (`kept`, nederst først), lagt inn i underlaget rett over
+ * bakgrunnen, og sidens egen bakgrunn (`bg`). Slik måles ledig plass og lesbare tekstfarger mot det som faktisk vises, og den nye malens grafikk synes.
+ */
+export function withKept(u: Underlay, kept: readonly PdLayer[], doc: PdDoc, info: PageLayout): Underlay {
+  const bg = ownBackground(doc, info)
+  if (!kept.length && !bg) return u
+  const hit = ownCache.get(doc)?.find((x) => x.info === info && x.under === u)
+  if (hit) return hit.out
+  const { w, h } = u.doc
+  const layers = u.layers.map((x, i): UnderLayer => ({ ...x, n: x.n ?? i }))
+  let i = 0
+  while (i < layers.length && layers[i]?.cls === 'bg' && !layers[i]?.top) i++
+  layers.splice(i, 0, ...kept.map((L): UnderLayer => ({ layer: structuredClone(L), cls: 'bg', sub: null, src: -1, top: false, keepId: L.id })))
+  const out: Underlay = { ...u, doc: { ...u.doc, ...bg, w, h, layers: layers.map((x) => x.layer) }, layers, ...(bg ? { docBase: u.docBase ?? docBase(u.doc) } : {}) }
+  ownCache.set(doc, [...(ownCache.get(doc) ?? []).slice(-8), { info, under: u, out }])
+  return out
 }
 
 // ---------- kollisjon: dekker malens pynt layoutens innholdsplasser? ----------

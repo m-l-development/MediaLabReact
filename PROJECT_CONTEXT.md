@@ -78,3 +78,4 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 ## Siste commit / neste steg
 - `main` og `connecthub` = de4eeba (merge av PR #36), pluss denne statuscommiten på `connecthub`.
 - Neste: kjør `item_shares` på dev når Supabase godtar CLI-innlogging igjen (`npx supabase@latest db push --project-ref uatpdmhnwwjgzlxaucsx --dry-run`, så uten --dry-run). Ikke tilbakestill databasepassordet uten godkjenning.
+- 2026-12-30, `feat/malidentitet` (ikke slått sammen, ikke publisert): malgrafikken i Campaign Studio tar vare på brukerens endringer (grafikk, kort, bakgrunn, etiketter, egne lag) gjennom bytte av layout, mal og rød tråd. `CAMPAIGN_SCHEMA.version` er 2 med tom migrering, så eldre faner ikke lagrer bort nye felt. Tester: `malgrafikk-endringer.test.ts`, `e2e/campaign-malgrafikk.spec.ts`.

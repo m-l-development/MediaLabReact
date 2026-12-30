@@ -1,8 +1,8 @@
 import { applyScheme } from '../photo-design/engine/palette'
-import { glowLayer, imageLayer, shapeLayer, textBox, textLayer, uid, type Format, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import { glowLayer, imageLayer, shapeLayer, textBox, textLayer, uid, type Format, type PdDoc, type PdLayer, type ShapeLayer, type TextLayer } from '../photo-design/engine/model'
 import type { EventKey, PageLayout, SlotBase } from './model'
 import { contrast, spotFor, worstContrast, type Spot } from './free-area'
-import type { RoleStyles, Underlay } from './identity'
+import type { RoleStyles, ShapeRoleStyle, Underlay } from './identity'
 import { schemeOf, type Theme } from './themes'
 
 /**
@@ -466,6 +466,55 @@ export const textFmt = (L: TextLayer): string => JSON.stringify([
   print([L.textStyle ?? null, L.paint?.length ? L.paint : null, L.fillSrc ?? null, L.shadows?.length ? L.shadows : null]),
 ])
 
+/**
+ * Avtrykk av malens grafikk og kortet, i fire deler: form, fyll, utseende og tekst. Viser senere hva brukeren har endret
+ * utenom det grunnlaget ellers husker (farge og plass).
+ */
+export function decoFmt(L: PdLayer): string {
+  const S = L as unknown as Partial<Omit<ShapeLayer, 'type'> & Omit<TextLayer, 'type'>>
+  const r = (v: number | null | undefined, k = 1) => Math.round((v || 0) * k)
+  const list = <T,>(v: T[] | null | undefined): T[] | null => (v?.length ? v : null)
+  return [
+    [r(S.w), r(S.h), r(S.size, 2), r(S.rot, 10)],
+    [S.fill2 ?? null, r(S.gAng), list(S.paint), S.pat ?? null, S.fillSrc ?? null, S.textStyle ?? null],
+    [r(S.op ?? 1, 100), S.blend ?? 'source-over', !!S.hidden, r(S.strokeW, 2), S.strokeW ? (S.strokeC ?? '') : '', r(S.radius), list(S.radii)?.map((v) => r(v)) ?? null, S.kind ?? '', S.path?.d ?? '',
+      list(S.dash), list(S.shadows), r(S.shadow), r(S.blur, 10), list(S.poly), S.font ?? '', S.weight ?? 0, !!S.italic, !!S.upper, S.align ?? '', r((S.ls || 0) / (S.size || 1), 100), r(S.lh, 100), S.stretch ?? 100, S.arc || 0, S.grunge || 0, S.hl ?? null, !!S.bar],
+    S.text ?? null,
+  ].map(print).join('.')
+}
+export const DECO_PART = { form: 0, fill: 1, look: 2, text: 3 } as const
+/** Er denne delen av avtrykket endret siden laget kom fra malen? */
+export const decoPart = (L: PdLayer, b: SlotBase | undefined, part: keyof typeof DECO_PART): boolean =>
+  b?.fmt != null && b.fmt.split('.')[DECO_PART[part]] !== decoFmt(L).split('.')[DECO_PART[part]]
+
+/** Er laget endret av brukeren (farge eller plassering)? */
+export function decorChanged(L: PdLayer, b: SlotBase | undefined): boolean {
+  if (!b) return false
+  const now = baseOf(L)
+  return (b.color != null && now.color !== b.color) || (b.x != null && Math.abs((now.x ?? 0) - b.x) > 1) || (b.y != null && Math.abs((now.y ?? 0) - b.y) > 1)
+}
+/** Er malens grafikk eller kortet endret på noen måte (også skjult, gjennomsiktighet, rotasjon, størrelse, strek og tekst)? */
+export const decoChanged = (L: PdLayer, b: SlotBase | undefined): boolean => decorChanged(L, b) || (b?.fmt != null && b.fmt !== decoFmt(L))
+
+/** Nøkkelen i `base` for sidens egen bakgrunn (farge, gradient, fyll og vignett) på sider med malens underlag. */
+export const DOC_BASE = '@doc'
+const bgPrint = (d: PdDoc): string => print([d.bg2 ?? null, d.bg2 ? Math.round(d.bgAng ?? 0) : 0, d.fill ?? null])
+const vigPrint = (d: PdDoc): string => print(d.vig?.on ? d.vig : null)
+export const docBase = (d: PdDoc): SlotBase => ({ font: null, color: d.bg ?? null, size: 0, weight: 0, fmt: `${bgPrint(d)}.${vigPrint(d)}` })
+/** Bakgrunnen brukeren har satt selv på siden (feltene som skal beholdes), eller null når den er malens. */
+export function ownBackground(d: PdDoc, info: PageLayout): Partial<PdDoc> | null {
+  const b = info.base[DOC_BASE]
+  if (!b?.fmt) return null
+  const [bg, vig] = b.fmt.split('.')
+  const ownBg = (d.bg ?? null) !== b.color || bg !== bgPrint(d)
+  const ownVig = vig !== vigPrint(d)
+  if (!ownBg && !ownVig) return null
+  return {
+    ...(ownBg ? { bg: d.bg, bg0: d.bg, bg2: d.bg2 ?? null, bg20: d.bg2 ?? null, bgAng: d.bgAng ?? 160, fill: d.fill ?? null } : {}),
+    ...(ownVig ? { vig: d.vig ?? { on: false, amt: 0.55, size: 0.5, color: '#000000', top: false } } : {}),
+  }
+}
+
 export function baseOf(L: PdLayer, text?: boolean): SlotBase {
   if (L.type === 'text') return { font: L.font, color: L.color, size: L.size, weight: L.weight, x: L.x, y: L.y, ...(text ? { text: L.text, fmt: textFmt(L) } : {}) }
   if (L.type === 'shape') return { font: null, color: L.fill, size: L.w, weight: 0, x: L.x, y: L.y }
@@ -481,10 +530,14 @@ export function baseOf(L: PdLayer, text?: boolean): SlotBase {
  * Malidentitet (F-04 – se identity.ts `underlayEnabled`): `under` = malens egen grafikk (underlaget) i formatet,
  * `roles` = malens rollestiler (overskrift, flater, streker). Mangler begge = siden bygges som før.
  */
-export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null; /** fast plass for innholdet (kortet på en side som alt er laget) */ spot?: Spot | null; /** (internt) layouten bygges som del av en større side: ingen pynt, og tekststørrelsene regnes fra hele siden */ inner?: { basis: number } }
+export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null; /** fast plass for innholdet (kortet på en side som alt er laget) */ spot?: Spot | null; /** innholdet skal stå på et kort (brukeren har endret kortet på siden) */ card?: boolean; /** (internt) layouten bygges som del av en større side: ingen pynt, og tekststørrelsene regnes fra hele siden */ inner?: { basis: number } }
 
 export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }, opts?: BuildOpts): Built {
-  if (opts?.under) return buildOnTemplate(t, layout, f, content, opts.under, rolesFor(t, opts.roles), opts.spot)
+  if (opts?.under) {
+    const b = buildOnTemplate(t, layout, f, content, opts.under, rolesFor(t, opts.roles), opts.spot, opts.card)
+    const roles = slimRoles(opts.roles)
+    return roles ? { ...b, info: { ...b.info, roles } } : b
+  }
   const { w, h } = f
   const now = Date.now()
   const land = isLandscape(f)
@@ -567,6 +620,17 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
 }
 
+/** Bare det layoutene bruker av rollestilene (applyRoles i layouts.ts), så de kan lagres på siden uten å ta plass. */
+export function slimRoles(r: RoleStyles | null | undefined): RoleStyles | null {
+  if (!r) return null
+  const shape = (s: ShapeRoleStyle | null): ShapeRoleStyle | null => (s ? { ...s, layer: { ...s.layer, name: '', path: null, paint: null, pat: null, qr: null, poly: null, shadows: null } } : null)
+  const { heading: H } = r
+  return {
+    heading: H ? { ...H, layer: { ...H.layer, name: '', text: '', paint: null, fillSrc: null, textStyle: null, poly: null } } : null,
+    display: [], panel: shape(r.panel), rule: shape(r.rule), frame: null,
+  }
+}
+
 /** Rollestilene når den røde tråden har byttet skrift: trådens overskriftsfont, ellers malens stil. */
 function rolesFor(t: Theme | null, r: RoleStyles | null | undefined): RoleStyles | null {
   if (!r?.heading || !t?.of || (t.fonts.heading === t.of.fonts.heading && t.fonts.headW === t.of.fonts.headW)) return r ?? null
@@ -579,8 +643,8 @@ function rolesFor(t: Theme | null, r: RoleStyles | null | undefined): RoleStyles
  * plass, så boksene, størrelsene og liggende/stående variant følger området – ikke hele flaten. Tekstfargene velges mot
  * det som faktisk ligger bak.
  */
-function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content: { texts?: Record<string, string> } | undefined, under: Underlay, roles?: RoleStyles | null, at?: Spot | null): Built {
-  const spot = at ?? spotFor(layout, under, f)
+function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content: { texts?: Record<string, string> } | undefined, under: Underlay, roles?: RoleStyles | null, at?: Spot | null, onCard?: boolean): Built {
+  const spot = at ?? spotFor(layout, under, f, onCard)
   const { rect } = spot
   const size = { w: Math.round(rect.w), h: Math.round(rect.h) }
   const basis = Math.max(Math.min(f.w, f.h), Math.sqrt(f.w * f.h) * 0.9) * (spot.mode === 'card' ? 0.9 : 1)
@@ -609,7 +673,9 @@ function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format,
     base[L.id] = baseOf(L, L.type === 'text' && b.info.base[L.id]?.text != null)
     // overskriftens stil kommer fra malen: avtrykket viser senere om brukeren har endret den
     if (L.type === 'text' && roleOf(k) === 'heading') base[L.id] = { ...(base[L.id] as SlotBase), fmt: textFmt(L) }
+    if (k === 'deco:kort' || k.startsWith('deco:mal:')) base[L.id] = { ...(base[L.id] as SlotBase), fmt: decoFmt(L) }
   }
+  base[DOC_BASE] = under.docBase ?? docBase(page)
   return { ...b, doc: page, info: { ...b.info, slots, base, under: 'own' } }
 }
 
@@ -654,7 +720,8 @@ function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay, spo
   u.layers.forEach((x, n) => {
     if (spot.drop.includes(n)) return
     const L = { ...structuredClone(x.layer), id: uid(x.layer.type[0]) } as PdLayer
-    slots[L.id] = `deco:mal:${x.n ?? n}`
+    if (x.keepId) L.id = x.keepId
+    else slots[L.id] = `deco:mal:${x.n ?? n}`
     // bare korn og lignende over hele flaten blir liggende øverst; annen pynt skal aldri dekke innholdet
     ;(x.top && x.cls === 'bg' && x.sub === 'korn' ? above : below).push(L)
   })

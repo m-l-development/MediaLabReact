@@ -48,7 +48,7 @@ describe('ingen endring i brukeropplevelsen', () => {
       }
     }
     walk(root)
-    expect(users.map((p) => p.replaceAll('\\', '/').split('/').pop()).sort()).toEqual(['LayoutPicker.tsx', 'compose.ts', 'free-area.ts', 'layouts.ts', 'remap.ts', 'thread.ts'])
+    expect(users.map((p) => p.replaceAll('\\', '/').split('/').pop()).sort()).toEqual(['LayoutPicker.tsx', 'compose.ts', 'free-area.ts', 'layouts.ts', 'model.ts', 'remap.ts', 'thread.ts'])
     expect(underlayEnabled()).toBe(true)
   })
 })

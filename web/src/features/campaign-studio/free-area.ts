@@ -109,12 +109,12 @@ export const worstContrast = (c: string, r: [string, string]): number => Math.mi
 // samme underlag måles én gang (velgeren bygger over 20 layouter på det)
 const pics = new WeakMap<Underlay, { full: Pix | null; calm?: Pix | null }>()
 
-export function spotFor(layout: LayoutVariant, u: Underlay, f: Pick<Format, 'w' | 'h'>): Spot {
+export function spotFor(layout: LayoutVariant, u: Underlay, f: Pick<Format, 'w' | 'h'>, onCard = false): Spot {
   const z = LONG / Math.max(f.w, f.h)
   let pic = pics.get(u)
   if (!pic) pics.set(u, (pic = { full: paint(u.doc) }))
   const { full } = pic
-  if (full && !layout.slots.some((s) => s.role === 'image')) {
+  if (full && !onCard && !layout.slots.some((s) => s.role === 'image')) {
     const minH = layout.kind === 'program' || layout.kind === 'tekstside' ? 0.48 : 0.32
     const boxes = u.layers.map((x) => bounds([x.layer]))
     const near = Math.min(f.w, f.h) * 0.01
@@ -132,7 +132,7 @@ export function spotFor(layout: LayoutVariant, u: Underlay, f: Pick<Format, 'w' 
       const b = boxes[i] as (typeof boxes)[number]
       const bw = b.x1 - b.x0, bh = b.y1 - b.y0
       const thin = Math.min(bw, bh) <= Math.min(f.w, f.h) * 0.012
-      return x.cls !== 'bg' && (thin || bw * bh < f.w * f.h * 0.012) && !grouped(i) ? [i] : []
+      return x.cls !== 'bg' && !x.stay && (thin || bw * bh < f.w * f.h * 0.012) && !grouped(i) ? [i] : []
     })
     const calm = pic.calm !== undefined ? pic.calm : (pic.calm = small.length ? paint({ ...u.doc, layers: u.doc.layers.filter((_, i) => !small.includes(i)) }) : null)
     for (const [p, drops] of [[full, false], [calm, true]] as const) {
