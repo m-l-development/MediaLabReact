@@ -76,6 +76,14 @@ describe('dropbox-tjenesten', () => {
     expect(withExtension('a.png', 'image/jpeg')).toBe('a.png')
   })
 
+  it('mapper: opprett, flytt og slett går via serveren', async () => {
+    const { svc, calls } = setup({ 'dropbox.createFolder': { path: '/Jul' }, 'dropbox.move': { path: '/Jul/a.png' }, 'dropbox.remove': {} })
+    expect(await svc.createFolder('Jul', '')).toMatchObject({ path: '/Jul' })
+    expect(await svc.move('/a.png', '/Jul')).toMatchObject({ path: '/Jul/a.png' })
+    await svc.remove('/Jul/a.png')
+    expect(calls.map(([a, b]) => [a, b])).toEqual([['dropbox.createFolder', { name: 'Jul', folder: '' }], ['dropbox.move', { path: '/a.png', folder: '/Jul' }], ['dropbox.remove', { path: '/Jul/a.png' }]])
+  })
+
   it('resolveDropboxRef: manglende tilkobling eller fil meldes som manglende', async () => {
     expect(isDropboxRef('dbx:/a.png')).toBe(true)
     expect(isDropboxRef('ch:123')).toBe(false)

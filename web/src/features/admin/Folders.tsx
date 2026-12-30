@@ -3,6 +3,8 @@ import { DEFAULT_QUOTA_MB, type StorageUsage } from '../../services/admin'
 import { activeMembers, linkName, memberName, otherChurches, type Group } from '../../services/collab'
 import type { CloudFile, CloudFolder } from '../../services/files'
 import { zipParts } from '../../shared/lib/zip'
+import { DropboxPanel } from '../dropbox/DropboxPanel'
+import { useDropboxStatus } from '../dropbox/useDropbox'
 import { useAdmin } from './context'
 import { errText, fmtDate, go, mb } from './lib'
 import { fill } from './members'
@@ -24,7 +26,7 @@ const AREAS: Record<AreaKey, { key: string; label: string; folders: [string, str
   faste: { key: 'faste', label: 'Faste – felles ressurser', folders: [['faste', 'Faste bilder'], ['logoer', 'Logoer'], ['bakgrunner', 'Bakgrunner'], ['mockups', 'Mockups']],
     info: 'Felles bilder og logoer som brukes i flere verktøy (Photo Design, Thumbnail Studio, Mockups m.fl.). Admin legger til, organiserer og fjerner. Alle medlemmer kan se og laste ned.' },
 }
-/** Adressene: #/filer/felles, #/filer/samarbeid, #/filer/faste */
+/** Adressene: #/filer/felles, #/filer/samarbeid, #/filer/faste (og #/filer/dropbox: brukerens egen Dropbox) */
 const URL_AREA: Record<string, AreaKey> = { felles: 'delt', samarbeid: 'samarbeid', faste: 'faste' }
 const FOLDER_NAME: Record<string, string> = { bilder: 'Fellesmappe', faste: 'Faste bilder', logoer: 'Logoer', bakgrunner: 'Bakgrunner', mockups: 'Mockups' }
 const MAX_ZIP_BYTES = 500 * 1048576
@@ -36,6 +38,7 @@ export function FolderIcon({ kind, size = 18 }: { kind: string; size?: number })
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
       <path d={FOLDER_PATH} />
       {kind === 'samarbeid' && <><circle cx="9.6" cy="12.6" r="1.7" /><circle cx="14.4" cy="12.6" r="1.7" /><path d="M7 17.2c.5-1.2 1.4-1.8 2.6-1.8s2.1.6 2.4 1.4c.3-.8 1.2-1.4 2.4-1.4s2.1.6 2.6 1.8" /></>}
+      {kind === 'dropbox' && <path d="M12 17v-5.5M9.7 13.5 12 11.2l2.3 2.3" />}
       {kind === 'faste' && <path d="M12 10.5v6M9.5 13.5h5" />}
     </svg>
   )
@@ -137,6 +140,9 @@ export function FilesView({ churchId, area: routeArea }: { churchId: string; are
   const member = me.churches.some((c) => c.id === churchId) || adminOf.includes(churchId)
   const isAdmin = adminOf.includes(churchId) // Faste og sletting av alt menigheten har bidratt med i Samarbeidsmappen
   const routed = routeArea !== undefined // i Filer-seksjonen styrer adressen fanen; i menighetsdetaljene en lokal fane
+  // Dropbox er brukerens egen, ikke menighetens: vises bare i Filer-seksjonen, og bare når den er satt opp
+  const { status: dbx, refresh: refreshDbx } = useDropboxStatus()
+  const hasDbx = routed && !!dbx?.configured && dbx.allowed, inDbx = routeArea === 'dropbox' && (hasDbx || !dbx)
   const want: AreaKey = URL_AREA[routeArea ?? ''] ?? 'delt'
   const [fl, setFl] = useState<FolderState>({ area: want, folder: AREAS[want].folders[0]?.[0] ?? 'bilder', list: [], loading: true, usage: null, over: false, links: [], linksReady: false, link: null, copy: null })
   const [sel, setSel] = useState<Set<string>>(() => new Set())
@@ -346,15 +352,20 @@ export function FilesView({ churchId, area: routeArea }: { churchId: string; are
   const copyLink = fl.copy ? fl.links.find((l) => l.id === fl.copy?.link) : undefined
 
   return (
-    <div className={'ch-area ch-area-' + A.key} data-ch-area={A.key}>
+    <div className={'ch-area ch-area-' + (inDbx ? 'dropbox' : A.key)} data-ch-area={inDbx ? 'dropbox' : A.key}>
       <nav className="ch-tabs ch-folder-tabs" aria-label={t('Mapper')}>
         {areas.map(([k, v]) => (
-          <a key={k} href={routed ? '#/filer/' + v.key : '#'} className={'tab-' + v.key + (fl.area === k ? ' on' : '')} aria-current={fl.area === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); pick(k) }}>
+          <a key={k} href={routed ? '#/filer/' + v.key : '#'} className={'tab-' + v.key + (fl.area === k && !inDbx ? ' on' : '')} aria-current={fl.area === k && !inDbx ? 'page' : undefined} onClick={(e) => { e.preventDefault(); pick(k) }}>
             <FolderIcon kind={k} size={16} /> {t(v.label)}
           </a>
         ))}
+        {hasDbx && <a href="#/filer/dropbox" className={'tab-dropbox' + (inDbx ? ' on' : '')} aria-current={inDbx ? 'page' : undefined}><FolderIcon kind="dropbox" size={16} /> Dropbox</a>}
       </nav>
-      {noGroup ? <Card><Empty><span data-ch-nogroup="">{t('Menigheten er ikke med i noen aktiv samarbeidsgruppe nå. Samarbeidsmappen vises når menigheten blir med i en gruppe, og forsvinner når gruppen avsluttes eller menigheten fjernes.')}</span></Empty></Card> : (
+      {inDbx ? (dbx ? (
+        <section className="ch-card ch-folder-card">
+          <DropboxPanel status={dbx} refresh={refreshDbx} onSave={saveBlob} classes={{ button: `ch-btn${dbx.connected ? '' : ' primary'}`, note: 'ch-muted', error: 'ch-note warn' }} />
+        </section>
+      ) : <Card><Empty>{t('Laster …')}</Empty></Card>) : noGroup ? <Card><Empty><span data-ch-nogroup="">{t('Menigheten er ikke med i noen aktiv samarbeidsgruppe nå. Samarbeidsmappen vises når menigheten blir med i en gruppe, og forsvinner når gruppen avsluttes eller menigheten fjernes.')}</span></Empty></Card> : (
         <>
           <section className="ch-card ch-folder-card">
             <div className="ch-folder-head"><span className="ch-folder-icon"><FolderIcon kind={fl.area} size={26} /></span>

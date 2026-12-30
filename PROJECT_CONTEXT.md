@@ -22,6 +22,7 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Status
+- **Dropbox og mapper (web/, på egen gren, ikke publisert):** «Dine medier» har mapper (`Asset.folder`, navnelisten i `settings`-nøkkelen `media.folders`; bare i nettleseren, ingen ny databaseversjon) og visningen «Dropbox». Filer har `#/filer/dropbox`. Begge bruker `features/dropbox/DropboxPanel.tsx`. Serveren har fått `dropbox.createFolder`, `dropbox.move` og `dropbox.remove`: overskriver aldri, og appen spør før sletting. Testet med falske svar, ikke mot ekte Dropbox.
 **Ferdig (i produksjon via PR #35, b43d1de):** miniatyr av siden (TB-53E3CF), global markering, delte maler i Photo Design.
 **I produksjon via PR #36 (merge de4eeba, 2026-11-08; Release verify grønn, version.json = de4eeba):**
 - TB-7D30CC: skjemaet kan scrolles under markering.

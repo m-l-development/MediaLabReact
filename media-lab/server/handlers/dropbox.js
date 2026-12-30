@@ -108,6 +108,12 @@ export function safeName(name) {
   return n && ext && UPLOAD_EXT.includes(ext.toLowerCase()) ? n : null;
 }
 
+/* Mappenavn: samme regler som for filnavn, uten filendelse. */
+export function safeFolder(name) {
+  const n = String(name || '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 100).trim();
+  return n || null;
+}
+
 const userHash = async ctx => b64u((await sha(who(ctx))).slice(0, 16));
 async function makeState(s, ctx, verifier) {
   const body = JSON.stringify({ v: verifier, u: await userHash(ctx), e: Math.floor(Date.now() / 1000) + STATE_TTL });
@@ -214,6 +220,31 @@ export const routes = {
     const r = await withToken(ctx, s, a => s.dbx.uploadLink(a, path, UPLOAD_TTL));
     if (!r || typeof r.link !== 'string' || !/^https:\/\//.test(r.link)) throw E(502, 'dropbox_error');
     return json({ ok: true, url: r.link, path, expires_in: UPLOAD_TTL });
+  }),
+  /* Ny mappe i app-mappen. Finnes den fra før: dropbox_conflict. */
+  'dropbox.createFolder': wrap(async ctx => {
+    const s = setup(ctx), name = safeFolder(ctx.body.name), folder = ctx.body.folder == null ? '' : ctx.body.folder;
+    if (!name || !validPath(folder, { root: true })) return fail('invalid');
+    const path = folder + '/' + name;
+    if (!validPath(path)) return fail('invalid');
+    const r = await withToken(ctx, s, a => s.dbx.createFolder(a, path));
+    return json({ ok: true, path: (r && r.metadata && r.metadata.path_display) || path });
+  }),
+  /* Flytter en fil eller mappe til en annen mappe med samme navn. Overskriver aldri (dropbox_conflict). */
+  'dropbox.move': wrap(async ctx => {
+    const s = setup(ctx), { path, folder } = ctx.body;
+    if (!validPath(path) || !validPath(folder, { root: true })) return fail('invalid');
+    if ((folder + '/').toLowerCase().startsWith(path.toLowerCase() + '/')) return fail('invalid');   // ikke inn i seg selv
+    const to = folder + path.slice(path.lastIndexOf('/'));
+    if (to !== path) await withToken(ctx, s, a => s.dbx.move(a, path, to));
+    return json({ ok: true, path: to });
+  }),
+  /* Sletter en fil eller mappe i app-mappen (aldri roten). Appen spør brukeren først. */
+  'dropbox.remove': wrap(async ctx => {
+    const s = setup(ctx), path = ctx.body.path;
+    if (!validPath(path)) return fail('invalid');
+    await withToken(ctx, s, a => s.dbx.remove(a, path));
+    return json({ ok: true });
   }),
   /* Koble fra: trekk tilbake tilgangen hos Dropbox og slett det lagrede tokenet. Slettes også om Dropbox ikke svarer
      (revoked: false – brukeren kan da fjerne appen selv under dropbox.com → Tilkoblede apper). */

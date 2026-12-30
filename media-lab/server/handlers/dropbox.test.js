@@ -50,6 +50,9 @@ function fakeDbx(over = {}) {
     async listMore(a, cursor) { log.push(['more', cursor]); return { entries: [], cursor: 'CUR2', has_more: false }; },
     async tempLink(a, path) { log.push(['link', path]); if (over.tempLink) return over.tempLink(); return { link: 'https://uc123.dl.dropboxusercontent.com/cd/0/get/x', metadata: { name: 'a.jpg', size: 10, path_display: path } }; },
     async uploadLink(a, path, d) { log.push(['upload', path, d]); return { link: 'https://content.dropboxapi.com/apitul/1/abc' }; },
+    async createFolder(a, path) { log.push(['mkdir', path]); if (over.createFolder) return over.createFolder(); return { metadata: { path_display: path } }; },
+    async move(a, from, to) { log.push(['move', from, to]); return {}; },
+    async remove(a, path) { log.push(['remove', path]); return {}; },
     async thumbs(a, paths) { log.push(['thumbs', paths]); return { entries: paths.map((p, i) => (i === 0 ? { '.tag': 'success', thumbnail: 'QUJD', metadata: {} } : { '.tag': 'failure', failure: {} })) }; },
   };
 }
@@ -69,7 +72,7 @@ test('uten oppsett: status sier configured:false, alle andre handlinger dropbox_
   const db = fakeDb();
   const s = await call('dropbox.status', {}, { env: BASE, backend: db });
   assert.deepEqual(s.body, { ok: true, configured: false, connected: false });
-  for (const a of ['dropbox.start', 'dropbox.finish', 'dropbox.list', 'dropbox.link', 'dropbox.uploadLink', 'dropbox.disconnect', 'dropbox.thumbs']) {
+  for (const a of ['dropbox.start', 'dropbox.finish', 'dropbox.list', 'dropbox.link', 'dropbox.uploadLink', 'dropbox.createFolder', 'dropbox.move', 'dropbox.remove', 'dropbox.disconnect', 'dropbox.thumbs']) {
     const r = await call(a, {}, { env: BASE, backend: db });
     assert.equal(r.status, 503, a); assert.equal(r.body.error, 'dropbox_not_configured');
   }
@@ -201,6 +204,33 @@ test('uploadLink: bare tillatte filtyper (ikke video), høyst 150 MB, trygt navn
   assert.equal((await call('dropbox.uploadLink', { name: 'a.png', folder: '/../x', size: 10 }, { backend: db, dropbox: dbx })).body.error, 'invalid');
   assert.equal(safeName('..'), null); assert.equal(safeName('prosjekt.motion'), 'prosjekt.motion');
   assert.ok(validPath('/a b/c.png') && !validPath('') && validPath('', { root: true }));
+});
+
+test('mapper: opprett, flytt og slett bare inne i app-mappen, aldri roten eller en mappe inn i seg selv', async () => {
+  const db = fakeDb(), dbx = fakeDbx(); await connect(db, dbx);
+  const o = { backend: db, dropbox: dbx };
+  assert.equal((await call('dropbox.createFolder', { name: ' Påske/2027. ', folder: '/Bilder' }, o)).body.path, '/Bilder/Påske 2027');
+  assert.equal((await call('dropbox.move', { path: '/a.jpg', folder: '/Bilder' }, o)).body.path, '/Bilder/a.jpg');
+  assert.equal((await call('dropbox.move', { path: '/Bilder/a.jpg', folder: '' }, o)).body.path, '/a.jpg');
+  assert.equal((await call('dropbox.remove', { path: '/a.jpg' }, o)).status, 200);
+  assert.deepEqual(dbx.log.slice(-4), [['mkdir', '/Bilder/Påske 2027'], ['move', '/a.jpg', '/Bilder/a.jpg'], ['move', '/Bilder/a.jpg', '/a.jpg'], ['remove', '/a.jpg']]);
+  const n = dbx.log.length;
+  for (const [a, b] of [['createFolder', { name: '..' }], ['createFolder', { name: 'x', folder: '/../y' }], ['createFolder', {}], ['remove', { path: '' }], ['remove', {}], ['remove', { path: '/a/../b' }],
+    ['move', { path: '/Bilder', folder: '/bilder/Under' }], ['move', { path: '/Bilder', folder: '/Bilder' }], ['move', { path: '', folder: '/x' }], ['move', { path: '/a.jpg' }]])
+    assert.equal((await call('dropbox.' + a, b, o)).status, 400, a + JSON.stringify(b));
+  assert.equal(dbx.log.length, n, 'ingen kall til Dropbox ved ugyldig sti');
+});
+
+test('mapper: adapteren overskriver aldri, og et navn som finnes gir dropbox_conflict', async () => {
+  const seen = [];
+  const c = dropboxClient(dropboxConfig(ENV), async (url, init) => { seen.push([url, JSON.parse(init.body)]); return new Response(JSON.stringify({ error_summary: 'path/conflict/folder/..' }), { status: 409 }); });
+  await assert.rejects(c.createFolder('t', '/A'), e => e.error === 'dropbox_conflict');
+  await assert.rejects(c.move('t', '/a.jpg', '/A/a.jpg'), e => e.error === 'dropbox_conflict');
+  await assert.rejects(c.remove('t', '/a.jpg'));
+  assert.deepEqual(seen, [
+    ['https://api.dropboxapi.com/2/files/create_folder_v2', { path: '/A', autorename: false }],
+    ['https://api.dropboxapi.com/2/files/move_v2', { from_path: '/a.jpg', to_path: '/A/a.jpg', autorename: false }],
+    ['https://api.dropboxapi.com/2/files/delete_v2', { path: '/a.jpg' }]]);
 });
 
 test('disconnect: trekker tilbake hos Dropbox og sletter det lagrede tokenet', async () => {

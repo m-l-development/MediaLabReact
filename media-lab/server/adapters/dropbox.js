@@ -59,6 +59,11 @@ export function dropboxClient(cfg, fetchFn = fetch) {
     listMore: (access, cursor) => rpc(access, 'files/list_folder/continue', { cursor }),
     tempLink: (access, path) => rpc(access, 'files/get_temporary_link', { path }),
     uploadLink: (access, path, duration) => rpc(access, 'files/get_temporary_upload_link', { commit_info: { path, mode: 'add', autorename: true, mute: false }, duration }),
+    /* Overskriver aldri: finnes navnet fra før, svarer Dropbox med konflikt (dropbox_conflict). */
+    createFolder: (access, path) => rpc(access, 'files/create_folder_v2', { path, autorename: false }),
+    move: (access, from, to) => rpc(access, 'files/move_v2', { from_path: from, to_path: to, autorename: false }),
+    /* Legger filen eller mappen (med innhold) i Dropbox sine slettede filer. */
+    remove: (access, path) => rpc(access, 'files/delete_v2', { path }),
     /* Miniatyrbilder (opptil 25) som base64 i JSON fra content-endepunktet. */
     thumbs: async (access, paths) => {
       const r = await req(CONTENT + '/2/files/get_thumbnail_batch', { method: 'POST', headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' },

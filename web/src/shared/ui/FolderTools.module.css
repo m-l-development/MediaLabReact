@@ -1,0 +1,28 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-strong);
+}
+
+.text {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+/* 16 px: iPhone zoomer ellers inn når feltet får fokus */
+.input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-strong);
+  font-size: 16px;
+}
