@@ -1875,6 +1875,12 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('I bruk: Admin kan ikke slette menighetens logo', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g2-delt.png'))$q$, 'CH012');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
 select ch_test.ok('I bruk: Admin fjerner bildet fra grunnoppsettet', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[]}', 4)$q$);
+select ch_test.cnt('Versjon: church_settings_head gir versjon og rettigheter uten innholdet', $q$select 1 from (select public.church_settings_head('61616161-0000-4000-8000-000000000061', 'loopstudio:week') h, public.church_settings_get('61616161-0000-4000-8000-000000000061', 'loopstudio:week') g) x where h = g - 'data' and (h ->> 'version')::int = 5$q$, 1);
+select ch_test.cnt('Versjon: null når området ikke finnes', $q$select 1 where public.church_settings_head('61616161-0000-4000-8000-000000000061', 'loopstudio:finnesikke') is null$q$, 1);
+select ch_test.err('Versjon: annen menighet får ingen tilgang', $q$select public.church_settings_head('62626262-0000-4000-8000-000000000062', 'loopstudio:week')$q$, '42501');
+select ch_test.ok('I bruk: loop på menighetens disk viser til bildet', $q$select public.loop_disk_save('61616161-0000-4000-8000-000000000061', null, 'TB-bruk', 'week', (select jsonb_build_object('slides', jsonb_build_array(jsonb_build_object('bg', 'ch:' || id))) from ch_test.gf where file_name = 'g1-delt.png'), null)$q$);
+select ch_test.err('I bruk: bilde i en delt loop kan ikke slettes (CH012)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, 'CH012');
+select ch_test.ok('I bruk: loopen slettes', $q$select public.loop_disk_delete((select id from public.loop_disk where name = 'TB-bruk'))$q$);
 select ch_test.ok_rb('I bruk: etterpå kan bildet slettes', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$);
 set local role postgres;
 select ch_test.cnt('I bruk: ingen filer slettet av de avviste forsøkene', $q$select 1 from public.files where id in (select id from ch_test.gf where file_name in ('g1-delt.png', 'g2-delt.png'))$q$, 2);
