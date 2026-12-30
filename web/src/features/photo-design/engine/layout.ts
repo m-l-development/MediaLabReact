@@ -1,4 +1,5 @@
 import { dims, type Format, type PdDoc, type PdLayer } from './model'
+import { scalePaintsXY, type Paint } from '../../thumbnail-studio/engine/paint'
 
 /** Ytre grenser (aksejustert) for lagene, med rotasjon. */
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
@@ -210,6 +211,10 @@ export function changeFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>, prev: FormatB
       if (typeof src.h === 'number') o.h = (src.h as number) * sy
       for (const p of ['strokeW', 'radius']) if (typeof src[p] === 'number') o[p] = (src[p] as number) * k
     }
+    // Malingen ligger i lagets piksler og følger formen (tekst: likt med k); ruter, gjentatte gradienter og korn
+    // skaleres med designet (k). Egne hjørner skaleres som «radius». (B-5, malidentitet steg 2.)
+    if (Array.isArray(src.paint) && src.paint.length) o.paint = scalePaintsXY(src.paint as Paint[], sx, sy, k)
+    if (Array.isArray(src.radii) && src.radii.length) o.radii = (src.radii as number[]).map((r) => r * k)
     return o as PdLayer
   }
   const nd: PdDoc = {

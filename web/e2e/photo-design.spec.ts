@@ -363,6 +363,37 @@ test('fargevelgeren under dragging: mange endringer raskt, siste farge havner i 
   await openLib(page)
   await page.locator('[data-pd-roles-btn]').click()
   const inp = page.locator('[data-pd-color="0"]')
+  // Uavhengig av maskinens fart: 30 endringer rett etter hverandre (bare mikrooppgaver imellom, så ingen tidtaker eller
+  // tegning kan rekke å gå) skal verken lagre fargen eller tegne noe; så tegnes den siste i neste bilde.
+  const burst = await inp.evaluate(async (el: HTMLInputElement) => {
+    const set = (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') as PropertyDescriptor).set as (v: string) => void
+    const hex = () => document.querySelector<HTMLInputElement>('[data-pd-roles] input[type="text"]')?.value
+    const proto = CanvasRenderingContext2D.prototype
+    const fill = proto.fillRect
+    let draws = 0
+    proto.fillRect = function (...a) {
+      draws++
+      fill.apply(this, a)
+    }
+    try {
+      const before = hex()
+      let saved = 0
+      for (let i = 0; i < 30; i++) {
+        set.call(el, `#${(0x502000 + i * 0x040302).toString(16).slice(-6)}`)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        await Promise.resolve()
+        if (hex() !== before) saved++
+      }
+      const during = draws
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(() => r(null)))
+      return { saved, during, after: draws - during }
+    } finally {
+      proto.fillRect = fill
+    }
+  })
+  expect(burst.saved, 'fargen lagres ikke for hver bevegelse').toBe(0)
+  expect(burst.during, 'malene tegnes ikke for hver bevegelse').toBe(0)
+  expect(burst.after, 'den siste fargen tegnes fortløpende').toBeGreaterThan(0)
   // Maskinens egen bildetakt (samme side, uten endringer): under last er den tregere, og en fast grense ga ustabil test.
   const idle = await page.evaluate(async () => {
     const gaps: number[] = []
@@ -392,9 +423,9 @@ test('fargevelgeren under dragging: mange endringer raskt, siste farge havner i 
     el.dispatchEvent(new Event('input', { bubbles: true }))
     return gaps.sort((a, b) => a - b)[15] as number
   })
-  // ikke låst: fargevelgeren får tegne mellom endringene (en synkron omtegning per endring gir langt over dette)
+  // ikke låst: vid grense, for delte testmaskiner svinger mye; at arbeidet samles, er sjekket nøyaktig over
   console.log(`FARGE median ${frames.toFixed(1)} ms, uten endringer ${idle.toFixed(1)} ms`)
-  expect(frames, `median ${frames.toFixed(1)} ms, bildetakt uten endringer ${idle.toFixed(1)} ms`).toBeLessThan(Math.max(50, idle * 2.5))
+  expect(frames, `median ${frames.toFixed(1)} ms, bildetakt uten endringer ${idle.toFixed(1)} ms`).toBeLessThan(Math.max(150, idle * 5))
   await expect(inp).toHaveValue('#2266aa')
   await expect.poll(() => shareOf(page, '[data-tpl="countdown"] canvas', '#2266aa')).toBeGreaterThan(0.4)
   await expect(page.locator('[data-pd-roles] input[type="text"]').first()).toHaveValue('#2266aa')

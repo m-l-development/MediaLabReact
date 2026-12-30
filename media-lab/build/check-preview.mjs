@@ -54,7 +54,7 @@ check('CSP: default-src self, ingen unsafe-eval i script-src', /default-src 'sel
 const host = new URL(base).host
 const prodHost = host === 'media-lab-react-vyef.vercel.app'
 check(prodHost ? 'CSP for produksjon (uten dev-prosjektet)' : 'CSP for forhåndsvisning (dev-prosjektet tillatt)', prodHost ? !csp.includes('uatpdmhnwwjgzlxaucsx') : csp.includes('uatpdmhnwwjgzlxaucsx'))
-for (const [k, re] of [['x-content-type-options', /^nosniff$/], ['x-frame-options', /^SAMEORIGIN$/i], ['referrer-policy', /strict-origin-when-cross-origin/], ['cross-origin-opener-policy', /same-origin/], ['permissions-policy', /camera=\(\)/]]) {
+for (const [k, re] of [['x-content-type-options', /^nosniff$/], ['x-frame-options', /^SAMEORIGIN$/i], ['referrer-policy', /strict-origin-when-cross-origin/], ['cross-origin-opener-policy', /same-origin/], ['cross-origin-embedder-policy', /^require-corp$/], ['permissions-policy', /camera=\(\)/]]) {
   check(`header ${k}`, re.test(h.get(k) ?? ''), h.get(k) ?? 'mangler')
 }
 if (https) check('header strict-transport-security', /max-age=31536000/.test(h.get('strict-transport-security') ?? ''), h.get('strict-transport-security') ?? 'mangler')

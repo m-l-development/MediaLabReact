@@ -287,6 +287,8 @@ export const EN = {
   'ble mye mindre for å få plass': 'became much smaller to fit',
   'endret pynt – beholdt': 'changed decoration – kept',
   'fikk ikke egen plass – lagt nederst': 'got no place of its own – put at the bottom',
+  'fikk ikke eget felt – lagt på ledig plass': 'got no field of its own – put in a free area',
+  'fikk ikke eget felt – lagt bak teksten': 'got no field of its own – put behind the text',
   'flyttet inn på flaten': 'moved onto the canvas',
   '{n} elementer bør justeres for hånd:': '{n} items should be adjusted by hand:',
   '{n} må justeres': '{n} need adjusting',

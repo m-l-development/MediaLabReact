@@ -5,6 +5,9 @@ import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
 import { useStore } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
+import { MissingNotice } from '../../shared/export/MissingNotice'
+import type { AssetService } from '../../services/assets/asset-service'
+import { exportMissing, useLostSrcs } from './export-missing'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
@@ -328,11 +331,15 @@ function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S:
   )
 }
 
-function ExportDialog({ c, tx, S, run }: { c: CampaignController; tx: Tx; S: CState; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
+function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
   const [fmt, setFmt] = useState<'png' | 'jpg' | 'pdf'>('png')
   const [scale, setScale] = useState<1 | 2>(1)
+  // F-10: varsel om det som mangler på de valgte sidene (stopper ikke eksporten)
+  const chosen = pages.filter((p) => ids.includes(p.id))
+  const lost = useLostSrcs(pages, media, assets)
+  const miss = exportMissing(chosen, fmt === 'pdf', lost, tx('Bilde'))
   const byFmt = (() => {
     const m = new Map<string, string[]>()
     for (const p of pages) {
@@ -357,6 +364,7 @@ function ExportDialog({ c, tx, S, run }: { c: CampaignController; tx: Tx; S: CSt
         {fmt !== 'pdf' && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
       </div>
       <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      <MissingNotice {...miss} />
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
         <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => run(pages.filter((p) => ids.includes(p.id)).map((p) => p.id), fmt, scale)} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
@@ -772,7 +780,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
           </div>
         </Modal>
       )}
-      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} run={(ids, f, k) => void runExport(ids, f, k)} />}
+      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>
