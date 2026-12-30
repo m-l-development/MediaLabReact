@@ -29,7 +29,12 @@ export async function cachedBlob(kind: CacheKind, id: string): Promise<Blob | nu
   }
 }
 
-export async function rememberBlob(kind: CacheKind, id: string, blob: Blob): Promise<void> {
+/** Øker ved hver tømming. En nedlasting som startet før tømmingen, skal ikke legge bildet tilbake etterpå. */
+let cleared = 0
+export const cacheMark = (): number => cleared
+
+/** `mark` = cacheMark() da nedlastingen startet. */
+export async function rememberBlob(kind: CacheKind, id: string, blob: Blob, mark = cleared): Promise<void> {
   const limit = LIMITS[kind]
   if (!blob.size || blob.size > limit.bytes) return
   try {
@@ -37,8 +42,9 @@ export async function rememberBlob(kind: CacheKind, id: string, blob: Blob): Pro
     const room = await navigator.storage?.estimate?.()
     if (room?.quota && (room.usage ?? 0) > room.quota * 0.7) return
     const c = await store()
-    if (!c) return
+    if (!c || mark !== cleared) return
     await c.put(keyOf(kind, id), new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream' } }))
+    if (mark !== cleared) { await caches.delete(NAME); return }
     const mine = (await c.keys()).filter((q) => q.url.includes(`/__ch-files/${kind}/`))
     for (const old of mine.slice(0, Math.max(0, mine.length - limit.max))) await c.delete(old)
   } catch {
@@ -46,8 +52,9 @@ export async function rememberBlob(kind: CacheKind, id: string, blob: Blob): Pro
   }
 }
 
-/** Ved utlogging: bilder skal ikke bli liggende på en delt PC. */
+/** Når innloggingen tar slutt (alle veier, se auth-service.ts): bilder skal ikke bli liggende på en delt PC. */
 export async function clearFileCache(): Promise<void> {
+  cleared++
   try {
     if (typeof caches !== 'undefined') await caches.delete(NAME)
   } catch {
@@ -55,12 +62,12 @@ export async function clearFileCache(): Promise<void> {
   }
 }
 
-/** Høyst `n` oppgaver samtidig; resten venter på tur. */
-export function limiter(n: number): <T>(fn: () => Promise<T>) => Promise<T> {
+/** Høyst `n` oppgaver samtidig; resten venter på tur (`first` = foran i køen). */
+export function limiter(n: number): <T>(fn: () => Promise<T>, first?: boolean) => Promise<T> {
   let active = 0
   const queue: (() => void)[] = []
-  return async (fn) => {
-    if (active >= n) await new Promise<void>((r) => queue.push(r))
+  return async (fn, first) => {
+    if (active >= n) await new Promise<void>((r) => { if (first) queue.unshift(r); else queue.push(r) })
     else active++
     try {
       return await fn()
@@ -75,19 +82,20 @@ export function limiter(n: number): <T>(fn: () => Promise<T>) => Promise<T> {
 const slot = limiter(6)
 const running = new Map<string, Promise<Blob | null>>()
 
-/** Originalen: fra bufferen, ellers fra den signerte lenken (høyst seks nedlastinger samtidig, samme fil hentes én gang). */
-export function originalBlob(id: string, url: string, timeoutMs = 30_000): Promise<Blob | null> {
+/** Originalen: fra bufferen, ellers fra den signerte lenken (høyst seks nedlastinger samtidig, samme fil hentes én gang; `first` = noen venter på akkurat dette bildet). */
+export function originalBlob(id: string, url: string, { timeoutMs = 30_000, first = false } = {}): Promise<Blob | null> {
   const hit = running.get(id)
   if (hit) return hit
   const p = slot(async () => {
+    const mark = cacheMark()
     const known = await cachedBlob('original', id)
     if (known) return known
     const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
     if (!r.ok) return null
     const b = await r.blob()
-    void rememberBlob('original', id, b)
+    void rememberBlob('original', id, b, mark)
     return b
-  }).finally(() => running.delete(id))
+  }, first).finally(() => running.delete(id))
   running.set(id, p)
   return p
 }

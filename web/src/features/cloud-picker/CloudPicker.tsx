@@ -74,6 +74,8 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
   const me = state.status === 'ready' ? state.me : null
   const church = activeChurch(me)
   const dialog = useRef<HTMLDialogElement>(null)
+  /** Avbrutt mens bildet ble hentet: da skal ingenting settes inn. */
+  const closed = useRef(false)
   const [area, setArea] = useState<CloudArea | 'dropbox'>(start)
   const dbx = useDropboxStatus().status
   const showDbx = dropbox && !!dbx?.configured && dbx.allowed
@@ -82,7 +84,9 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
+    closed.current = false
     dialog.current?.showModal?.()
+    return () => { closed.current = true }
   }, [])
 
   const churchId = church?.id ?? null
@@ -113,6 +117,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
     setMsg('app.loading')
     try {
       const blob = await files.blob(f.id)
+      if (closed.current) return
       if (!blob) throw new Error('not_found')
       onPick({ ref: `ch:${f.id}`, id: f.id, name: f.file_name, blob })
       dialog.current?.close()
@@ -129,6 +134,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
     setMsg('cloud.uploading')
     try {
       const f = await files.upload(file, { churchId, folder: 'bilder' })
+      if (closed.current) return // bildet ligger i Fellesmappe, men brukeren har avbrutt valget
       onPick({ ref: `ch:${f.id}`, id: f.id, name: f.file_name || file.name, blob: file, uploaded: true })
       dialog.current?.close()
     } catch (e) {
@@ -140,7 +146,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
 
   const noChurch = !church || !files.available()
   return (
-    <dialog ref={dialog} className={styles.dialog} onClose={onClose} aria-labelledby="cloud-title" data-ch-picker="1">
+    <dialog ref={dialog} className={styles.dialog} onClose={() => { closed.current = true; onClose() }} aria-labelledby="cloud-title" data-ch-picker="1">
       <header className={styles.head}>
         <h2 id="cloud-title">{t(title)}</h2>
         <Button size="small" onClick={() => dialog.current?.close()}>{t('picker.cancel')}</Button>

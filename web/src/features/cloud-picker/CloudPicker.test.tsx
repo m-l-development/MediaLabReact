@@ -66,4 +66,21 @@ describe('Fellesmappe for en ny menighet', () => {
     await vi.waitFor(() => expect(onPick).toHaveBeenCalledWith({ ref: 'ch:d', id: 'd', name: 'd.png', blob }))
     vi.unstubAllGlobals()
   })
+
+  it('avbryt mens bildet hentes: ingenting settes inn', async () => {
+    let done: (b: Blob) => void = () => undefined
+    const onPick = vi.fn()
+    const files = { available: () => true, list: vi.fn(async (f: string) => [file('d', 'ny', 'faste')].filter((r) => r.folder === f)), urls: vi.fn(async () => ({})), blob: vi.fn(() => new Promise<Blob>((r) => { done = r })) }
+    const me = { id: 'u1', roles: [], churches: [{ id: 'ny', name: 'Ny menighet' }] } as unknown as Me
+    const { unmount } = render(
+      <ServicesContext value={{ files, auth: { state: createStore({ status: 'ready', me }) } } as unknown as Services}>
+        <CloudPicker title="nav.sharedFolder" onPick={onPick} onClose={vi.fn()} />
+      </ServicesContext>,
+    )
+    fireEvent.click(await screen.findByTitle('d.png'))
+    unmount()
+    done(new Blob(['x']))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(onPick).not.toHaveBeenCalled()
+  })
 })

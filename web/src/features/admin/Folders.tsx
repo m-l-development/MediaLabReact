@@ -96,7 +96,7 @@ function Preview({ list, id, onId, onClose, info, canDel, onDownload, onDelete }
     files.urls([xid]).then(async (urls) => {
       const url = urls[xid]
       if (!url) throw new Error('not_found')
-      const b = await originalBlob(xid, url, 60_000)
+      const b = await originalBlob(xid, url, { timeoutMs: 60_000, first: true })
       if (!b) throw new Error('http')
       u = URL.createObjectURL(b)
       if (live) setLoaded({ id: xid, src: u, err: false })

@@ -23,7 +23,7 @@ const COLS = 'id, church_id, name, base, data, version, updated_at'
 
 export function createLoopDiskService(data: DataAdapter | null): LoopDiskService {
   /** Sist hentede looper. Listen hentes jevnlig av hver åpen fane; innholdet (opptil 512 kB per loop) bare når det er endret. */
-  const known = new Map<string, LoopDiskRow>()
+  const churches = new Map<string, Map<string, LoopDiskRow>>()
   const db = () => {
     if (!data) throw new ServiceError('unavailable')
     return data
@@ -32,6 +32,8 @@ export function createLoopDiskService(data: DataAdapter | null): LoopDiskService
     available: () => !!data,
     async list(churchId) {
       const q = { eq: { church_id: churchId }, order: 'updated_at', desc: true, limit: 30 }
+      const known = churches.get(churchId) ?? new Map<string, LoopDiskRow>()
+      churches.set(churchId, known)
       if (!known.size) {
         const rows = await db().select<LoopDiskRow>('loop_disk', { columns: COLS, ...q })
         for (const r of rows) known.set(r.id, r)

@@ -17,7 +17,7 @@ const ERR: Record<string, string> = {
   video_not_allowed: 'Video kan aldri lastes opp. Videoer skal ligge i prosjektmappen på PC-en.', type_not_allowed: 'Bare bilder (PNG, JPG, WebP eller GIF) kan lastes opp.',
   storage_full: 'Lagringsplassen i ConnectHub er full. Kontakt Developer.',
   private_not_allowed: 'Private opplastinger er ikke lenger mulig. Bildet må deles med menigheten.',
-  file_in_use: 'Bildet brukes i menighetens grunnoppsett (Loop Studio eller Thumbnail Studio) eller som menighetens logo, og kan ikke slettes. Fjern det derfra først.',
+  file_in_use: 'Bildet er i bruk og kan ikke slettes. Det kan ligge i menighetens grunnoppsett, i en delt loop, i en kampanje i skyen (også i historikken eller papirkurven) eller være menighetens logo.',
   already_member_elsewhere: 'Brukeren er allerede medlem av en annen menighet. En bruker kan bare være medlem av én menighet om gangen – fjern brukeren fra den andre menigheten først.',
   request_handled: 'Forespørselen er allerede behandlet. Last siden på nytt for å se status.',
   staff_use_request: 'Developer og Moderator får Admin-tilgang i en menighet bare via «Send forespørsel om midlertidig admin-tilgang», som menighetens Admin godkjenner.',

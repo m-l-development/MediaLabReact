@@ -93,6 +93,12 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
   const reload = deps.reload ?? (() => location.reload())
   const timeoutMs = deps.timeoutMs ?? 20000
   const state = createStore<AuthState>({ status: 'checking' })
+  // Bilder i hurtigbufferen skal ikke bli liggende på en delt PC, uansett hvordan innloggingen tar slutt
+  // (utlogging her eller i en annen fane, utløpt økt, sperret konto, eller ingen økt når appen åpnes).
+  state.subscribe(() => {
+    const s = state.get().status
+    if (s === 'signed-out' || s === 'parish-blocked' || s === 'not-linked') void clearFileCache()
+  })
   const ready = (me: Me) => {
     const v = deps.present ? deps.present(me) : { me, testRole: null }
     state.set({ status: 'ready', me: v.me, realMe: me, testRole: v.testRole })

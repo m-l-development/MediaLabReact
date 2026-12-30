@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSupabaseDataAdapter } from '../infrastructure/supabase/data-adapter'
+import { createAuthService } from './auth/auth-service'
 import { createAdminService } from './admin'
 import { ServiceError } from './errors'
 import { cachedBlob, clearFileCache, limiter, originalBlob, rememberBlob } from './file-cache'
@@ -101,7 +102,23 @@ describe('nye forsøk ved forbigående feil', () => {
   })
 })
 
+describe('feil uten kode fra databasen', () => {
+  it.each([[0, 'network'], [503, 'overloaded'], [502, 'overloaded'], [400, 'invalid']])('status %i gir %s', async (status, code) => {
+    const rpc = async () => ({ data: null, status, error: { code: '', message: 'x' } })
+    await expect(createSupabaseDataAdapter({ rpc } as never).rpc('church_settings_save')).rejects.toMatchObject({ code })
+  })
+})
+
 describe('lange lister', () => {
+  it('en lavere radgrense på serveren kutter ikke listen', async () => {
+    const all = Array.from({ length: 1200 }, (_, i) => ({ id: i }))
+    const from = () => {
+      let a = 0
+      const q = { select: () => q, order: () => q, range: (x: number) => { a = x; return q }, then: (f: (x: unknown) => unknown) => Promise.resolve({ data: all.slice(a, a + 500), count: 1200, error: null }).then(f) }
+      return q
+    }
+    expect(await createSupabaseDataAdapter({ from } as never).select('app_users', { order: 'id', all: true })).toHaveLength(1200)
+  })
   it('all: henter alle sidene i en fast rekkefølge', async () => {
     const all = Array.from({ length: 2300 }, (_, i) => ({ id: i }))
     const orders: string[] = []
@@ -148,6 +165,34 @@ describe('bilder fra skyen', () => {
     expect(fetchFn).toHaveBeenCalledTimes(1)
     await clearFileCache()
     expect(await cachedBlob('original', 'f1')).toBeNull()
+  })
+  it('en nedlasting som pågår under utlogging, legger ikke bildet tilbake', async () => {
+    let go: (r: Response) => void = () => undefined
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { go = r })))
+    const p = originalBlob('f9', 'https://x/9')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    await clearFileCache()
+    go(new Response(png()))
+    expect(await p).toBeTruthy()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(stored.size).toBe(0)
+  })
+  it.each(['økten utløper eller logges ut i en annen fane', 'ingen økt når appen åpnes'])('%s: bildene fjernes', async (how) => {
+    await rememberBlob('original', 'f1', png())
+    const hasSession = how.startsWith('økten')
+    let change: (s: null) => void = () => undefined
+    const s = hasSession ? { accessToken: 't', userId: 'u', expiresAt: 0 } : null
+    const auth = { getSession: async () => s, onChange: (f: typeof change) => { change = f }, mfaStatus: async () => null }
+    const me = { id: 'u1', email: 'a@example.invalid', roles: [], churches: [] }
+    const svc = createAuthService({ auth, data: { rpc: async () => me }, dev: false, writeCookie: () => undefined } as never)
+    await svc.start()
+    if (hasSession) {
+      expect(svc.state.get().status).toBe('ready')
+      expect(stored.size).toBe(1)
+      change(null)
+    }
+    expect(svc.state.get().status).toBe('signed-out')
+    await vi.waitFor(() => expect(stored.size).toBe(0))
   })
   it('uten lenke fra serveren (ingen tilgang) brukes ikke bufferen', async () => {
     await rememberBlob('original', 'f1', png())

@@ -1,6 +1,6 @@
 import { ServiceError } from '../../services/errors'
 import type { FilesService } from '../../services/files'
-import { cachedBlob, limiter, rememberBlob } from '../../services/file-cache'
+import { cacheMark, cachedBlob, limiter, rememberBlob } from '../../services/file-cache'
 
 /**
  * Miniatyrbilder i filvisningene, portert fra dagens thumbs.jsx: hentes først når de nærmer seg skjermen, lenkene hentes
@@ -29,6 +29,7 @@ async function shrink(blob: Blob): Promise<Blob | null> {
 const slot = limiter(6)
 /** Miniatyren huskes i nettleseren, så originalen lastes ned høyst én gang per enhet (se file-cache.ts). */
 async function fetchThumb(id: string, url: string): Promise<string | null> {
+  const mark = cacheMark()
   const known = await cachedBlob('thumb', id)
   if (known) return URL.createObjectURL(known)
   const r = await fetch(url, { signal: AbortSignal.timeout(20000) })
@@ -36,7 +37,7 @@ async function fetchThumb(id: string, url: string): Promise<string | null> {
   const b = await r.blob()
   let small: Blob | null = null
   try { small = b.size > 60000 ? await shrink(b) : null } catch { small = null }
-  void rememberBlob('thumb', id, small ?? b)
+  void rememberBlob('thumb', id, small ?? b, mark)
   return URL.createObjectURL(small ?? b)
 }
 function done(id: string, u: string | null) {

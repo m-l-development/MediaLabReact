@@ -87,7 +87,7 @@ export function createFilesService(data: DataAdapter | null, token: () => Promis
     urls,
     async blob(id) {
       const u = (await urls([id]))[id]
-      return u ? originalBlob(id, u) : null
+      return u ? originalBlob(id, u, { first: true }) : null
     },
     async upload(file, { churchId, folder = 'bilder' }) {
       precheckUpload(file, { logo: folder === 'logoer' })
