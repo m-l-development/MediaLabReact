@@ -386,7 +386,7 @@
 }
 
 .smallBtnDanger {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .smallBtnBlue {
@@ -1164,7 +1164,7 @@ button:disabled {
 }
 
 .layerToolDanger {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .layersList {
@@ -1270,7 +1270,7 @@ button:disabled {
 }
 
 .layerDel:hover {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 /* ---------- lerret ---------- */
@@ -3231,4 +3231,10 @@ button:disabled {
   background-color: #1c1c1a;
   border-color: #3c3c38;
   filter: invert(1);
+}
+
+/* rekken for flere bilder ligger over den uskarpe bakgrunnen */
+.bStrip {
+  position: relative;
+  z-index: 1;
 }

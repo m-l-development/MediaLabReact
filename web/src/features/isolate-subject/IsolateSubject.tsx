@@ -176,7 +176,6 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
 
   return (
     <div ref={root} className={styles.tool} data-ml-workspace={!embed && s.phase === 'work' ? 'pro' : undefined} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
-      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
       <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp" onChange={(e) => {
         const f = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
@@ -368,6 +367,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {picking && <AssetPicker kinds={['image']} onPick={pickAsset} onClose={() => setPicking(false)} />}
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }

@@ -60,7 +60,7 @@
   --color-accent-strong: #e64a3a;
   --color-on-accent: #ffffff;
   --color-glow: 255, 255, 255;
-  --color-danger: #ff8f7d;
+  --color-danger: var(--color-danger);
   --color-success: #8fdc6a;
   --color-warning: #f5b82c;
   /* skyvere: lysere rød, så Chrome beholder mørkt spor */

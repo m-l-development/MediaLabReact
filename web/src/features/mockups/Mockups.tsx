@@ -980,7 +980,6 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
   const root = useRef<HTMLDivElement>(null)
   return (
     <div ref={root} className={styles.editor} data-ml-workspace="pro">
-      <WorkspaceBackdrop source={root} />
       <header className={styles.editorBar}>
         <Button size="small" variant="ghost" onClick={() => onOpen(null)}>← {t('mockups.allMockups')}</Button>
         <span className={styles.selName}>{mockup.name}<small>{t(`mockups.cat.${mockup.cat}`)}</small></span>
@@ -1180,6 +1179,7 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
           <p className={styles.hint}>{t('mockups.keysHint')}</p>
         </aside>
       </div>
+      <WorkspaceBackdrop source={root} />
     </div>
   )
 }

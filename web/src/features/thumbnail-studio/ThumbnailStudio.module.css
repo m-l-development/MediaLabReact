@@ -110,7 +110,7 @@
 .btnDanger,
 .btnDangerPush {
   border-color: rgba(255, 120, 120, 0.45);
-  color: #ff8f8f;
+  color: var(--color-danger);
 }
 
 .btnDangerPush {
@@ -150,7 +150,7 @@ button:disabled {
 }
 
 .textBtnDanger {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .linkBtn {
@@ -200,7 +200,7 @@ button:disabled {
 
 .iconDel:hover {
   background: rgba(255, 120, 120, 0.16);
-  color: #ff8f8f;
+  color: var(--color-danger);
 }
 
 .rel {

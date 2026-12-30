@@ -168,7 +168,6 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
   }, [theme])
   return (
     <div data-loop-view={!ready ? 'loading' : editing ? 'edit' : 'home'} data-ml-workspace={editing && pro ? 'pro' : undefined} className={L.page} ref={rootRef}>
-      {editing && pro && <WorkspaceBackdrop source={rootRef} />}
       {!ready && <div className={L.loading}>{tx('LASTER …')}</div>}
       {ready && !editing && <LoopTemplates kv={base.kv} tx={tx} openEditor={openEditor} />}
       {ready && !editing && (
@@ -243,6 +242,7 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
           {toast}
         </div>
       )}
+      {editing && pro && <WorkspaceBackdrop source={rootRef} />}
     </div>
   )
 }

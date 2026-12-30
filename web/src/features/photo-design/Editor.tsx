@@ -197,7 +197,6 @@ export function Editor(p: EditorProps) {
   const root = useRef<HTMLDivElement>(null)
   return (
     <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
@@ -312,6 +311,7 @@ export function Editor(p: EditorProps) {
       )}
       {d.batch && S.narrow && <ExportQueuePanel flow />}
       {d.batch && !S.narrow && <BatchStrip {...p} />}
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }

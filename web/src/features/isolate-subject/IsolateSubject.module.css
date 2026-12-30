@@ -744,6 +744,7 @@
   }
 
   .tool[data-ml-workspace='pro'] .panel {
+    grid-auto-rows: max-content;
     align-content: start;
     min-height: 0;
     overflow-y: auto;

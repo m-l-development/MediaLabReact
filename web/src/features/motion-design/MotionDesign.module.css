@@ -131,7 +131,7 @@
 }
 
 .homeMsg {
-  color: #ff8f7d;
+  color: var(--color-danger);
   font-size: 13px;
 }
 
@@ -282,7 +282,7 @@
 
 .delBtn:hover {
   background: var(--color-surface-raised);
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .emptyNote {
@@ -934,7 +934,7 @@
 }
 
 .medDel:hover {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .medBody {
@@ -1109,7 +1109,7 @@
 }
 
 .aiErr {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .row {
@@ -1191,7 +1191,7 @@
 }
 
 .x:hover {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .subStyle {
@@ -1528,7 +1528,7 @@
 }
 
 .danger {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .field {
@@ -1859,11 +1859,11 @@
 }
 
 .icoHid {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .icoDel:hover {
-  color: #ff8f7d;
+  color: var(--color-danger);
 }
 
 .lane {
@@ -2348,7 +2348,7 @@
 }
 
 .err {
-  color: #ff8f7d;
+  color: var(--color-danger);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -2378,7 +2378,7 @@
 }
 
 .mBtnAbort:hover {
-  border-color: #ff8f7d;
+  border-color: var(--color-danger);
 }
 
 .mBtnLight {
@@ -2669,7 +2669,7 @@
   border: 1px solid #7a2e22;
   border-radius: var(--radius-md);
   background: rgba(228, 65, 31, 0.1);
-  color: #ffb3a6;
+  color: var(--color-danger);
   font-size: 12px;
 }
 .binErr ul {
@@ -2852,7 +2852,7 @@
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   background: #3a1610;
-  color: #ffb3a6;
+  color: var(--color-danger);
   font-size: 11.5px;
   font-style: normal;
   white-space: nowrap;

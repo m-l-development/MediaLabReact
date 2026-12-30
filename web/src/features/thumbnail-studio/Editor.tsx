@@ -59,7 +59,6 @@ export function Editor(p: EditorProps) {
   const root = useRef<HTMLDivElement>(null)
   return (
     <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
       <div className={s.editBar}>
         <div className={s.editBarLeft}>
           <button type="button" className={s.pill} onClick={() => void c.leaveEdit()}>
@@ -167,6 +166,7 @@ export function Editor(p: EditorProps) {
         })}
       </div>
       )}
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }

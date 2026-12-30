@@ -57,7 +57,7 @@
 }
 
 .input[aria-invalid='true'] {
-  border-color: var(--color-danger, #ff8a8a);
+  border-color: var(--color-danger, var(--color-danger));
 }
 
 .err {
@@ -70,7 +70,7 @@
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   background: #2a1414;
-  color: var(--color-danger, #ff8a8a);
+  color: var(--color-danger, var(--color-danger));
   font-size: 12px;
   font-weight: 500;
   white-space: normal;

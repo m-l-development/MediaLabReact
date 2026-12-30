@@ -66,11 +66,11 @@
 }
 
 .hex[aria-invalid='true'] {
-  border-color: #ff8a8a;
+  border-color: var(--color-danger);
 }
 
 .err {
-  color: #ff8a8a;
+  color: var(--color-danger);
   font-size: 12px;
 }
 
