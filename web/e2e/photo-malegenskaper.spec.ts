@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dock } from './dock'
 
 /**
  * F-05: egenskapene malene bruker, kan lages fra tomt lerret og redigeres – forløp fra malene med egne farger, egne
@@ -105,13 +106,14 @@ test('forløp, hjørner, former, klipp og skrifttykkelse fra tomt lerret, lagret
   expect(errors).toEqual([])
 })
 
-test('forløp kan byttes og fjernes, og egne hjørner vises bare der de virker', async ({ page }, info) => {
-  test.skip(info.project.name === 'mobil', 'PC')
+test('forløp kan byttes og fjernes, og egne hjørner vises bare der de virker', async ({ page }) => {
   test.setTimeout(60_000)
   await page.goto('/app/photo-design')
   await page.locator('[data-tpl="blank"]').click()
   await page.locator('[data-adv-toggle]').click()
+  await dock(page, 'add')
   await page.getByRole('button', { name: 'Rektangel' }).first().click()
+  await dock(page, 'edit')
   await page.locator('[data-pd-presets="grad"] summary').click()
   await page.getByRole('button', { name: 'Forløp 7', exact: true }).click()
   await expect(page.locator('[data-pd-gradcolors] input').first()).toBeAttached()

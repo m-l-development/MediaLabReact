@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupHex, recolorGroup, resizedPaint, stableGroups, stopGroups, type Paint } from '../../thumbnail-studio/engine/paint'
+import { groupHex, recolorGroup, resizedPaint, solidHex, stableGroups, stopGroups, type Paint } from '../../thumbnail-studio/engine/paint'
 import thumbs from '../../thumbnail-studio/engine/templates/thumbs.json'
 import type { PdLayer, ShapeLayer } from './model'
 import { collectPresets } from './presets'
@@ -85,6 +85,16 @@ describe('F-05 QA: bytte mellom forløp og draing tilbake', () => {
     const L = painted[0] as ShapeLayer & { paint: Paint[] }
     const far = { ...L, ...resizedPaint(L, L.w * 2, L.h * 3) }
     expect({ ...far, ...resizedPaint(L, L.w, L.h) }.paint).toEqual(L.paint)
+  })
+})
+
+describe('F-05 QA: «Fjern forløp»', () => {
+  it('bare heldekkende forløp gir ny fyllfarge; toninger over bilder gir ingen', () => {
+    const g = (a: string, b: string): Paint => ({ k: 'lin', x1: 0, y1: 0, x2: 1, y2: 0, st: [[0, a], [1, b]] })
+    expect(solidHex([g('rgba(0,0,0,0.8)', 'rgba(0,0,0,0)')])).toBeNull()
+    expect(solidHex([g('#000000', 'rgba(0,0,0,0)')])).toBeNull()
+    expect(solidHex([g('rgba(0,0,0,0.5)', '#000000'), g('#102030', '#405060')])).toBe('#102030')
+    expect(solidHex(null)).toBeNull()
   })
 })
 

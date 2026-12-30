@@ -540,6 +540,12 @@ export function stableGroups(id: string, ps: readonly Paint[] | null | undefined
 /** Fargen til gruppen (til fargevelgeren). */
 export const groupHex = (ps: readonly Paint[], g: StopGroup): string => stopHex(g[0] ? colorAt(ps, g[0]) : '') ?? '#000000'
 
+/** Første farge i det første forløpet som dekker helt; null når alle er (delvis) gjennomsiktige, som en skygge over et bilde. */
+export function solidHex(ps: readonly Paint[] | null | undefined): string | null {
+  for (const p of ps ?? []) if ('st' in p && p.st.length && p.st.every(([, c]) => rgbOf(c) !== null && (alphaOf(c) ?? 1) === 1)) return stopHex(p.st[0]?.[1] ?? '')
+  return null
+}
+
 /** Fargen som #rrggbb (til fargevelgeren); null = kan ikke vises der. */
 export function stopHex(c: string): string | null {
   const v = rgbOf(c)

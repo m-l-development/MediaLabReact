@@ -139,15 +139,15 @@ const noRadii = (l: { radii?: number[] | null }) => (l.radii?.length ? { radii: 
 
 /**
  * Én glider for hjørnene, også når malen har egne hjørner (`radii`): hjørner malen har firkantet (f.eks. bunnen av en
- * bue) forblir firkantet, resten får radien. Er alle hjørnene runde, brukes den vanlige avrundingen (`round`).
+ * bue) forblir firkantet, resten får radien. Laget beholder `radii`, så glideren har samme område under hele draingen.
  */
-export function cornerCtrl(l: ImageLayer | ShapeLayer, round: LayerPatch, set: (p: LayerPatch) => void): Ctrl {
+export function cornerCtrl(l: ImageLayer | ShapeLayer, set: (p: LayerPatch) => void): Ctrl {
   const q = l.radii?.length === 8 ? l.radii : null
   if (!q) return SL('Hjørner', l.radius, 0, 400, 1, (v) => set({ radius: v }), 'px')
   const mixed = q.some((v) => v <= 0) && q.some((v) => v > 0)
   const top = Math.max(400, Math.ceil(Math.max(l.w, l.h)))
   // laveste verdi er 1 når noen hjørner er firkantet, så glideren husker hvilke som er runde («Firkant» fjerner alle)
-  return SL('Hjørner', Math.min(top, Math.round(Math.max(...q))), mixed ? 1 : 0, top, 1, (v) => set(mixed ? { radii: q.map((x) => (x > 0 ? v : 0)) } : { ...round, radius: v, radii: null }), 'px')
+  return SL('Hjørner', Math.min(top, Math.round(Math.max(...q))), mixed ? 1 : 0, top, 1, (v) => set({ radii: q.map((x) => (mixed && x <= 0 ? 0 : v)) }), 'px')
 }
 
 /** Fargene i malens forløp, én fargeknapp per farge (plassering og type røres ikke). */
@@ -219,7 +219,7 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
     C.push(IM(c, l, l.role === 'person' ? 'Person' : 'Bilde'))
     if (l.src) C.push(...cropCtrls(c, l))
     C.push(HD('Form og tilpasning'), SG('Form', l.shape, [['rect', 'Firkant'], ['rounded', 'Avrundet'], ['ellipse', 'Sirkel']], (v) => set({ shape: v, ...noRadii(l) })))
-    if (l.shape === 'rounded' || l.radii?.length) C.push(cornerCtrl(l, { shape: 'rounded' }, set))
+    if (l.shape === 'rounded' || l.radii?.length) C.push(cornerCtrl(l, set))
     if (l.shape === 'ellipse' && l.w !== l.h) C.push(BT([{ label: 'Gjør helt rund', on: () => {
       const s = Math.min(l.w, l.h)
       set({ w: s, h: s, x: Math.round(l.x + (l.w - s) / 2), y: Math.round(l.y + (l.h - s) / 2) })
@@ -274,7 +274,7 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
         BT([{ label: 'Vannrett', on: () => set({ rot: 0 }) }, { label: 'Loddrett', on: () => set({ rot: 90 }) }]),
       )
     } else {
-      if (l.kind === 'rounded' || l.radii?.length) C.push(cornerCtrl(l, { kind: 'rounded' }, set))
+      if (l.kind === 'rounded' || l.radii?.length) C.push(cornerCtrl(l, set))
       grad()
       C.push(SL('Kant', l.stroke, 0, 40, 1, (v) => set({ stroke: v }), 'px'))
       if (l.stroke > 0) C.push(CO('Kantfarge', l.strokeColor, (v) => set({ strokeColor: v })))

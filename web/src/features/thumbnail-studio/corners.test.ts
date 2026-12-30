@@ -10,7 +10,7 @@ const layers = (thumbs as unknown as { doc: { layers: Layer[] } }[]).flatMap((t)
 
 function move(l: ImageLayer | ShapeLayer, v: number): ImageLayer | ShapeLayer {
   let out = l
-  const k = cornerCtrl(l, l.type === 'image' ? { shape: 'rounded' } : { kind: 'rounded' }, (p: LayerPatch) => { out = { ...l, ...p } as typeof l })
+  const k = cornerCtrl(l, (p: LayerPatch) => { out = { ...l, ...p } as typeof l })
   if (k.k !== 'slider') throw new Error('glider')
   k.set(v)
   return out
@@ -28,12 +28,15 @@ describe('Thumbnail: glideren «Hjørner» på malenes egne hjørner', () => {
         expect(q.radii).toEqual(was.map((x) => (x > 0 ? 80 : 0)))
         q = move(move(q, 1), 60)
         expect(q.radii).toEqual(was.map((x) => (x > 0 ? 60 : 0)))
-      } else expect([q.radii, q.radius]).toEqual([null, 80])
+      } else expect(q.radii).toEqual(Array(8).fill(80))
+      // samme område før, under og etter draingen
+      const span = (x: typeof l) => { const k = cornerCtrl(x, () => undefined); return k.k === 'slider' ? [k.min, k.max] : [] }
+      expect(span(q)).toEqual(span(l))
     }
   })
   it('viser malens radius, ikke 0', () => {
     for (const l of layers) {
-      const k = cornerCtrl(l, {}, () => undefined)
+      const k = cornerCtrl(l, () => undefined)
       if (k.k !== 'slider') continue
       expect(k.val).toBe(Math.min(k.max, Math.round(Math.max(...(l.radii as number[])))))
     }
