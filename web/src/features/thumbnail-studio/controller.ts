@@ -18,14 +18,17 @@ import { base, BASE_KEYS, layout, LAYOUT_KEYS, type BaseKey } from './engine/lay
 import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library'
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
+import { resizedPaint, scalePaintsXY, type Paint } from './engine/paint'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import type { FontUse, Missing } from '../../shared/export/missing'
+import { imageRefOf } from '../../components/fontpicker/images'
 import type { LayerExportSpec } from '../../shared/export/layer-export'
 import { thumbLayerSpec } from './engine/layer-export'
 import { legacyClear, thumbLossy, thumbTextStyle } from './engine/styled'
-import { legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
+import { fontLoads, legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import type { Phrase, Vars } from './texts'
@@ -331,6 +334,8 @@ interface Drag {
   keep: boolean
   moved: boolean
   snap: string
+  /** Malens forløp ved starten av skaleringen (formen skaleres fra det, uten avrundingsfeil). */
+  paint: Paint[] | null
 }
 
 /**
@@ -2158,7 +2163,9 @@ export class ThumbController {
       if (!l) return
       const dx = patch.x != null ? patch.x - l.x : 0
       const dy = patch.y != null ? patch.y - l.y : 0
-      Object.assign(l, patch)
+      // malens forløp følger formen når bredde eller høyde endres
+      const fit = l.type === 'shape' && !('paint' in patch) && (patch.w != null || patch.h != null) ? resizedPaint(l, patch.w ?? l.w, patch.h ?? l.h) : {}
+      Object.assign(l, patch, fit)
       if (dx || dy) for (const k of d.layers) if (k.link === id && k.id !== id) {
         k.x += dx
         k.y += dy
@@ -2553,6 +2560,8 @@ export class ThumbController {
           l.radius = r(l.radius * k)
           l.stroke = r(l.stroke * k)
         }
+        if ((l.type === 'shape' || l.type === 'text') && l.paint?.length) l.paint = scalePaintsXY(l.paint, k, k, k)
+        if ((l.type === 'shape' || l.type === 'image') && l.radii?.length) l.radii = l.radii.map((v) => r(v * k))
       }
     }, 'gscale')
   }
@@ -2668,6 +2677,7 @@ export class ThumbController {
     const kids = mode === 'move' ? d.layers.filter((x) => x.link && mv.includes(x.link) && !mv.includes(x.id) && !x.lock).map((x) => ({ id: x.id, x: x.x, y: x.y })) : []
     this.drag = {
       kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
+      paint: mode === 'resize' && l.type === 'shape' && l.paint?.length ? clone(l.paint) : null,
       l0: gb ? { ...gb, rot: 0 } : { x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot || 0, type: l.type },
       group: gb && gl ? gl.map((x) => ({ id: x.id, x: x.x, y: x.y })) : null,
     }
@@ -2763,7 +2773,7 @@ export class ThumbController {
         }
       } else {
         const l = d.layers.find((x) => x.id === g.id)
-        if (l) Object.assign(l, patch)
+        if (l) Object.assign(l, patch, g.paint && patch.w != null && patch.h != null ? resizedPaint({ w: L0.w, h: L0.h, paint: g.paint }, patch.w, patch.h) : {})
       }
       for (const q of g.kids) {
         const kk = d.layers.find((x) => x.id === q.id)
@@ -3105,6 +3115,39 @@ export class ThumbController {
       items.push({ name: l.name || (l.role === 'person' ? 'Person' : 'Bilde'), factor: f })
     }
     return lowResLayers(items)
+  }
+
+  /** Det som mangler i filen (F-10): tomme bildeplasser, bilder som ikke kunne hentes, og fontene som må lastes. */
+  missing(): { missing: Missing; fonts: FontUse[] } {
+    const missing: Missing = { empty: [], lost: [] }
+    const fonts: FontUse[] = []
+    const S = this.s
+    const bg = S.doc?.bg
+    // bakgrunnsbildet er med i filen når bakgrunnen ikke er gjennomsiktig
+    if (bg?.type === 'image' && bg.src && !(S.expT && S.expFmt !== 'jpg') && this.d.images.failed(bg.src)) missing.lost.push(this.d.t('Bakgrunn'))
+    /** Lagets grenser (med rotasjon) når bildeflaten. */
+    const inside = (l: Layer): boolean => {
+      const a = ((l.rot || 0) * Math.PI) / 180
+      const hw = (Math.abs(l.w * Math.cos(a)) + Math.abs(l.h * Math.sin(a))) / 2
+      const hh = (Math.abs(l.w * Math.sin(a)) + Math.abs(l.h * Math.cos(a))) / 2
+      const cx = l.x + l.w / 2
+      const cy = l.y + l.h / 2
+      return cx + hw > 0 && cx - hw < W && cy + hh > 0 && cy - hh < H
+    }
+    for (const l of this.s.doc?.layers ?? []) {
+      if (l.hidden || !(l.op > 0) || !inside(l)) continue
+      if (l.type === 'text') {
+        if (!String(l.text || '').trim()) continue
+        fonts.push(...fontLoads(l))
+        const src = imageRefOf(l.textStyle) ?? (l.textStyle ? null : l.fillSrc)
+        if (src && this.d.images.failed(src)) missing.lost.push(l.name || this.d.t('Tekst'))
+      } else if (l.type === 'image') {
+        const name = l.name || this.d.t(l.role === 'person' ? 'Person' : 'Bilde')
+        if (!l.src) missing.empty.push(name)
+        else if (this.d.images.failed(l.src)) missing.lost.push(name)
+      }
+    }
+    return { missing, fonts }
   }
 
   async calcSize(): Promise<void> {

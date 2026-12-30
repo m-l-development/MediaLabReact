@@ -7,6 +7,9 @@ import { format, useLang, type Lang } from '../../shared/i18n/i18n'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  'Formen har et fargeforløp fra malen. Her endrer du fargene i det:': 'The shape has a gradient from the template. Change its colours here:',
+  'Forløpsfarge': 'Gradient colour',
+  'Fargen under forløpet:': 'The colour beneath the gradient:',
   ' (grunnoppsett)': ' (base setup)',
   '{n} av 5 maler': '{n} of 5 templates',
   '{n} av 5 maler brukt i {cat}.': '{n} of 5 templates used in {cat}.',

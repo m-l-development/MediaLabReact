@@ -7,6 +7,25 @@ import { format, useLang, type Lang } from '../../shared/i18n/i18n'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  // malens egenskaper kan redigeres (F-05)
+  'Vanlig': 'Regular',
+  'Forløpsfarger': 'Gradient colours',
+  'Farge under forløpet': 'Colour beneath the gradient',
+  'Farge {n} i forløpet': 'Gradient colour {n}',
+  'Egne hjørner': 'Custom corners',
+  'Øverst til venstre': 'Top left',
+  'Øverst til høyre': 'Top right',
+  'Nederst til høyre': 'Bottom right',
+  'Nederst til venstre': 'Bottom left',
+  'Tykkelse på skriften': 'Font weight',
+  'Forløp fra malene …': 'Gradients from the templates …',
+  'Former fra malene …': 'Shapes from the templates …',
+  'Klippform fra malene …': 'Clip shapes from the templates …',
+  'Fjern klippform': 'Remove clip shape',
+  'Fjern forløp': 'Remove gradient',
+  'Forløp {n}': 'Gradient {n}',
+  'Form {n}': 'Shape {n}',
+  'Klippform {n}': 'Clip shape {n}',
   // objektivkorreksjon
   'Objektivkorreksjon': 'Lens correction',
   'Anslår fargekanter (kromatisk aberrasjon) og mørke hjørner (vignettering) fra bildet': 'Estimates colour fringes (chromatic aberration) and dark corners (vignetting) from the image',
