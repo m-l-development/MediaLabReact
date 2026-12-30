@@ -40,6 +40,12 @@ export const refPath = (ref: string) => ref.slice(DBX_PREFIX.length)
 export const DROPBOX_UPLOAD_MAX = 150 * 1024 * 1024
 export const DROPBOX_UPLOAD_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'tif', 'tiff', 'pdf', 'zip', 'json', 'motion', 'svg', 'txt']
 export const DROPBOX_IMAGE = /\.(png|jpe?g|webp|gif)$/i
+/** Verktøyene godtar bare Blob-er med bildetype. Mangler den i svaret fra Dropbox, settes den fra filnavnet. */
+export function imageBlob(blob: Blob, name: string): Blob {
+  if (/^image\//.test(blob.type)) return blob
+  const ext = (DROPBOX_IMAGE.exec(name)?.[1] ?? '').toLowerCase()
+  return ext ? new Blob([blob], { type: `image/${ext === 'jpg' ? 'jpeg' : ext}` }) : blob
+}
 export const REDIRECT_ROUTE = 'dropbox'
 
 const MIME_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/tiff': 'tif', 'application/pdf': 'pdf', 'application/zip': 'zip', 'application/json': 'json' }

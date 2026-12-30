@@ -68,8 +68,26 @@ export function createServices(router: Router): Services {
     dev: import.meta.env.DEV,
     present: (me) => presentTestRole(me),
   })
-  return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), cloudProjects: createCloudProjectsService(data), router }
-  return { auth, community: createCommunityService(data), files: createFilesService(data, () => auth.accessToken()), churchSettings: createChurchSettings(data), loopDisk: createLoopDiskService(data), feedback: createFeedbackService(data), shares: createSharesService(data), account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }), requests: createRequestService(), requestInbox: createRequestInbox(data, () => auth.accessToken()), mail: createMailService(data, () => auth.accessToken()), admin: createAdminService(data, () => auth.accessToken()), collab: createCollabService(data, () => auth.accessToken()), parish: createParishService(data, () => auth.accessToken()), ...(client ? { dropbox: createDropboxService(() => auth.accessToken()) } : {}), router }
+  // Dropbox lages bare med backend. Er den ikke satt opp på serveren, gir status() configured: false, og alt om Dropbox skjules.
+  return {
+    auth,
+    community: createCommunityService(data),
+    files: createFilesService(data, () => auth.accessToken()),
+    churchSettings: createChurchSettings(data),
+    loopDisk: createLoopDiskService(data),
+    feedback: createFeedbackService(data),
+    shares: createSharesService(data),
+    account: createAccountService({ auth: authAdapter, data, token: () => auth.accessToken() }),
+    requests: createRequestService(),
+    requestInbox: createRequestInbox(data, () => auth.accessToken()),
+    mail: createMailService(data, () => auth.accessToken()),
+    admin: createAdminService(data, () => auth.accessToken()),
+    collab: createCollabService(data, () => auth.accessToken()),
+    parish: createParishService(data, () => auth.accessToken()),
+    cloudProjects: createCloudProjectsService(data),
+    ...(client ? { dropbox: createDropboxService(() => auth.accessToken()) } : {}),
+    router,
+  }
 }
 
 export const ServicesContext = createContext<Services | null>(null)

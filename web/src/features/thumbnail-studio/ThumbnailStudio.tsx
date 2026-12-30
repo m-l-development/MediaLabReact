@@ -17,6 +17,7 @@ import { useStore } from '../../shared/lib/store'
 import { fitUpload } from '../../shared/media/upload-fit'
 import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
+import { isDropboxRef } from '../../services/dropbox'
 import { ThumbController, type AddTarget, type SharedTpl } from './controller'
 import { displayName } from '../../domain/account'
 import { listParted, mutateParted } from '../../services/shared-parts'
@@ -514,8 +515,14 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         <AssetPicker kinds={['image']} onClose={() => c.closePicker()} onPick={(a) => void c.placeExisting(`m:${a.id}`, picker.target)} />
       )}
       {picker?.kind === 'cloud' && (
-        <CloudPicker title={picker.target.mode === 'add' && picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.target.mode === 'add' && picker.target.logo ? 'ressurser' : 'faste'}
-          onClose={() => c.closePicker()} onPick={(p) => void c.placeExisting(p.ref, picker.target)} />
+        <CloudPicker title={picker.target.mode === 'add' && picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.target.mode === 'add' && picker.target.logo ? 'ressurser' : 'faste'} dropbox
+          onClose={() => c.closePicker()} onPick={(p) => {
+            // Dropbox: bildet kopieres til Dine medier, så malen virker også uten Dropbox
+            if (isDropboxRef(p.ref)) {
+              c.closePicker()
+              void c.addFile(new File([p.blob], p.name, { type: p.blob.type }), picker.target)
+            } else void c.placeExisting(p.ref, picker.target)
+          }} />
       )}
       {S.tsConflict && (
         // S-P-03: samme mal endret i en annen fane; mine er alt lagret som kopi
