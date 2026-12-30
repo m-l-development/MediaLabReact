@@ -231,7 +231,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-md-insp-tab="${k}"]`)?.focus())
   }
   return (
-    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace=""
+    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace="pro"
       onDragOver={(e) => {
         if (![...(e.dataTransfer.types || [])].includes('Files')) return
         e.preventDefault()

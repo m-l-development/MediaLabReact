@@ -3484,3 +3484,192 @@
 .syncBox[data-on='1'] {
   border-color: #f5b82c;
 }
+
+/* ---------- Verktøyutseendet: tett, nøytralt og mørkt (eller lyst), som et vanlig redigeringsprogram ----------
+   Bare utseende. Ingen knapper, felt, menyer eller hurtigtaster er endret, flyttet ut eller skjult. Fargene ligger i
+   variablene øverst; resten bruker dem. Tettheten gjelder PC med mus, så trykkflatene på mobil og nettbrett er som før. */
+.pro {
+  --p0: #0f0f11;
+  --p1: #1e1e21;
+  --p2: #2b2b30;
+  --p3: #3a3a41;
+  --pl: #0a0a0b;
+  --pt: #c9c9ce;
+  --ph1: #f4f4f6;
+  --pm: #96969e;
+  --pa: #e8a33d;
+  --pat: #17120a;
+  --pd: #ff8f7d;
+  --pf: #0f0f11;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+:root[data-theme='light'] .pro {
+  --p0: #c6c6cb;
+  --p1: #efeff1;
+  --p2: #ffffff;
+  --p3: #d9d9de;
+  --pl: #c2c2c8;
+  --pt: #35353b;
+  --ph1: #111114;
+  --pm: #5c5c65;
+  --pa: #a86200;
+  --pat: #ffffff;
+  --pd: #b42318;
+  --pf: #ffffff;
+}
+.pro.pro.pro.pro.pro {
+  .editor { border: 0; border-radius: 0; background: var(--pl); color: var(--ph1); font-size: 13px; }
+  .bar,
+  .aside,
+  .tabs,
+  .inspTabs,
+  .transport,
+  .tlWrap { border-color: var(--pl); background: var(--p1); color: var(--pt); }
+  .stage { background: var(--p0); }
+  .asideL { border-right: 1px solid var(--pl); }
+  .asideR { border-left: 1px solid var(--pl); }
+
+  /* knapper: flate, små hjørner, vanlig skrift */
+  .barBtn, .barRound, .act, .chip, .zBtn, .mini, .curveBtn, .libBtn, .auto, .dashed, .logoAdd, .vo, .mBtn, .fBtn, .preset, .trTile, .track, .lib, .subItem, .med, .binItem, .opt {
+    border: 1px solid transparent; border-radius: 3px; background: var(--p2); color: var(--ph1); font-weight: 500;
+  }
+  .barBtn:hover, .barRound:hover, .act:hover, .chip:hover, .zBtn:hover, .mini:hover, .curveBtn:hover, .libBtn:hover, .auto:hover, .dashed:hover, .logoAdd:hover, .vo:hover, .mBtn:hover, .fBtn:hover, .preset:hover, .trTile:hover, .track:hover, .opt:hover { border-color: transparent; background: var(--p3); }
+  .bar .barBtn, .bar .barRound, .bar .auto, .transport .barBtn, .transport .barRound, .tlBar .zBtn, .tlBar .barBtn, .play { background: transparent; color: var(--ph1); }
+  .bar .barBtn:hover, .bar .barRound:hover, .bar .auto:hover, .transport .barBtn:hover, .transport .barRound:hover, .tlBar .zBtn:hover, .tlBar .barBtn:hover, .play:hover { background: var(--p3); }
+  .drawer[aria-pressed='true'] { background: var(--p3); }
+  .danger { color: var(--pd); }
+  .menuItem[style*='rgb(255, 143, 125)'] { color: var(--pd) !important; }
+  .chip[aria-pressed='true'], .mini[aria-pressed='true'], .act[aria-pressed='true'], .segRow button[aria-pressed='true'], .expRow button[aria-pressed='true'] { border-color: var(--pa); background: var(--p3); outline: 0; box-shadow: none; }
+  .kfDia, .kfKey select { border-color: transparent; border-radius: 3px; background: var(--p2); color: var(--pt); }
+  .kfDia[aria-pressed='true'], .kfProp[data-animated] .kfLbl { color: var(--pa); }
+  .logoAdd { padding: 2px; overflow-wrap: anywhere; }
+  .bigLight, .mBtnLight, .fBtnLight { border-radius: 3px; background: var(--p3); color: var(--ph1); font-weight: 600; }
+  .bigLight:hover, .fBtnLight:hover { background: color-mix(in srgb, var(--p3), var(--ph1) 14%); }
+  .exportBtn, .mBtnLight { border-radius: 3px; background: var(--pa); color: var(--pat); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .exportBtn:hover, .mBtnLight:hover { background: color-mix(in srgb, var(--pa), var(--ph1) 18%); }
+  .play { border-radius: 3px; }
+
+  /* felt */
+  .name, .select, .num, .area, .subText:focus, .tmField input, .tmField output, .tlField input, .tc, .newLayerPop input, .newLayerPop select, .fxAdd select, .fxVal, .kfNum { border: 1px solid transparent; border-radius: 3px; background: var(--pf); color: var(--ph1); }
+  .name:focus, .select:focus, .num:focus, .area:focus, .tmField input:focus, .tlField input:focus { border-color: var(--pa); }
+  .tlField input[aria-invalid='true'] { border-color: var(--pd); }
+  .range, .tlZoom, .fxRow input[type='range'], input[type='checkbox'] { accent-color: var(--pa); }
+  .autoTrack, .tTrack { background: var(--p3); }
+  .autoKnob, .tKnob { background: var(--pm); }
+  .auto[aria-checked='true'] .autoTrack, .toggle[aria-checked='true'] .tTrack { background: var(--pa); }
+  .auto[aria-checked='true'] .autoKnob, .toggle[aria-checked='true'] .tKnob { background: var(--pat); }
+
+  /* skrift: ingen sperrede versaler, god kontrast på hjelpetekst */
+  .propTitle, .secHead, .eyebrowSm, .binHead { color: var(--ph1); font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .hint, .note, .lead2, .keys, .dim, .saved, .trackMeta, .binMeta, .menuKey, .presetD, .subTime, .linkBtn, .modalLead, .lead3 { color: var(--pm); }
+  .savedWarn { color: var(--pa); }
+  .lbl, .lblTop, .toggle, .tmField, .tlField, .heads, .lane, .time { color: var(--pt); }
+  .b, .lbl .b { font-weight: 400; }
+  .linkBtn:hover { color: var(--ph1); }
+
+  /* faner */
+  .tab { border-radius: 0; color: var(--pm); font-weight: 500; }
+  .tab:hover { color: var(--ph1); }
+  .tab[aria-pressed='true'] { background: var(--p2); color: var(--ph1); }
+  .inspTab { border: 0; border-radius: 0; background: transparent; color: var(--pm); }
+  .inspTab[aria-selected='true'] { background: transparent; color: var(--ph1); box-shadow: inset 0 -2px var(--pa); }
+  .segs { border: 0; border-radius: 3px; background: var(--pf); }
+  .seg { border-radius: 2px; color: var(--pm); font-weight: 500; }
+  .seg[aria-pressed='true'] { background: var(--p3); color: var(--ph1); }
+
+  /* grupper i panelene: linjer i stedet for kort */
+  .timing, .box, .syncBox, .fxItem { border: 0; border-radius: 0; background: transparent; }
+  .acts, .secHead { border-color: var(--pl); }
+  .placeGrid button { border: 0; border-radius: 2px; background: var(--p2); }
+  .placeGrid button[aria-pressed='true'] { background: var(--p3); }
+  .placeGrid button[aria-pressed='true'] i { background: var(--pa); }
+  .binThumb, .medThumb, .trPrev { border-radius: 2px; }
+  .logoOpt { border-radius: 3px; }
+  .logoOpt[aria-pressed='true'], .subItemSel, .trackSel { border-color: var(--pa); }
+  .tmTrack { border-radius: 2px; background: var(--p3); color: var(--ph1); }
+
+  /* menyer og dialoger */
+  .ctxMenu, .modal, .newLayerPop, .toast, .ghost { border: 1px solid var(--p3); border-radius: 5px; background: var(--p1); color: var(--ph1); }
+  .menuItem { border-radius: 2px; color: var(--ph1); font-weight: 400; }
+  .menuItem:hover, .menuItem:focus-visible { background: var(--p3); }
+  .menuSep { background: var(--p3); }
+  .opt[aria-pressed='true'] { background: var(--p3); }
+
+  /* tidslinjen */
+  .tlBody, .heads, .headRuler, .headRow, .ruler, .tRow { border-color: var(--pl); }
+  .tlBody { background: color-mix(in srgb, var(--p1), var(--pl) 35%); }
+  .heads, .headRuler, .ruler { background: var(--p1); }
+  .tick { border-color: var(--p3); color: var(--pm); }
+  .ico { border-radius: 2px; color: var(--pm); }
+  .ico:hover { background: var(--p3); color: var(--ph1); }
+  .icoOn { color: var(--pa); }
+  .icoHid, .icoDel:hover { color: var(--pd); }
+  .blk { border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45); }
+  .blkText { background-color: #6b4c86; }
+  .blkOv { background-color: #7a4a63; }
+  .blkClip { background-color: #33475c; }
+  .blkSub { background-color: #3b6f74; }
+  .blkMusic { background-color: #2c6650; }
+  .blk .blkLabel { color: #fff; font-weight: 500; }
+  .blk::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; }
+  .blkSel::after { box-shadow: inset 0 0 0 2px #ffb84d; }
+  .ph { background: #ec4b3f; }
+}
+
+/* PC med mus: tett oppsett */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .pro.pro.pro.pro.pro .editor:not(.editorNarrow) {
+    .bar { gap: 2px; min-height: 40px; padding: 0 8px; }
+    .bar .barBtn, .bar .barRound, .bar .auto { height: 28px; padding: 0 9px; font-size: 12.5px; }
+    .bar .barRound { width: 28px; padding: 0; }
+    .name { height: 28px; margin: 0 8px; padding: 0 9px; font-size: 13px; }
+    .saved { margin-right: 8px; }
+    .logoGrid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+    .logoAdd, .logoOpt { font-size: 10.5px; }
+    .exportBtn { height: 28px; margin-left: 6px; padding: 0 14px; font-size: 12.5px; }
+
+    /* verktøyene som loddrett ikonlinje til venstre, innholdet ved siden av */
+    .grid { grid-template-columns: clamp(262px, 23vw, 350px) minmax(0, 1fr) clamp(236px, 21vw, 310px) !important; }
+    .asideL { flex-direction: row; align-items: flex-start; }
+    .asideL > :not(.tabs) { flex: 1; min-width: 0; }
+    .tabs { grid-template-columns: 1fr; align-content: start; gap: 0; flex: 0 0 72px; height: 100%; padding: 0; border: 0; border-right: 1px solid var(--pl); overflow: auto; scrollbar-width: none; }
+    .tab { height: 52px; font-size: 11px; }
+    .tab[aria-pressed='true'] { box-shadow: inset 2px 0 var(--pa); }
+    .panel { gap: 8px; padding: 10px; }
+    .bigLight { flex: 0 0 auto; height: 30px !important; font-size: 12.5px; }
+    .dashed, .vo { height: 28px; font-size: 12px; font-weight: 500; }
+    .small, .act, .mini { height: 26px; padding: 0 9px; font-size: 12px; font-weight: 500; }
+    .mini { height: 22px; padding: 0 6px; font-size: 11.5px; }
+    .preset { padding: 7px 10px; }
+    .asideR { gap: 9px; padding: 10px 12px; }
+    .inspTabs { top: -10px; gap: 0; margin: 0 -12px; padding: 0 4px; }
+    .timing { padding: 4px 0 8px; }
+    .box, .syncBox, .fxItem { padding: 4px 0 8px; }
+    .acts { gap: 4px; padding-bottom: 9px; }
+    .num { height: 24px; width: 78px; text-align: right; }
+    .select { height: 26px; }
+    .secHead { margin: 2px -12px 0; padding: 9px 12px 3px; width: calc(100% + 24px); }
+    .binItem { padding: 5px; }
+
+    .stage { padding: 8px !important; }
+    .transport { flex: 0 0 auto; gap: 2px; min-height: 40px; padding: 0 8px; }
+    .transport .barBtn, .transport .barRound { height: 28px; }
+    .play { width: 34px; height: 30px; }
+    .time { order: -1; min-width: 118px; padding-left: 4px; color: var(--ph1); }
+
+    .tlBar { flex: 0 0 auto; gap: 3px; min-height: 36px; padding: 3px 8px; }
+    .tlBar .barBtn, .tlBar .zBtn { height: 26px !important; padding: 0 9px; }
+    .tlBar .zBtn { width: 26px; padding: 0; }
+    .tc { order: -1; min-width: 92px; margin-right: 6px; padding: 3px 8px; font-size: 13px; }
+  }
+}
+
+/* smale PC-vinduer: linjen øverst holder seg på én rad */
+@media (min-width: 761px) and (max-width: 1240px) and (hover: hover) and (pointer: fine) {
+  .pro.pro.pro.pro.pro .editor:not(.editorNarrow) {
+    .bar { gap: 0; padding: 0 4px; }
+    .bar .barBtn, .bar .auto { padding: 0 6px; font-size: 12px; }
+    .name { flex: 0 1 150px; width: 150px; min-width: 90px; margin: 0 4px; }
+    .exportBtn { margin-left: 2px; padding: 0 10px; }
+  }
+}

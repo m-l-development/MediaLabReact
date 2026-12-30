@@ -392,3 +392,11 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* I verktøyutseendet står knappene øverst til høyre, så panelet åpnes under dem */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  :root:has([data-ml-workspace='pro']) .menu {
+    top: 40px;
+    bottom: auto;
+  }
+}

@@ -29,12 +29,22 @@ for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720]] as const) {
       if (k === 'Loop Studio') continue
       expect(r.ws, `${k}: arbeidsflaten er merket`).not.toBeNull()
       expect(r.ws!.h, `${k}: bruker høyden (mellom topplinjen og bunnlinjen)`).toBeGreaterThan(h - 120)
+      // verktøyutseendet: kreditten, knappene til høyre og «← Media Lab» står på én smal linje over editoren
+      if (await page.locator('[data-ml-workspace="pro"]').count()) {
+        const top = await page.evaluate(() => document.querySelector('[data-ml-workspace]')!.getBoundingClientRect().top)
+        for (const [name, b] of [['kreditten', r.credit], ['knappene til høyre', r.dock], ['«← Media Lab»', r.back]] as const) {
+          expect(b && b.top >= 0 && b.bottom <= top + 1 && b.left >= 0 && b.right <= w, `${k}: ${name} står på linjen øverst`).toBe(true)
+        }
+        expect(r.back!.right < r.credit!.left && r.credit!.right < r.dock!.left, `${k}: ingen overlapp på linjen øverst`).toBe(true)
+        expect(r.ws!.bottom, `${k}: editoren går helt ned`).toBeGreaterThanOrEqual(h - 1)
+      } else {
       // bunnlinjen er der: kreditten under editoren, knappene i bunnlinjen og «← Media Lab» over editoren – ingen overlapp
       expect(r.credit, `${k}: «Design by …» vises`).not.toBeNull()
       expect(r.credit!.top, `${k}: kreditten ligger under editoren`).toBeGreaterThanOrEqual(r.ws!.bottom - 1)
       expect(r.credit!.bottom, `${k}: kreditten er innenfor vinduet`).toBeLessThanOrEqual(h + 1)
       expect(r.dock && r.dock.top >= r.ws!.bottom - 1, `${k}: knappene til høyre ligger i bunnlinjen`).toBe(true)
       expect(r.back && r.back.bottom <= r.ws!.bottom && r.back.bottom <= 60, `${k}: «← Media Lab» står i topplinjen`).toBe(true)
+      }
       if (k === 'Motion Design') {
         const tl = await page.locator('[class*="tlWrap"]').boundingBox()
         const cv = await page.locator('[data-md-canvas]').boundingBox()

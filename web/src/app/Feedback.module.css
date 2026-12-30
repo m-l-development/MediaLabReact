@@ -295,3 +295,11 @@
   border-color: #9b1c3c;
   box-shadow: 0 0 0 1px #9b1c3c;
 }
+
+/* I verktøyutseendet står knappene øverst til høyre, så panelet åpnes under dem */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  :root:has([data-ml-workspace='pro']) .panel {
+    top: 40px;
+    bottom: auto;
+  }
+}

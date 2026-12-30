@@ -355,3 +355,94 @@
     min-height: 40px;
   }
 }
+
+/* Verktøyutseendet (data-ml-workspace="pro"): editoren fyller vinduet, og tilbakeknappene, krediteringen og de runde
+   knappene (tilbakemelding, konto, hurtigtaster, tema, admin) står på én smal linje øverst. Alt er med som før. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .shell:has([data-ml-workspace='pro']) {
+    --pro-bar: #161618;
+    --pro-text: #a5a5ad;
+    --pro-strong: #f4f4f6;
+    --pro-hover: #3a3a41;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  }
+  :root[data-theme='light'] .shell:has([data-ml-workspace='pro']) {
+    --pro-bar: #dedee2;
+    --pro-text: #4b4b53;
+    --pro-strong: #111114;
+    --pro-hover: #c6c6cb;
+  }
+  .shell:has([data-ml-workspace='pro']) .bar {
+    height: 32px;
+    align-items: center;
+    padding: 0 6px;
+    background: var(--pro-bar);
+  }
+  .shell:has([data-ml-workspace='pro']) .backGroup {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .shell:has([data-ml-workspace='pro']) .backPill {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    backdrop-filter: none;
+    color: var(--pro-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .shell:has([data-ml-workspace='pro']) .backPill:hover,
+  .shell:has([data-ml-workspace='pro']) .fab:hover {
+    background: var(--pro-hover);
+    color: var(--pro-strong);
+  }
+  .shell:has([data-ml-workspace='pro']) .main {
+    padding: 32px 0 0;
+    background: var(--pro-bar);
+  }
+  .shell:has([data-ml-workspace='pro']) .main [data-ml-workspace] {
+    min-height: min(480px, calc(100dvh - 32px));
+  }
+  .shell:has([data-ml-workspace='pro']) .main > .credit {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    z-index: 51;
+    min-height: 32px;
+    padding: 0;
+    color: var(--pro-text);
+    font-size: 11.5px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .shell:has([data-ml-workspace='pro']) .dock {
+    top: 3px;
+    right: 6px;
+    bottom: auto;
+    z-index: 52;
+    gap: 2px;
+  }
+  .shell:has([data-ml-workspace='pro']) .fab {
+    width: 28px;
+    height: 26px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    backdrop-filter: none;
+    color: var(--pro-text);
+  }
+  .shell:has([data-ml-workspace='pro']) .adminFab {
+    top: 3px;
+    right: 128px;
+    bottom: auto;
+    left: auto;
+    z-index: 52;
+  }
+}
