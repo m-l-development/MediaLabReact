@@ -235,7 +235,8 @@ function fillRange(L: PdLayer): [string, string] | null {
  */
 function readableOnOwn(d: PdDoc, own: ReadonlySet<string>, bg: boolean, slots: Record<string, string>, base: Record<string, SlotBase>, theme: Theme | null): void {
   d.layers = d.layers.map((L, i) => {
-    if (L.type !== 'text' || !slots[L.id] || slots[L.id]?.startsWith('deco:') || !HEXC.test(L.color)) return L
+    // en tekst med egen boks bak seg (`hl`) leses mot boksen
+    if (L.type !== 'text' || L.hl || !slots[L.id] || slots[L.id]?.startsWith('deco:') || !HEXC.test(L.color)) return L
     const b = base[L.id]
     if (b?.color != null && b.color !== L.color) return L
     let on: [string, string] | null = null
