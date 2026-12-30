@@ -143,7 +143,7 @@ export function Editor(p: EditorProps) {
     if (!S.expOpen) return
     const fit = () => {
       const el = menuRef.current
-      if (el) el.style.maxHeight = `${Math.max(200, window.innerHeight - el.getBoundingClientRect().top - 56)}px`
+      if (el) el.style.maxHeight = `${Math.max(120, window.innerHeight - el.getBoundingClientRect().top - 56)}px`
     }
     fit()
     window.addEventListener('resize', fit)

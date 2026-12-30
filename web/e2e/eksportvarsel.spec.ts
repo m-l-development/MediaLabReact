@@ -97,6 +97,8 @@ test('F-10 Campaign og Photo: varsel per side, følger utvalget, og stopper ikke
   await expect(page.locator('[data-pd-exp-fmt="png"]')).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: info.outputPath('photo.png') })
   // menyen holder seg i vinduet også med varsel, og den nederste knappen nås ved å rulle i menyen (uten automatisk rulling)
+  // meldingen «Eksportert: 1 sider.» ligger over skjermen en kort stund
+  await expect(page.locator('[data-cs-toast]')).toHaveCount(0, { timeout: 15_000 })
   const sizes = info.project.name === 'mobil' ? [[412, 839], [375, 667], [320, 568]] : [[1366, 768], [1280, 720], [1366, 650], [981, 800]]
   for (const [width, height] of sizes as [number, number][]) {
     await page.setViewportSize({ width, height })
