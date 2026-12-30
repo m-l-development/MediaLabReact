@@ -164,6 +164,9 @@
 .page[data-ml-workspace='pro']:has([data-ch-demo-banner], [data-ch-base-banner]) {
   --loop-h: calc(100dvh - 110px);
 }
+.page[data-ml-workspace='pro']:has([data-ch-base-banner]) {
+  --loop-h: calc(100dvh - 92px);
+}
 .page[data-ml-workspace='pro'] [data-ch-demo-banner],
 .page[data-ml-workspace='pro'] .baseBanner {
   position: relative !important;
@@ -174,6 +177,9 @@
   margin: 6px 0 0;
   flex-wrap: nowrap !important;
   box-shadow: none !important;
+}
+.page[data-ml-workspace='pro'] .baseBanner {
+  height: 28px;
 }
 
 /* lys visning: tekst og knapper oppå slidebildene er lyse, som på bildet ellers (hsl: light-theme.ts regner om # og rgb) */

@@ -86,8 +86,8 @@ test.describe('Photo i to faner (S-P-03)', () => {
       const want = choice === 'both' ? { 'Instagram 1:1': ['Fra fane 1'], 'Instagram 1:1 (min versjon)': ['Fra fane 2'] } : choice === 'mine' ? { 'Instagram 1:1': ['Fra fane 2'] } : { 'Instagram 1:1': ['Fra fane 1'] }
       await expect.poll(() => photoProjects(p1)).toEqual(want)
       // editoren i fane 2 viser riktig innhold etterpå
-      const shown = await p2.evaluate(`(() => { const c = ${CTL}; return c.s.doc.layers.filter((l) => l.type === 'text').map((l) => l.text) })()`)
-      expect(shown).toEqual([choice === 'theirs' ? 'Fra fane 1' : 'Fra fane 2'])
+      const shown = () => p2.evaluate(`(() => { const c = ${CTL}; return c.s.doc.layers.filter((l) => l.type === 'text').map((l) => l.text) })()`)
+      await expect.poll(shown).toEqual([choice === 'theirs' ? 'Fra fane 1' : 'Fra fane 2'])
     })
   }
 
