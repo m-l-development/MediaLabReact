@@ -500,7 +500,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         }} />
       )}
       {picker?.kind === 'cloud' && (
-        <CloudPicker title={picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.start === 'samarbeid' ? 'felles' : (picker.start ?? 'faste')}
+        <CloudPicker title={picker.target.logo ? 'cloud.pickLogo' : 'cloud.pickImage'} start={picker.start === 'samarbeid' ? 'felles' : (picker.start ?? 'faste')} dropbox
           onClose={() => c.closePicker()} onPick={(p) => {
             c.closePicker()
             void c.addBlob(p.blob, p.name, null, undefined, picker.target.replace, { logo: !!picker.target.logo })
