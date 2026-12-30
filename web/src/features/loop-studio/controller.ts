@@ -15,6 +15,7 @@ import type { Me } from '../../domain/account'
 import { wheelAction } from '../../shared/lib/workspace-nav'
 import type { SharedSetup } from '../../services/shared-setup'
 import { ServiceError } from '../../services/errors'
+import { isQuotaError } from '../../infrastructure/idb/idb'
 import { forSharedDisk, type LoopDiskData, type LoopDiskService } from '../../services/loop-disk'
 import { entryOf, type BaseEntry, type CentralBases, type KV, type PersonalBases, type PrepareForChurch } from './bases'
 import { __ukeloopAudioCtl, __ukeloopRendererFactory } from './engine/player.js'
@@ -40,6 +41,7 @@ import { buildQrUrl } from '../../shared/qr/qr'
 import { popupOpen } from '../../shared/lib/popup'
 import { claimClipboard, newStamp, readPaste } from '../../shared/lib/app-clipboard'
 import { formatKeys } from '../../shared/ui/shortcuts'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 import { freeSpot, loopClip, setLoopClip, type LoopItem } from './clip'
 
 /** Synlig høyde på mobil (iPhone: 100vh er høyere enn det som synes når Safaris linjer vises): dvh der det støttes. */
@@ -496,8 +498,13 @@ export class LoopController {
     }
     this.on(document, 'visibilitychange', () => {
       if (document.hidden) this.hardStopAudio()
+      else void this.checkRemote()
     })
+    this.on(window, 'focus', () => void this.checkRemote())
     const leave = () => {
+      // endringene siste sekund: nødlageret er det eneste nettleseren garantert rekker, deretter lagres det vanlig
+      this.rescueNow()
+      void this.saveNow()
       this.hardStopAudio()
       void this.actx?.suspend().catch(() => undefined)
     }
@@ -545,10 +552,11 @@ export class LoopController {
       soundOwner.video.remove()
       soundOwner = null
     }
+    this.rescueNow()
     this.alive = false
     cancelAnimationFrame(this.raf)
     if (this.recObj) this.stopRec(true)
-    this.saveNow()
+    void this.saveNow()
     this.shared?.stop()
     this.release()
   }
@@ -1227,8 +1235,8 @@ export class LoopController {
     let id: string
     try {
       id = await this.deps.media.put(f, 'img', f instanceof File ? f.name : name)
-    } catch {
-      this.deps.alert(this.t('Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.'))
+    } catch (e) {
+      this.deps.alert(this.t(isQuotaError(e) ? 'Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.' : 'Klarte ikke å lese bildet. Lagre det som JPG eller PNG og prøv igjen.'))
       return null
     }
     const url = this.blobUrl(f), im = new Image()
@@ -1291,10 +1299,73 @@ export class LoopController {
     const s = this.state
     return { programText: s.programText, slides: s.slides, cfg: s.cfg, videoName: s.videoName, audioName: s.audioName, video: this.videoRef, audio: this.audioRef }
   }
-  saveNow() {
+  /** Signaturen av det som sist ble lagret (eller åpnet). Null til redigeringen er klar. */
+  private savedSig: string | null = null
+  /** En annen fanes versjon åpnes nå: denne kontrolleren skal ikke skrive mer. */
+  private replaced = false
+  private saveWarned = false
+
+  /** Finnes det endringer som ikke er lagret? */
+  get unsaved(): boolean {
+    return !this.demo && !this.replaced && this.state.ready && this.savedSig !== null && sigOf(this.workData()) !== this.savedSig
+  }
+
+  async saveNow(): Promise<void> {
     clearTimeout(this.sv)
-    if (this.demo || !this.state.ready) return
-    void this.deps.repo.saveWork(this.slot(), this.workData(), this.customName || TPL_NAMES[this.state.tpl]).catch(() => undefined)
+    if (this.demo || this.replaced || !this.state.ready) return
+    const slot = this.slot(), data = this.workData(), sig = sigOf(data)
+    try {
+      await this.deps.repo.saveWork(slot, data, this.customName || TPL_NAMES[this.state.tpl] || '')
+      this.savedSig = sig
+      this.saveWarned = false
+      rescueClearIf(rescueKey(this.rescueBase(slot)), sig)
+      if (this.deps.repo.takeKept()) this.deps.toast(this.t('Serien ble også endret i en annen fane. Den andre versjonen ligger på Disk, så ingenting er overskrevet.'))
+    } catch {
+      const kept = this.rescueNow()
+      if (this.saveWarned || !this.alive) return
+      this.saveWarned = true
+      this.deps.toast(this.t(kept ? 'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner loopen.' : 'Kunne ikke lagre. Nettleseren kan være full.'))
+    }
+  }
+
+  /* ---------- nødlagring: lukking, omlasting og lagringsfeil ---------- */
+  private rescueBase(slot: string): string {
+    return `lp.${this.deps.owner || 'lokal'}.${slot}`
+  }
+  /** Ulagrede endringer skrives synkront til nettleserens nødlager. → false = ingenting å ta vare på, eller ikke plass. */
+  rescueNow(): boolean {
+    if (!this.unsaved) return false
+    const slot = this.slot(), data = this.workData()
+    return rescuePut(rescueKey(this.rescueBase(slot)), { data, rev: this.deps.repo.workRev(slot) }, sigOf(data))
+  }
+  /** Tilbyr ulagrede endringer fra forrige økt. → innholdet som skal åpnes, ellers null. */
+  private offerRescue(saved: WorkData | null): WorkData | null {
+    const slot = this.slot(), base = this.rescueBase(slot)
+    for (const { key, r } of rescueEntries<{ data: WorkData; rev: number | null }>(base)) {
+      const d = r.data.data
+      if (!d || !Array.isArray(d.slides)) continue
+      if (saved && r.sig === sigOf(saved)) { rescueClear(key); continue }
+      // Loop Studio lagrer alltid av seg selv: har ingen andre lagret imens, er dette bare det siste sekundet, og det hentes uten spørsmål
+      const last = r.data.rev === this.deps.repo.workRev(slot)
+      if (!last && !this.deps.confirm(this.t('Det finnes endringer som ikke ble lagret') + ' (' + new Date(r.at).toLocaleString() + '). ' + this.t('Vil du hente dem tilbake?'))) { rescueClear(key); continue }
+      rescueAdopt(key, base)
+      // noen har lagret serien i mellomtiden: den versjonen legges på Disk før endringene tas i bruk
+      if (r.data.rev !== this.deps.repo.workRev(slot)) void this.deps.repo.keepWork(slot).catch(() => undefined)
+      return { ...d, slides: d.slides.filter(isSlide) }
+    }
+    return null
+  }
+  /** Fanen er synlig igjen: er serien lagret i en annen fane og ikke endret her, åpnes det nyeste. */
+  async checkRemote() {
+    if (this.demo || !this.alive || !this.state.ready || this.isBusy() || this.sharedEntry || this.unsaved) return
+    const slot = this.slot()
+    const adopt = await this.deps.repo.peekWork(slot).catch(() => null)
+    if (!adopt || !this.alive || this.replaced || this.unsaved || this.isBusy() || slot !== this.slot()) return
+    if (!adopt()) return
+    this.replaced = true
+    clearTimeout(this.sv)
+    this.deps.open({ ...this.deps.query })
+    this.deps.toast(this.t('Serien er oppdatert med endringer fra en annen fane.'))
   }
   /** Nye brukere starter med en tom serie (ingen eksempeltekst, ingen bilder). Eksempelet brukes bare i demoen. */
   defaults(tpl: string): SavedData {
@@ -1346,7 +1417,10 @@ export class LoopController {
     const fb = this.fromBase ? { ...this.fromBase.data, slides: okSlides(this.fromBase.data.slides) } : null
     // en loop fra menighetens disk åpnes alltid med det som er lagret der (ikke en eldre lokal arbeidskopi)
     const sd = this.sharedData ? { programText: this.sharedData.programText || '', slides: okSlides(this.sharedData.slides), cfg: (this.sharedData.cfg ?? {}) as Cfg } : null
-    const saved = this.demo || sd ? null : this.loadSaved(tpl)
+    let saved = this.demo || sd ? null : this.loadSaved(tpl)
+    const opened = sigOf(saved)
+    if (!this.demo) saved = this.offerRescue(saved) ?? saved
+    const rescued = sigOf(saved) !== opened
     const base: SavedData & Partial<WorkData> = this.demo ? await this.demoData(tpl) : (saved ?? dd ?? sd ?? fb ?? this.defaults(tpl))
     if (stale()) return
     /* arbeidskopien husker video og lyd; en ny serie fra Disk eller grunnoppsett starter uten */
@@ -1356,6 +1430,8 @@ export class LoopController {
     this.initAt = performance.now()
     const th = themeSeries({ ...this.state.cfg, ...(base.cfg ?? {}) }, base.slides, q.tema)
     this.setState({ ready: true, tpl, programText: base.programText || '', slides: th.slides, cfg: th.cfg, videoName: (this.videoRef && base.videoName) || '', audioName: (this.audioRef && base.audioName) || '', selected: base.slides[0]?.id ?? null })
+    // det som ble åpnet, er grunnlaget: bare endringer etter dette er ulagret (gjenopprettede endringer er alt ulagret)
+    this.savedSig = rescued ? '' : sigOf(this.workData())
     /* bare én lydmotor per side: lukk tidligere kontekster (ny åpning, oppdatering av koden) */
     contexts.splice(0).forEach((x) => void x.close().catch(() => undefined))
     if (soundOwner) {
@@ -1609,7 +1685,7 @@ export class LoopController {
       clearTimeout(this.sv)
       this.sv = setTimeout(() => {
         if (this.demo) return
-        this.saveNow()
+        void this.saveNow()
         if (performance.now() - this.initAt > 1500) this.autoDisk()
       }, 700)
     }
@@ -2404,13 +2480,14 @@ export class LoopController {
   }
   autoDisk() {
     if (this.demo || !this.diskId || this.state.cfg.autoSave !== true) return
-    const S = this.state, list = this.diskList(), i = list.findIndex((d) => d.id === this.diskId), cur = list[i]
+    const S = this.state, cur = this.diskList().find((d) => d.id === this.diskId)
     if (!cur) return
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    list[i] = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
-    void this.deps.repo.setDisk(list)
-    const t = new Date()
-    this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    const entry: DiskEntry = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
+    this.deps.repo.putDisk(entry).then(() => {
+      const t = new Date()
+      if (this.alive) this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    }, () => undefined) // arbeidskopien (saveNow) sier fra når lagringen er full
   }
   /** Lagre på menighetens disk (ny, eller endring av versjonen som er åpnet). Video og lyd følger aldri med. */
   async saveToShared(asNew: boolean) {
@@ -2459,7 +2536,7 @@ export class LoopController {
     const list = this.diskList()
     const id = !asNew && this.diskId ? this.diskId : 'd-' + Math.random().toString(36).slice(2, 10)
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    let i = list.findIndex((d) => d.id === id)
+    const i = list.findIndex((d) => d.id === id), drop: string[] = []
     const entry: DiskEntry = { id, name, base: S.tpl || 'blank', savedAt: Date.now(), fav: i >= 0 ? !!list[i]?.fav : false, count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
     if (i < 0 && list.length >= 10) {
       const old = list.filter((d) => !d.fav && d.id !== this.diskId).sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0]
@@ -2470,18 +2547,15 @@ export class LoopController {
         this.setState({ saveMsg: 'Ikke lagret. Disken er full.' })
         return
       }
-      list.splice(list.indexOf(old), 1)
+      drop.push(old.id)
       void this.deps.repo.removeWork(slotOf('', old.id))
-      i = -1
     }
-    if (i >= 0) list[i] = entry
-    else list.unshift(entry)
-    void this.deps.repo.setDisk(list).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
+    void this.deps.repo.putDisk(entry, drop).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
     const was = this.customId
     this.diskId = id
     this.customId = id
     this.customName = name
-    if (was !== id) this.saveNow()
+    if (was !== id) void this.saveNow()
     const q: Record<string, string> = { ...this.deps.query, mal: entry.base, disk: id }
     delete q.id
     delete q.grunn

@@ -8,12 +8,13 @@
  * Lageret holder alt i minnet etter `load()`, så editoren kan lese synkront slik dagens app gjorde.
  */
 import { isUuid, type AssetId, type ProjectId } from '../../domain/ids'
-import type { ProjectEnvelope } from '../../domain/project'
+import { revOf, type ProjectEnvelope } from '../../domain/project'
 import type { Validation } from '../../domain/validation'
 import type { AssetService } from '../../services/assets/asset-service'
-import type { ProjectSchema, ProjectService } from '../../services/projects/project-service'
+import { isProjectConflict, type ProjectSchema, type ProjectService } from '../../services/projects/project-service'
 import type { Cfg, Slide } from './engine/types'
 import { isSlide } from './model'
+import { sigOf } from '../cloud-projects/rescue'
 
 export interface WorkData {
   programText: string
@@ -101,6 +102,9 @@ export const PROJECT_SCHEMA: ProjectSchema<LoopDoc> = {
   assetsOf: (d) => assetIds(d.kind === 'work' ? refsOf(d.data) : refsOf(d.entry.data)),
 }
 
+/** Samme innhold? (rekkefølgen på feltene og tomme felt teller ikke) */
+const sameDoc = (a: LoopDoc, b: LoopDoc): boolean => sigOf(a) === sigOf(b)
+
 /** Prosjektene i Loop Studio, lest inn i minnet. Skriving skjer i bakgrunnen i rekkefølge. */
 export class LoopRepo {
   private projects: ProjectService
@@ -119,7 +123,8 @@ export class LoopRepo {
     for (const r of await this.projects.list('loop-studio')) {
       try {
         const env = await this.projects.open(PROJECT_SCHEMA, r.id)
-        if (env.doc.kind === 'work') this.work.set(env.doc.slot, env)
+        // listen har den nyeste først: finnes samme serie to ganger (laget i to faner), er det den nyeste som gjelder
+        if (env.doc.kind === 'work') { if (!this.work.has(env.doc.slot)) this.work.set(env.doc.slot, env) }
         else this.disk.set(env.doc.entry.id, env)
       } catch {
         // et prosjekt som ikke kan leses, hoppes over (det blir liggende)
@@ -153,9 +158,95 @@ export class LoopRepo {
   saveWork(slot: string, data: WorkData, name: string, legacy?: { source: string; id: string }): Promise<void> {
     const doc: LoopDoc = { kind: 'work', slot, data: structuredClone(data) }
     return this.queue(async () => {
-      const env = this.work.get(slot)
-      if (env) this.work.set(slot, await this.projects.save(PROJECT_SCHEMA, { ...env, name: name || env.name, doc }))
-      else this.work.set(slot, await this.projects.create(PROJECT_SCHEMA, name || 'Loop', doc, legacy ? { legacy } : {}))
+      let env = this.work.get(slot) ?? null
+      // uendret: ingen skriving (en åpning alene skal ikke se ut som en endring for andre faner)
+      if (env && env.name === (name || env.name) && sameDoc(env.doc, doc)) return
+      if (!env && !legacy) {
+        // samme mal åpnet første gang i to faner: den andre fanen kan ha laget serien i mellomtiden
+        env = await this.stored(slot)
+        if (env) await this.keepOther(env, doc)
+      }
+      for (let n = 0; env && n < 4; n++) {
+        try {
+          this.work.set(slot, await this.projects.saveIfRev(PROJECT_SCHEMA, { ...env, name: name || env.name, doc }, { expectedRev: revOf(env) }))
+          return
+        } catch (e) {
+          if (!isProjectConflict(e)) throw e
+          env = e.current as ProjectEnvelope<LoopDoc> | null
+          if (env) await this.keepOther(env, doc)
+        }
+      }
+      if (env) throw new Error('save')
+      this.work.set(slot, await this.projects.create(PROJECT_SCHEMA, name || 'Loop', doc, legacy ? { legacy } : {}))
+    })
+  }
+
+  /** Hvor mange ganger en annen fanes versjon er tatt vare på som egen loop (siden sist det ble spurt). */
+  private kept = 0
+  takeKept(): number {
+    const n = this.kept
+    this.kept = 0
+    return n
+  }
+
+  /** En annen fane har lagret serien imellom: dens versjon legges på Disk, så ingenting skrives over i stillhet. */
+  private async keepOther(env: ProjectEnvelope<LoopDoc>, mine: LoopDoc): Promise<void> {
+    if (env.doc.kind !== 'work' || mine.kind !== 'work' || sameDoc(env.doc, mine)) return
+    const d = env.doc.data
+    const last = this.work.get(env.doc.slot)
+    if ((!d.slides.length && !d.programText.trim()) || (last && sameDoc(last.doc, env.doc))) return
+    const entry: DiskEntry = {
+      id: 'd-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'), name: `${env.name} (fra en annen fane)`.slice(0, 60), base: 'week', savedAt: Date.now(), fav: false,
+      count: d.slides.filter((x) => !x.hidden).length, data: { programText: d.programText, slides: d.slides, cfg: d.cfg },
+    }
+    this.disk.set(entry.id, await this.projects.create(PROJECT_SCHEMA, entry.name, { kind: 'disk', entry }))
+    this.kept++
+  }
+
+  /** Arbeidskopien slik den ligger lagret nå (nyeste først), uansett hvilken fane som lagret den. */
+  private async stored(slot: string): Promise<ProjectEnvelope<LoopDoc> | null> {
+    for (const r of await this.projects.list('loop-studio')) {
+      const d = r.doc as Partial<LoopDoc> | null
+      if (d?.kind === 'work' && 'slot' in d && d.slot === slot) return this.projects.open(PROJECT_SCHEMA, r.id)
+    }
+    return null
+  }
+
+  /** Legger den lagrede arbeidskopien på Disk (før gjenopprettede endringer tas i bruk over den). */
+  keepWork(slot: string): Promise<void> {
+    return this.queue(async () => {
+      const e = this.work.get(slot)
+      if (!e || e.doc.kind !== 'work') return
+      this.work.delete(slot)
+      try {
+        await this.keepOther(e, { kind: 'work', slot, data: { programText: '', slides: [], cfg: {} } })
+      } finally {
+        this.work.set(slot, e)
+      }
+    })
+  }
+
+  /** Revisjonen av arbeidskopien denne fanen bygger på (null = ikke lagret ennå). */
+  workRev(slot: string): number | null {
+    const e = this.work.get(slot)
+    return e ? revOf(e) : null
+  }
+
+  /**
+   * Har en annen fane lagret arbeidskopien siden sist? → en funksjon som tar den i bruk. Grunnlaget for neste lagring endres
+   * først når den kalles (→ false når denne fanen har lagret i mellomtiden, ellers om innholdet er nytt), så en endring
+   * her mens vi leste, gir en vanlig konflikt og ikke en stille overskriving.
+   */
+  peekWork(slot: string): Promise<(() => boolean) | null> {
+    return this.queue(async () => {
+      const mine = this.work.get(slot)
+      const now = mine ? await this.projects.open(PROJECT_SCHEMA, mine.id).catch(() => null) : await this.stored(slot)
+      if (!now || (mine && revOf(now) === revOf(mine))) return null
+      return () => {
+        if (this.work.get(slot) !== mine) return false
+        this.work.set(slot, now)
+        return !mine || !sameDoc(mine.doc, now.doc)
+      }
     })
   }
 
@@ -170,6 +261,26 @@ export class LoopRepo {
 
   diskList(): DiskEntry[] {
     return [...this.disk.values()].flatMap((e) => (e.doc.kind === 'disk' ? [structuredClone(e.doc.entry)] : [])).sort((a, b) => b.savedAt - a.savedAt)
+  }
+
+  /**
+   * Skriver én oppføring på Disk (og sletter bare de som er nevnt). Brukes av editoren: setDisk med en liste lest før en
+   * ventende lagring ville slettet den andre fanens versjon som nettopp ble lagt der (keepOther).
+   */
+  putDisk(entry: DiskEntry, drop: readonly string[] = []): Promise<void> {
+    const e = structuredClone(entry)
+    return this.queue(async () => {
+      for (const id of drop) {
+        const env = this.disk.get(id)
+        if (!env) continue
+        await this.projects.remove(env.id as ProjectId)
+        this.disk.delete(id)
+      }
+      const env = this.disk.get(e.id)
+      const doc: LoopDoc = { kind: 'disk', entry: e }
+      if (env && env.doc.kind === 'disk' && JSON.stringify(env.doc.entry) === JSON.stringify(e)) return
+      this.disk.set(e.id, env ? await this.projects.save(PROJECT_SCHEMA, { ...env, name: e.name, doc }) : await this.projects.create(PROJECT_SCHEMA, e.name, doc))
+    })
   }
 
   /** Lagrer listen på Disk: nye og endrede oppføringer skrives, oppføringer som ikke er med, slettes. */

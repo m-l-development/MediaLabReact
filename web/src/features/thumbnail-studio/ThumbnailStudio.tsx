@@ -230,6 +230,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     registerLifecycle({
       save: async () => {
         await c.saveForUpdate()
+        if (c.s.view === 'edit' && c.s.doc && c.s.dirty) throw new Error('unsaved')
       },
       isBusy: () => !!c.s.ai || c.s.expBusy,
       dispose: () => {

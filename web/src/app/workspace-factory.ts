@@ -1,7 +1,8 @@
 import { createContext, use } from 'react'
 import type { UserId } from '../domain/ids'
 import { FolderRegistry } from '../infrastructure/fs/project-folders'
-import { createAssetRepository, createKeyValue, createProjectRepository, openMediaDb, STORES } from '../infrastructure/idb/media-db'
+import { liveDatabase, onLive } from '../infrastructure/idb/idb'
+import { createAssetRepository, createChunkStore, createKeyValue, createProjectRepository, openMediaDb, STORES } from '../infrastructure/idb/media-db'
 import { readLegacyShare } from '../infrastructure/legacy-import/share'
 import { browserProbe } from '../infrastructure/media/probe'
 import { createAssetService, type AssetService } from '../services/assets/asset-service'
@@ -25,24 +26,25 @@ export async function createWorkspace(
   userId: UserId | null,
   opts: { factory?: IDBFactory; probe?: MediaProbe; blobCloneable?: boolean } = {},
 ): Promise<{ workspace: Workspace; close: () => void }> {
-  const db = await openMediaDb(userId, opts.factory)
-  const projectRepo = createProjectRepository(db)
-  const settings = createKeyValue(db, STORES.settings)
+  const open = () => openMediaDb(userId, opts.factory)
+  const live = liveDatabase(await open(), open)
+  const projectRepo = onLive(live, createProjectRepository, { chunks: onLive(live, createChunkStore) })
+  const settings = onLive(live, (db) => createKeyValue(db, STORES.settings))
   const folders = new FolderRegistry(settings)
   const assets = createAssetService({
-    repo: createAssetRepository(db, opts.blobCloneable === undefined ? {} : { blobCloneable: opts.blobCloneable }),
+    repo: onLive(live, (db) => createAssetRepository(db, opts.blobCloneable === undefined ? {} : { blobCloneable: opts.blobCloneable })),
     refs: projectRepo,
     probe: opts.probe ?? browserProbe,
     ownerId: userId,
     external: { read: (loc) => (loc.type === 'project-folder' ? folders.read(loc) : Promise.resolve(undefined)) },
   })
-  const log = createKeyValue(db, STORES.legacyImports)
+  const log = onLive(live, (db) => createKeyValue(db, STORES.legacyImports))
   const shareImport = createShareImport(
     assets,
     { read: () => readLegacyShare(userId, opts.factory) },
     { get: (k) => log.get<string>(k), set: (k, v) => log.set(k, v) },
   )
-  return { workspace: { userId, assets, projects: createProjectService(projectRepo), shareImport, settings, folders }, close: () => db.close() }
+  return { workspace: { userId, assets, projects: createProjectService(projectRepo), shareImport, settings, folders }, close: () => live.close() }
 }
 
 export const WorkspaceContext = createContext<Workspace | null>(null)

@@ -505,7 +505,10 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       await c.flush()
     }
     registerLifecycle({
-      save: saveAll, isBusy: () => !!c.s.busy,
+      save: async () => {
+        await saveAll()
+        if (c.failed) throw new Error('unsaved')
+      }, isBusy: () => !!c.s.busy,
       // QL-07: lukkes verktøyet uten at vakten har lagret (f.eks. annen vei ut), tas editorens og kampanjens ulagrede
       // endringer vare på i nødlageret før opprydding
       dispose: () => {

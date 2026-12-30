@@ -22,6 +22,12 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Status
+- **Krasj og tap av arbeid (web/, på egen gren, ikke publisert):** bygger på kopier/lim inn-rettelsene.
+  - Lagring: `written()` venter til skrivingen er fullført (full lagring), `liveDatabase`/`onLive` åpner databasen på nytt når nettleseren har brutt forbindelsen (`infrastructure/idb/idb.ts`).
+  - Video og Loop: nødlager i localStorage (`features/cloud-projects/rescue.ts`, merket med bruker), revisjonskontroll mellom faner (andres versjon overskrives aldri: «… (min versjon)» / «… (fra en annen fane)» på Disk), oppdatering ved fokus. Editoren bruker `LoopRepo.putDisk`, ikke `setDisk` med en gammel liste.
+  - Skallet: feilet lagring stopper utgang, utlogging og «Oppdater nå» til brukeren har svart. `lifecycle.save` skal kaste når arbeidet fortsatt er ulagret.
+  - `app/heal.ts`: en del som ikke lar seg hente, laster aldri siden på nytt over åpent arbeid; det innebygde skriptet slås av når appen har startet.
+  - Tester: `e2e/krasj.spec.ts`, `samtid.test.ts`, `controller-samtid.test.ts`, `idb.test.ts`, `heal.test.ts`. Safari/iPhone ikke verifisert.
 - **Dropbox og mapper (web/, på egen gren, ikke publisert):** «Dine medier» har mapper (`Asset.folder`, navnelisten i `settings`-nøkkelen `media.folders`; bare i nettleseren, ingen ny databaseversjon) og visningen «Dropbox». Filer har `#/filer/dropbox`. Begge bruker `features/dropbox/DropboxPanel.tsx`. Serveren har fått `dropbox.createFolder`, `dropbox.move` og `dropbox.remove`: overskriver aldri, og appen spør før sletting. Testet med falske svar, ikke mot ekte Dropbox.
 **Ferdig (i produksjon via PR #35, b43d1de):** miniatyr av siden (TB-53E3CF), global markering, delte maler i Photo Design.
 **I produksjon via PR #36 (merge de4eeba, 2026-11-08; Release verify grønn, version.json = de4eeba):**

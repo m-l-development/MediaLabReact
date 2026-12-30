@@ -46,6 +46,19 @@ export function App({ services }: { services: Services }) {
   )
 }
 
+/** Lagrer det åpne verktøyets arbeid. → false når det ikke gikk (feil, eller lagringen svarer ikke). */
+async function saveBeforeLeaving(l: ToolLifecycle | null): Promise<boolean> {
+  if (!l?.save) return true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([l.save().then(() => true), new Promise<boolean>((r) => { timer = setTimeout(() => r(false), 15_000) })])
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
   const t = useT()
   const { router, auth } = useServices()
@@ -58,11 +71,11 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
   // men lar verktøyet selv avgjøre i save().
   useEffect(() => {
     router.setGuard(async () => {
-      if (lifecycle?.save) await lifecycle.save().catch(() => undefined)
-      return true
+      // feiler lagringen, avgjør brukeren om de vil gå ut likevel (før forsvant arbeidet uten et ord)
+      return (await saveBeforeLeaving(lifecycle)) || window.confirm(t('leave.unsaved'))
     })
     return () => router.setGuard(null)
-  }, [router, lifecycle])
+  }, [router, lifecycle, t])
 
   useEffect(() => {
     const title = route.name === 'tool' ? `${t(toolTitleKey(route.tool))} · ${t('app.name')}`
@@ -71,7 +84,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
   }, [route, t])
 
   return (
-    <AppShell route={route} me={me} onSignOut={me ? () => void auth.signOut() : null} realMe={ready?.realMe ?? me} testRole={ready?.testRole ?? null} testAllowed={testRoleAllowed}>
+    <AppShell route={route} me={me} onSignOut={me ? () => void saveBeforeLeaving(lifecycle).then((ok) => (ok || window.confirm(t('leave.unsaved')) ? auth.signOut() : undefined)) : null} onSignOutNow={() => auth.signOut()} realMe={ready?.realMe ?? me} testRole={ready?.testRole ?? null} testAllowed={testRoleAllowed}>
       <ErrorBoundary resetKey={hrefFor(route)} fallback={RouteErrorFallback}>
         {route.name === 'hub' && <Hub me={me} />}
         {route.name === 'library' && <MediaLibrary />}

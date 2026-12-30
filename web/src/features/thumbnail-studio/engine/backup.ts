@@ -313,6 +313,8 @@ export async function restore(file: File, putImage: (blob: Blob, key: string) =>
   }
   const local: LocalMap = (s) => map.get(s) ?? (s.startsWith('m:') ? s : null)
   const cats = (j.cats as unknown[]).map((c) => cleanCategory(c, local)).filter((c): c is Category => !!c).slice(0, 30)
+  // en fil uten en eneste brukbar kategori skal aldri erstatte (tømme) det brukeren har
+  if (!cats.length) throw new Error('format')
   const per = new Map<string, number>()
   const tpls: Template[] = []
   for (const t of j.tpls as unknown[]) {

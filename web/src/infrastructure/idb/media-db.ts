@@ -4,7 +4,7 @@ import type { ProjectEnvelope } from '../../domain/project'
 import type { AssetRepository } from '../../services/assets/types'
 import { revMatches, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
 import type { ChunkStore } from '../../services/projects/chunk-store'
-import { openDatabase, request, transactionDone } from './idb'
+import { isQuotaError, openDatabase, request, transactionDone, written } from './idb'
 
 /**
  * Den nye appens database, én per bruker: `medialab@<bruker-id>` (se docs/media-model.md §7).
@@ -64,7 +64,7 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
   const store =(name: string, mode: IDBTransactionMode) => db.transaction(name, mode).objectStore(name)
   return {
     async putAsset(asset) {
-      await request(store(STORES.assets, 'readwrite').put(asset))
+      await written(store(STORES.assets, 'readwrite'), (s) => s.put(asset))
     },
     async getAsset(id) {
       return request(store(STORES.assets, 'readonly').get(id) as IDBRequest<Asset | undefined>)
@@ -76,7 +76,7 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
       return request(store(STORES.assets, 'readonly').index('hash').getAll(hash) as IDBRequest<Asset[]>)
     },
     async deleteAsset(id: AssetId) {
-      await request(store(STORES.assets, 'readwrite').delete(id))
+      await written(store(STORES.assets, 'readwrite'), (s) => s.delete(id))
     },
     async putBlob(hash: ContentHash, blob) {
       // Lag verdien før transaksjonen åpnes (asynkron lesing ville lukket den).
@@ -89,7 +89,9 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
       if (!blobCloneable) return write(false)
       try {
         await write(true)
-      } catch {
+      } catch (e) {
+        // full lagring: bytes tar like mye plass, og en stor video ville blitt lest helt inn i minnet (krasj)
+        if (isQuotaError(e)) throw e
         // WebKit (Safari i privat modus, Playwright WebKit) kan avvise Blob i IndexedDB; bytes + type virker overalt
         blobCloneable = false
         await write(false)
@@ -99,7 +101,7 @@ export function createAssetRepository(db: IDBDatabase, opts: { blobCloneable?: b
       return fromStored(await request(store(STORES.blobs, 'readonly').get(hash) as IDBRequest<StoredBlob | undefined>))
     },
     async deleteBlob(hash) {
-      await request(store(STORES.blobs, 'readwrite').delete(hash))
+      await written(store(STORES.blobs, 'readwrite'), (s) => s.delete(hash))
     },
   }
 }
@@ -173,7 +175,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
   return {
     chunks: createChunkStore(db),
     async put(project) {
-      await request(store('readwrite').put(project))
+      await written(store('readwrite'), (s) => s.put(project))
     },
     putIf(project, expectedRev) {
       // Lesing og skriving i samme readwrite-transaksjon, koblet med tilbakekall (ingen await imellom: nettleseren,
@@ -202,7 +204,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
       return request(all as IDBRequest<ProjectEnvelope[]>)
     },
     async delete(id) {
-      await request(store('readwrite').delete(id))
+      await written(store('readwrite'), (s) => s.delete(id))
     },
     deleteIf(id, expectedRev) {
       return new Promise<PutIfResult>((resolve, reject) => {
@@ -250,7 +252,7 @@ export function createKeyValue(db: IDBDatabase, name: typeof STORES.legacyImport
   return {
     get: <T>(key: string) => request(store('readonly').get(key) as IDBRequest<T | undefined>),
     set: async (key: string, value: unknown) => {
-      await request(store('readwrite').put(value, key))
+      await written(store('readwrite'), (s) => s.put(value, key))
     },
     /** Leser og skriver i én transaksjon: ingen annen fane kan lagre imellom. Kaster `fn`, skrives ingenting. */
     update: <T>(key: string, fn: (current: T | undefined) => T): Promise<T> =>

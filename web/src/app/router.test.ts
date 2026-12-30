@@ -50,4 +50,16 @@ describe('createRouter', () => {
     expect(router.route.get()).toEqual({ name: 'hub' })
     router.dispose()
   })
+
+  it('tilbake-knappen: sier vakten nei (arbeidet kunne ikke lagres), blir både visningen og adressen stående', async () => {
+    history.replaceState(null, '', '/app/')
+    const router = createRouter()
+    await router.navigate({ name: 'tool', tool: 'mockups', query: {} })
+    router.setGuard(async () => false)
+    history.replaceState(null, '', '/app/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await vi.waitFor(() => expect(location.pathname).toBe('/app/mockups'))
+    expect(router.route.get()).toMatchObject({ name: 'tool', tool: 'mockups' })
+    router.dispose()
+  })
 })

@@ -300,8 +300,9 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
     c.mount()
     registerLifecycle({
       save: async () => {
-        c.saveNow()
+        await c.saveNow()
         await deps.repo.flush()
+        if (c.unsaved) throw new Error('unsaved')
       },
       isBusy: () => c.isBusy(),
       dispose: () => c.unmount(),
@@ -319,7 +320,7 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
   const goHome = (e: { preventDefault(): void; button?: number; metaKey?: boolean; ctrlKey?: boolean }) => {
     if ((e.button ?? 0) !== 0 || e.metaKey || e.ctrlKey) return
     e.preventDefault()
-    c.saveNow()
+    void c.saveNow()
     deps.goHome()
   }
   return (

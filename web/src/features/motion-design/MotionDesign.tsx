@@ -77,6 +77,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
       confirm: (p, v) => window.confirm(say(p, v)),
       askLeave: () => askLeave(langRef.current),
+      owner: userId ?? '',
       t: say,
       pickFile(mode, accept) {
         modeRef.current = mode
@@ -139,6 +140,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     registerLifecycle({
       save: async () => {
         if (c.s.view === 'edit' && c.s.proj && c.dirty) await c.saveNow()
+        if (c.s.view === 'edit' && c.s.proj && c.dirty) throw new Error('unsaved')
       },
       isBusy: () => c.isBusy,
       dispose: () => c.dispose(),
@@ -174,10 +176,16 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       else void c.addFiles([got], 'drop')
     }
     const hide = () => {
+      // det eneste nettleseren garantert rekker når siden lukkes, er nødlageret; deretter lagres det vanlig
+      c.rescueNow()
       if (c.dirty && c.s.autosave) void c.saveNow()
     }
+    const seen = () => {
+      if (!document.hidden) void c.checkRemote()
+    }
     const before = (e: BeforeUnloadEvent) => {
-      if (c.dirty && c.s.view === 'edit') {
+      // autolagring: endringen siste sekund ligger i nødlageret, så spørsmålet trengs bare når den ikke får plass
+      if (c.dirty && c.s.view === 'edit' && !(c.s.autosave && c.rescueNow())) {
         e.preventDefault()
         e.returnValue = ''
       }
@@ -188,6 +196,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     window.addEventListener('keydown', key)
     window.addEventListener('paste', paste)
     window.addEventListener('pagehide', hide)
+    window.addEventListener('focus', seen)
+    document.addEventListener('visibilitychange', seen)
     window.addEventListener('beforeunload', before)
     for (const ev of evs) window.addEventListener(ev, poke, { capture: true, passive: true })
     return () => {
@@ -195,6 +205,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       window.removeEventListener('keydown', key)
       window.removeEventListener('paste', paste)
       window.removeEventListener('pagehide', hide)
+      window.removeEventListener('focus', seen)
+      document.removeEventListener('visibilitychange', seen)
       window.removeEventListener('beforeunload', before)
       for (const ev of evs) window.removeEventListener(ev, poke, { capture: true })
     }

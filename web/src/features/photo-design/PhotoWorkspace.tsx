@@ -211,6 +211,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     registerLifecycle({
       save: async () => {
         if (c.s.view === 'edit' && c.s.doc && c.dirty) await c.saveNow()
+        if (c.s.view === 'edit' && c.s.doc && c.dirty) throw new Error('unsaved')
       },
       isBusy: () => !!c.s.busy,
       dispose: () => {

@@ -681,7 +681,8 @@ export class PhotoController {
       const stored: PdStored = { doc, masks: await this.masksOf(doc), thumb: this.thumbOf(doc), tpl: null }
       const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
-      this.dirty = false
+      // endret mens lagringen pågikk: fortsatt ulagret
+      this.dirty = this.s.doc !== d && !!this.s.doc && this.s.view === 'edit'
       // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
       // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
       // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
@@ -692,7 +693,7 @@ export class PhotoController {
         else rescueClearIf(k, sig)
       }
       const out = this.d.repo.outcome?.() ?? null
-      if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
+      if (this.alive) this.set({ projectId: id, saved: this.dirty ? { kind: 'unsaved' } : { kind: 'saved', at: this.now() } })
       if (out && this.alive) await this.afterSave(out, d, stored)
     } catch {
       // S-P-04: lagringen feilet – endringene tas vare på i nødlageret og tilbys neste gang

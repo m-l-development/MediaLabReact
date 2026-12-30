@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { createRouter } from './app/router'
-import { healDone } from './app/heal'
+import { appStarted } from './app/heal'
 import { createServices } from './app/services'
 import { createPreviewServices } from './app/preview-services'
 import { installErrorCapture } from './shared/feedback/errors'
@@ -33,4 +33,4 @@ createRoot(root).render(
     <App services={services} />
   </StrictMode>,
 )
-healDone()
+appStarted()

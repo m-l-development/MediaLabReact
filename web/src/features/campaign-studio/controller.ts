@@ -335,6 +335,13 @@ export class CampaignController {
   }
 
   /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */
+  /** Siste lagring feilet, og endringene er fortsatt ulagret. */
+  get failed(): boolean {
+    return this.dirty && this.saveFailed
+  }
+
+  private saveFailed = false
+
   get unsaved(): boolean {
     return this.dirty || !!this.pending
   }
@@ -398,6 +405,7 @@ export class CampaignController {
       if (!c || !env || env.doc.id !== c.id) return
       try {
         const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
+        this.saveFailed = false
         this.env = saved
         this.base = saved.doc
         this.baseRev = revOf(saved)
@@ -411,6 +419,7 @@ export class CampaignController {
         return
       } catch (e) {
         if (!isProjectConflict(e)) {
+          this.saveFailed = true
           // S-P-04: lagringen feilet (IndexedDB, kvote): endringene tas vare på i nødlageret og tilbys neste gang
           if (this.rescueNow()) this.flash('Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner kampanjen. Prøv igjen, eller eksporter.')
           else this.flash('Kunne ikke lagre. Nettleseren kan være full.')
