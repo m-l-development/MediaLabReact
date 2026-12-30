@@ -2,6 +2,8 @@ import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
 import { createStore, type Store } from '../../shared/lib/store'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { intoView, layerClip, nextOffset, setLayerClip, type LayerClip } from './layer-clip'
 import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
@@ -191,6 +193,10 @@ export interface PDeps {
   cancelAi?(): void
   storage: { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm` (Avbryt = bli). */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
+  /** Hvem de kopierte lagene tilhører (innlogget bruker). */
+  owner?(): string
   prompt(p: Phrase, def?: string): string | null
   t(p: Phrase, v?: Vars): string
   now?: () => number
@@ -608,7 +614,20 @@ export class PhotoController {
       clearTimeout(this.svT)
       this.svT = undefined
       await this.saveNow()
-    } else if (this.dirty && this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?')) await this.saveNow()
+    }
+    // i Campaign tar kampanjen vare på siden: den lagres alltid uten spørsmål
+    if (this.dirty && !this.standalone) await this.saveNow()
+    if (this.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        await this.saveNow()
+        // lagringen feilet: bli i editoren, så ingenting går tapt
+        if (this.dirty) return
+      }
+    }
+    // «Bli her» i konfliktdialogen som lagringen åpnet, eller en ny endring: ikke gå ut
+    if (this.s.pdConflict) return
     this.dirty = false
     this.set({ view: 'home', doc: null, projectId: null, sel: null, multi: [], expOpen: false })
     void this.refresh()
@@ -665,7 +684,8 @@ export class PhotoController {
       const stored: PdStored = { doc, masks: await this.masksOf(doc), thumb: this.thumbOf(doc), tpl: null }
       const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
-      this.dirty = false
+      // endret mens lagringen pågikk: fortsatt ulagret
+      this.dirty = this.s.doc !== d && !!this.s.doc && this.s.view === 'edit'
       // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
       // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
       // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
@@ -676,7 +696,7 @@ export class PhotoController {
         else rescueClearIf(k, sig)
       }
       const out = this.d.repo.outcome?.() ?? null
-      if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
+      if (this.alive) this.set({ projectId: id, saved: this.dirty ? { kind: 'unsaved' } : { kind: 'saved', at: this.now() } })
       if (out && this.alive) await this.afterSave(out, d, stored)
     } catch {
       // S-P-04: lagringen feilet – endringene tas vare på i nødlageret og tilbys neste gang
@@ -1515,16 +1535,17 @@ export class PhotoController {
     return n
   }
 
-/** Utklipp for lag (Ctrl/⌘+C, X, V – som i Thumbnail Studio, Figma og Canva). Bare i denne fanen. */
-  private clip: { L: PdLayer; mask: HTMLCanvasElement | null }[] = []
-  private pastes = 0
+/** Utklipp for lag (Ctrl/⌘+C, X, V – som i Thumbnail Studio, Figma og Canva). Se layer-clip.ts. */
+  private get clip(): LayerClip | null {
+    return layerClip(this.d.owner?.() ?? '')
+  }
 
   /** Kopierer (eller klipper ut) de valgte lagene. Gir false når ingenting er valgt. */
   copyLayers(cut: boolean): boolean {
     const set = new Set(this.selIds())
     const ls = (this.s.doc?.layers ?? []).filter((L) => set.has(L.id))
     if (!ls.length) return false
-    this.clip = ls.map((L) => {
+    const items = ls.map((L) => {
       const m = this.M.masks.get(L.id)
       let mask: HTMLCanvasElement | null = null
       if (m && L.type === 'image') {
@@ -1533,22 +1554,33 @@ export class PhotoController {
       }
       return { L: structuredClone(L), mask }
     })
-    this.pastes = 0
-    if (cut) this.del()
+    const stamp = newStamp('photo')
+    setLayerClip({ owner: this.d.owner?.() ?? '', stamp, items, into: null, n: 0 })
+    claimClipboard(stamp, ls.flatMap((L) => (L.type === 'text' && L.text ? [L.text] : [])).join('\n'))
+    // bildeserien: bildet hører til serien og klippes ikke ut
+    if (cut && !this.s.doc?.batch) this.del()
     return true
   }
 
   hasClip(): boolean {
-    return this.clip.length > 0
+    return !!this.clip && !this.s.doc?.batch
   }
 
-  /** Limer inn kopierte lag, litt forskjøvet for hver innliming, og velger dem. */
+  /** Merket på utklippstavlen for lagene som kan limes inn (null = ingen). */
+  clipStamp(): string | null {
+    return this.hasClip() ? (this.clip?.stamp ?? null) : null
+  }
+
+  /** Limer inn kopierte lag (samme sted på en annen side, ellers litt forskjøvet) og velger dem. */
   pasteLayers(): void {
-    if (!this.clip.length || !this.s.doc) return
-    const off = 30 * ++this.pastes
+    const clip = this.clip
+    const doc = this.s.doc
+    if (!clip || !doc || doc.batch) return
+    const off = nextOffset(clip, doc.id, new Set(doc.layers.map((L) => L.id)))
+    const { dx, dy } = intoView(clip.items.map(({ L }) => ({ x: L.x + off, y: L.y + off })), doc.w, doc.h)
     const gm: Record<string, string> = {}
-    const out = this.clip.map(({ L, mask }) => {
-      const n = { ...structuredClone(L), id: uid(L.type[0]), x: L.x + off, y: L.y + off, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null } as PdLayer
+    const out = clip.items.map(({ L, mask }) => {
+      const n = { ...structuredClone(L), id: uid(L.type[0]), x: L.x + off + dx, y: L.y + off + dy, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null } as PdLayer
       if (mask && n.type === 'image') {
         const c = mk(mask.width, mask.height)
         c.getContext('2d')?.drawImage(mask, 0, 0)
@@ -1559,6 +1591,8 @@ export class PhotoController {
     })
     this.setDoc((d) => ({ ...d, layers: [...d.layers, ...out] }))
     this.setSel(out.map((n) => n.id))
+    // fra et annet prosjekt eller en annen side: bildene er ikke lastet her ennå
+    void this.loadMedia({ ...doc, layers: out, back: null }, {}).then(() => this.alive && this.set({ hist: this.s.hist + 1 }))
   }
 
   dup(): void {

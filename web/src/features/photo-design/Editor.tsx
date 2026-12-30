@@ -5,7 +5,7 @@ import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { NumField } from '../../shared/ui/NumField'
 import { ColorSpectrum } from '../../shared/ui/ColorSpectrum'
-import { formatKeys } from '../../shared/ui/shortcuts'
+import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
@@ -37,6 +37,8 @@ import type { Phrase, Tx } from './texts'
 import s from './PhotoDesign.module.css'
 
 interface EditorProps {
+  /** Hvor tilbakeknappen går, når det ikke er «Prosjekter» (Campaign: «Alle sider»). */
+  home?: Phrase
   c: PhotoController
   S: PState
   tx: Tx
@@ -197,11 +199,11 @@ export function Editor(p: EditorProps) {
     <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
-        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
+        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx(p.home ?? 'Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
         <div className={s.barGroup}>
-          <button type="button" className={s.barRound} disabled={!c.canUndo} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.barRound} disabled={!c.canRedo} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.barRound} disabled={!c.canUndo} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
+          <button type="button" className={s.barRound} disabled={!c.canRedo} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
           <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
@@ -1330,7 +1332,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div ref={tips} className={s.tips} data-pd-tips="">
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{tx(x)}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.dragOver && <div className={s.dropOv}>{tx('Slipp bildet her')}</div>}

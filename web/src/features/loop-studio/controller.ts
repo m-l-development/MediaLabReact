@@ -16,6 +16,7 @@ import type { Me } from '../../domain/account'
 import { wheelAction } from '../../shared/lib/workspace-nav'
 import type { SharedSetup } from '../../services/shared-setup'
 import { ServiceError } from '../../services/errors'
+import { isQuotaError } from '../../infrastructure/idb/idb'
 import { forSharedDisk, type LoopDiskData, type LoopDiskService } from '../../services/loop-disk'
 import { entryOf, type BaseEntry, type CentralBases, type KV, type PersonalBases, type PrepareForChurch } from './bases'
 import { __ukeloopAudioCtl, __ukeloopRendererFactory } from './engine/player.js'
@@ -39,6 +40,10 @@ import type { DiskEntry, LoopMediaStore, LoopRepo, WorkData } from './store'
 import { loadMuxer, loadQr, loadTesseract, type QrFactory } from './engine/vendor'
 import { buildQrUrl } from '../../shared/qr/qr'
 import { popupOpen } from '../../shared/lib/popup'
+import { claimClipboard, newStamp, readPaste } from '../../shared/lib/app-clipboard'
+import { formatKeys } from '../../shared/ui/shortcuts'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { freeSpot, loopClip, setLoopClip, type LoopItem } from './clip'
 
 /** Synlig høyde på mobil (iPhone: 100vh er høyere enn det som synes når Safaris linjer vises): dvh der det støttes. */
 const VH = typeof CSS !== "undefined" && CSS.supports?.("height", "100dvh") ? "dvh" : "vh"
@@ -169,6 +174,8 @@ export interface LoopDeps {
   media: LoopMediaStore
   kv: KV
   me: Me | null
+  /** Hvem det kopierte tilhører (innlogget bruker). */
+  owner?: string
   bases: { personal: PersonalBases; central: CentralBases | null; prepare?: PrepareForChurch | null; by?: string }
   /** Menighetens delte disk (TB-BB67CB): alle medlemmer leser og lagrer, bare Admin sletter. null uten menighet. */
   sharedDisk: { svc: LoopDiskService; churchId: () => string | null; isAdmin: () => boolean } | null
@@ -492,8 +499,13 @@ export class LoopController {
     }
     this.on(document, 'visibilitychange', () => {
       if (document.hidden) this.hardStopAudio()
+      else void this.checkRemote()
     })
+    this.on(window, 'focus', () => void this.checkRemote())
     const leave = () => {
+      // endringene siste sekund: nødlageret er det eneste nettleseren garantert rekker, deretter lagres det vanlig
+      this.rescueNow()
+      void this.saveNow()
       this.hardStopAudio()
       void this.actx?.suspend().catch(() => undefined)
     }
@@ -518,6 +530,7 @@ export class LoopController {
     this.mq.addEventListener('change', onMq)
     this.listeners.push(() => this.mq?.removeEventListener('change', onMq))
     this.on(window, 'keydown', this.onKey)
+    this.on(window, 'paste', this.onPaste)
     this.on(window, 'resize', () => { this.cboxCache = null })
     // feiler innlastingen, vises redigeringen likevel (som før) i stedet for å bli stående på «Laster …»
     void this.init().catch(() => { if (this.alive && !this.state.ready) this.setState({ ready: true }) })
@@ -540,10 +553,11 @@ export class LoopController {
       soundOwner.video.remove()
       soundOwner = null
     }
+    this.rescueNow()
     this.alive = false
     cancelAnimationFrame(this.raf)
     if (this.recObj) this.stopRec(true)
-    this.saveNow()
+    void this.saveNow()
     this.shared?.stop()
     this.release()
   }
@@ -1222,8 +1236,8 @@ export class LoopController {
     let id: string
     try {
       id = await this.deps.media.put(f, 'img', f instanceof File ? f.name : name)
-    } catch {
-      this.deps.alert(this.t('Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.'))
+    } catch (e) {
+      this.deps.alert(this.t(isQuotaError(e) ? 'Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.' : 'Klarte ikke å lese bildet. Lagre det som JPG eller PNG og prøv igjen.'))
       return null
     }
     const url = this.blobUrl(f), im = new Image()
@@ -1286,10 +1300,73 @@ export class LoopController {
     const s = this.state
     return { programText: s.programText, slides: s.slides, cfg: s.cfg, videoName: s.videoName, audioName: s.audioName, video: this.videoRef, audio: this.audioRef }
   }
-  saveNow() {
+  /** Signaturen av det som sist ble lagret (eller åpnet). Null til redigeringen er klar. */
+  private savedSig: string | null = null
+  /** En annen fanes versjon åpnes nå: denne kontrolleren skal ikke skrive mer. */
+  private replaced = false
+  private saveWarned = false
+
+  /** Finnes det endringer som ikke er lagret? */
+  get unsaved(): boolean {
+    return !this.demo && !this.replaced && this.state.ready && this.savedSig !== null && sigOf(this.workData()) !== this.savedSig
+  }
+
+  async saveNow(): Promise<void> {
     clearTimeout(this.sv)
-    if (this.demo || !this.state.ready) return
-    void this.deps.repo.saveWork(this.slot(), this.workData(), this.customName || TPL_NAMES[this.state.tpl]).catch(() => undefined)
+    if (this.demo || this.replaced || !this.state.ready) return
+    const slot = this.slot(), data = this.workData(), sig = sigOf(data)
+    try {
+      await this.deps.repo.saveWork(slot, data, this.customName || TPL_NAMES[this.state.tpl] || '')
+      this.savedSig = sig
+      this.saveWarned = false
+      rescueClearIf(rescueKey(this.rescueBase(slot)), sig)
+      if (this.deps.repo.takeKept()) this.deps.toast(this.t('Serien ble også endret i en annen fane. Den andre versjonen ligger på Disk, så ingenting er overskrevet.'))
+    } catch {
+      const kept = this.rescueNow()
+      if (this.saveWarned || !this.alive) return
+      this.saveWarned = true
+      this.deps.toast(this.t(kept ? 'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner loopen.' : 'Kunne ikke lagre. Nettleseren kan være full.'))
+    }
+  }
+
+  /* ---------- nødlagring: lukking, omlasting og lagringsfeil ---------- */
+  private rescueBase(slot: string): string {
+    return `lp.${this.deps.owner || 'lokal'}.${slot}`
+  }
+  /** Ulagrede endringer skrives synkront til nettleserens nødlager. → false = ingenting å ta vare på, eller ikke plass. */
+  rescueNow(): boolean {
+    if (!this.unsaved) return false
+    const slot = this.slot(), data = this.workData()
+    return rescuePut(rescueKey(this.rescueBase(slot)), { data, rev: this.deps.repo.workRev(slot) }, sigOf(data))
+  }
+  /** Tilbyr ulagrede endringer fra forrige økt. → innholdet som skal åpnes, ellers null. */
+  private offerRescue(saved: WorkData | null): WorkData | null {
+    const slot = this.slot(), base = this.rescueBase(slot)
+    for (const { key, r } of rescueEntries<{ data: WorkData; rev: number | null }>(base)) {
+      const d = r.data.data
+      if (!d || !Array.isArray(d.slides)) continue
+      if (saved && r.sig === sigOf(saved)) { rescueClear(key); continue }
+      // Loop Studio lagrer alltid av seg selv: har ingen andre lagret imens, er dette bare det siste sekundet, og det hentes uten spørsmål
+      const last = r.data.rev === this.deps.repo.workRev(slot)
+      if (!last && !this.deps.confirm(this.t('Det finnes endringer som ikke ble lagret') + ' (' + new Date(r.at).toLocaleString() + '). ' + this.t('Vil du hente dem tilbake?'))) { rescueClear(key); continue }
+      rescueAdopt(key, base)
+      // noen har lagret serien i mellomtiden: den versjonen legges på Disk før endringene tas i bruk
+      if (r.data.rev !== this.deps.repo.workRev(slot)) void this.deps.repo.keepWork(slot).catch(() => undefined)
+      return { ...d, slides: d.slides.filter(isSlide) }
+    }
+    return null
+  }
+  /** Fanen er synlig igjen: er serien lagret i en annen fane og ikke endret her, åpnes det nyeste. */
+  async checkRemote() {
+    if (this.demo || !this.alive || !this.state.ready || this.isBusy() || this.sharedEntry || this.unsaved) return
+    const slot = this.slot()
+    const adopt = await this.deps.repo.peekWork(slot).catch(() => null)
+    if (!adopt || !this.alive || this.replaced || this.unsaved || this.isBusy() || slot !== this.slot()) return
+    if (!adopt()) return
+    this.replaced = true
+    clearTimeout(this.sv)
+    this.deps.open({ ...this.deps.query })
+    this.deps.toast(this.t('Serien er oppdatert med endringer fra en annen fane.'))
   }
   /** Nye brukere starter med en tom serie (ingen eksempeltekst, ingen bilder). Eksempelet brukes bare i demoen. */
   defaults(tpl: string): SavedData {
@@ -1341,7 +1418,10 @@ export class LoopController {
     const fb = this.fromBase ? { ...this.fromBase.data, slides: okSlides(this.fromBase.data.slides) } : null
     // en loop fra menighetens disk åpnes alltid med det som er lagret der (ikke en eldre lokal arbeidskopi)
     const sd = this.sharedData ? { programText: this.sharedData.programText || '', slides: okSlides(this.sharedData.slides), cfg: (this.sharedData.cfg ?? {}) as Cfg } : null
-    const saved = this.demo || sd ? null : this.loadSaved(tpl)
+    let saved = this.demo || sd ? null : this.loadSaved(tpl)
+    const opened = sigOf(saved)
+    if (!this.demo) saved = this.offerRescue(saved) ?? saved
+    const rescued = sigOf(saved) !== opened
     const base: SavedData & Partial<WorkData> = this.demo ? await this.demoData(tpl) : (saved ?? dd ?? sd ?? fb ?? this.defaults(tpl))
     if (stale()) return
     /* arbeidskopien husker video og lyd; en ny serie fra Disk eller grunnoppsett starter uten */
@@ -1351,6 +1431,8 @@ export class LoopController {
     this.initAt = performance.now()
     const th = themeSeries({ ...this.state.cfg, ...(base.cfg ?? {}) }, base.slides, q.tema)
     this.setState({ ready: true, tpl, programText: base.programText || '', slides: th.slides, cfg: th.cfg, videoName: (this.videoRef && base.videoName) || '', audioName: (this.audioRef && base.audioName) || '', selected: base.slides[0]?.id ?? null })
+    // det som ble åpnet, er grunnlaget: bare endringer etter dette er ulagret (gjenopprettede endringer er alt ulagret)
+    this.savedSig = rescued ? '' : sigOf(this.workData())
     /* bare én lydmotor per side: lukk tidligere kontekster (ny åpning, oppdatering av koden) */
     contexts.splice(0).forEach((x) => void x.close().catch(() => undefined))
     if (soundOwner) {
@@ -1416,13 +1498,19 @@ export class LoopController {
     void this.loadVideo()
     void this.initShared(tpl)
     void this.waitQR()
-    if (q.asset) void this.receiveAsset(q.asset)
+    if (q.asset) {
+      void this.receiveAsset(q.asset)
+      // bildet er tatt imot: adressen skal ikke legge det inn en gang til ved omlasting
+      const { asset: _a, ...rest } = q
+      this.deps.setQuery(rest)
+    }
   }
   /** «Åpne i Loop Studio» fra «Dine medier»: bildet blir bakgrunn på valgt slide. */
+  private waitAsset: string | null = null
   async receiveAsset(ref: string) {
     const b = await this.deps.media.get('img-' + ref)
-    if (!b) return
-    if (!this.state.selected) { this.deps.toast(this.t('Velg en slide først, så legges bildet inn som bakgrunn.')); return }
+    if (!b) { this.deps.toast(this.t('Bildet kunne ikke åpnes.')); return }
+    if (!this.state.selected) { this.waitAsset = ref; this.deps.toast(this.t('Velg en slide først, så legges bildet inn som bakgrunn.')); return }
     void this.onImgFile({ target: { files: [new File([b], 'bilde.' + (b.type.split('/')[1] || 'png'), { type: b.type })], value: '' } })
   }
 
@@ -1453,6 +1541,8 @@ export class LoopController {
   undo = () => this.restore(this.past, this.future)
   redo = () => this.restore(this.future, this.past)
   onKey = (e: KeyboardEvent) => {
+    // alt brukt (Delete på et valgt element): samme trykk skal ikke også fjerne sliden
+    if (e.defaultPrevented) return
     const tg0 = (e.target as HTMLElement | null)?.tagName
     if ((e.code === 'Space' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (tg0 === 'INPUT' || tg0 === 'TEXTAREA' || tg0 === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return
@@ -1462,15 +1552,123 @@ export class LoopController {
       return
     }
     const k = String(e.key).toLowerCase()
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && ['c', 'x', 'd', 's'].includes(k)) { this.clipKey(e, k); return }
+    // Delete på et slidekort som har fokus: samme som «Fjern slide» (kan angres)
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !this.state.selEl && !this.dialogOpen() && this.state.selected && tg0 !== 'INPUT' && tg0 !== 'TEXTAREA' && (e.target as HTMLElement | null)?.closest?.('[data-loop-card]')) {
+      e.preventDefault()
+      this.del(this.state.selected)
+      return
+    }
     if (!(e.metaKey || e.ctrlKey) || (k !== 'z' && k !== 'y')) return
     if (tg0 === 'INPUT' || tg0 === 'TEXTAREA') return
     e.preventDefault()
     if (e.shiftKey || k === 'y') this.redo()
     else this.undo()
   }
+  /* ---------- kopier, klipp ut, lim inn, dupliser og lagre (Ctrl/⌘ + C, X, V, D, S) ---------- */
+  dialogOpen() {
+    return popupOpen() || !!document.querySelector('[role="dialog"], [data-ctx-menu]')
+  }
+  clipKey(e: KeyboardEvent, k: string) {
+    if (this.dialogOpen()) return
+    if (k === 's') {
+      e.preventDefault()
+      this.quickSave()
+      return
+    }
+    const tg = e.target as HTMLElement | null
+    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
+    if (k !== 'd' && String(window.getSelection?.() ?? '')) return
+    if (k === 'd') {
+      e.preventDefault()
+      if (this.state.selEl) { const it = this.clipItem(); if (it && it.kind !== 'slide') this.insert(it) }
+      else if (this.state.selected) this.duplicate(this.state.selected)
+      return
+    }
+    if (this.copy(k === 'x')) e.preventDefault()
+  }
+  /** Lagrer der loopen ligger; en loop som ikke er lagret på Disk ennå, får navn i dialogen først. */
+  quickSave() {
+    const S = this.state, shared = !!this.sharedEntry && !this.diskId
+    if (this.demo || S.saveOpen) return
+    const name = this.customName || TPL_NAMES[S.tpl] || ''
+    if (this.diskId) this.setState({ saveName: name, saveTarget: 'p' }, () => this.saveToDisk(false))
+    else this.setState({ saveOpen: true, saveMsg: '', saveName: name, saveTarget: shared ? 'f' : S.saveTarget })
+  }
+  /** Det valgte elementet på sliden, ellers den valgte sliden. */
+  clipItem(id?: string): LoopItem | null {
+    const S = this.state, el = id ? null : S.selEl
+    const s = S.slides.find((x) => x.id === (id ?? el?.id ?? S.selected))
+    if (!s) return null
+    if (el?.kind === 'pip') { const q = s.pips?.[el.i ?? 0]; return q ? { kind: 'pip', el: structuredClone(q) } : null }
+    if (el?.kind === 'ftext') { const q = s.ftexts?.[el.i ?? 0]; return q ? { kind: 'ftext', el: structuredClone(q) } : null }
+    if (el?.kind === 'fqr') return s.fqr ? { kind: 'fqr', el: structuredClone(s.fqr) } : null
+    // overskrift, logo o.l. hører til malen og kan ikke kopieres for seg
+    return el ? null : { kind: 'slide', slide: structuredClone(s) }
+  }
+  copy(cut: boolean, id?: string): boolean {
+    const it = this.clipItem(id)
+    if (!it) {
+      if (!id && this.state.selEl) this.deps.toast(this.t('Dette hører til malen og kan ikke kopieres for seg.'))
+      return false
+    }
+    const stamp = newStamp('loop'), el = this.state.selEl
+    setLoopClip({ ...it, owner: this.deps.owner ?? '', stamp })
+    claimClipboard(stamp, it.kind === 'ftext' ? (it.el.text ?? '') : '')
+    if (cut) {
+      if (it.kind === 'slide') this.del(it.slide.id)
+      else if (el?.id && it.kind === 'pip') this.removePip(el.id, el.i ?? 0)
+      else if (el?.id && it.kind === 'ftext') this.removeFtext(el.id, el.i ?? 0)
+      else if (el?.id) this.removeFqr(el.id)
+    }
+    const what = it.kind === 'slide' ? (cut ? 'Sliden er klippet ut. Lim inn med' : 'Sliden er kopiert. Lim inn med') : cut ? 'Elementet er klippet ut. Lim inn med' : 'Elementet er kopiert. Lim inn med'
+    this.deps.toast(this.t(what) + ' ' + formatKeys('Mod+V') + '.')
+    return true
+  }
+  hasClip() {
+    return !!loopClip(this.deps.owner ?? '')
+  }
+  /** Limer inn sliden etter `after` (ellers den valgte), eller elementet på den valgte sliden. */
+  pasteClip(after?: string) {
+    const c = loopClip(this.deps.owner ?? '')
+    if (c) this.insert(c, after)
+  }
+  insert(c: LoopItem, after?: string) {
+    if (c.kind === 'slide') {
+      this.setState((st) => {
+        const a = [...st.slides], i = a.findIndex((x) => x.id === (after ?? st.selected))
+        const n: Slide = { ...structuredClone(c.slide), id: c.slide.id.replace(/-k[a-z0-9]+$/, '') + '-k' + Date.now().toString(36) }
+        a.splice(i < 0 ? a.length : i + 1, 0, n)
+        return { slides: a, selected: n.id, selEl: null, ...(n.type === 'day' ? { programText: serialize(a.filter((x) => x.type === 'day')) } : {}) }
+      })
+      return
+    }
+    const id = this.addTarget(), s = this.state.slides.find((x) => x.id === id)
+    if (!id || !s) return
+    const list = (c.kind === 'pip' ? s.pips : c.kind === 'ftext' ? s.ftexts : null) ?? []
+    if (c.kind === 'pip' ? list.length >= 8 : c.kind === 'ftext' && list.length >= 12) { this.deps.toast(this.t('Sliden har ikke plass til flere slike elementer.')); return }
+    if (c.kind === 'fqr' && s.fqr) { this.deps.toast(this.t('Sliden har allerede en QR-kode.')); return }
+    this.hardStopAudio()
+    const put = (x: Slide): Slide => c.kind === 'pip' ? { ...x, pips: [...(x.pips ?? []), freeSpot(c.el, x.pips ?? [])] }
+      : c.kind === 'ftext' ? { ...x, ftexts: [...(x.ftexts ?? []), freeSpot(c.el, x.ftexts ?? [])] } : { ...x, fqr: structuredClone(c.el) }
+    this.setState((st) => ({ playing: false, scrubT: null, slides: st.slides.map((x) => (x.id === id ? put(x) : x)), selEl: { kind: c.kind, id, i: list.length } }))
+  }
+  onPaste = (e: ClipboardEvent) => {
+    if (this.dialogOpen()) return
+    const got = readPaste(e, loopClip(this.deps.owner ?? '')?.stamp ?? null)
+    if (!got) return
+    e.preventDefault()
+    if (got === 'own') { this.pasteClip(); return }
+    // et bilde utenfra legges oppå den valgte sliden (bakgrunnen byttes aldri av seg selv)
+    if (!this.addTarget()) return
+    this.pipTarget = { id: this.state.selected, i: null }
+    void this.onPipFile({ target: { files: [got], value: '' } })
+  }
   syncState() {
     const S = this.state
     if (!S.ready) return
+    // «Åpne i Loop Studio» ventet på at en slide ble valgt
+    if (this.waitAsset && S.selected) { const a = this.waitAsset; this.waitAsset = null; void this.receiveAsset(a) }
     this.trackHistory()
     const L = this.last
     // Valgt slide skal alltid finnes. Angre/gjør om, nytt program og felles oppsett bytter ut slidene; uten dette la
@@ -1488,7 +1686,7 @@ export class LoopController {
       clearTimeout(this.sv)
       this.sv = setTimeout(() => {
         if (this.demo) return
-        this.saveNow()
+        void this.saveNow()
         if (performance.now() - this.initAt > 1500) this.autoDisk()
       }, 700)
     }
@@ -1817,6 +2015,8 @@ export class LoopController {
     if (!key?.startsWith('vid-')) return
     setTimeout(() => {
       if (this.state.slides.some((x) => x.vid === key)) return
+      const k = loopClip(this.deps.owner ?? '')
+      if (k?.kind === 'slide' && k.slide.vid === key) return // klippet ut: skal kunne limes inn igjen
       try { if (JSON.stringify(this.past.slice(-30)).includes(key)) return } catch { /* ingenting */ }
       this.dropVid(key)
     }, 1500)
@@ -2209,7 +2409,7 @@ export class LoopController {
   }
   select(id: string) {
     this.hardStopAudio()
-    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null }))
+    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null, selEl: st.selEl?.id === id ? st.selEl : null }))
   }
   togglePlay = () => {
     if (this.state.rec) return
@@ -2281,13 +2481,14 @@ export class LoopController {
   }
   autoDisk() {
     if (this.demo || !this.diskId || this.state.cfg.autoSave !== true) return
-    const S = this.state, list = this.diskList(), i = list.findIndex((d) => d.id === this.diskId), cur = list[i]
+    const S = this.state, cur = this.diskList().find((d) => d.id === this.diskId)
     if (!cur) return
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    list[i] = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
-    void this.deps.repo.setDisk(list)
-    const t = new Date()
-    this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    const entry: DiskEntry = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
+    this.deps.repo.putDisk(entry).then(() => {
+      const t = new Date()
+      if (this.alive) this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    }, () => undefined) // arbeidskopien (saveNow) sier fra når lagringen er full
   }
   /** Lagre på menighetens disk (ny, eller endring av versjonen som er åpnet). Video og lyd følger aldri med. */
   async saveToShared(asNew: boolean) {
@@ -2336,7 +2537,7 @@ export class LoopController {
     const list = this.diskList()
     const id = !asNew && this.diskId ? this.diskId : 'd-' + Math.random().toString(36).slice(2, 10)
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    let i = list.findIndex((d) => d.id === id)
+    const i = list.findIndex((d) => d.id === id), drop: string[] = []
     const entry: DiskEntry = { id, name, base: S.tpl || 'blank', savedAt: Date.now(), fav: i >= 0 ? !!list[i]?.fav : false, count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
     if (i < 0 && list.length >= 10) {
       const old = list.filter((d) => !d.fav && d.id !== this.diskId).sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0]
@@ -2347,18 +2548,15 @@ export class LoopController {
         this.setState({ saveMsg: 'Ikke lagret. Disken er full.' })
         return
       }
-      list.splice(list.indexOf(old), 1)
+      drop.push(old.id)
       void this.deps.repo.removeWork(slotOf('', old.id))
-      i = -1
     }
-    if (i >= 0) list[i] = entry
-    else list.unshift(entry)
-    void this.deps.repo.setDisk(list).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
+    void this.deps.repo.putDisk(entry, drop).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
     const was = this.customId
     this.diskId = id
     this.customId = id
     this.customName = name
-    if (was !== id) this.saveNow()
+    if (was !== id) void this.saveNow()
     const q: Record<string, string> = { ...this.deps.query, mal: entry.base, disk: id }
     delete q.id
     delete q.grunn
@@ -2521,13 +2719,16 @@ export class LoopController {
     if (!s) return []
     const t = (x: string) => this.t(x)
     return [
-      { label: t('Dupliser'), onSelect: () => this.duplicate(id) },
+      { label: t('Kopier'), keys: formatKeys('Mod+C'), onSelect: () => this.copy(false, id) },
+      { label: t('Klipp ut'), keys: formatKeys('Mod+X'), onSelect: () => this.copy(true, id) },
+      { label: t('Lim inn etter'), keys: formatKeys('Mod+V'), disabled: loopClip(this.deps.owner ?? '')?.kind !== 'slide', onSelect: () => this.pasteClip(id) },
+      { label: t('Dupliser'), keys: formatKeys('Mod+D'), onSelect: () => this.duplicate(id) },
       { label: s.hidden ? t('Vis i loopen') : t('Skjul i loopen'), onSelect: () => this.setF(id, 'hidden', !s.hidden) },
       { label: t('Flytt til venstre'), keys: 'Alt+←', separator: true, disabled: i <= 0, onSelect: () => this.reorder(id, i - 1) },
       { label: t('Flytt til høyre'), keys: 'Alt+→', disabled: i >= all.length - 1, onSelect: () => this.reorder(id, i + 1) },
       { label: t('Flytt først'), keys: 'Alt+Home', disabled: i <= 0, onSelect: () => this.reorder(id, 0) },
       { label: t('Flytt sist'), keys: 'Alt+End', disabled: i >= all.length - 1, onSelect: () => this.reorder(id, all.length - 1) },
-      { label: t('Fjern slide'), separator: true, onSelect: () => this.del(id) },
+      { label: t('Fjern slide'), keys: 'Delete', separator: true, onSelect: () => this.del(id) },
     ]
   }
   del(id: string) {
@@ -3353,6 +3554,9 @@ export class LoopController {
     return true
   }
   onCanvasDown = (e: PEv) => {
+    // fokus blir ellers stående på slidekortet, og Delete ville fjernet sliden i stedet for det man arbeider med her
+    const f = document.activeElement
+    if (f instanceof HTMLElement && f.closest('[data-loop-card]')) f.blur()
     if (e.shiftKey && !this.state.rec && this.startFillDrag(e)) return
     if (this.eyedropOn) { e.preventDefault(); e.stopPropagation(); this.finishEyedrop(e); return }
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {

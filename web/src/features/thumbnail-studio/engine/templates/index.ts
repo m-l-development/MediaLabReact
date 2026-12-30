@@ -32,5 +32,7 @@ let lib: Promise<LibTemplate[]> | null = null
 /** Malene lastes først når de trengs (egen fil, ca. 100 kB komprimert). */
 export function loadLibrary(): Promise<LibTemplate[]> {
   lib ??= import('./thumbs.json').then((m) => m.default as unknown as LibTemplate[])
+  // et nettbrudd skal ikke huskes: neste åpning henter malene på nytt
+  lib.catch(() => { lib = null })
   return lib
 }

@@ -297,6 +297,8 @@ export const no = {
   'auth.notConfigured': 'ConnectHub er ikke konfigurert for dette bygget. Kontakt administrator.',
   'auth.devNoBackend': 'Lokal utvikling uten innlogging – ikke publiser dette bygget',
 
+  'leave.unsaved': 'Endringene dine kunne ikke lagres. Vil du gå ut likevel?',
+  'isolate.loadFailed': '«Isoler motiv» kunne ikke lastes. Arbeidet ditt er ikke påvirket. Sjekk nettforbindelsen og prøv igjen.',
   'error.title': 'Noe gikk galt',
   'error.body': 'En feil stoppet denne delen av appen. Arbeidet ditt i andre verktøy er ikke påvirket.',
   'error.retry': 'Prøv igjen',
@@ -1355,6 +1357,8 @@ export const en: Messages = {
   'auth.notConfigured': 'ConnectHub is not configured for this build. Contact the administrator.',
   'auth.devNoBackend': 'Local development without sign-in – do not publish this build',
 
+  'leave.unsaved': 'Your changes could not be saved. Leave anyway?',
+  'isolate.loadFailed': '“Isolate subject” could not be loaded. Your work is not affected. Check your connection and try again.',
   'error.title': 'Something went wrong',
   'error.body': 'An error stopped this part of the app. Your work in other tools is not affected.',
   'error.retry': 'Try again',
