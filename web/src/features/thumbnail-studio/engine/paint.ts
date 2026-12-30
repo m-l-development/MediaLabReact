@@ -425,6 +425,60 @@ export function scalePaint(p: Paint, k: number): Paint {
   return { ...p, cx: p.cx * k, cy: p.cy * k, ...t }
 }
 
+/**
+ * Skalerer malingen når laget skaleres med `fx` vannrett og `fy` loddrett (F-05 A5, formatbytte F-04).
+ *
+ * - Vanlige gradienter følger formen: resultatet tegnes som det skalerte originalbildet. Lineære gradienter regnes om
+ *   eksakt (startpunktet flyttes, retningen transformeres som en normal, så linjene med lik farge følger strekket).
+ *   Radiale gradienter får sentrum og radier skalert per akse. Koniske kan ikke strekkes eksakt; sentrum og
+ *   startvinkel følger formen.
+ * - Mønstre har en fast størrelse, slik CSS `background-size` har: rute (`tile`, med gradienten inni), gjentatte
+ *   gradienter (`rep`: perioden) og korn (`sc`) skaleres med `tileK` og ikke med formen. Ved brukerens skalering er
+ *   `tileK` = 1 (mønsteret beholder pikselstørrelsen); ved formatbytte skaleres hele designet, og `tileK` = k.
+ */
+export function scalePaintXY(p: Paint, fx: number, fy: number, tileK = 1): Paint {
+  if (p.tile) {
+    // gradienten inne i ruten er i rutens egne koordinater: hele ruten skaleres likt
+    const [tw, th, ox, oy] = p.tile
+    const { tile: _t, ...one } = p
+    const inner = scalePaintXY(one as Paint, tileK, tileK, tileK)
+    return { ...inner, tile: [tw * tileK, th * tileK, ox * tileK, oy * tileK] } as Paint
+  }
+  if (p.k === 'grain') return { ...p, sc: p.sc * tileK }
+  if (p.k === 'lin') {
+    const dx = p.x2 - p.x1
+    const dy = p.y2 - p.y1
+    if (p.rep) {
+      // perioden (lengden langs linjen) er mønsterets størrelse; midtpunktet følger formen, retningen beholdes
+      const mx = ((p.x1 + p.x2) / 2) * fx
+      const my = ((p.y1 + p.y2) / 2) * fy
+      return { ...p, x1: mx - (dx * tileK) / 2, y1: my - (dy * tileK) / 2, x2: mx + (dx * tileK) / 2, y2: my + (dy * tileK) / 2 }
+    }
+    const L2 = dx * dx + dy * dy
+    if (!(L2 > 1e-12) || !(fx > 0) || !(fy > 0)) return { ...p, x1: p.x1 * fx, y1: p.y1 * fy, x2: p.x2 * fx, y2: p.y2 * fy }
+    // t(q) = (q − p1)·d/|d|² skal være lik t(S⁻¹q): ny d' = u/|u|² med u = S⁻¹d/|d|²
+    const ux = dx / fx / L2
+    const uy = dy / fy / L2
+    const U2 = ux * ux + uy * uy
+    const x1 = p.x1 * fx
+    const y1 = p.y1 * fy
+    return { ...p, x1, y1, x2: x1 + ux / U2, y2: y1 + uy / U2 }
+  }
+  if (p.k === 'rad') {
+    if (p.rep) return { ...p, cx: p.cx * fx, cy: p.cy * fy, rx: p.rx * tileK, ry: p.ry * tileK }
+    return { ...p, cx: p.cx * fx, cy: p.cy * fy, rx: p.rx * fx, ry: p.ry * fy }
+  }
+  // konisk: startretningen (sin a, −cos a) strekkes med formen
+  const a = fx > 0 && fy > 0 && fx !== fy ? Math.atan2(Math.sin(p.a) * fx, Math.cos(p.a) * fy) : p.a
+  return { ...p, cx: p.cx * fx, cy: p.cy * fy, a }
+}
+
+/** Skalerer alle malingene på et lag (se `scalePaintXY`). Mangler/null/tom liste gis tilbake uendret. */
+export function scalePaintsXY<T extends readonly Paint[] | null | undefined>(ps: T, fx: number, fy: number, tileK = 1): T {
+  if (!ps?.length || (fx === 1 && fy === 1 && tileK === 1)) return ps
+  return ps.map((p) => scalePaintXY(p, fx, fy, tileK)) as unknown as T
+}
+
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s/%]+\)|transparent|color\(srgb[\d.\s/%-]+\))$/i
 
@@ -444,4 +498,76 @@ export function cleanPaint(v: unknown): Paint[] | undefined {
     else if (o.k === 'con' && [o.cx, o.cy, o.a].every(num) && st.length) out.push({ k: 'con', cx: o.cx as number, cy: o.cy as number, a: o.a as number, st, ...rep, ...tile })
   }
   return out
+}
+
+// ---------- redigering av malens maling og hjørner (F-05 A5–A7, S2–S3) ----------
+
+/** Stoppene som deler én farge: [maling nr., stopp nr.]. */
+export type StopGroup = [number, number][]
+
+const colorAt = (ps: readonly Paint[], [i, j]: readonly [number, number]): string => {
+  const p = ps[i]
+  return (p && 'st' in p ? p.st[j]?.[1] : null) ?? ''
+}
+
+/** Stoppene samlet per farge, uansett gjennomsiktighet (toninger av samme farge hører sammen). Helt gjennomsiktige utelates. */
+export function stopGroups(ps: readonly Paint[] | null | undefined): StopGroup[] {
+  const out = new Map<string, StopGroup>()
+  ps?.forEach((p, i) => {
+    if ('st' in p) p.st.forEach(([, c], j) => {
+      const k = rgbOf(c)
+      if (k && alphaOf(c) !== 0) out.set(k, [...(out.get(k) ?? []), [i, j]])
+    })
+  })
+  return [...out.values()]
+}
+
+const kept = new Map<string, StopGroup[]>()
+/**
+ * Som `stopGroups`, men gruppene laget hadde, beholdes mens det redigeres: blir to farger like underveis i en draing i
+ * fargevelgeren, er de fortsatt to farger som kan endres hver for seg. Et annet forløp (stopp som ikke finnes) grupperes på nytt.
+ */
+export function stableGroups(id: string, ps: readonly Paint[] | null | undefined): StopGroup[] {
+  const now = stopGroups(ps)
+  const old = kept.get(id)
+  const n = (g: StopGroup[]) => g.reduce((x, y) => x + y.length, 0)
+  if (old && ps && n(old) === n(now) && old.every((g) => new Set(g.map((q) => rgbOf(colorAt(ps, q)))).size === 1 && g.every((q) => rgbOf(colorAt(ps, q)) !== null && alphaOf(colorAt(ps, q)) !== 0))) return old
+  if (kept.size > 500) kept.clear()
+  kept.set(id, now)
+  return now
+}
+
+/** Fargen til gruppen (til fargevelgeren). */
+export const groupHex = (ps: readonly Paint[], g: StopGroup): string => stopHex(g[0] ? colorAt(ps, g[0]) : '') ?? '#000000'
+
+/** Første farge i det første forløpet som dekker helt; null når alle er (delvis) gjennomsiktige, som en skygge over et bilde. */
+export function solidHex(ps: readonly Paint[] | null | undefined): string | null {
+  for (const p of ps ?? []) if ('st' in p && p.st.length && p.st.every(([, c]) => rgbOf(c) !== null && (alphaOf(c) ?? 1) === 1)) return stopHex(p.st[0]?.[1] ?? '')
+  return null
+}
+
+/** Fargen som #rrggbb (til fargevelgeren); null = kan ikke vises der. */
+export function stopHex(c: string): string | null {
+  const v = rgbOf(c)
+  return v ? '#' + v.split(',').map((x) => Math.max(0, Math.min(255, Math.round(+x))).toString(16).padStart(2, '0')).join('') : null
+}
+
+/** Gir stoppene i gruppen fargen `to` (#rrggbb). Gjennomsiktighet, plassering og type røres ikke. */
+export function recolorGroup(ps: readonly Paint[], g: StopGroup, to: string): Paint[] {
+  const rgb = rgbOf(to)
+  if (!rgb) return ps.slice()
+  return ps.map((p, i) => ('st' in p ? { ...p, st: p.st.map(([t, c], j): Stop => {
+    if (!g.some(([x, y]) => x === i && y === j)) return [t, c]
+    const al = alphaOf(c)
+    return [t, al == null || al === 1 ? to : `rgba(${rgb},${al})`]
+  }) } : p))
+}
+
+/**
+ * Malingen når laget får ny størrelse: gradienter følger formen, mønstre beholder størrelsen. Uten maling: ingen nye felt.
+ * Uendret størrelse gir malingen fra start, så en draing ut og tilbake ikke lar forrige trinn stå.
+ */
+export function resizedPaint(L: { w: number; h: number; paint?: Paint[] | null | undefined }, w: number, h: number, tileK = 1): { paint?: Paint[] } {
+  if (!L.paint?.length || !(L.w > 0) || !(L.h > 0)) return {}
+  return { paint: scalePaintsXY(L.paint, w / L.w, h / L.h, tileK) }
 }

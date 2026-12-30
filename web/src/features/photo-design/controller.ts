@@ -18,6 +18,7 @@ import { normalizeStyle, type TextStyle } from '../../components/fontpicker/Text
 import { cssAngle, legacyTextStyle, outlineWidth } from '../../components/fontpicker/styled-layer'
 import { imageRefOf } from '../../components/fontpicker/images'
 import { pdStyledReady } from './engine/render'
+import { resizedPaint, scalePaintsXY } from '../thumbnail-studio/engine/paint'
 import { autoTone, cleanDev, decodeMask, DEV, encodeMask, hdrMerge, LOC, type Dev, type DevKey, type Histogram, type LocalAdj } from './engine/develop'
 import { blurArea } from '../isolate-subject/engine/blur'
 import { defaultGrow } from '../isolate-subject/engine/inpaint'
@@ -1106,7 +1107,14 @@ export class PhotoController {
   }
 
   patchL(id: string, o: Partial<PdLayer> | ((L: PdLayer) => Partial<PdLayer>), key?: string): void {
-    this.setDoc((d) => ({ ...d, layers: d.layers.map((L) => (L.id === id ? ({ ...L, ...(typeof o === 'function' ? o(L) : o) } as PdLayer) : L)) }), key)
+    this.setDoc((d) => ({ ...d, layers: d.layers.map((L) => {
+      if (L.id !== id) return L
+      const p = typeof o === 'function' ? o(L) : o
+      // malens forløp følger formen når størrelsen endres (tallfelt, streker …), se resizedPaint
+      const q = p as { w?: number; h?: number; paint?: unknown }
+      const fit = L.type === 'shape' && !('paint' in p) && (q.w != null || q.h != null) ? resizedPaint(L, q.w ?? L.w, q.h ?? L.h) : {}
+      return { ...L, ...p, ...fit } as PdLayer
+    }) }), key)
   }
 
   private restore(sn: Snapshot) {
@@ -1853,7 +1861,8 @@ export class PhotoController {
     const L = this.s.doc?.layers.find((q) => q.id === id)
     if (!L || L.type !== 'image' || L.locked) return
     const E = L.src ? this.M.media.get(L.src) : undefined
-    let o: Partial<ImageLayer> = { cshape: kind }
+    // valgt form vinner over malens egne hjørner
+    let o: Partial<ImageLayer> = { cshape: kind, ...(L.radii?.length ? { radii: null } : {}) }
     if (kind === 'ellipse' && E && Math.abs(L.w - L.h) > 0.5) {
       const r0 = cover(E.w, E.h, L.w, L.h, L.cz, L.cx, L.cy)
       const s = r0.s
@@ -1990,7 +1999,7 @@ export class PhotoController {
     const size0 = L.type === 'text' ? L.size : 0
     return {
       move: (p, ev) => {
-        let o: Partial<PdLayer> & Record<string, number>
+        let o: Partial<PdLayer> & Record<string, unknown>
         if (kind === 'rot') {
           let ang = (Math.atan2(p[1] - L.y, p[0] - L.x) * 180) / Math.PI + 90
           ang = (((ang % 360) + 540) % 360) - 180
@@ -2010,10 +2019,14 @@ export class PhotoController {
           const c2 = rot(kind === 'edgeY' ? 0 : (sx * nw) / 2, kind === 'edgeX' ? 0 : (sy * nh) / 2)
           const C: Pt = [O[0] + c2[0], O[1] + c2[1]]
           const st = (v: number) => Math.max(0.05, Math.min(20, v))
-          if (L.type !== 'text') o = { w: nw, h: nh, x: C[0], y: C[1] }
+          if (L.type !== 'text') o = { w: nw, h: nh, x: C[0], y: C[1], ...(L.type === 'shape' ? resizedPaint(L, nw, nh) : {}) }
           else if (kind === 'edgeX') o = { tsx: st(((L.tsx || 1) * nw) / w0), x: C[0], y: C[1] }
           else if (kind === 'edgeY') o = { tsy: st(((L.tsy || 1) * nh) / h0), x: C[0], y: C[1] }
-          else o = { size: Math.max(6, Math.round(((size0 * nw) / w0) * 10) / 10), x: C[0], y: C[1] }
+          else {
+            const size = Math.max(6, Math.round(((size0 * nw) / w0) * 10) / 10)
+            const k = size / size0
+            o = { size, x: C[0], y: C[1], ...(L.paint?.length ? { paint: scalePaintsXY(L.paint, k, k, k) } : {}) }
+          }
         }
         this.set((s) => (s.doc ? { doc: { ...s.doc, layers: s.doc.layers.map((q) => (q.id === L.id ? ({ ...q, ...o } as PdLayer) : q)) }, hist: s.hist + 1 } : null))
       },
@@ -2047,9 +2060,12 @@ export class PhotoController {
             const L = orig.get(q.id)
             if (!L) return q
             const src = L as unknown as Record<string, unknown>
-            const o: Record<string, number> = { x: O[0] + (L.x - O[0]) * fx, y: O[1] + (L.y - O[1]) * fy }
+            const o: Record<string, unknown> = { x: O[0] + (L.x - O[0]) * fx, y: O[1] + (L.y - O[1]) * fy }
             if (uni) {
               for (const k of K) if (typeof src[k] === 'number') o[k] = (src[k] as number) * fx
+              // lik skalering: hele designet følger med (også mønstre og egne hjørner)
+              if ((L.type === 'shape' || L.type === 'text') && L.paint?.length) o.paint = scalePaintsXY(L.paint, fx, fx, fx)
+              if ((L.type === 'shape' || L.type === 'image') && L.radii?.length) o.radii = L.radii.map((r) => r * fx)
             } else {
               const a = ((L.rot || 0) * Math.PI) / 180
               const c = Math.cos(a)
@@ -2062,6 +2078,7 @@ export class PhotoController {
               } else {
                 o.w = L.w * ku
                 o.h = L.h * kv
+                if (L.type === 'shape') Object.assign(o, resizedPaint(L, L.w * ku, L.h * kv))
               }
             }
             return { ...q, ...o } as PdLayer
