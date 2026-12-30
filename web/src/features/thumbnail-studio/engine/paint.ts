@@ -425,6 +425,60 @@ export function scalePaint(p: Paint, k: number): Paint {
   return { ...p, cx: p.cx * k, cy: p.cy * k, ...t }
 }
 
+/**
+ * Skalerer malingen når laget skaleres med `fx` vannrett og `fy` loddrett (F-05 A5, formatbytte F-04).
+ *
+ * - Vanlige gradienter følger formen: resultatet tegnes som det skalerte originalbildet. Lineære gradienter regnes om
+ *   eksakt (startpunktet flyttes, retningen transformeres som en normal, så linjene med lik farge følger strekket).
+ *   Radiale gradienter får sentrum og radier skalert per akse. Koniske kan ikke strekkes eksakt; sentrum og
+ *   startvinkel følger formen.
+ * - Mønstre har en fast størrelse, slik CSS `background-size` har: rute (`tile`, med gradienten inni), gjentatte
+ *   gradienter (`rep`: perioden) og korn (`sc`) skaleres med `tileK` og ikke med formen. Ved brukerens skalering er
+ *   `tileK` = 1 (mønsteret beholder pikselstørrelsen); ved formatbytte skaleres hele designet, og `tileK` = k.
+ */
+export function scalePaintXY(p: Paint, fx: number, fy: number, tileK = 1): Paint {
+  if (p.tile) {
+    // gradienten inne i ruten er i rutens egne koordinater: hele ruten skaleres likt
+    const [tw, th, ox, oy] = p.tile
+    const { tile: _t, ...one } = p
+    const inner = scalePaintXY(one as Paint, tileK, tileK, tileK)
+    return { ...inner, tile: [tw * tileK, th * tileK, ox * tileK, oy * tileK] } as Paint
+  }
+  if (p.k === 'grain') return { ...p, sc: p.sc * tileK }
+  if (p.k === 'lin') {
+    const dx = p.x2 - p.x1
+    const dy = p.y2 - p.y1
+    if (p.rep) {
+      // perioden (lengden langs linjen) er mønsterets størrelse; midtpunktet følger formen, retningen beholdes
+      const mx = ((p.x1 + p.x2) / 2) * fx
+      const my = ((p.y1 + p.y2) / 2) * fy
+      return { ...p, x1: mx - (dx * tileK) / 2, y1: my - (dy * tileK) / 2, x2: mx + (dx * tileK) / 2, y2: my + (dy * tileK) / 2 }
+    }
+    const L2 = dx * dx + dy * dy
+    if (!(L2 > 1e-12) || !(fx > 0) || !(fy > 0)) return { ...p, x1: p.x1 * fx, y1: p.y1 * fy, x2: p.x2 * fx, y2: p.y2 * fy }
+    // t(q) = (q − p1)·d/|d|² skal være lik t(S⁻¹q): ny d' = u/|u|² med u = S⁻¹d/|d|²
+    const ux = dx / fx / L2
+    const uy = dy / fy / L2
+    const U2 = ux * ux + uy * uy
+    const x1 = p.x1 * fx
+    const y1 = p.y1 * fy
+    return { ...p, x1, y1, x2: x1 + ux / U2, y2: y1 + uy / U2 }
+  }
+  if (p.k === 'rad') {
+    if (p.rep) return { ...p, cx: p.cx * fx, cy: p.cy * fy, rx: p.rx * tileK, ry: p.ry * tileK }
+    return { ...p, cx: p.cx * fx, cy: p.cy * fy, rx: p.rx * fx, ry: p.ry * fy }
+  }
+  // konisk: startretningen (sin a, −cos a) strekkes med formen
+  const a = fx > 0 && fy > 0 && fx !== fy ? Math.atan2(Math.sin(p.a) * fx, Math.cos(p.a) * fy) : p.a
+  return { ...p, cx: p.cx * fx, cy: p.cy * fy, a }
+}
+
+/** Skalerer alle malingene på et lag (se `scalePaintXY`). Mangler/null/tom liste gis tilbake uendret. */
+export function scalePaintsXY<T extends readonly Paint[] | null | undefined>(ps: T, fx: number, fy: number, tileK = 1): T {
+  if (!ps?.length || (fx === 1 && fy === 1 && tileK === 1)) return ps
+  return ps.map((p) => scalePaintXY(p, fx, fy, tileK)) as unknown as T
+}
+
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s/%]+\)|transparent|color\(srgb[\d.\s/%-]+\))$/i
 
