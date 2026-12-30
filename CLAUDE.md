@@ -6,6 +6,23 @@ Brukeren skriver norsk. Svar kort og direkte på norsk.
 
 GitHub: `m-l-development/MediaLabReact` (tidligere `zoefredrikstad-maker/MediaLabReact`, offentlig repo). `main` = produksjon (Vercel Production). `connecthub` = ConnectHub-utvikling (Vercel Preview → Supabase `connecthub-dev`).
 
+## Eierens faste regler (gjelder alltid, også i skyøkter)
+- **Publisering:** merge til `main` krever uttrykkelig ja fra eieren for hver endring. «Fortsett» eller «kjør på» uten et konkret spørsmål om publisering er ikke et ja.
+- **Ingen betalte tjenester**, abonnementer eller betalte API-er uten å spørre først.
+- **Ingen AI-kreditering** noe sted: ikke i commits, pull requests, kode, dokumentasjon eller appen (ingen «Co-Authored-By», «Generated with» eller øktlenker). Slått av i `.claude/settings.json`; kontroller likevel siste commit før push.
+- **GitHub-historikk:** aldri force-push eller omskriving av det som er publisert.
+- **Database:** ingen migrering, og ingen endring i produksjonsdata, uten egen godkjenning. `cloud_projects` (migrering A) er IKKE kjørt. B (`dropbox_tokens`) og C (`brand_profile_designer`) er kjørt og skal aldri kjøres på nytt.
+- **Hemmeligheter** vises, logges eller lagres aldri i repoet (det er offentlig). Interne planer og notater hører heller ikke hjemme her.
+- **Tap av brukerdata er alltid kritisk:** rettelser kontrolleres i IndexedDB/localStorage etter gjenåpning og omlasting. Ingen virkelige navn i testdata.
+- **Omfang:** ikke endre Motion Design, Loop Studio eller andre verktøy utenfor oppgaven. Avansert modus er et tillegg og endrer aldri det som finnes.
+- **Kvalitet:** større endringer kontrolleres uavhengig før sammenslåing. Skill mellom bygget, testet, kontrollert og publisert. iPhone/Safari er «ikke verifisert» til noen har prøvd det.
+
+## Skyøkter (Linux) og push
+- Oppsett i en ny økt: `cd media-lab && npm ci`, `cd web && npm ci`. E2E trenger `npx playwright install chromium`.
+- Start fra `connecthub`. Ingen miljøvariabler eller nøkler trengs for bygg og tester; nye-app-testene kjører uten backend.
+- **Få push:** samle ferdig, testet arbeid og push én gang per leveranse. Hver push til `connecthub` starter CI (rundt 40 min) og et Vercel-bygg, og andre grener starter et Vercel-bygg. Push uferdig arbeid bare til egen gren når økten avsluttes, så ingenting går tapt.
+- Utgivelse: push `connecthub` → CI grønn → `release-gate` lager pull request til `main` → eieren sier ja → «Create a merge commit» → kontroller med `node media-lab/build/check-preview.mjs <adresse> --commit <sha>`.
+
 ## ConnectHub (videreutvikling av Media Lab) – faste regler
 - Arbeid skjer på grenen `connecthub` og mot `connecthub-dev` (`uatpdmhnwwjgzlxaucsx`). **Aldri** endringer i `main`, produksjonsdatabasen `connecthub` (`cmuienhheklcgtfmpvbe`), Vercel-innstillinger eller miljøvariabler uten uttrykkelig godkjenning. Produksjon (P11) og kostnader godkjennes alltid separat.
 - Innlogging er obligatorisk for alle verktøy, data og API-er, også ved direkte URL. Ingen åpen registrering.
