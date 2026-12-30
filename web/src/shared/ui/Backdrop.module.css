@@ -111,13 +111,52 @@
   height: 48vh;
 }
 
-.star {
+/* brukerens egne bilder i langsom bevegelse (samme uttrykk som bak panelene i Motion Design) */
+.pics {
   position: absolute;
-  border-radius: 50%;
-  background: #fff;
-  transition: opacity 0.3s;
+  inset: 0;
 }
 
-:root[data-theme='light'] .star {
+.pics::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 20, 20, 0.15), rgba(20, 20, 20, 0.35) 55%, rgba(20, 20, 20, 0.8));
+  content: '';
+}
+
+:root[data-theme='light'] .pics::after {
+  background: linear-gradient(180deg, rgba(222, 222, 226, 0.35), rgba(222, 222, 226, 0.5) 55%, rgba(222, 222, 226, 0.85));
+}
+
+.pic {
+  position: absolute;
+  inset: -12%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(26px) brightness(0.72) saturate(1.15);
   opacity: 0;
+  animation: drift 36s ease-in-out infinite alternate;
+  transition: opacity 2.4s ease;
+}
+
+.pic:nth-child(even) {
+  animation-direction: alternate-reverse;
+}
+
+.pic[data-on] {
+  opacity: 1;
+}
+
+:root[data-theme='light'] .pic {
+  filter: blur(26px) brightness(1.1) saturate(1.05);
+}
+
+/* linjene ligger dempet oppå bildene */
+.pics ~ .anim {
+  opacity: 0.35;
+}
+
+@keyframes drift {
+  from { transform: scale(1.02) translate3d(-4%, -2.5%, 0); }
+  to { transform: scale(1.22) translate3d(5%, 3.5%, 0); }
 }

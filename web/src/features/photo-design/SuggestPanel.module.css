@@ -15,8 +15,8 @@
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .chips {
@@ -28,8 +28,8 @@
 .chip {
   height: 28px;
   padding: 0 11px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -39,9 +39,9 @@
 }
 
 .chip[aria-pressed='true'] {
-  border-color: #e9e7e2;
-  background: #e9e7e2;
-  color: #000;
+  border-color: var(--color-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .chip small {
@@ -52,13 +52,13 @@
 }
 
 :root[data-theme='light'] .chip {
-  border-color: rgba(0, 0, 0, 0.2);
+  border-color: var(--color-border);
 }
 
 :root[data-theme='light'] .chip[aria-pressed='true'] {
-  border-color: #141414;
-  background: #141414;
-  color: #fff;
+  border-color: var(--color-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .toggle {
@@ -80,12 +80,12 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
 }
 
 :root[data-theme='light'] .card {
-  border-color: rgba(0, 0, 0, 0.16);
+  border-color: var(--color-border);
 }
 
 .thumb {
@@ -119,7 +119,7 @@
 .meta i {
   width: 12px;
   height: 12px;
-  border: 1px solid rgba(127, 127, 127, 0.5);
+  border: 1px solid var(--color-border-strong);
   border-radius: 3px;
 }
 
@@ -133,7 +133,7 @@
 .part {
   height: 30px;
   padding: 0 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -142,23 +142,23 @@
 
 .use {
   border: 0;
-  background: #e9e7e2;
-  color: #000;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .part {
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--color-border);
   background: transparent;
   color: inherit;
 }
 
 :root[data-theme='light'] .use {
-  background: #141414;
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 :root[data-theme='light'] .part {
-  border-color: rgba(0, 0, 0, 0.2);
+  border-color: var(--color-border);
 }
 
 .part:disabled {

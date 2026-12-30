@@ -58,9 +58,9 @@
   color: var(--color-text-strong);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: var(--tracking-button);
+  letter-spacing: 0;
   text-decoration: none;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .backPill:hover {
@@ -108,7 +108,7 @@
   color: var(--color-text-dim);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0;
 }
 
 .lang button[aria-pressed='true'] {
@@ -131,9 +131,9 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.3em;
+  letter-spacing: 0;
   text-align: center;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 /* Flytende knapper */
@@ -179,7 +179,7 @@
   color: var(--color-text-strong);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .account {
@@ -194,9 +194,9 @@
   gap: 6px;
   width: min(300px, calc(100vw - 32px));
   padding: 16px;
-  border-radius: 18px;
-  background: #f3f1ec;
-  color: #111;
+  border-radius: var(--radius-lg);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   font-size: var(--text-sm);
 }
@@ -206,7 +206,7 @@
 }
 
 .menu span {
-  color: #3b3934;
+  color: var(--color-on-accent);
   overflow-wrap: anywhere;
 }
 
@@ -215,8 +215,8 @@
   margin-top: 8px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: #111;
-  color: #f3f1ec;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
   font-weight: 700;
 }
 
@@ -233,16 +233,16 @@
 /* «Logg ut og fjern mine lokale data» (PLT-17) */
 .wipe {
   height: 36px;
-  border: 1px solid rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: #111;
+  color: var(--color-on-accent);
   font-weight: 700;
 }
 
 .menu .hint {
   font-size: 11.5px;
-  color: #6b675f;
+  color: var(--color-text-muted);
 }
 
 /*

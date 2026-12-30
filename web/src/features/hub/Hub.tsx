@@ -11,6 +11,7 @@ import { toolDescKey, toolTitleKey } from '../../shared/i18n/messages'
 import { activeChurch } from '../../services/shared-setup'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
+import { useRecent } from '../../shared/recent/recent'
 import styles from './Hub.module.css'
 
 type Folder = 'some' | 'tools' | null
@@ -95,6 +96,7 @@ export function Hub({ me }: { me: Me | null }) {
     }
   }
 
+  const recent = useRecent(5)
   const firstName = me ? (displayName(me).split(' ')[0] ?? '') : ''
 
   return (
@@ -108,6 +110,21 @@ export function Hub({ me }: { me: Me | null }) {
             : <span className={styles.churchInitials} aria-hidden="true">{church.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}</span>}
           <span>{church.name}</span>
         </p>
+      )}
+
+      {folder === null && recent.length > 0 && (
+        <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
+          <h2 className={styles.recentHead}>{t('hub.recent')}</h2>
+          <div className={styles.recentRow}>
+            {recent.map((r) => (
+              <Link key={r.id} to={{ name: 'tool', tool: r.tool, query: r.query }} className={styles.recentCard}>
+                <img src={r.thumb} alt="" />
+                <strong>{r.name}</strong>
+                <span>{t(toolTitleKey(r.tool))}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {folder === null && (

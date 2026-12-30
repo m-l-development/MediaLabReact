@@ -8,8 +8,8 @@
   inset: 0;
   z-index: 15;
   overflow: auto;
-  background: #000;
-  color: #f3f1ec;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   color-scheme: dark;
   font-family: initial;
   font-size: 16px;
@@ -23,7 +23,7 @@
   margin: revert;
   color: revert;
   line-height: revert;
-  letter-spacing: revert;
+  letter-spacing: 0;
 }
 .page :where(button, input, select, textarea) {
   font: revert;
@@ -34,17 +34,17 @@
   max-width: revert;
 }
 .page :where(a) {
-  color: #e9e7e2;
+  color: var(--color-text-strong);
   text-decoration: none;
 }
 .page :where(a):hover {
-  color: #ffffff;
+  color: var(--color-text-strong);
 }
 .page :where(button, a, label, select, input) {
   -webkit-tap-highlight-color: transparent;
 }
 .page :where(input, textarea)::placeholder {
-  color: #6f6b64;
+  color: var(--color-text-muted);
 }
 .page * {
   scrollbar-width: thin;
@@ -82,7 +82,7 @@
   height: 18px;
   border-radius: 999px;
   background: #ffffff;
-  border: 2px solid #000000;
+  border: 2px solid var(--color-border);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
   cursor: pointer;
 }
@@ -91,15 +91,15 @@
   height: 16px;
   border-radius: 999px;
   background: #ffffff;
-  border: 2px solid #000000;
+  border: 2px solid var(--color-border);
   cursor: pointer;
 }
 .loading {
   padding: 120px 24px;
   text-align: center;
-  color: #6f6b64;
+  color: var(--color-text-muted);
   font: 600 11px/1 Helvetica, Arial, sans-serif;
-  letter-spacing: 0.3em;
+  letter-spacing: 0;
 }
 
 /* lyst tema: stjernene vises ikke (som i dagens app) */

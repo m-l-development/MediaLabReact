@@ -16,6 +16,7 @@ import {
   LAYER_LABEL, LAYER_ROW, layerKey, type LayerType,
   type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type TextItem, type TrackKey,
 } from './engine/model'
+import { chapterList } from './engine/chapters'
 import { cdAfter, cdBefore, cdStart, moveLane, shiftLayers, spanOf, splitOv, splitSub, trimAt, withKf, type EditResult } from './engine/edit'
 import { FX_DEFS, newEffect, type Effect, type FxKind } from './engine/fx'
 import { analyse, minClip, syncProject, type MotionStyle } from './engine/musicsync'
@@ -70,6 +71,8 @@ export interface MState {
   playing: boolean
   zoom: number
   tab: Tab
+  /** Markøren som skal få navn (feltet i Prosjekt får fokus). */
+  markFocus?: string | null
   replaceFor: string | null
   exp: ExpState | null
   ai: AiState
@@ -3588,6 +3591,64 @@ export class MotionController {
     else this.addMarker()
   }
 
+  /** Navn på markøren (tomt = uten navn). Navnet vises på tidslinjen og blir kapittelnavnet. */
+  renameMarker(id: string, label: string): void {
+    const l = label.slice(0, 80)
+    this.setProj((q) => ({ ...q, markers: q.markers.map((k) => (k.id === id ? { ...k, label: l } : k)) }), true, `mk-${id}`)
+  }
+
+  /** Dra en markør i linjalen. Et vanlig klikk (uten bevegelse) går bare til markøren. */
+  markerDown(e: React.PointerEvent, id: string): void {
+    e.stopPropagation()
+    const k = this.s.proj?.markers.find((m) => m.id === id)
+    if (!k || e.button !== 0) return
+    this.seek(k.t)
+    const x0 = e.clientX
+    let moved = false
+    const mv = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return
+      if (!moved) {
+        moved = true
+        this.pushHist()
+      }
+      const t = Math.max(0, Math.round(this.timeAt(ev) * 30) / 30)
+      this.setProj((q) => ({ ...q, markers: q.markers.map((m) => (m.id === id ? { ...m, t } : m)).sort((a, b) => a.t - b.t) }), false)
+      this.seek(t, true)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', mv)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', mv)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  /** Hopp til neste (1) eller forrige (-1) markør. */
+  jumpMarker(dir: 1 | -1): void {
+    const ts = (this.s.proj?.markers ?? []).map((m) => m.t)
+    const t = dir > 0 ? ts.find((x) => x > this.t + 0.02) : ts.findLast((x) => x < this.t - 0.02)
+    if (t !== undefined) this.seek(t)
+    else this.flash(dir > 0 ? 'Ingen markører etter spillehodet.' : 'Ingen markører før spillehodet.')
+  }
+
+  /** Markørene som kapitler, klare til å limes inn i beskrivelsen på YouTube. */
+  async copyChapters(): Promise<void> {
+    const r = chapterList(this.s.proj?.markers ?? [], this.d.t('Start'), (n) => this.d.t('Kapittel {n}', { n }))
+    if (!r.count) {
+      this.flash('Sett minst én markør først.')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(r.text)
+    } catch {
+      this.flash('Nettleseren slapp ikke til utklippstavlen. Prøv igjen.')
+      return
+    }
+    this.flash(r.ok ? '{n} kapitler er kopiert. Lim dem inn i beskrivelsen på YouTube.' : '{n} kapitler er kopiert, men YouTube krever minst tre, med minst ti sekunder mellom.', { n: r.count })
+  }
+
   clearMarkers(): void {
     this.setProj((q) => ({ ...q, markers: [] }))
   }
@@ -4363,6 +4424,11 @@ export class MotionController {
     if (!k) return
     this.openMenu(e, [
       this.mi('Gå til markøren', '', () => this.seek(k.t)),
+      this.mi('Neste markør', 'Shift+M', () => this.jumpMarker(1)),
+      this.mi('Forrige markør', 'Shift+N', () => this.jumpMarker(-1)),
+      'sep',
+      this.mi('Gi markøren navn', '', () => this.set((q) => ({ sel: null, multi: [], markFocus: id, secOpen: { ...q.secOpen, Markører: true } }))),
+      this.mi('Kopier som kapitler til YouTube', '', () => void this.copyChapters()),
       'sep',
       this.mi('Fjern markør', '', () => this.delMarker(id), true),
     ])
@@ -4459,6 +4525,9 @@ export class MotionController {
     } else if (k === 's') {
       e.preventDefault()
       this.split()
+    } else if (e.shiftKey && !e.altKey && (k === 'm' || k === 'n')) {
+      e.preventDefault()
+      this.jumpMarker(k === 'm' ? 1 : -1)
     } else if (k === 'm') {
       e.preventDefault()
       this.toggleMarker()

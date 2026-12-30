@@ -66,6 +66,7 @@ export const no = {
   'hub.greeting': 'Hei, {name}',
   'hub.greetingAnon': 'Velkommen',
   'hub.toolsHeading': 'Verktøy',
+  'hub.recent': 'Fortsett der du slapp',
   'hub.foldersHeading': 'Mapper',
   'hub.folderLabel': 'Mappe',
 
@@ -1119,6 +1120,7 @@ export const en: Messages = {
   'hub.greeting': 'Hi, {name}',
   'hub.greetingAnon': 'Welcome',
   'hub.toolsHeading': 'Tools',
+  'hub.recent': 'Pick up where you left off',
   'hub.foldersHeading': 'Folders',
   'hub.folderLabel': 'Folder',
 

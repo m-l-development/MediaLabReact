@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, useMemo } from 'react'
 import { canAdmin, type Me } from '../domain/account'
 import { setLang, useLang, useT } from '../shared/i18n/i18n'
 import { setTheme, useTheme } from '../shared/theme/theme'
 import { Backdrop } from '../shared/ui/Backdrop'
 import { Icon } from '../shared/ui/Icon'
 import { ShortcutsButton } from '../shared/ui/ShortcutsPanel'
+import { useRecent } from '../shared/recent/recent'
 import styles from './AppShell.module.css'
 import { FeedbackButton } from './Feedback'
 import { Link } from './Link'
@@ -34,6 +35,8 @@ interface AppShellProps {
 export function AppShell({ route, me, onSignOut, children, realMe = me, testRole = null, testAllowed = false }: AppShellProps) {
   const t = useT()
   const isHub = route.name === 'hub'
+  const recent = useRecent(5)
+  const pics = useMemo(() => recent.map((r) => r.thumb), [recent])
   // knappefeltet (PLT-03): bare ett panel åpent om gangen
   const [panel, setPanel] = useState<'feedback' | 'account' | null>(null)
   // fast topplinje med liten tittel ved rulling (PLT-09), i verktøyene som i dagens app
@@ -47,7 +50,7 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
 
   return (
     <div className={styles.shell} ref={shell}>
-      {!bare && <Backdrop variant={isHub ? 'mesh' : 'lines'} />}
+      {!bare && <Backdrop variant={isHub ? 'mesh' : 'lines'} images={pics} />}
       <a className={styles.skip} href="#main">{t('app.skipToContent')}</a>
 
       {!ownBar && (

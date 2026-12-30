@@ -1,20 +1,19 @@
 /*
- * Designtokens = dagens Media Lab-uttrykk (media-lab/src/pages/media-lab, theme.js, ml-bg.js). Visuell fasit er den
- * gamle appen: svart bakgrunn, varm off-white tekst (#f3f1ec), dempede grå etiketter, tynne lyse linjer, glasskort med
- * stor radius, Archivo med bred stil og versaler med sperring. Lys modus = dempet off-white (#e4e1da), ikke ren hvit;
- * fargene i lys modus følger omregningen i theme.js (mapRGB).
+ * Designtokens: ETT sted for farger, skrift, hjørner og avstander i hele appen. Uttrykket er et vanlig redigeringsprogram:
+ * nøytrale svarte og grå flater, tydelig hvit tekst, én rød aksent og små hjørner. Lys modus har samme oppbygning.
+ * Nye skjermer bruker bare disse navnene, aldri egne farger. Motion Designs arbeidsflate (--p*) peker også hit.
  */
 :root {
-  --font-sans: 'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  --stretch-title: 125%;
-  --stretch-heading: 118%;
+  --stretch-title: 100%;
+  --stretch-heading: 100%;
 
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
-  --radius-pill: 999px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 10px;
+  --radius-pill: 5px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -29,12 +28,12 @@
   --text-md: 0.875rem;     /* 14px – brødtekst (som dagens app) */
   --text-lg: 1.5rem;       /* 24px – korttitler */
   --text-xl: 2rem;
-  --text-title: clamp(40px, 8.5vw, 104px);
+  --text-title: clamp(28px, 3.4vw, 44px);
 
-  --tracking-label: 0.3em;
-  --tracking-button: 0.14em;
-  --tracking-heading: 0.04em;
-  --tracking-title: 0.08em;
+  --tracking-label: 0;
+  --tracking-button: 0;
+  --tracking-heading: 0;
+  --tracking-title: -0.02em;
 
   --sidebar-width: 248px;
   --topbar-height: 56px;
@@ -45,52 +44,57 @@
 
 :root,
 :root[data-theme='dark'] {
-  --color-bg: #000;
-  --color-bg-sunken: #000;
-  --color-surface: rgba(12, 12, 12, 0.55);       /* --ml-card */
-  --color-surface-raised: rgba(20, 20, 20, 0.7); /* --ml-card-hi */
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
-  --color-chip-on: rgba(255, 255, 255, 0.12);
-  --color-border: rgba(255, 255, 255, 0.16);      /* --ml-line */
-  --color-border-strong: rgba(255, 255, 255, 0.55); /* --ml-line-hi */
-  --color-text: #b3afa6;         /* --ml-muted */
-  --color-text-strong: #f3f1ec;  /* --ml-fg */
-  --color-text-muted: #9d998f;   /* --ml-label */
-  --color-text-dim: #8a867e;     /* --ml-dim */
-  --color-accent: #f3f1ec;
-  --color-accent-strong: #ffffff;
-  --color-on-accent: #111111;
+  --color-bg: #141414;
+  --color-bg-sunken: #0d0d0d;
+  --color-surface: #212121;
+  --color-surface-raised: #303030;
+  --color-surface-hover: #3a3a3a;
+  --color-chip-on: #444444;
+  --color-border: #343434;
+  --color-border-strong: #6e6e6e;
+  --color-text: #c8c8c8;
+  --color-text-strong: #f2f2f2;
+  --color-text-muted: #a0a0a0;
+  --color-text-dim: #949494;
+  --color-accent: #d93a2a;
+  --color-accent-strong: #e64a3a;
+  --color-on-accent: #ffffff;
   --color-glow: 255, 255, 255;
-  --color-danger: #ff8a8a;
+  --color-danger: #ff8f7d;
   --color-success: #8fdc6a;
   --color-warning: #f5b82c;
+  /* skyvere: lysere rød, så Chrome beholder mørkt spor */
+  --color-range: #f7604e;
+  /* flytende paneler over bildet */
+  --color-glass: rgba(24, 24, 24, 0.8);
+  color-scheme: dark;
   --shadow-md: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
-/* Lys modus, tydeligere (v2, 2026-10-18): bakgrunnen er uendret off-white (#e4e1da). Kort og flater er lysere og renere
-   enn bakgrunnen (varm nær-hvit fra samme nøytrale familie) og nesten ugjennomsiktige, så mønsteret ikke svekker dem;
-   kanter, skygger og valgt-tilstand er tydeligere. Kontrast mot --color-bg: tekst 11,0:1, dempet 9,3:1, svak 7,6:1
-   (WCAG AA er 4,5:1); mot kortflaten høyere. */
+/* Lys modus: samme oppbygning med lyse flater. Tekstfargene har minst 4,5:1 mot alle flatene (WCAG AA). */
 :root[data-theme='light'] {
-  --color-bg: #e4e1da;
-  --color-bg-sunken: #dcd8d0;
-  --color-surface: rgba(246, 244, 239, 0.94);
-  --color-surface-raised: rgba(252, 251, 248, 0.98);
-  --color-surface-hover: rgba(20, 20, 20, 0.07);
-  --color-chip-on: rgba(20, 20, 20, 0.16);
-  --color-border: rgba(40, 34, 26, 0.2);
-  --color-border-strong: rgba(20, 20, 20, 0.7);
-  --color-text: #2a2a2a;
-  --color-text-strong: #141414;
-  --color-text-muted: #363636;
-  --color-text-dim: #434343;
-  --color-accent: #141414;
-  --color-accent-strong: #000000;
-  --color-on-accent: #f3f1ec;
+  --color-bg: #dedee2;
+  --color-bg-sunken: #d2d2d7;
+  --color-surface: #f1f1f3;
+  --color-surface-raised: #ffffff;
+  --color-surface-hover: #e2e2e6;
+  --color-chip-on: #d6d6db;
+  --color-border: #c6c6cc;
+  --color-border-strong: #76767e;
+  --color-text: #35353b;
+  --color-text-strong: #111114;
+  --color-text-muted: #54545c;
+  --color-text-dim: #5c5c65;
+  --color-accent: #c4301f;
+  --color-accent-strong: #a92717;
+  --color-on-accent: #ffffff;
   --color-glow: 255, 255, 255;
   --color-danger: #b42318;
   --color-success: #1d7a3a;
   --color-warning: #8a5a00;
+  --color-range: #c4301f;
+  --color-glass: rgba(250, 250, 251, 0.92);
+  color-scheme: light;
   --shadow-md: 0 20px 60px rgba(30, 27, 22, 0.25);
   /* kort og flater i lys modus (brukes bare under data-theme=light) */
   --shadow-card: 0 1px 2px rgba(30, 27, 22, 0.08), 0 10px 28px -8px rgba(30, 27, 22, 0.2);

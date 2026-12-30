@@ -71,7 +71,7 @@
   background: var(--color-surface-hover) center / contain no-repeat;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .name {
