@@ -1189,9 +1189,7 @@ export class PhotoController {
     if (L0?.type === 'text' && !L0.textStyle) {
       const lp = legacyPatch(L0, this.textStyleOf(L0), ts, { lsPx: true, valign: false })
       if (lp) {
-        // forløpet i bokstavene følger skriftstørrelsen
-        const k = typeof lp.size === 'number' && L0.size > 0 ? lp.size / L0.size : 1
-        if (Object.keys(lp).length) this.patchL(id, { ...lp, ...(k !== 1 && L0.paint?.length ? { paint: scalePaintsXY(L0.paint, k, k, k) } : {}) } as Partial<PdLayer>, 'ts:' + id)
+        if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
         return
       }
       if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return

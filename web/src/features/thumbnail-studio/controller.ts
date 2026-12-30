@@ -2082,9 +2082,7 @@ export class ThumbController {
     if (!l.textStyle) {
       const lp = legacyPatch(l, thumbTextStyle(l), ts, { lsPx: false, valign: true })
       if (lp) {
-        // forløpet i bokstavene følger skriftstørrelsen
-        const k = typeof lp.size === 'number' && l.size > 0 ? lp.size / l.size : 1
-        if (Object.keys(lp).length) this.setL(id, { ...lp, ...(k !== 1 && l.paint?.length ? { paint: scalePaintsXY(l.paint, k, k, k) } : {}) } as LayerPatch, 'ts:' + id)
+        if (Object.keys(lp).length) this.setL(id, lp as LayerPatch, 'ts:' + id)
         return
       }
       if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
