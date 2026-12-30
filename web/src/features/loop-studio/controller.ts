@@ -1464,6 +1464,8 @@ export class LoopController {
   undo = () => this.restore(this.past, this.future)
   redo = () => this.restore(this.future, this.past)
   onKey = (e: KeyboardEvent) => {
+    // alt brukt (Delete på et valgt element): samme trykk skal ikke også fjerne sliden
+    if (e.defaultPrevented) return
     const tg0 = (e.target as HTMLElement | null)?.tagName
     if ((e.code === 'Space' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (tg0 === 'INPUT' || tg0 === 'TEXTAREA' || tg0 === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return
@@ -1529,7 +1531,10 @@ export class LoopController {
   }
   copy(cut: boolean, id?: string): boolean {
     const it = this.clipItem(id)
-    if (!it) return false
+    if (!it) {
+      if (!id && this.state.selEl) this.deps.toast(this.t('Dette hører til malen og kan ikke kopieres for seg.'))
+      return false
+    }
     const stamp = newStamp('loop'), el = this.state.selEl
     setLoopClip({ ...it, owner: this.deps.owner ?? '', stamp })
     claimClipboard(stamp, it.kind === 'ftext' ? (it.el.text ?? '') : '')
@@ -2327,7 +2332,7 @@ export class LoopController {
   }
   select(id: string) {
     this.hardStopAudio()
-    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null }))
+    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null, selEl: st.selEl?.id === id ? st.selEl : null }))
   }
   togglePlay = () => {
     if (this.state.rec) return
@@ -3474,6 +3479,9 @@ export class LoopController {
     return true
   }
   onCanvasDown = (e: PEv) => {
+    // fokus blir ellers stående på slidekortet, og Delete ville fjernet sliden i stedet for det man arbeider med her
+    const f = document.activeElement
+    if (f instanceof HTMLElement && f.closest('[data-loop-card]')) f.blur()
     if (e.shiftKey && !this.state.rec && this.startFillDrag(e)) return
     if (this.eyedropOn) { e.preventDefault(); e.stopPropagation(); this.finishEyedrop(e); return }
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {

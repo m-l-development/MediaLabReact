@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Lang } from '../i18n/i18n'
 import s from './ask-leave.module.css'
@@ -12,19 +12,36 @@ const TEXT = {
 }
 
 function LeaveDialog({ l, onPick }: { l: (typeof TEXT)[Lang]; onPick: (a: LeaveAnswer) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  // to raske klikk på «tilbake»: det andre treffer bakgrunnen og skal ikke lukke spørsmålet
+  const since = useRef(0)
   useEffect(() => {
+    since.current = performance.now()
     const k = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        // fokus blir i dialogen, så Enter aldri treffer knapper bak den
+        const b = [...(box.current?.querySelectorAll('button') ?? [])], i = b.indexOf(document.activeElement as HTMLButtonElement)
+        e.preventDefault()
+        b[(i < 0 ? 0 : i + (e.shiftKey ? b.length - 1 : 1)) % b.length]?.focus()
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
       onPick('stay')
     }
+    // nettleserens tilbake/fram: verktøyet lagres og lukkes av ruteren, så spørsmålet gjelder ikke lenger
+    const gone = () => onPick('stay')
     window.addEventListener('keydown', k, true)
-    return () => window.removeEventListener('keydown', k, true)
+    window.addEventListener('popstate', gone)
+    return () => {
+      window.removeEventListener('keydown', k, true)
+      window.removeEventListener('popstate', gone)
+    }
   }, [onPick])
   return (
-    <div className={s.backdrop} onPointerDown={(e) => { if (e.target === e.currentTarget) onPick('stay') }}>
-      <div className={s.modal} role="dialog" aria-modal="true" aria-label={l.title} data-ml-popup="" data-ml-leave="">
+    <div className={s.backdrop} onPointerDown={(e) => { if (e.target === e.currentTarget && performance.now() - since.current > 400) onPick('stay') }}>
+      <div ref={box} className={s.modal} role="dialog" aria-modal="true" aria-label={l.title} data-ml-popup="" data-ml-leave="">
         <h2>{l.title}</h2>
         <p>{l.body}</p>
         <div className={s.foot}>

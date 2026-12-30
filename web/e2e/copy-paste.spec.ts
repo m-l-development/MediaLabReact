@@ -123,6 +123,12 @@ test('Photo: et nyere bilde går foran et kopiert lag, og å bli i editoren beho
   await expect(layers).toHaveCount(3)
   await expect(page.locator('[data-layer]').filter({ hasText: /image|bilde/i })).toHaveCount(1)
 
+  // nyere tekst fra et annet program: det gamle laget limes ikke inn
+  await page.evaluate(() => navigator.clipboard.writeText('fra Word'))
+  await page.keyboard.press('Control+v')
+  await page.waitForTimeout(300)
+  await expect(layers).toHaveCount(3)
+
   // tilbake uten å ha lagret: tre valg, og Escape betyr «bli her»
   const back = page.getByRole('button', { name: /Prosjekter/ }).first()
   await back.click()
@@ -131,13 +137,64 @@ test('Photo: et nyere bilde går foran et kopiert lag, og å bli i editoren beho
   await page.keyboard.press('Escape')
   await expect(dlg).toHaveCount(0)
   await expect(layers).toHaveCount(3)
-  await back.click()
+  // to raske klikk lukker ikke spørsmålet, og Tab blir i dialogen
+  await back.dblclick()
+  await expect(dlg).toBeVisible()
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-ml-leave]'))).toBe(true)
+  }
   await page.locator('[data-ml-leave-pick="save"]').click()
   await expect(page.locator('[data-pd-view="home"]')).toBeVisible()
   // lagret: prosjektet finnes etter omlasting, med alle lagene
   await page.reload()
   await page.locator('[data-pd-project] button, [data-project] button').first().click()
   await expect(layers).toHaveCount(3)
+})
+
+test('nettleserens tilbake mens spørsmålet er oppe: dialogen følger ikke med ut av verktøyet', async ({ page }) => {
+  await page.goto('/app/photo-design')
+  await page.getByRole('link', { name: 'Media Lab' }).first().click()
+  await expect(page).toHaveURL(/\/app\/$/)
+  await page.goBack()
+  await page.locator('[data-tpl="blank"]').click()
+  await page.getByRole('button', { name: 'Tekst', exact: true }).first().click()
+  await page.getByRole('button', { name: /Prosjekter/ }).first().click()
+  await expect(page.locator('[data-ml-leave]')).toBeVisible()
+  await page.goForward()
+  await expect(page).toHaveURL(/\/app\/$/)
+  await expect(page.locator('[data-ml-leave]')).toHaveCount(0)
+})
+
+test('Loop: Slett og Klipp ut gjelder det som er valgt, aldri sliden eller et element på en annen slide', async ({ page }) => {
+  await page.goto('/app/loop-studio?mal=week')
+  await page.waitForSelector('[data-loop-canvas]')
+  await page.getByRole('button', { name: 'Program', exact: true }).click()
+  await page.getByPlaceholder(/Tirsdag 25/).fill('Mandag kl 19 Bønn\nTirsdag kl 18 Ungdom\nOnsdag kl 20 Kor')
+  await page.getByRole('button', { name: 'Oppdater videoen' }).click()
+  await page.getByRole('button', { name: /^Slides/ }).first().click()
+  const slides = page.locator('[data-loop-card]')
+  await expect(slides.first()).toBeVisible()
+  const n = await slides.count()
+  const pick = (i: number) => slides.nth(i).locator('button').first().click()
+  await pick(0)
+  await page.getByRole('button', { name: /Fri tekst/ }).click()
+  // Slett med et valgt element og fokus på kortet: bare elementet fjernes
+  await slides.nth(0).locator('button').first().focus()
+  await page.keyboard.press('Delete')
+  await expect(slides).toHaveCount(n)
+  // et element på slide 1 er ikke lenger valgt når man går til slide 2: klipp ut gjelder slide 2
+  await page.getByRole('button', { name: /Fri tekst/ }).click()
+  await pick(1)
+  await page.keyboard.press('Control+x')
+  await expect(slides).toHaveCount(n - 1)
+  await page.keyboard.press('Control+v')
+  await expect(slides).toHaveCount(n)
+  // et klikk i forhåndsvisningen flytter fokus bort fra kortet
+  await pick(1)
+  await page.locator('[data-loop-canvas]').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('Delete')
+  await expect(slides).toHaveCount(n)
 })
 
 test('Thumbnail: velg alle, dupliser flere, bilde utenfra, Ctrl+S og tre valg når man går ut', async ({ page }) => {
@@ -224,6 +281,7 @@ test('Loop: slides kopieres, klippes ut, limes inn og dupliseres, og Ctrl+S åpn
 })
 
 test('«Åpne i Campaign» og «Åpne i Loop» fra Dine medier mister ikke bildet', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.goto('/app/campaign-studio')
   await newCampaign(page, 'Test bilde')
   await page.waitForTimeout(1500)
@@ -240,6 +298,17 @@ test('«Åpne i Campaign» og «Åpne i Loop» fra Dine medier mister ikke bilde
   await page.locator('[data-cs-campaign="Test bilde"] button').first().click()
   await cards(page).nth(0).locator('[data-cs-edit]').click()
   await expect(page.locator('[data-layer]').filter({ hasText: 'eng' })).toHaveCount(1, { timeout: 30_000 })
+  // omlasting legger det ikke inn en gang til
+  await expect(page).not.toHaveURL(/asset=/)
+  await page.getByRole('button', { name: 'Alle sider' }).last().click()
+  await expect(page.locator('[data-cs-view="campaign"]')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await page.reload()
+  await page.locator('[data-cs-campaign="Test bilde"] button').first().click()
+  await cards(page).nth(0).locator('[data-cs-edit]').click()
+  await expect(page.locator('[data-layer]').filter({ hasText: 'eng' })).toHaveCount(1, { timeout: 30_000 })
+  await page.waitForTimeout(1000)
+  await expect(page.locator('[data-layer]').filter({ hasText: 'eng' })).toHaveCount(1)
 
   await open('Loop Studio')
   await expect(page.getByText('så legges bildet inn')).toBeVisible()

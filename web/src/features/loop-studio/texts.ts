@@ -305,6 +305,8 @@ export const EN: Readonly<Record<string, string>> = {
   'Filen ble tom. Prøv igjen, eller velg 1080p.': 'The file came out empty. Try again, or choose 1080p.',
   'Filen er for stor (maks': 'The file is too large (max',
   'Velg en slide først.': 'Choose a slide first.',
+  'Velg en slide først, så legges bildet inn som bakgrunn.': 'Choose a slide first, then the image is added as its background.',
+  'Dette hører til malen og kan ikke kopieres for seg.': 'This belongs to the template and can\'t be copied on its own.',
   'Dra for å flytte (Alt + piltast med tastaturet)': 'Drag to move (Alt + arrow keys with the keyboard)',
   '⇤ Først': '⇤ First',
   'Sist ⇥': 'Last ⇥',

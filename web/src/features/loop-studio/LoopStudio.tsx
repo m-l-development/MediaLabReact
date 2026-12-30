@@ -122,7 +122,12 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
   const editorHref = (q: Record<string, string>) => hrefFor({ name: 'tool', tool: 'loop-studio', query: withAsset(q) })
   const [session, setSession] = useState(0)
   const openEditor = (q: Record<string, string>) => {
-    router.navigate({ name: 'tool', tool: 'loop-studio', query: withAsset(q) })
+    const query = withAsset(q)
+    void (async () => {
+      // bildet følger med til editoren: startsiden i historikken skal ikke legge det i neste loop også (nettleserens tilbake)
+      if (waiting) await router.navigate({ name: 'tool', tool: 'loop-studio', query: {} }, { replace: true })
+      await router.navigate({ name: 'tool', tool: 'loop-studio', query })
+    })()
     setSession((n) => n + 1)
   }
   const goHome = () => router.navigate({ name: 'tool', tool: 'loop-studio', query: {} })

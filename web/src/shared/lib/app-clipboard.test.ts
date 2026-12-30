@@ -10,6 +10,7 @@ function paste(o: { stamp?: string; image?: boolean; text?: string }): Clipboard
   Object.defineProperty(e, 'clipboardData', {
     value: {
       getData: (t: string) => (t === TYPE ? (o.stamp ?? '') : (o.text ?? '')),
+      types: [...(o.stamp ? [TYPE] : []), ...(o.text ? ['text/plain'] : []), ...(o.image ? ['Files'] : [])],
       items: o.image ? [{ kind: 'file', type: 'image/png', getAsFile: () => img }] : [],
     },
   })
@@ -29,6 +30,26 @@ describe('utklippstavlen: det som ble kopiert sist, limes inn', () => {
   it('sperret utklippstavle (ikke noe merke): appens eget utklipp brukes', () => {
     expect(readPaste(paste({}), 'a')).toBe('own')
     expect(readPaste(paste({}), null)).toBeNull()
+  })
+  it('nyere tekst fra et annet program: det gamle utklippet limes ikke inn, men en tom eller sperret tavle stopper ikke', () => {
+    const cd = { setData: () => {} }
+    const orig = document.execCommand
+    document.execCommand = () => {
+      const c = new Event('copy', { cancelable: true })
+      Object.defineProperty(c, 'clipboardData', { value: cd })
+      return document.dispatchEvent(c)
+    }
+    try {
+      expect(claimClipboard('a')).toBe(true)
+      expect(readPaste(paste({ text: 'fra Word' }), 'a')).toBeNull()
+      expect(readPaste(paste({ image: true }), 'a')).toBe(img)
+      expect(readPaste(paste({}), 'a')).toBe('own')
+      document.execCommand = () => false
+      expect(claimClipboard('b')).toBe(false)
+      expect(readPaste(paste({ text: 'noe gammelt' }), 'b')).toBe('own')
+    } finally {
+      document.execCommand = orig
+    }
   })
   it('et tekstfelt med fokus beholder innlimingen, men en avkrysningsboks stopper den ikke', () => {
     document.body.innerHTML = '<input id="t"><input id="c" type="checkbox">'

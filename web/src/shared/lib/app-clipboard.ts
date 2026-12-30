@@ -7,6 +7,8 @@ import { pasteElsewhere, pastedImage } from './paste'
  */
 const TYPE = 'application/x-medialab'
 let seq = 0
+/** Kom det siste merket på systemets utklippstavle? Da betyr et manglende merke at noe nyere er kopiert et annet sted. */
+let written = false
 
 export const newStamp = (kind: string): string => `${kind}:${Date.now().toString(36)}-${(++seq).toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
@@ -14,6 +16,7 @@ export const newStamp = (kind: string): string => `${kind}:${Date.now().toString
 export function claimClipboard(stamp: string, text = ''): boolean {
   if (typeof document === 'undefined' || typeof document.execCommand !== 'function') return false
   let ok = false
+  written = false
   const on = (e: ClipboardEvent) => {
     if (!e.clipboardData) return
     e.clipboardData.setData(TYPE, stamp)
@@ -43,6 +46,7 @@ export function claimClipboard(stamp: string, text = ''): boolean {
   } finally {
     document.removeEventListener('copy', on, true)
   }
+  written = ok
   return ok
 }
 
@@ -58,5 +62,9 @@ export function readPaste(e: ClipboardEvent, stamp: string | null): 'own' | File
   const last = pasteStamp(e)
   // kopiert i et annet verktøy sist (f.eks. en kampanjeside): ikke lim inn noe eldre herfra
   if (last) return last === stamp ? 'own' : null
-  return pastedImage(e) ?? (stamp ? 'own' : null)
+  const img = pastedImage(e)
+  if (img) return img
+  // noe nyere uten bilde (f.eks. tekst fra Word) ligger der: ikke lim inn det gamle. Er tavlen sperret eller tom, brukes appens eget.
+  if (written && e.clipboardData?.types?.length) return null
+  return stamp ? 'own' : null
 }

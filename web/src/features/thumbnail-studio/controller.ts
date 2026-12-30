@@ -1931,6 +1931,11 @@ export class ThumbController {
       const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?') ? 'discard' : 'stay'
       if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
       if (a === 'save') {
+        // menighetens mal: brukeren velger selv mellom «Oppdater for menigheten» og en egen kopi
+        if (this.s.sharedEdit) {
+          this.set({ save: true })
+          return
+        }
         if ((await this.saveForUpdate()) === false) this.flash('Maks 5 maler per kategori.')
         // ikke lagret (full kategori eller feil): bli i editoren, så ingenting går tapt
         if (!this.alive || this.s.dirty) return

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
+import { useServices } from '../../app/services'
 import { useStore } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
 import { MissingNotice } from '../../shared/export/MissingNotice'
@@ -418,6 +419,7 @@ function confirmDelete(c: CampaignController, tx: Tx, ids: readonly string[]): b
 export default function CampaignStudio({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
   const { projects, assets } = useWorkspace()
+  const { router } = useServices()
   const [c] = useState(() => new CampaignController(projects))
   const S = useStore(c.state)
   // bildene i forhåndsvisningene: ett lager per åpen kampanje, frigjøres når kampanjen lukkes
@@ -539,11 +541,17 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       try {
         const [a, b] = await Promise.all([assets.get(id), assets.open(id)])
         photo.receive(b, a?.name ?? 'bilde')
+        // bildet er tatt imot: adressen skal ikke legge det inn en gang til ved omlasting
+        const r = router.route.get()
+        if (r.name === 'tool' && r.tool === 'campaign-studio' && r.query.asset === id) {
+          const { asset: _a, ...rest } = r.query
+          router.navigate({ ...r, query: rest }, { replace: true })
+        }
       } catch {
         c.flash('Bildet kunne ikke åpnes.')
       }
     })()
-  }, [photo, S.active, S.view, assets, c])
+  }, [photo, S.active, S.view, assets, c, router])
 
   // «Åpne i Campaign» (?asset=…): det finnes ingen side å legge bildet på ennå, så brukeren velger den først
   const assetParam = query?.asset
