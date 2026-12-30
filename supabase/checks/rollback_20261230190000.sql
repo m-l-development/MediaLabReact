@@ -1,4 +1,5 @@
 -- Tilbakeføring av 20261230190000_many_users.sql: funksjonene og policyene slik de var. Ingen data endres.
+-- Kjør som én transaksjon: psql -1 -v ON_ERROR_STOP=1 -f …
 CREATE OR REPLACE FUNCTION app.current_user_id()
  RETURNS uuid
  LANGUAGE sql
@@ -177,3 +178,4 @@ drop function if exists app.my_admin_churches();
 drop function if exists app.my_churches();
 drop index if exists public.audit_logs_created_idx;
 drop index if exists public.audit_logs_actor_idx;
+drop function if exists app.file_in_cloud_project(uuid, uuid);

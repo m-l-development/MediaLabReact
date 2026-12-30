@@ -153,6 +153,9 @@ declare v_ids uuid[]; n int;
 begin
   select array_agg(distinct m[1]::uuid) into v_ids from regexp_matches(p_text, 'ch:([0-9a-fA-F-]{36})', 'g') m;
   if v_ids is null then return; end if;
+  -- uvanlig plasserte bindestreker leses som samme id, men ville ikke blitt funnet av «i bruk»-kontrollen i delete_file
+  if exists (select 1 from regexp_matches(p_text, 'ch:([0-9a-fA-F-]{36})', 'g') m where lower(m[1]) <> m[1]::uuid::text) then
+    raise exception 'Ugyldig bildereferanse' using errcode = '22023'; end if;
   perform 1 from public.files f where f.id = any (v_ids) and f.church_id = p_church and f.visibility = 'church' and f.folder <> 'samarbeid'
     order by f.id for key share;
   get diagnostics n = row_count;
@@ -228,7 +231,26 @@ begin
   return jsonb_build_object('id', v_id, 'version', v_ver);
 end $function$;
 
--- Som i 20261017100000_file_in_use.sql, men også bilder i menighetens disk (loop_disk) er «i bruk» (CH012).
+-- Som i 20261017100000_file_in_use.sql, men også bilder i menighetens disk (loop_disk) og i skyprosjekter
+-- er «i bruk» (CH012).
+-- Skyprosjekter: medieregisteret står i delene som "file":"<fil-id>". Tidligere versjoner og papirkurven teller også, for de
+-- kan gjenopprettes. Tabellene finnes bare der 20261203100000_cloud_projects.sql er kjørt; ellers er svaret nei.
+create or replace function app.file_in_cloud_project(p_church uuid, p_file uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare v boolean;
+begin
+  if to_regclass('public.cloud_projects') is null or to_regclass('public.cloud_project_parts') is null
+     or to_regclass('public.cloud_project_versions') is null then return false; end if;
+  execute $q$
+    with p as (select id, doc from public.cloud_projects where church_id = $1)
+    select exists (select 1 from p where strpos(p.doc::text, $2) > 0)
+        or exists (select 1 from p join public.cloud_project_versions v on v.project_id = p.id where strpos(v.doc::text, $2) > 0)
+        or exists (select 1 from p join public.cloud_project_parts x on x.project_id = p.id where strpos(x.data, $2) > 0)
+  $q$ into v using p_church, p_file::text;
+  return v;
+end $$;
+revoke all on function app.file_in_cloud_project(uuid, uuid) from public, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.delete_file(p_id uuid)
  RETURNS text
  LANGUAGE plpgsql
@@ -250,8 +272,9 @@ begin
   if f.visibility = 'church' and f.folder <> 'samarbeid' and (
        exists (select 1 from public.church_settings s where s.church_id = f.church_id and position(('ch:' || f.id::text) in lower(s.data::text)) > 0)
     or exists (select 1 from public.loop_disk l where l.church_id = f.church_id and position(('ch:' || f.id::text) in lower(l.data::text)) > 0)
-    or exists (select 1 from public.churches c where c.logo_file_id = f.id)) then
-    raise exception 'Filen er i bruk i menighetens grunnoppsett eller som logo' using errcode = 'CH012';
+    or exists (select 1 from public.churches c where c.logo_file_id = f.id)
+    or app.file_in_cloud_project(f.church_id, f.id)) then
+    raise exception 'Filen er i bruk' using errcode = 'CH012';
   end if;
   delete from public.files where id = p_id;
   return f.storage_key;
