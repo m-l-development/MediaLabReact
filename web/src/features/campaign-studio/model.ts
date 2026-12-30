@@ -22,7 +22,7 @@ export interface EventInfo { title: string; date: string; time: string; place: s
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
 /** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
-export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number }
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number; /** fargen på bakgrunnsboksen (`hl`) en parkert tekst fikk fordi den ligger på et bildefelt */ plate?: string }
 
 /**
  * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
@@ -427,6 +427,7 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (typeof v.fmt === 'string') b.fmt = v.fmt.slice(0, 200)
       const bo = num(v.op)
       if (bo != null) b.op = Math.min(1, Math.max(0, bo))
+      if (typeof v.plate === 'string' && /^#[0-9a-f]{6}$/i.test(v.plate)) b.plate = v.plate
       base[k.slice(0, 40)] = b
     }
   }

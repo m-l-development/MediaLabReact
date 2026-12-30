@@ -2484,6 +2484,7 @@ button:disabled {
 
 .toast {
   position: fixed;
+  pointer-events: none; /* meldingen har ingen knapper og ligger over ikonlinjen på mobil */
   bottom: 28px;
   left: 50%;
   z-index: 60;
