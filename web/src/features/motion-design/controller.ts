@@ -4509,11 +4509,10 @@ export class MotionController {
     if (p.subs.length && !this.d.confirm('Erstatte undertekstene som finnes?')) return
     this.set((s) => ({ ai: { ...s.ai, busy: true, msg: { p: 'Starter …' }, err: false } }))
     const stop = (this.aiStop = new AbortController())
-    const projectId = this.s.projectId
     try {
       const subs = await transcribe(p, this.getBlob, { lang: this.s.ai.lang, model: this.s.ai.model, signal: stop.signal, onProgress: (m, v) => this.alive && this.set((s) => ({ ai: { ...s.ai, msg: v ? { p: m, v } : { p: m } } })) })
       // et annet prosjekt er åpnet i mellomtiden: tekstene hører ikke til der
-      if (!this.s.proj || this.s.projectId !== projectId) {
+      if (this.s.proj?.id !== p.id) {
         this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: null } }))
         return
       }
