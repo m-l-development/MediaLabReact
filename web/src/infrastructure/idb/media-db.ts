@@ -2,7 +2,7 @@ import type { Asset } from '../../domain/asset'
 import type { AssetId, ContentHash } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { AssetRepository } from '../../services/assets/types'
-import { revMatches, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
+import { revMatches, withCloud, type ProjectRepository, type PutIfResult } from '../../services/projects/types'
 import type { ChunkStore } from '../../services/projects/chunk-store'
 import { openDatabase, request, transactionDone } from './idb'
 
@@ -175,7 +175,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
     async put(project) {
       await request(store('readwrite').put(project))
     },
-    putIf(project, expectedRev) {
+    putIf(project, expectedRev, opts) {
       // Lesing og skriving i samme readwrite-transaksjon, koblet med tilbakekall (ingen await imellom: nettleseren,
       // særlig Safari, lukker transaksjonen når den går tom for forespørsler). To faner kan derfor ikke begge «vinne».
       return new Promise<PutIfResult>((resolve, reject) => {
@@ -185,7 +185,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
         const get = s.get(project.id) as IDBRequest<ProjectEnvelope | undefined>
         get.onsuccess = () => {
           const current = get.result
-          if (revMatches(current, expectedRev)) s.put(project)
+          if (revMatches(current, expectedRev)) s.put(withCloud(project, current, opts))
           else result = { ok: false, current }
         }
         tx.oncomplete = () => resolve(result)

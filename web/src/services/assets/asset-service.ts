@@ -34,6 +34,11 @@ export interface AssetService {
   /** Versjon som øker ved hver endring – komponenter kan abonnere og hente på nytt. */
   revision: Store<number>
   register(input: Blob, opts?: { name?: string; origin?: AssetOrigin; legacy?: Asset['legacy']; createdAt?: number }): Promise<Asset>
+  /**
+   * Legger inn et bilde under en bestemt ID (fra et skyprosjekt laget på en annen enhet), så referansene i prosjektet
+   * virker her uten å endres. Finnes ID-en og innholdet fra før, skjer ingenting.
+   */
+  adopt(id: AssetId, input: Blob, opts?: { name?: string }): Promise<Asset>
   derive(from: AssetId, result: Blob, operation: DerivationOp, tool: ToolId, name?: string): Promise<Asset>
   get(id: AssetId): Promise<Asset | undefined>
   query(q?: AssetQuery): Promise<Asset[]>
@@ -153,6 +158,21 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
   return {
     revision,
     register,
+
+    async adopt(id, input, opts = {}) {
+      const have = await repo.getAsset(id)
+      if (have && (await repo.getBlob(have.content.hash))) return have
+      const kind = validateInput(input)
+      const { hash, meta, thumbHash } = await store(input, kind)
+      const asset: Asset = {
+        id, kind, name: safeName(opts.name, 'Bilde'), content: { hash, mime: input.type, size: input.size }, meta,
+        origin: { type: 'upload' }, locations: [{ type: 'local' }], ownerId, createdAt: now(), lastUsedAt: now(),
+        ...(thumbHash ? { thumb: thumbHash } : {}),
+      }
+      await repo.putAsset(asset)
+      bump()
+      return asset
+    },
 
     async derive(from, result, operation, tool, name) {
       const original = await repo.getAsset(from)

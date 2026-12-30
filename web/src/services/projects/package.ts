@@ -251,12 +251,14 @@ export async function packProject<TDoc>(project: ProjectEnvelope<TDoc>, assets: 
 
 /** Åpner prosjektet (med migrering og kontroll) og lager pakken. */
 export async function exportProjectPackage<TDoc>(
-  deps: { projects: Pick<ProjectService, 'open'>; assets: PackAssets },
+  deps: { projects: Pick<ProjectService, 'open' | 'chunks'>; assets: PackAssets },
   schema: ProjectSchema<TDoc>,
   id: ProjectId,
   opts: Omit<PackOptions, 'schema'> = {},
 ): Promise<PackResult> {
-  const project = await deps.projects.open(schema, id)
+  // en pakke er en løs kopi: skykobling og lagringsrevisjon hører til originalen
+  const { cloud: _cloud, rev: _rev, ...opened } = await deps.projects.open(schema, id)
+  const project: ProjectEnvelope<TDoc> = schema.forPackage ? { ...opened, doc: await schema.forPackage(opened.doc, deps.projects.chunks) } : opened
   return packProject(project, deps.assets, { ...opts, schema: schema as ProjectSchema<unknown> })
 }
 
@@ -388,6 +390,7 @@ export async function importProjectPackage<TDoc>(
   const checked = schema.validate(doc)
   if (!checked.ok) throw fail('pakke_ugyldig_prosjekt')
   doc = checked.value
+  if (schema.reidentify) doc = schema.reidentify(doc)
   if (opts.adjust) doc = opts.adjust(doc)
   let created: ProjectEnvelope<TDoc>
   try {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
-import { useStore } from '../../shared/lib/store'
+import { createStore, useStore, type Store } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import type { AssetService } from '../../services/assets/asset-service'
@@ -26,6 +26,16 @@ import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
 import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import { exportBase } from './export-names'
+import { useServices } from '../../app/services'
+import { backend } from '../../infrastructure/config'
+import { localStore } from '../../shared/lib/storage'
+import { fitUpload } from '../../shared/media/upload-fit'
+import { CloudSync } from '../../services/projects/cloud-sync'
+import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { CAMPAIGN_SCHEMA } from './model'
+import { CAMPAIGN_CLOUD } from './cloud-codec'
+import { CampaignCloud, cloudPilot, type CloudState } from './cloud'
+import { CloudButton, CloudDialog, CloudListDialog, CloudNotices } from './CloudUi'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -314,19 +324,19 @@ function conflictLabel(tx: Tx, x: Extract<Conflict, { kind: 'field' }>): string 
  * F-07: samme side (eller felt) er endret både her og i en annen fane. Alt annet er slått sammen automatisk; her velger
  * brukeren for resten. Kan ikke lukkes uten valg, og ingenting lagres før valget er gjort.
  */
-function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache | null }) {
-  const items = S.dialog?.kind === 'conflict' ? S.dialog.items : []
+function ConflictDialog({ c, tx, S, media, cloud }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache | null; /** konflikt med skyen i stedet for en annen fane */ cloud?: { items: Conflict[]; by: string | null; pick(ch: 'both' | 'mine' | 'theirs'): void } }) {
+  const items = cloud ? cloud.items : S.dialog?.kind === 'conflict' ? S.dialog.items : []
   return (
     <SharedConflictDialog
-      title={tx('Endret både her og i en annen fane')}
-      intro={tx('Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}
+      title={cloud ? tx('Endret av {name} samtidig', { name: cloud.by ?? tx('en annen') }) : tx('Endret både her og i en annen fane')}
+      intro={tx(cloud ? 'Kampanjen er endret både her og i skyen. Det andre er tatt med automatisk; disse må du velge for. Endringene dine ligger trygt på denne enheten til du har valgt.' : 'Kampanjen er endret både her og i en annen fane (eller på en annen enhet). Det andre er tatt med automatisk; disse må du velge for. Endringene dine er allerede tatt vare på som en beskyttet versjon, så ingenting går tapt om fanen lukkes før du har valgt.')}
       note={tx('«Behold begge»: deres side beholdes, og din legges inn rett etter som «(min versjon)». For felt som navn og arrangementsinformasjon brukes dine. Det som velges bort, lagres alltid som en versjon.')}
       items={items.map((x) => (x.kind === 'page'
         ? { key: x.id, tag: x.mine.name, label: x.theirs.name + (x.mine.name !== x.theirs.name ? ` · ${x.mine.name}` : ''), mine: <Thumb p={x.mine} tx={tx} max={120} media={media} />, theirs: <Thumb p={x.theirs} tx={tx} max={120} media={media} /> }
         : { key: x.key, label: `${conflictLabel(tx, x)} · ${tx('Endret her')} / ${tx('Endret der')}` }))}
       labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
       attr="cs"
-      onPick={(ch) => c.resolveConflict(ch)}
+      onPick={(ch) => (cloud ? cloud.pick(ch) : c.resolveConflict(ch))}
     />
   )
 }
@@ -338,6 +348,8 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
   const [scale, setScale] = useState<1 | 2>(1)
   // F-10: varsel om det som mangler på de valgte sidene (stopper ikke eksporten)
   const chosen = pages.filter((p) => ids.includes(p.id))
+  // prosjektfilen lages av det som er lagret
+  useEffect(() => void c.flush(), [c])
   const lost = useLostSrcs(pages, media, assets)
   const miss = exportMissing(chosen, fmt === 'pdf', lost, tx('Bilde'))
   const byFmt = (() => {
@@ -365,6 +377,10 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
       </div>
       <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
       <MissingNotice {...miss} />
+      <div className={s.rowWrap} data-cs-exp-project="">
+        <span className={s.note}>{tx('Prosjektfil')}</span>
+        <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={c.openId ? [{ id: c.openId, name: S.cur?.name ?? '' }] : []} buttonClassName={s.chip} hideImport />
+      </div>
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
         <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => run(pages.filter((p) => ids.includes(p.id)).map((p) => p.id), fmt, scale)} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
@@ -404,14 +420,49 @@ function trVars(tx: Tx, v: Vars | undefined): Vars | undefined {
 
 // ---------- verktøyet ----------
 
-export default function CampaignStudio({ registerLifecycle }: ToolProps) {
+const noCloud = createStore<CloudState | null>(null)
+/** Tilstanden til skyen, eller null når den ikke er i bruk. */
+function useCloudState(cloud: CampaignCloud | null): CloudState | null {
+  return useStore((cloud?.state ?? noCloud) as Store<CloudState | null>)
+}
+const useCloudFlag = (cloud: CampaignCloud | null): boolean => !!useCloudState(cloud)?.on
+
+export default function CampaignStudio({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
-  const { projects, assets } = useWorkspace()
+  const { projects, assets, settings } = useWorkspace()
+  const { cloudProjects, files } = useServices()
   const [c] = useState(() => new CampaignController(projects))
+  // skyprosjekter: vises bare når databasen har dem, og foreløpig bare i prøveperioden (B-14)
+  const [cloud] = useState(() => (cloudProjects && cloudPilot(backend?.target, query, localStore)
+    ? new CampaignCloud(c, cloudProjects, new CloudSync({
+      cloud: cloudProjects, projects, assets, store: settings, adapter: CAMPAIGN_CLOUD,
+      upload: async (b, name, churchId) => (await files.upload(await fitUpload(b, name, { keepAlpha: true }), { churchId, folder: 'bilder' })).id,
+      download: (id) => files.blob(id),
+    }))
+    : null))
   const S = useStore(c.state)
   // bildene i forhåndsvisningene: ett lager per åpen kampanje, frigjøres når kampanjen lukkes
   const cid = S.cur?.id ?? null
   const media = useMediaCache(assets, cid)
+  useEffect(() => {
+    if (!cloud) return
+    void cloud.start()
+    return () => cloud.dispose()
+  }, [cloud])
+  useEffect(() => {
+    if (!cloud) return
+    cloud.setMediaListener(() => media.retry())
+    void cloud.attach(cid ? c.openId : null)
+  }, [cloud, c, cid, media])
+  // varsel om en delt kampanje: ?cloud=<id>
+  const cloudOn = useCloudFlag(cloud)
+  const asked = useRef(false)
+  useEffect(() => {
+    const id = query.cloud
+    if (!cloud || !cloudOn || asked.current || !id || !/^[0-9a-f-]{36}$/i.test(id)) return
+    asked.current = true
+    void cloud.open(id).then(() => { if (cloud.s.listError) c.set({ dialog: { kind: 'cloudList' } }) })
+  }, [cloud, cloudOn, query.cloud, c])
 
   // angre/gjør om på kampanjenivå (editoren har sin egen)
   useEffect(() => {
@@ -557,6 +608,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
     c.backToPages()
   }
 
+  const C = useCloudState(cloud)
   const cur = S.cur
   const list = S.list.filter((e) => S.folder == null || e.folder === S.folder)
   const lastGroupId = (cur?.groups.filter((g) => !g.custom).at(-1) ?? cur?.groups[0])?.id ?? 'g0'
@@ -607,7 +659,11 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
         <div className={s.home}>
           <header className={s.head}>
             <div><h1>{tx('Campaign Studio')}</h1><p className={s.lead}>{tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}</p></div>
-            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+            <div className={s.rowWrap}>
+              {C?.on && <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'cloudList' } })} data-cs-cloud-list-open="">☁ {tx('Kampanjer i skyen')}</button>}
+              <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={[]} buttonClassName={s.ghost} onImported={() => void c.refresh()} />
+              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+            </div>
           </header>
           <div className={s.rowWrap} role="group" aria-label={tx('Mapper')}>
             <button type="button" className={s.chip} aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
@@ -619,13 +675,13 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
             {list.map((e) => (
               <div key={e.id} className={s.card} data-cs-campaign={e.name}>
                 <button type="button" className={s.cardThumb} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
-                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span></div>
+                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}{C?.on && e.cloud ? ` · ☁ ${tx('I skyen')}` : ''}</span></div>
                 <div className={s.cardActions}>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Nytt navn'), e.name); if (v) void c.organize(e.id, { name: v }) }}>{tx('Gi nytt navn')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Kategori (tomt = ingen)'), e.cat ?? ''); if (v != null) void c.organize(e.id, { cat: v }) }}>{tx('Kategori')}</button>
                   <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Kopier')}</button>
-                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette «{name}»? Dette kan ikke angres.', { name: e.name }))) void c.remove(e.id) }}>{tx('Slett')}</button>
+                  <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx(e.cloud ? 'Slette «{name}» fra denne enheten? Kampanjen ligger fortsatt i skyen.' : 'Slette «{name}»? Dette kan ikke angres.', { name: e.name }))) void c.remove(e.id).then(() => { if (e.cloud) void cloud?.sync.forget(e.cloud) }) }}>{tx('Slett')}</button>
                 </div>
               </div>
             ))}
@@ -644,6 +700,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
             <div className={s.rowWrap}>
               <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={tx('Angre (Ctrl+Z)')} data-cs-undo="">↶ {tx('Angre')}</button>
               <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-redo="">↷ {tx('Gjør om')}</button>
+              {cloud && <CloudButton c={c} cloud={cloud} tx={tx} />}
               <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
               <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
               <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
@@ -652,6 +709,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
               <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
             </div>
           </header>
+          {cloud && <CloudNotices c={c} cloud={cloud} tx={tx} readOnly={S.readOnly} />}
           {cur.pages.length > 0 && (
             <div className={s.bulk} role="toolbar" aria-label={tx('Valgte sider')}>
               <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>
@@ -780,6 +838,9 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
           </div>
         </Modal>
       )}
+      {S.dialog?.kind === 'cloud' && cloud && <CloudDialog c={c} cloud={cloud} tx={tx} />}
+      {S.dialog?.kind === 'cloudList' && cloud && <CloudListDialog c={c} cloud={cloud} tx={tx} />}
+      {C?.status === 'conflict' && cloud && cur && <ConflictDialog c={c} tx={tx} S={S} media={media} cloud={{ items: C.conflicts, by: C.by, pick: (ch) => void cloud.run(ch) }} />}
       {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k) => void runExport(ids, f, k)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}

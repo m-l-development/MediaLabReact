@@ -62,6 +62,13 @@ export class MediaCache {
     }
   }
 
+  /** Bilder som manglet, er kommet på plass: prøv dem på nytt. */
+  retry(): void {
+    this.failed.clear()
+    this.v++
+    for (const f of this.subs) f()
+  }
+
   release(): void {
     this.dead = true
     for (const E of this.media.values()) release(E)
@@ -122,7 +129,7 @@ export function DocPreview({ doc, max = 180, maxH, label, media, lazy }: { doc: 
   const v = useSyncExternalStore(media?.subscribe ?? noSub, media?.version ?? zero)
   useEffect(() => {
     media?.need([doc])
-  }, [doc, media])
+  }, [doc, media, v])
   useEffect(() => {
     const c = ref.current
     if (!c) return

@@ -169,7 +169,7 @@ describe('Skyprosjekter (cloud_projects)', () => {
     const r = await createCloudProjectsService(data as never).head(ids)
     expect(r).toHaveLength(ids.length)
     expect(rpc).toHaveBeenCalledTimes(2)
-    expect((rpc.mock.calls[1]?.[1] as { p_ids: string[] }).p_ids).toEqual(['id200'])
+    expect(rpc.mock.calls[1]?.[1]).toMatchObject({ p_ids: ['id200'] })
     expect(await createCloudProjectsService(data as never).head([])).toEqual([])
   })
 

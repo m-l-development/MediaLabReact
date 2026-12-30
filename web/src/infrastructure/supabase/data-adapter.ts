@@ -13,6 +13,8 @@ export function createSupabaseDataAdapter(client: SupabaseClient): DataAdapter {
         throw new ServiceError('network')
       }
       if (result.error) {
+        // uten svar fra serveren (frakoblet) gir klienten status 0 i stedet for å kaste
+        if (result.status === 0) throw new ServiceError('network')
         const e = result.error as { code?: string; message?: string }
         throw new ServiceError(fromSqlState(e.code), e.message)
       }

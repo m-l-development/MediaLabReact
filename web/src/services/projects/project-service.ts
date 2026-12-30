@@ -1,5 +1,5 @@
 import { newId, type AssetId, type ProjectId } from '../../domain/ids'
-import { migrateDoc, revOf, validateEnvelope, type Migration, type ProjectEnvelope } from '../../domain/project'
+import { migrateDoc, revOf, validateEnvelope, type Migration, type ProjectCloudLink, type ProjectEnvelope } from '../../domain/project'
 import type { ToolId } from '../../domain/tool'
 import type { Validation } from '../../domain/validation'
 import { createStore, type Store } from '../../shared/lib/store'
@@ -16,6 +16,10 @@ export interface ProjectSchema<TDoc> {
   validate(doc: unknown): Validation<TDoc>
   /** Alle assets dokumentet bruker (for «i bruk»-kontroll, eksport og opprydding). */
   assetsOf(doc: TDoc): AssetId[]
+  /** Nye interne ID-er for en kopi (duplisering, import), så to prosjekter aldri deler dokument-ID. */
+  reidentify?(doc: TDoc): TDoc
+  /** Dokumentet slik det skal ligge i en prosjektpakke: innhold i egne lagre (versjonsdeler) tas inn i dokumentet. */
+  forPackage?(doc: TDoc, chunks: ChunkStore | undefined): Promise<TDoc>
 }
 
 /**
@@ -47,7 +51,12 @@ export interface ProjectService {
    * skal ikke finnes, f.eks. gjenoppretting etter sletting). Lest og skrevet i én transaksjon. Gir prosjektet med ny
    * revisjon (forventet + 1, eller 1 når det ikke fantes), ellers `ProjectConflictError` med det som er lagret.
    */
-  saveIfRev<TDoc>(schema: ProjectSchema<TDoc>, project: ProjectEnvelope<TDoc>, opts?: { expectedRev?: number | null }): Promise<ProjectEnvelope<TDoc>>
+  saveIfRev<TDoc>(schema: ProjectSchema<TDoc>, project: ProjectEnvelope<TDoc>, opts?: { expectedRev?: number | null; cloud?: ProjectCloudLink | null }): Promise<ProjectEnvelope<TDoc>>
+  /**
+   * Setter (eller fjerner, null) skykoblingen på det som er lagret, uten å endre innhold eller revisjon. Finnes ikke
+   * prosjektet, skjer ingenting.
+   */
+  setCloud(id: ProjectId, cloud: ProjectCloudLink | null): Promise<void>
   list(tool: ToolId): Promise<ProjectEnvelope[]>
   rename(id: ProjectId, name: string): Promise<void>
   duplicate(id: ProjectId, name: string): Promise<ProjectEnvelope>
@@ -117,10 +126,22 @@ export function createProjectService(repo: ProjectRepository, now: () => number 
     async saveIfRev(schema, project, opts = {}) {
       const expected = opts.expectedRev === undefined ? revOf(project) : opts.expectedRev
       const next = prepare(schema, { ...project, rev: (expected ?? 0) + 1, updatedAt: Math.max(now(), project.createdAt) })
-      const r = await repo.putIf(next as ProjectEnvelope, expected)
+      const r = await repo.putIf(next as ProjectEnvelope, expected, opts.cloud !== undefined ? { cloud: opts.cloud } : {})
       if (!r.ok) throw new ProjectConflictError(r.current ? opened(schema, r.current) : null)
       bump()
       return next
+    },
+
+    async setCloud(id, cloud) {
+      for (let i = 0; i < 10; i++) {
+        const raw = await repo.get(id)
+        if (!raw) return
+        if ((await repo.putIf(raw, raw.rev ?? 0, { cloud })).ok) {
+          bump()
+          return
+        }
+      }
+      throw new ServiceError('conflict')
     },
 
     async list(tool) {

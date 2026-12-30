@@ -196,6 +196,8 @@ const MESSAGES: Record<string, string> = {
   cloud_quota_church: 'Menighetens delte skyprosjekter har nådd grensen på 60 MB. Trekk tilbake delingen av gamle prosjekter, eller lagre lokalt.',
   cloud_quota_total: 'Skylagringen for prosjekter er full. Lagre lokalt, eller arkiver gamle prosjekter som .mlproj og fjern dem fra skyen. Si fra til Admin.',
   forbidden: 'Du har ikke tilgang til prosjektet.',
+  newer: 'Prosjektet er lagret med en nyere versjon av MediaLab. Last siden på nytt, og prøv igjen.',
+  invalid_project: 'Innholdet i skyen kunne ikke leses. Ingenting er endret på denne enheten.',
   unavailable: 'Skylagring er ikke tilgjengelig.',
   timeout: 'Skylagringen svarer ikke. Prøv igjen.',
   network: 'Ingen forbindelse. Endringene er lagret på denne enheten.',
