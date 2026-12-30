@@ -9,7 +9,8 @@ import { useWorkspace } from '../../app/workspace-factory'
 import type { AssetId } from '../../domain/ids'
 import type { ToolId } from '../../domain/tool'
 import { legacyDefaults, SharedSetup } from '../../services/shared-setup'
-import { pastedImage } from '../../shared/lib/paste'
+import { readPaste } from '../../shared/lib/app-clipboard'
+import { askLeave } from '../../shared/ui/ask-leave'
 import { useLang, useT } from '../../shared/i18n/i18n'
 import { toolTitleKey } from '../../shared/i18n/messages'
 import { userStore } from '../../infrastructure/local-user'
@@ -195,6 +196,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       },
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
       confirm: (p, v) => window.confirm(say(p, v)),
+      askLeave: () => askLeave(langRef.current),
       prompt: (p, def) => window.prompt(say(p), def),
       t: say,
       onLocation: (loc, replace) => void router.navigate({ name: 'tool', tool: 'thumbnail-studio', query: { ...loc } }, { replace }),
@@ -326,6 +328,15 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         }
         return
       }
+      if (mod && !e.altKey && (k === 's' || k === 'S')) {
+        // som «Lagre mal»: en mal som finnes, lagres rett over; en ny får navn i dialogen
+        e.preventDefault()
+        if (st.exp || st.save || st.newOpen || st.picker) return
+        if (st.baseEdit) void c.saveBase()
+        else if (st.tplId) void c.doSave('over')
+        else c.ui({ save: true })
+        return
+      }
       if (typing || st.exp || st.save || st.newOpen || st.picker) return
       if (k === 'Escape' && (st.ctx || st.viewMenu || st.lcOpen)) {
         c.ui({ ctx: null, viewMenu: false, lcOpen: false, lcDraft: null })
@@ -336,11 +347,11 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         if (c.copyLayers(k === 'x' || k === 'X')) e.preventDefault()
         return
       }
-      if (mod && !e.altKey && (k === 'v' || k === 'V')) {
-        if (c.getClip().length) {
-          e.preventDefault()
-          c.pasteLayers(null)
-        }
+      // Ctrl/⌘+V avgjøres i innlimingen under: det som ble kopiert sist (lag her, eller et bilde et annet sted)
+      if (mod && (k === 'v' || k === 'V')) return
+      if (mod && !e.altKey && (k === 'a' || k === 'A')) {
+        e.preventDefault()
+        c.selectAll()
         return
       }
       // visning (som i Figma: Shift+1 tilpass, Shift+0 100 %; + / − zoom; 0 tilpass). Ikke Ctrl+± / Ctrl+0: nettleserens zoom
@@ -371,7 +382,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       } else if (k === 'Escape') c.ui({ sel: null, multi: [] })
       else if (mod && (k === 'd' || k === 'D')) {
         e.preventDefault()
-        c.dupLayer(id)
+        c.dupSel()
       } else if (/^Arrow/.test(k) && !l.lock) {
         e.preventDefault()
         const step = e.shiftKey ? 10 : 1
@@ -383,11 +394,13 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
     }
     const paste = (e: ClipboardEvent) => {
       if (popupOpen()) return
-      const file = pastedImage(e)
-      if (file) {
-        e.preventDefault()
-        c.receive(file)
-      }
+      const st = c.s
+      if (st.exp || st.save || st.newOpen || st.picker || st.maskEdit || st.cropId || document.querySelector('[data-ctx-menu]')) return
+      const got = readPaste(e, st.view === 'edit' ? c.clipStamp() : null)
+      if (!got) return
+      e.preventDefault()
+      if (got === 'own') c.pasteLayers(null)
+      else c.receive(got)
     }
     window.addEventListener('keydown', key)
     window.addEventListener('paste', paste)

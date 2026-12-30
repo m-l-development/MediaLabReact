@@ -6,6 +6,7 @@ import { useStageNav } from '../../shared/lib/useStageNav'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
+import { osKeys } from '../../shared/ui/shortcuts'
 import { useStore } from '../../shared/lib/store'
 import { useT } from '../../shared/i18n/i18n'
 import { ColorRow, Controls } from './Controls'
@@ -77,8 +78,8 @@ export function Editor(p: EditorProps) {
           </button>
         </div>
         <div className={s.editBarRight}>
-          <button type="button" className={s.round} disabled={!S.hist.length} title={tx('Angre (⌘Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.round} disabled={!S.fut.length} title={tx('Gjør om (⇧⌘Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.round} disabled={!S.hist.length} title={osKeys(tx('Angre (⌘Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
+          <button type="button" className={s.round} disabled={!S.fut.length} title={osKeys(tx('Gjør om (⇧⌘Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
           <button type="button" className={s.round} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4" /></svg></button>
@@ -651,7 +652,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div className={s.tips}>
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{tx(x)}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.narrow && (

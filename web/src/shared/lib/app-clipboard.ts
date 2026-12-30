@@ -1,0 +1,62 @@
+import { pasteElsewhere, pastedImage } from './paste'
+
+/**
+ * Appens egen utklippstavle (lag, sider, slides, klipp) sammen med systemets. Når noe kopieres i appen, legges et merke på
+ * systemets utklippstavle. Kopierer brukeren et bilde et annet sted etterpå, er merket borte, og Ctrl/⌘+V gir bildet – ikke
+ * laget som ble kopiert før. Innholdet selv ligger i appen; merket sier bare hva som ble kopiert sist.
+ */
+const TYPE = 'application/x-medialab'
+let seq = 0
+
+export const newStamp = (kind: string): string => `${kind}:${Date.now().toString(36)}-${(++seq).toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+
+/** Skriver merket (og eventuell tekst til andre programmer). Må kalles i selve tastetrykket eller klikket. */
+export function claimClipboard(stamp: string, text = ''): boolean {
+  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') return false
+  let ok = false
+  const on = (e: ClipboardEvent) => {
+    if (!e.clipboardData) return
+    e.clipboardData.setData(TYPE, stamp)
+    if (text) e.clipboardData.setData('text/plain', text)
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    ok = true
+  }
+  document.addEventListener('copy', on, true)
+  try {
+    document.execCommand('copy')
+    if (!ok) {
+      // Safari kopierer bare når noe er merket: et skjult felt et øyeblikk, og fokus tilbake dit det var
+      const back = document.activeElement
+      const t = document.createElement('textarea')
+      t.value = ' '
+      t.setAttribute('readonly', '')
+      t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+      document.body.append(t)
+      t.select()
+      document.execCommand('copy')
+      t.remove()
+      if (back instanceof HTMLElement && back !== document.body) back.focus({ preventScroll: true })
+    }
+  } catch {
+    // utklippstavlen er sperret: innliming i appen virker likevel
+  } finally {
+    document.removeEventListener('copy', on, true)
+  }
+  return ok
+}
+
+/** Merket på utklippstavlen i en innliming: hva som ble kopiert sist i appen (null = noe utenfra). */
+export const pasteStamp = (e: ClipboardEvent): string | null => e.clipboardData?.getData?.(TYPE) || null
+
+/**
+ * Hva en innliming gjelder: 'own' (det som ble kopiert her), et bilde utenfra, eller null (noe annet, eller et felt eller en
+ * dialog har fokus). `stamp` er merket til det verktøyet har kopiert, eller null når det ikke har noe.
+ */
+export function readPaste(e: ClipboardEvent, stamp: string | null): 'own' | File | null {
+  if (pasteElsewhere(e)) return null
+  const last = pasteStamp(e)
+  // kopiert i et annet verktøy sist (f.eks. en kampanjeside): ikke lim inn noe eldre herfra
+  if (last) return last === stamp ? 'own' : null
+  return pastedImage(e) ?? (stamp ? 'own' : null)
+}
