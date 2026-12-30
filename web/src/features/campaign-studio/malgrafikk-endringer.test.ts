@@ -379,4 +379,23 @@ describe('F-04: brukerens endringer', () => {
       expect(applyTheme(doc, layout, THEMES[0]!, undefined, { under: null }).doc.layers.some((L) => L.id === 'min'), theme.id).toBe(true)
     }
   })
+
+  it('egne lag beholder rekkefølgen seg imellom når de løftes over et bildefelt', () => {
+    let lifted = 0
+    const f = { ...own(lib[0]!), w: 1080, h: 1080 }
+    const blank = { stored: { doc: { ...lib[0]!.doc, w: 1080, h: 1080, layers: [] } }, layout: { themeId: null, layoutId: null, source: 'theme' as const, slots: {}, base: {} } }
+    for (const theme of THEMES) for (const a of ['program', 'tekstside', 'sentrert', 'forside-typo']) for (const b of ['mosaikk', 'galleri', 'ramme', 'delt', 'pamelding', 'stor-tekst']) for (const y of [250, 540, 800]) for (const dy of [-80, 0, 80]) {
+      const first = remapLayout(blank, theme, a, f)
+      const layers = [...first.doc.layers]
+      const box = shapeLayer({ id: 'boks', x: 540, y, w: 500, h: 220, fill: '#00aa88' })
+      const over = shapeLayer({ id: 'over', x: 540, y: y + dy, w: 200, h: 40, fill: '#ffffff' })
+      const top = shapeLayer({ id: 'topp', x: 700, y, w: 60, h: 60, fill: '#ff0000' })
+      layers.splice(layers.findIndex((L) => first.info.slots[L.id] === 'heading:0'), 0, box, over, top)
+      const r = remapLayout({ stored: { doc: { ...first.doc, layers } }, layout: first.info }, theme, b, f)
+      const ids = r.doc.layers.map((L) => L.id).filter((id) => ['boks', 'over', 'topp'].includes(id))
+      expect(ids, `${theme.id} ${a} → ${b} ${y} ${dy}`).toEqual(['boks', 'over', 'topp'])
+      if (r.doc.layers.slice(0, r.doc.layers.findIndex((L) => L.id === 'boks')).some((L) => L.type === 'image')) lifted++
+    }
+    expect(lifted).toBeGreaterThan(20)
+  })
 })

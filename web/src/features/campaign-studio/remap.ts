@@ -602,6 +602,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const next = layers.findIndex((q) => ids.has(q.id) || keys.has(slots[q.id] ?? ''))
     return under < 0 || next < 0 ? Math.max(under, next) : Math.min(under, next)
   }
+  const userIds = new Set(user.map((L) => L.id))
   for (const L0 of [...user].reverse()) {
     if (inBuilt.has(L0.id)) continue
     const L = fitted(L0)
@@ -616,7 +617,15 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       for (i = 0; i < end && covers(layers[i] as PdLayer, w, h);) i++
     }
     // et bildefelt eller en flate i den nye layouten skal ikke skjule et eget lag som var synlig
-    if (i >= 0 && !opt.same && !covers(L, w, h) && hiddenBy(L0, old.layers.slice((at.get(L0.id) as number) + 1)) < 0) i += hiddenBy(c ?? L, layers.slice(i)) + 1
+    if (i >= 0 && !opt.same && !covers(L, w, h) && hiddenBy(L0, old.layers.slice((at.get(L0.id) as number) + 1)) < 0) {
+      const up = hiddenBy(c ?? L, layers.slice(i)) + 1
+      // egne lag som lå over dette (en tekst på en boks), løftes sammen med det, så rekkefølgen mellom dem er den samme
+      const part = layers.splice(i, up)
+      const mine = part.filter((q) => userIds.has(q.id))
+      const rest = part.filter((q) => !userIds.has(q.id))
+      layers.splice(i, 0, ...rest, ...mine)
+      i += rest.length
+    }
     layers.splice(i < 0 ? layers.length : i, 0, c ?? L)
   }
   // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
