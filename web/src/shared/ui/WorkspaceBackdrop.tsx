@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { softCopy } from './soft-copy'
 import styles from './WorkspaceBackdrop.module.css'
 
 /**
@@ -13,7 +14,7 @@ export function WorkspaceBackdrop({ source }: { source: RefObject<HTMLElement | 
       const c = source.current?.querySelector<HTMLCanvasElement>('[data-ml-artboard]')
       if (!b?.offsetParent || document.hidden || !c || c.width < 16) return
       try {
-        b.getContext('2d')?.drawImage(c, 0, 0, b.width, b.height)
+        softCopy(b, c)
       } catch {
         // et lerret som ikke kan leses, gir jevn bakgrunn
       }

@@ -3509,7 +3509,7 @@
 :root[data-theme='light'] .pro {
   --p0: #c6c6cb;
   --pf: #ffffff;
-  --pdim: 1.15;
+  --pdim: 0.9;
 }
 .pro.pro.pro.pro.pro {
   .editor { border: 0; border-radius: 0; background: var(--pl); color: var(--ph1); font-size: 13px; }
@@ -3684,7 +3684,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: blur(28px) brightness(var(--pdim)) saturate(1.15);
+  opacity: var(--pdim);
+  will-change: transform;
   transform: scale(1.12);
   /* langsom bevegelse, så bakgrunnen lever også når videoen står stille */
   animation: backdropDrift 34s ease-in-out infinite alternate;

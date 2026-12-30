@@ -1,3 +1,4 @@
+import { softCopy } from '../../shared/ui/soft-copy'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import { legacyTextStyle } from '../../components/fontpicker/styled-layer'
@@ -1186,7 +1187,7 @@ export class MotionController {
     const b = this.els.backdrop
     if (this.s.full || !b?.offsetParent || now - this.backdropAt < 200) return
     this.backdropAt = now
-    b.getContext('2d')?.drawImage(src, 0, 0, b.width, b.height)
+    softCopy(b, src)
   }
 
   private draw(p: Project): void {
