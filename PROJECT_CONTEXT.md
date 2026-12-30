@@ -21,6 +21,13 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tester: `cd web && npm run check` (typecheck, oxlint, vitest, build). E2E: `npx playwright test <spec>` (prosjekter `desktop`, `mobil`; dev-server 5181 uten backend – tilbakemeldingsknappen monteres via `LayoutPreview.mount.tsx`).
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
+## Skyprosjekter (Campaign)
+- IndexedDB er alltid arbeidskopien. `web/src/services/projects/cloud-sync.ts` synkroniserer mot `cloud_projects` (migrering `20261203100000`), `features/campaign-studio/cloud-codec.ts` deler kampanjen i deler, `cloud.ts` styrer når, `CloudUi.tsx` er skjermene.
+- Skykoblingen (`env.cloud`) endres bare av synkroniseringen (`setCloud`, `saveIfRev` med `cloud`); `putIf` beholder den lagrede ellers.
+- Bilder beholder `m:<id>`; skydokumentet har et medieregister (hash, og fil-ID i Fellesmappe når brukeren har valgt det).
+- Skjult til databasen har funksjonene (`probe`). I produksjon i tillegg bare der `?sky=1` er brukt.
+- Tester: `src/services/projects/cloud-sync.test.ts` (ekte SQL i PGlite) og `npx playwright test -c e2e-sky/playwright.config.ts` (to brukere, flere «PC-er», uten ekte database).
+
 ## Status
 **Ferdig (i produksjon via PR #35, b43d1de):** miniatyr av siden (TB-53E3CF), global markering, delte maler i Photo Design.
 **I produksjon via PR #36 (merge de4eeba, 2026-11-08; Release verify grønn, version.json = de4eeba):**
