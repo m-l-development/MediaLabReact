@@ -478,13 +478,13 @@ export function baseOf(L: PdLayer, text?: boolean): SlotBase {
  * Rent: samme inndata gir samme oppsett (bare ID-ene er nye).
  */
 /**
- * Malidentitet (F-04, bak flagg – se identity.ts `underlayEnabled`): `under` = malens egen grafikk (underlaget) i formatet,
+ * Malidentitet (F-04 – se identity.ts `underlayEnabled`): `under` = malens egen grafikk (underlaget) i formatet,
  * `roles` = malens rollestiler (overskrift, flater, streker). Mangler begge = siden bygges som før.
  */
-export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null; /** (internt) layouten bygges som del av en større side: ingen pynt, og tekststørrelsene regnes fra hele siden */ inner?: { basis: number } }
+export interface BuildOpts { under?: Underlay | null; roles?: RoleStyles | null; /** fast plass for innholdet (kortet på en side som alt er laget) */ spot?: Spot | null; /** (internt) layouten bygges som del av en større side: ingen pynt, og tekststørrelsene regnes fra hele siden */ inner?: { basis: number } }
 
 export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content?: { texts?: Record<string, string> }, opts?: BuildOpts): Built {
-  if (opts?.under) return buildOnTemplate(t, layout, f, content, opts.under, opts.roles)
+  if (opts?.under) return buildOnTemplate(t, layout, f, content, opts.under, rolesFor(t, opts.roles), opts.spot)
   const { w, h } = f
   const now = Date.now()
   const land = isLandscape(f)
@@ -567,13 +567,20 @@ export function buildPageFull(t: Theme | null, layout: LayoutVariant, f: Pick<Fo
   return { doc: out, info: { themeId: t?.id ?? null, layoutId: layout.id, source: 'theme', slots, base }, boxes, binds, theme: t }
 }
 
+/** Rollestilene når den røde tråden har byttet skrift: trådens overskriftsfont, ellers malens stil. */
+function rolesFor(t: Theme | null, r: RoleStyles | null | undefined): RoleStyles | null {
+  if (!r?.heading || !t?.of || (t.fonts.heading === t.of.fonts.heading && t.fonts.headW === t.of.fonts.headW)) return r ?? null
+  const { layer } = r.heading
+  return { ...r, heading: { ...r.heading, layer: { ...layer, font: t.fonts.heading, weight: t.fonts.headW, upper: t.fonts.upper, ls: layer.size * t.fonts.ls } } }
+}
+
 /**
  * Layouten på malens egen grafikk: bygges i det rolige området (eller på et kort) som en egen liten side og flyttes på
  * plass, så boksene, størrelsene og liggende/stående variant følger området – ikke hele flaten. Tekstfargene velges mot
  * det som faktisk ligger bak.
  */
-function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content: { texts?: Record<string, string> } | undefined, under: Underlay, roles?: RoleStyles | null): Built {
-  const spot = spotFor(layout, under, f)
+function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format, 'w' | 'h'>, content: { texts?: Record<string, string> } | undefined, under: Underlay, roles?: RoleStyles | null, at?: Spot | null): Built {
+  const spot = at ?? spotFor(layout, under, f)
   const { rect } = spot
   const size = { w: Math.round(rect.w), h: Math.round(rect.h) }
   const basis = Math.max(Math.min(f.w, f.h), Math.sqrt(f.w * f.h) * 0.9) * (spot.mode === 'card' ? 0.9 : 1)
@@ -595,7 +602,10 @@ function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format,
   const base: Record<string, SlotBase> = {}
   for (const L of page.layers) {
     const k = slots[L.id]
-    if (k) base[L.id] = baseOf(L, L.type === 'text' && b.info.base[L.id]?.text != null)
+    if (!k) continue
+    base[L.id] = baseOf(L, L.type === 'text' && b.info.base[L.id]?.text != null)
+    // overskriftens stil kommer fra malen: avtrykket viser senere om brukeren har endret den
+    if (L.type === 'text' && roleOf(k) === 'heading') base[L.id] = { ...(base[L.id] as SlotBase), fmt: textFmt(L) }
   }
   return { ...b, doc: page, info: { ...b.info, slots, base, under: 'own' } }
 }
@@ -641,7 +651,7 @@ function applyUnderlay(d: PdDoc, slots: Record<string, string>, u: Underlay, spo
   u.layers.forEach((x, n) => {
     if (spot.drop.includes(n)) return
     const L = { ...structuredClone(x.layer), id: uid(x.layer.type[0]) } as PdLayer
-    slots[L.id] = `deco:mal:${n}`
+    slots[L.id] = `deco:mal:${x.n ?? n}`
     // bare korn og lignende over hele flaten blir liggende øverst; annen pynt skal aldri dekke innholdet
     ;(x.top && x.cls === 'bg' && x.sub === 'korn' ? above : below).push(L)
   })

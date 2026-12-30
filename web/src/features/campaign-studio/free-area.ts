@@ -106,9 +106,14 @@ function rangeOf(p: Pix, r: Rect): [string, string] {
 /** Laveste kontrast fargen har mot området. */
 export const worstContrast = (c: string, r: [string, string]): number => Math.min(contrast(c, r[0]), contrast(c, r[1]))
 
+// samme underlag måles én gang (velgeren bygger over 20 layouter på det)
+const pics = new WeakMap<Underlay, { full: Pix | null; calm?: Pix | null }>()
+
 export function spotFor(layout: LayoutVariant, u: Underlay, f: Pick<Format, 'w' | 'h'>): Spot {
   const z = LONG / Math.max(f.w, f.h)
-  const full = paint(u.doc)
+  let pic = pics.get(u)
+  if (!pic) pics.set(u, (pic = { full: paint(u.doc) }))
+  const { full } = pic
   if (full && !layout.slots.some((s) => s.role === 'image')) {
     const minH = layout.kind === 'program' || layout.kind === 'tekstside' ? 0.48 : 0.32
     const boxes = u.layers.map((x) => bounds([x.layer]))
@@ -129,7 +134,7 @@ export function spotFor(layout: LayoutVariant, u: Underlay, f: Pick<Format, 'w' 
       const thin = Math.min(bw, bh) <= Math.min(f.w, f.h) * 0.012
       return x.cls !== 'bg' && (thin || bw * bh < f.w * f.h * 0.012) && !grouped(i) ? [i] : []
     })
-    const calm = small.length ? paint({ ...u.doc, layers: u.doc.layers.filter((_, i) => !small.includes(i)) }) : null
+    const calm = pic.calm !== undefined ? pic.calm : (pic.calm = small.length ? paint({ ...u.doc, layers: u.doc.layers.filter((_, i) => !small.includes(i)) }) : null)
     for (const [p, drops] of [[full, false], [calm, true]] as const) {
       if (!p) continue
       const r = largest(busyOf(p), p.w, p.h, Math.ceil(p.w * MIN_W), Math.ceil(p.h * minH))

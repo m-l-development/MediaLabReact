@@ -1,7 +1,8 @@
 import { bounds } from '../photo-design/engine/layout'
 import { uid, type Format, type PdDoc, type PdLayer, type ShapeLayer, type TextLayer } from '../photo-design/engine/model'
 import { adaptFormat } from './adapt'
-import { isLandscape, marginOf, type LayoutVariant, type Role } from './layouts'
+import { isLandscape, marginOf, type BuildOpts, type LayoutVariant, type Role } from './layouts'
+import type { Campaign, Page, PageLayout } from './model'
 
 /**
  * Malidentitet (F-04, steg 1): hva i en Photo-mal som er malens grafiske identitet og hva som er innhold.
@@ -135,7 +136,7 @@ export function classifyLayers(doc: PdDoc): LayerInfo[] {
   return res as LayerInfo[]
 }
 
-// ---------- flagg: ingenting av dette brukes i appen før eieren har godkjent (B-7) ----------
+// ---------- på/av (eieren godkjente utseendet 2026-12-30) ----------
 
 let forced: boolean | null = null
 /** Tester og forhåndsvisning: slå malunderlaget på/av uten nettleserlagring (null = følg lagringen). */
@@ -143,15 +144,15 @@ export const setUnderlayFlag = (v: boolean | null): void => {
   forced = v
 }
 /**
- * Malunderlag og rollestiler i Campaign-layoutene (F-04 steg 4–6). AV som standard: appen oppfører seg som før.
- * Slås på for visuell QA med `localStorage.setItem('ml:f04-malunderlag', '1')`.
+ * Malunderlag og rollestiler i Campaign-layoutene (F-04). PÅ som standard; kan slås av i én nettleser (feilsøking) med
+ * `localStorage.setItem('ml:f04-malunderlag', '0')`. Sider som alt er laget, endres ikke av bryteren.
  */
 export function underlayEnabled(): boolean {
   if (forced != null) return forced
   try {
-    return globalThis.localStorage?.getItem('ml:f04-malunderlag') === '1'
+    return globalThis.localStorage?.getItem('ml:f04-malunderlag') !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -205,6 +206,8 @@ export interface UnderLayer {
   sub: LayerSub | null
   /** Indeks i malens lagliste. */
   src: number
+  /** Nummeret i plassnøkkelen `deco:mal:<n>` når underlaget er lest fra en side (ellers plassen i listen). */
+  n?: number
   /** Lå over innhold i malen (f.eks. korn eller et kantbånd øverst): legges over layoutens lag. */
   top: boolean
 }
@@ -290,6 +293,45 @@ export function roleStylesOf(doc: PdDoc): RoleStyles {
     panel: pick('flate-bak-tekst', (i) => area(i.box)),
     rule: pick('strek-ved-tekst', (i) => Math.max(i.box.x1 - i.box.x0, i.box.y1 - i.box.y0)),
     frame: pick('bilderamme', (i) => area(i.box)),
+  }
+}
+
+// ---------- underlaget til en side som alt er laget ----------
+
+/** Grunnidentiteten til siden (malens tema, uten den røde tråden). */
+const ownId = (l: PageLayout | null | undefined): string | null => l?.theme?.of?.id ?? l?.theme?.id ?? l?.themeId ?? null
+
+/** Malens dokument for et tema i kampanjen (gruppen som bruker malen har det), ellers null. */
+export function tplDocOf(c: Pick<Campaign, 'groups'> | null | undefined, theme: string | null | undefined): PdDoc | null {
+  return (theme && c?.groups.find((g) => g.tplDoc && (g.theme?.id ?? g.themeId) === theme)?.tplDoc) || null
+}
+
+/**
+ * Underlaget lest fra siden selv: grafikken slik den står der nå (også det brukeren har flyttet, farget eller slettet), så
+ * rød tråd og layoutbytte ikke trenger malens dokument. Kortet blir liggende der det er. Rollestilene hentes fra malen når
+ * kampanjen har den. Null = siden har ikke malunderlag.
+ */
+export function pageIdentity(c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'stored' | 'layout'>, f?: Pick<Format, 'w' | 'h'>, moveCard = false): BuildOpts | null {
+  const { doc } = p.stored
+  const info = p.layout
+  if (info?.under !== 'own') return null
+  const own = doc.layers.filter((L) => info.slots[L.id]?.startsWith('deco:mal:'))
+  const firstContent = doc.layers.findIndex((L) => !!info.slots[L.id] && !info.slots[L.id]?.startsWith('deco:'))
+  const to = f ?? doc
+  const src = to.w === doc.w && to.h === doc.h ? doc : adaptFormat(doc, to)
+  const by = new Map(src.layers.map((L) => [L.id, L]))
+  const layers = own.map((L): UnderLayer => {
+    const b = bounds([L])
+    const full = b.x0 <= doc.w * 0.02 && b.y0 <= doc.h * 0.02 && b.x1 >= doc.w * 0.98 && b.y1 >= doc.h * 0.98
+    const top = full && firstContent >= 0 && doc.layers.indexOf(L) > firstContent
+    return { layer: structuredClone(by.get(L.id) ?? L), cls: full ? 'bg' : 'decor', sub: top ? 'korn' : null, src: -1, n: Number(info.slots[L.id]?.split(':')[2]) || 0, top }
+  })
+  const under: Underlay = { doc: { ...structuredClone({ ...src, layers: [] as PdLayer[] }), layers: layers.map((u) => u.layer) }, layers }
+  const card = moveCard ? null : doc.layers.find((L) => info.slots[L.id] === 'deco:kort')
+  const tpl = tplDocOf(c, ownId(info))
+  return {
+    under, roles: tpl ? identityOpts(tpl, to).roles : null,
+    ...(card?.type === 'shape' && !f ? { spot: { mode: 'card' as const, rect: { x: card.x - card.w / 2, y: card.y - card.h / 2, w: card.w, h: card.h }, range: null, drop: [] } } : {}),
   }
 }
 

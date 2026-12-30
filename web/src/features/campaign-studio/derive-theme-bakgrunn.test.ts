@@ -33,7 +33,7 @@ describe('ingen endring i brukeropplevelsen', () => {
     }
   })
 
-  it('identity.ts brukes bare av compose.ts og thread.ts, bak flagget, som er av; templateBackground brukes ikke', () => {
+  it('identity.ts brukes bare i Campaign Studio og er på; templateBackground brukes ikke', () => {
     const root = join(__dirname, '..', '..')
     const users: string[] = []
     const walk = (dir: string) => {
@@ -48,8 +48,8 @@ describe('ingen endring i brukeropplevelsen', () => {
       }
     }
     walk(root)
-    expect(users.map((p) => p.replaceAll('\\', '/').split('/').pop()).sort()).toEqual(['compose.ts', 'free-area.ts', 'layouts.ts', 'thread.ts']) // free-area.ts og layouts.ts: bare typer
-    expect(underlayEnabled()).toBe(false)
+    expect(users.map((p) => p.replaceAll('\\', '/').split('/').pop()).sort()).toEqual(['LayoutPicker.tsx', 'compose.ts', 'free-area.ts', 'layouts.ts', 'remap.ts', 'thread.ts'])
+    expect(underlayEnabled()).toBe(true)
   })
 })
 

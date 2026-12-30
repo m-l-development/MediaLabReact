@@ -1014,7 +1014,7 @@ export class CampaignController {
         ...next,
         pages: c.pages.map((p) => {
           if (!ids.has(p.id)) return p
-          const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
+          const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p), { under: pick.doc })
           kept.push(...r.kept)
           const own = themeIn(next, t.id) ? null : t
           return { ...p, stored: { ...p.stored, doc: r.doc, thumb: '' }, layout: { ...r.layout, ...(own ? { theme: own } : {}) } }
@@ -1035,7 +1035,7 @@ export class CampaignController {
       const moving = c.pages.filter((p) => ids.includes(p.id)).map((p) => {
         const q: Page = { ...p, groupId }
         if (!t || p.layout?.themeId === t.id) return q
-        const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
+        const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p), { under: g.tplDoc ?? null })
         return { ...q, stored: { ...q.stored, doc: r.doc, thumb: '' }, layout: r.layout }
       })
       return { ...c, pages: [...c.pages.filter((p) => !ids.includes(p.id)), ...moving] }

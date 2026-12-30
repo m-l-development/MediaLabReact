@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
-import { choiceFor, choiceKey, fmtByKey, groupFor, ownFits, pickKey, pickOfGroup, tplFormat, type Choice, type TplPick } from './compose'
+import { choiceFor, choiceKey, fmtByKey, groupFor, ownFits, pickFonts, pickKey, pickOfGroup, tplFormat, type Choice, type TplPick } from './compose'
 import type { CampaignController } from './controller'
 import { builtinTheme } from './derive-theme'
-import { capacity, FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
+import { capacity, FNS, LAYOUTS, layoutById, TPL_LAYOUT, type Fn } from './layouts'
 import { eventContent, formatOf, groupOf, themeIn, themeOfPage, type Group, type Page } from './model'
 import { FN_LABEL, hasFn, layoutName } from './NewPages'
+import { identityOpts, pageIdentity } from './identity'
 import { remapInto, remapLayout, templateBuilt, type RemapResult } from './remap'
 import { TemplateGallery } from './TemplateGallery'
 import type { Phrase, Tx } from './texts'
@@ -73,8 +74,8 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
   // fontene lastes først, så tekstene måles med riktig font (forhåndsvisning = resultat)
   useEffect(() => {
     let live = true
-    const ts = [home?.theme, other?.theme, ...others.map((x) => x.p.theme)].filter((t): t is TplPick['theme'] => !!t)
-    void loadFonts(ts.flatMap(themeFonts)).then(() => live && setTick((x) => x + 1), () => undefined)
+    const ts = [home, other, ...others.map((x) => x.p)].filter((t): t is TplPick => !!t)
+    void loadFonts(ts.flatMap(pickFonts)).then(() => live && setTick((x) => x + 1), () => undefined)
     return () => {
       live = false
     }
@@ -108,7 +109,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
       const pg = page as Page
       const content = eventContent(pg, cur.event)
       let r: RemapResult | null = null
-      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, content })
+      if (choice.kind === 'theme') r = remapLayout(pg, choice.theme, choice.layoutId, fmt, { dims, content, ident: choice.under ? identityOpts(choice.under, fmt) : tab === 'group' ? pageIdentity(cur, pg, undefined, true) : null })
       else if (choice.kind === 'template') {
         r = remapInto(pg.stored.doc, pg.layout, templateBuilt(choice.doc, fmt, choice.key, choice.name), { dims, content })
         r = { ...r, info: { ...r.info, themeId: choice.theme?.id ?? null } }
@@ -117,7 +118,7 @@ export function LayoutPicker({ c, tx, media, dlg }: { c: CampaignController; tx:
         if (!o) return null
         const ol = o.layout
         r = ol?.layoutId && layoutById(ol.layoutId) && ol.source !== 'template'
-          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims, content })
+          ? remapLayout(pg, themeOfPage(cur, o), ol.layoutId, fmt, { dims, content, ident: pageIdentity(cur, o, fmt) })
           : remapInto(pg.stored.doc, pg.layout, templateBuilt(o.stored.doc, fmt, `copy:${o.id}`, o.name), { dims, content })
       }
       if (!r) return null
