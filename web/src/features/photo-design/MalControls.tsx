@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import { nearestWeight, styleWeight } from '../../components/text/legacy-style'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
-import { fillPaint, groupHex, recolorGroup, scalePaintsXY, stableGroups, type Paint } from '../thumbnail-studio/engine/paint'
+import { fillPaint, groupHex, recolorGroup, scalePaintsXY, stableGroups, stopGroups, stopHex, type Paint } from '../thumbnail-studio/engine/paint'
 import type { ImageLayer, PdLayer, ShapeLayer, TextLayer } from './engine/model'
 import { loadPresets, type Presets } from './engine/presets'
 import type { Phrase, Tx } from './texts'
@@ -118,12 +118,21 @@ function PaintThumb({ paint }: { paint: Paint[] }) {
 
 /** Forløpene malene bruker (også radiale og med mer enn to farger), skalert til formen. Fargene endres med «Forløpsfarger». */
 export function GradPresets({ L, tx, P: put }: { L: ShapeLayer; tx: Tx; P: P }) {
+  // laget kan ha gjennomsiktig fyll under forløpet: da får det forløpets første farge, så formen ikke forsvinner
+  const off = () => {
+    const first = stopGroups(L.paint)[0]
+    const seen = !!L.fill2 || (stopHex(L.fill) !== null && !/,\s*0(\.0+)?\)$/.test(L.fill))
+    put({ paint: null, ...(!seen && L.paint && first ? { fill: groupHex(L.paint, first) } : {}) } as Partial<PdLayer>)
+  }
   return (
+    <>
     <Fold label={tx('Forløp fra malene …')} attr="grad">
       {(p) => p.grads.map((x, i) => (
         <button key={i} type="button" aria-label={tx('Forløp {n}', { n: i + 1 })} onClick={() => put({ paint: scalePaintsXY(x, L.w, L.h, 1), pat: null } as Partial<PdLayer>)}><PaintThumb paint={x} /></button>
       ))}
     </Fold>
+    {!L.pat && stopGroups(L.paint).length > 0 && <button type="button" className={s.smallBtn} data-pd-grad-off="" onClick={off}>{tx('Fjern forløp')}</button>}
+    </>
   )
 }
 

@@ -22,6 +22,7 @@ export const EN = {
   'Former fra malene …': 'Shapes from the templates …',
   'Klippform fra malene …': 'Clip shapes from the templates …',
   'Fjern klippform': 'Remove clip shape',
+  'Fjern forløp': 'Remove gradient',
   'Forløp {n}': 'Gradient {n}',
   'Form {n}': 'Shape {n}',
   'Klippform {n}': 'Clip shape {n}',

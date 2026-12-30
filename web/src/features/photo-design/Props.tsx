@@ -863,7 +863,9 @@ function Extras({ L, S, tx, P, pickFile }: { L: PdLayer; S: PState; tx: Tx; P: (
   }
   if (L.type === 'text' && !L.textStyle && (adv || keep('worn', (L.grunge ?? 0) > 0))) out.push(<Worn key="worn" L={L} tx={tx} P={P} />)
   if ((L.type === 'shape' && L.kind !== 'qr' && L.kind !== 'line') || L.type === 'image') {
-    if (adv || keep('rad', !!L.radii?.length)) out.push(<Corners key="rad" L={L} tx={tx} P={P} />)
+    // bare der hjørnene virker: rektangler (sirkler, stjerner og frie former har ingen hjørner å runde)
+    const square = L.type === 'image' ? !L.cshape || L.cshape === 'rect' : (L.kind || 'rect') === 'rect'
+    if ((square && (adv || keep('rad', !!L.radii?.length))) || (L.radii?.length && !(L.type === 'shape' && L.kind === 'path'))) out.push(<Corners key="rad" L={L} tx={tx} P={P} />)
     if (adv || keep('clip', !!L.poly?.length)) out.push(<ClipPresets key="clip" L={L} tx={tx} P={P} />)
   }
   if (L.type === 'shape' && L.kind !== 'qr' && adv) out.push(<GradPresets key="grp" L={L} tx={tx} P={P} />, <ShapePresets key="shp" L={L} tx={tx} P={P} />)

@@ -35,7 +35,7 @@ describe('F-05 A5: forløpet følger formen når brukeren skalerer', () => {
   })
 
   it('uendret størrelse og lag uten maling gir ingen nye felt', () => {
-    expect(resizedPaint({ w: 10, h: 10, paint: painted[0]?.paint }, 10, 10)).toEqual({})
+    expect(resizedPaint({ w: 10, h: 10, paint: painted[0]?.paint }, 10, 10)).toEqual({ paint: painted[0]?.paint })
     expect(resizedPaint({ w: 10, h: 10 }, 20, 20)).toEqual({})
   })
 })
@@ -64,6 +64,27 @@ describe('F-05 A7: forløpsfarger', () => {
     const g2 = stableGroups('x', same)
     expect(g2).toHaveLength(2)
     expect((recolorGroup(same, g2[0] ?? [], '#00ff00')[0] as Extract<Paint, { k: 'lin' }>).st).toEqual([[0, '#00ff00'], [1, '#0000ff']])
+  })
+})
+
+describe('F-05 QA: bytte mellom forløp og draing tilbake', () => {
+  it('alle bytter mellom to forløp fra malene gir virksomme fargeknapper for alle fargene', () => {
+    const { grads } = collectPresets(lib.map((t) => t.doc))
+    const cover = (g: number[][][]) => g.flat().map((q) => q.join()).sort()
+    grads.forEach((a, i) => grads.forEach((b, j) => {
+      if (i === j) return
+      const id = `bytte-${i}-${j}`
+      stableGroups(id, a)
+      const g = stableGroups(id, b)
+      if (cover(g).join('|') !== cover(stopGroups(b)).join('|')) throw new Error(`${i} → ${j}`)
+      for (const x of g) expect(groupHex(recolorGroup(b, x, '#12ab34'), x)).toBe('#12ab34')
+    }))
+    expect(grads.length).toBeGreaterThan(30)
+  })
+  it('drar man ut og nøyaktig tilbake, er forløpet som før', () => {
+    const L = painted[0] as ShapeLayer & { paint: Paint[] }
+    const far = { ...L, ...resizedPaint(L, L.w * 2, L.h * 3) }
+    expect({ ...far, ...resizedPaint(L, L.w, L.h) }.paint).toEqual(L.paint)
   })
 })
 

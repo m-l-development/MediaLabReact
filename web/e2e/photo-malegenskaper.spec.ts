@@ -104,3 +104,28 @@ test('forløp, hjørner, former, klipp og skrifttykkelse fra tomt lerret, lagret
   expect(await stored(page)).toEqual(all)
   expect(errors).toEqual([])
 })
+
+test('forløp kan byttes og fjernes, og egne hjørner vises bare der de virker', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  test.setTimeout(60_000)
+  await page.goto('/app/photo-design')
+  await page.locator('[data-tpl="blank"]').click()
+  await page.locator('[data-adv-toggle]').click()
+  await page.getByRole('button', { name: 'Rektangel' }).first().click()
+  await page.locator('[data-pd-presets="grad"] summary').click()
+  await page.getByRole('button', { name: 'Forløp 7', exact: true }).click()
+  await expect(page.locator('[data-pd-gradcolors] input').first()).toBeAttached()
+  await page.getByRole('button', { name: 'Forløp 24', exact: true }).click()
+  const cols = page.locator('[data-pd-gradcolors] input')
+  const n = await cols.count()
+  for (let i = 0; i < n; i++) {
+    await cols.nth(i).fill(`#1${i}a0c${i}`)
+    expect(JSON.stringify((await stored(page))[0]?.paint)).toMatch(new RegExp(`#1${i}a0c${i}|${16 + i},\\s*160,\\s*${192 + i}`))
+  }
+  await page.locator('[data-pd-grad-off]').click()
+  expect((await stored(page))[0]?.paint ?? null).toBeNull()
+  await expect(page.locator('[data-pd-gradcolors]')).toHaveCount(0)
+  await expect(page.locator('[data-pd-corners]')).toHaveCount(1)
+  await page.locator('button[aria-pressed]', { hasText: /^Sirkel$/ }).first().click()
+  await expect(page.locator('[data-pd-corners]')).toHaveCount(0)
+})

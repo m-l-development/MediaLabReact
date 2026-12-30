@@ -525,13 +525,13 @@ export function stopGroups(ps: readonly Paint[] | null | undefined): StopGroup[]
 const kept = new Map<string, StopGroup[]>()
 /**
  * Som `stopGroups`, men gruppene laget hadde, beholdes mens det redigeres: blir to farger like underveis i en draing i
- * fargevelgeren, er de fortsatt to farger som kan endres hver for seg.
+ * fargevelgeren, er de fortsatt to farger som kan endres hver for seg. Et annet forløp (stopp som ikke finnes) grupperes på nytt.
  */
 export function stableGroups(id: string, ps: readonly Paint[] | null | undefined): StopGroup[] {
   const now = stopGroups(ps)
   const old = kept.get(id)
   const n = (g: StopGroup[]) => g.reduce((x, y) => x + y.length, 0)
-  if (old && ps && n(old) === n(now) && old.every((g) => new Set(g.map((q) => rgbOf(colorAt(ps, q)))).size === 1 && g.every((q) => alphaOf(colorAt(ps, q)) !== 0))) return old
+  if (old && ps && n(old) === n(now) && old.every((g) => new Set(g.map((q) => rgbOf(colorAt(ps, q)))).size === 1 && g.every((q) => rgbOf(colorAt(ps, q)) !== null && alphaOf(colorAt(ps, q)) !== 0))) return old
   if (kept.size > 500) kept.clear()
   kept.set(id, now)
   return now
@@ -557,8 +557,11 @@ export function recolorGroup(ps: readonly Paint[], g: StopGroup, to: string): Pa
   }) } : p))
 }
 
-/** Malingen når laget får ny størrelse: gradienter følger formen, mønstre beholder størrelsen. Uten maling: ingen nye felt. */
+/**
+ * Malingen når laget får ny størrelse: gradienter følger formen, mønstre beholder størrelsen. Uten maling: ingen nye felt.
+ * Uendret størrelse gir malingen fra start, så en draing ut og tilbake ikke lar forrige trinn stå.
+ */
 export function resizedPaint(L: { w: number; h: number; paint?: Paint[] | null | undefined }, w: number, h: number, tileK = 1): { paint?: Paint[] } {
-  if (!L.paint?.length || !(L.w > 0) || !(L.h > 0) || (w === L.w && h === L.h)) return {}
+  if (!L.paint?.length || !(L.w > 0) || !(L.h > 0)) return {}
   return { paint: scalePaintsXY(L.paint, w / L.w, h / L.h, tileK) }
 }
