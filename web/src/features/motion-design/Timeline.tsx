@@ -1,6 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
-import { LANEH, linkColor, tlEnd, type Kind, type MotionController, type MState } from './controller'
+import { LANEH, linkColor, tlEnd, type Kind, type MotionController, type MState, type Tab } from './controller'
 import { TlTools } from './Advanced'
 import { fmtTC, trackName } from './engine/edit'
 import type { Keys } from './engine/kf'
@@ -73,12 +73,17 @@ function NewLayer({ c, tx }: { c: MotionController; tx: Tx }) {
   )
 }
 
+/** Tomt spor: en knapp som sier hva sporet er til, og åpner fanen der innholdet hentes. */
+function EmptyRow({ c, tx, tab, label }: { c: MotionController; tx: Tx; tab: Tab; label: Phrase }) {
+  return <button type="button" className={s.emptyRow} data-md-empty={tab} onPointerDown={(e) => { if (e.button === 0) e.stopPropagation() }} onClick={() => c.set({ tab, replaceFor: null })}>{tx(label)}</button>
+}
+
 /** Demp lydsporet (Avansert): klippene beholdes, men høres ikke i avspilling eller eksport. */
 function MuteBtn({ c, p, tx, lane }: { c: MotionController; p: Project; tx: Tx; lane: number }) {
   const on = !!p.muteA?.includes(lane)
   return (
     <button type="button" className={`${s.ico} ${on ? s.icoOn : ''}`} aria-pressed={on} data-md-mute={lane} title={tx(on ? 'Slå på lyden i sporet' : 'Demp sporet')} aria-label={tx(on ? 'Slå på lyden i sporet' : 'Demp sporet')} onClick={() => c.toggleMuteA(lane)}>
-      {on ? '🔇' : '🔊'}
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />{on ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M16 9a4.2 4.2 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11" />}</svg>
     </button>
   )
 }
@@ -107,7 +112,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
     return kinds.size === 1 && kinds.has('video') ? 'video' : 'image'
   }
   const label = (k: TrackKey, lane: number) => p.layers?.[layerKey(k, lane)]?.name ?? tx(LAYER_LABEL[typeOf(k, lane)])
-  const shown = (k: TrackKey, lane: number) => (adv ? laneName(k, lane) + ' · ' : '') + label(k, lane) + (!adv && lane > 0 && !p.layers?.[layerKey(k, lane)] ? ' ' + (lane + 1) : '')
+  const shown = (k: TrackKey, lane: number) => (k === 'video' && !p.layers?.[layerKey(k, lane)] ? tx('Hovedvideo') : label(k, lane)) + (!adv && lane > 0 && !p.layers?.[layerKey(k, lane)] ? ' ' + (lane + 1) : '') + (adv ? ' · ' + laneName(k, lane).split(' ')[0] : '')
   const rename = (k: TrackKey, lane: number) => {
     const v = window.prompt(tx('Navn på laget (tomt = standardnavnet):'), p.layers?.[layerKey(k, lane)]?.name ?? '')
     if (v !== null) c.renameLayer(k, lane, v, typeOf(k, lane))
@@ -157,7 +162,8 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
               <div key={k} className={s.headRow} style={{ height: h, paddingTop: nl ? 4 : 0, opacity: q.hide ? 0.5 : 1 }} data-track={k}>
                 <div className={s.headLine} style={{ height: lh }}>
                   <span className={s.headName} data-md-lane={adv ? laneName(k, 0) : undefined} data-md-layer={label(k, 0)} title={tx('Dobbeltklikk for å gi laget et navn')} onDoubleClick={() => rename(k, 0)}>{shown(k, 0) || tx(name)}</span>
-                  {nl > 0 && <button type="button" className={s.ico} title={tx('Legg til lag')} aria-label={tx('Legg til lag')} onClick={() => c.addLane(k as keyof typeof LANEH)}>+</button>}
+                  {nl > 0 && <button type="button" className={s.ico} data-md-addlayer="" title={tx('Legg til lag')} aria-label={tx('Legg til lag')} onClick={() => c.addLane(k as keyof typeof LANEH)}>+</button>}
+                  {k === 'video' && <button type="button" className={s.ico} data-md-addvideo="" title={tx('Legg til et videolag over hovedvideoen')} aria-label={tx('Legg til et videolag over hovedvideoen')} onClick={() => c.addLayer('', 'video', true)}>+</button>}
                   {adv && k === 'music' && <MuteBtn c={c} p={p} tx={tx} lane={0} />}
                   <button type="button" className={`${s.ico} ${q.hide ? s.icoHid : ''}`} title={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-label={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-pressed={q.hide} onClick={() => c.toggleTrack(k, 'hide')}>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -197,6 +203,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
               ))}
             </div>
             <div className={s.tRow} style={{ height: nText * 26 + 8 }} data-row="text" onPointerDown={(e) => c.rowDown(e)} onContextMenu={(e) => c.rowCtx(e)}>
+              {!p.texts.length && <EmptyRow c={c} tx={tx} tab="text" label="+ Legg til tekst" />}
               {p.texts.map((x) => (
                 <Block key={x.id} c={c} kind="text" id={x.id} cls={s.blkText} sel={isSel(x.id)} link={x.link ?? ''} style={{ ...bw(x.start, x.dur), top: (x.lane || 0) * 26 + 5 }}>
                   <span className={s.blkLabel}>{x.countdown ? tx('Nedtelling') : (x.text || ' ').split('\n')[0]}</span>
@@ -206,6 +213,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
             </div>
             <div ref={c.bind('ovRow')} className={s.tRow} style={{ height: nOv * 40 + 8 }} data-row="ov" onPointerDown={(e) => c.rowDown(e)} onContextMenu={(e) => c.rowCtx(e)}>
               {hit?.kind === 'ov' && <div className={s.hitLine} style={{ left: hit.t * Z }} />}
+              {!p.ov.length && <EmptyRow c={c} tx={tx} tab="media" label="+ Legg bilde eller video over hovedvideoen" />}
               {p.ov.map((o) => (
                 <Block key={o.id} c={c} kind="ov" id={o.id} cls={s.blkOv} sel={isSel(o.id)} link={o.link ?? ''} style={{ ...bw(o.start, ovDur(o)), top: (o.lane || 0) * 40 + 5, backgroundImage: css(media(o.media)?.thumb ?? '') }}>
                   <span className={s.blkLabel} style={{ top: 4 }}>{o.name || media(o.media)?.name || tx('Overlegg')}</span>
@@ -216,6 +224,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
             <div ref={c.bind('clipRow')} className={s.tRow} style={{ height: 60 }} data-row="video" onPointerDown={(e) => c.rowDown(e)} onContextMenu={(e) => c.rowCtx(e)}>
               {hit?.kind === 'clip' && <div className={s.hitLine} style={{ left: hit.t * Z }} />}
               {S.trDrag?.hit && <div className={`${s.hitLine} ${s.hitTrans}`} style={{ left: S.trDrag.hit.t * Z }} />}
+              {!L.length && <EmptyRow c={c} tx={tx} tab="media" label="+ Legg til video eller bilde" />}
               {L.map((l) => {
                 const cl = l.c
                 const m = cl.kind !== 'color' ? media(cl.media) : undefined
@@ -238,6 +247,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
               })}
             </div>
             <div className={s.tRow} style={{ height: 34 }} data-row="subs" onPointerDown={(e) => c.rowDown(e)} onContextMenu={(e) => c.rowCtx(e)}>
+              {!p.subs.length && <EmptyRow c={c} tx={tx} tab="subs" label="+ Legg til undertekst" />}
               {p.subs.map((sb) => (
                 <Block key={sb.id} c={c} kind="sub" id={sb.id} cls={s.blkSub} sel={isSel(sb.id)} link={sb.link ?? ''} style={bw(sb.start, sb.end - sb.start)}>
                   <span className={s.blkLabel} style={{ left: 7, right: 7, top: 4, fontWeight: 400 }}>{sb.text}</span>
@@ -246,6 +256,7 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
             </div>
             <div ref={c.bind('musicRow')} className={s.tRow} style={{ height: nMus * 30 + 8, borderBottom: 0 }} data-row="music" onPointerDown={(e) => c.rowDown(e)} onContextMenu={(e) => c.rowCtx(e)}>
               {hit?.kind === 'music' && <div className={s.hitLine} style={{ left: hit.t * Z }} />}
+              {!p.music.length && <EmptyRow c={c} tx={tx} tab="audio" label="+ Legg til lyd" />}
               {p.music.map((m) => {
                 const wv = wave(m.media, m.in, m.srcDur, 1, false)
                 return (

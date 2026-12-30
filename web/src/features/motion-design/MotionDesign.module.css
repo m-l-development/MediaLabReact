@@ -3489,18 +3489,22 @@
    Bare utseende. Ingen knapper, felt, menyer eller hurtigtaster er endret, flyttet ut eller skjult. Fargene ligger i
    variablene øverst; resten bruker dem. Tettheten gjelder PC med mus, så trykkflatene på mobil og nettbrett er som før. */
 .pro {
-  --p0: #0f0f11;
-  --p1: #1e1e21;
-  --p2: #2b2b30;
-  --p3: #3a3a41;
-  --pl: #0a0a0b;
-  --pt: #c9c9ce;
-  --ph1: #f4f4f6;
-  --pm: #96969e;
-  --pa: #e8a33d;
-  --pat: #17120a;
+  --p0: #000000;
+  --p1: #212121;
+  --p2: #303030;
+  --p3: #444444;
+  --pl: #343434;
+  --pt: #c8c8c8;
+  --ph1: #f2f2f2;
+  --pm: #a0a0a0;
+  --pa: #d93a2a;
+  --pr: #f7604e;
+  --pat: #ffffff;
   --pd: #ff8f7d;
-  --pf: #0f0f11;
+  --pf: #121212;
+  --pg: rgba(29, 29, 29, 0.9);
+  --pdim: 0.5;
+  color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
 }
 :root[data-theme='light'] .pro {
@@ -3512,10 +3516,14 @@
   --pt: #35353b;
   --ph1: #111114;
   --pm: #5c5c65;
-  --pa: #a86200;
+  --pa: #c4301f;
+  --pr: #c4301f;
   --pat: #ffffff;
   --pd: #b42318;
   --pf: #ffffff;
+  --pg: rgba(250, 250, 251, 0.92);
+  --pdim: 1.15;
+  color-scheme: light;
 }
 .pro.pro.pro.pro.pro {
   .editor { border: 0; border-radius: 0; background: var(--pl); color: var(--ph1); font-size: 13px; }
@@ -3553,7 +3561,8 @@
   .name, .select, .num, .area, .subText:focus, .tmField input, .tmField output, .tlField input, .tc, .newLayerPop input, .newLayerPop select, .fxAdd select, .fxVal, .kfNum { border: 1px solid transparent; border-radius: 3px; background: var(--pf); color: var(--ph1); }
   .name:focus, .select:focus, .num:focus, .area:focus, .tmField input:focus, .tlField input:focus { border-color: var(--pa); }
   .tlField input[aria-invalid='true'] { border-color: var(--pd); }
-  .range, .tlZoom, .fxRow input[type='range'], input[type='checkbox'] { accent-color: var(--pa); }
+  input[type='checkbox'] { accent-color: var(--pa); }
+  .range, .tlZoom, .fxRow input[type='range'] { accent-color: var(--pr); }
   .autoTrack, .tTrack { background: var(--p3); }
   .autoKnob, .tKnob { background: var(--pm); }
   .auto[aria-checked='true'] .autoTrack, .toggle[aria-checked='true'] .tTrack { background: var(--pa); }
@@ -3602,6 +3611,13 @@
   .tick { border-color: var(--p3); color: var(--pm); }
   .ico { border-radius: 2px; color: var(--pm); }
   .ico:hover { background: var(--p3); color: var(--ph1); }
+  .ico[data-md-addvideo], .ico[data-md-addlayer] { background: var(--p2); color: var(--ph1); }
+  .ico[data-md-addvideo]:hover, .ico[data-md-addlayer]:hover { background: var(--pa); color: var(--pat); }
+  .newLayer > .barBtn { background: var(--p2); color: var(--ph1); }
+  .binItem .mini { background: var(--p3); }
+  .binItem .mini:hover { background: var(--pa); color: var(--pat); }
+  .asideR .keys { overflow: visible; color: var(--pm); line-height: 1.5; white-space: normal; }
+  .newLayer > .barBtn:hover { background: var(--p3); }
   .icoOn { color: var(--pa); }
   .icoHid, .icoDel:hover { color: var(--pd); }
   .blk { border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45); }
@@ -3612,8 +3628,41 @@
   .blkMusic { background-color: #2c6650; }
   .blk .blkLabel { color: #fff; font-weight: 500; }
   .blk::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; }
-  .blkSel::after { box-shadow: inset 0 0 0 2px #ffb84d; }
+  .blkSel::after { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px var(--pa); }
   .ph { background: #ec4b3f; }
+}
+
+/* tomme spor sier hva de er til */
+.emptyRow {
+  position: sticky;
+  left: 8px;
+  height: 24px;
+  margin: 4px 0 0 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--pm, #8a867e);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.emptyRow:hover {
+  background: var(--p2, #2a2a2a);
+  color: var(--ph1, #fff);
+}
+
+/* den uskarpe kopien av bildet bak panelene (bare PC, se nedenfor); tegnes av controller.ts */
+.backdrop {
+  display: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) brightness(var(--pdim)) saturate(0.8);
+  transform: scale(1.08);
+  pointer-events: none;
 }
 
 /* PC med mus: tett oppsett */
@@ -3628,13 +3677,35 @@
     .logoAdd, .logoOpt { font-size: 10.5px; }
     .exportBtn { height: 28px; margin-left: 6px; padding: 0 14px; font-size: 12.5px; }
 
-    /* verktøyene som loddrett ikonlinje til venstre, innholdet ved siden av */
-    .grid { grid-template-columns: clamp(262px, 23vw, 350px) minmax(0, 1fr) clamp(236px, 21vw, 310px) !important; }
-    .asideL { flex-direction: row; align-items: flex-start; }
-    .asideL > :not(.tabs) { flex: 1; min-width: 0; }
-    .tabs { grid-template-columns: 1fr; align-content: start; gap: 0; flex: 0 0 72px; height: 100%; padding: 0; border: 0; border-right: 1px solid var(--pl); overflow: auto; scrollbar-width: none; }
-    .tab { height: 52px; font-size: 11px; }
-    .tab[aria-pressed='true'] { box-shadow: inset 2px 0 var(--pa); }
+    /* Bildet er bakgrunnen (uskarp kopi, .backdrop), og panelene ligger oppå med luft rundt. Selve videoen står alltid
+       hel i den ledige flaten mellom panelene og over tidslinjen; den dekkes aldri. */
+    display: grid;
+    grid-template-columns: clamp(276px, 21vw, 336px) minmax(0, 1fr) clamp(244px, 19vw, 306px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    column-gap: 10px;
+    padding: 0 10px 10px;
+    background: #000;
+    .backdrop { display: block; position: absolute; z-index: 0; }
+    .bar, .tlWrap { position: relative; z-index: 1; }
+    .grid, .center { display: contents; }
+    .bar { grid-area: 1 / 1 / 2 / -1; margin: 0 -10px 8px; border: 0; background: var(--pg); }
+    .asideL, .asideR, .stage, .transport { position: relative; z-index: 1; min-width: 0; min-height: 0; }
+    .stage[data-md-immersive] { position: fixed; z-index: 10050; }
+    .asideL, .asideR, .tlWrap, .transport { border: 0; border-radius: 10px; background: var(--pg); }
+    .asideL { grid-area: 2 / 1 / 4 / 2; }
+    .asideR { grid-area: 2 / 3 / 4 / 4; }
+    .stage { grid-area: 2 / 2 / 3 / 3; background: transparent; }
+    .stage[data-md-full] { background: #000; }
+    .transport { grid-area: 3 / 2 / 4 / 3; justify-self: center; max-width: 100%; }
+    .tlResize { grid-area: 4 / 1 / 5 / -1; height: 10px; margin: 0; }
+    .tlWrap { grid-area: 5 / 1 / 6 / -1; min-width: 0; overflow: hidden; }
+    .tlBody { grid-template-columns: 206px minmax(0, 1fr); background: transparent; }
+    .tlBar { background: transparent; }
+
+    /* de seks verktøyene som én rad øverst i venstre panel */
+    .tabs { position: sticky; top: 0; z-index: 3; grid-template-columns: 0.85fr 0.8fr 1.12fr 0.75fr 0.8fr 1.2fr; gap: 0; flex: 0 0 auto; padding: 4px; border: 0; background: var(--p1); }
+    .tab { height: 46px; padding: 0; border-radius: 7px; font-size: 10px; letter-spacing: -0.02em; }
+    .tab[aria-pressed='true'] { background: var(--p2); color: var(--ph1); box-shadow: inset 0 -2px var(--pa); }
     .panel { gap: 8px; padding: 10px; }
     .bigLight { flex: 0 0 auto; height: 30px !important; font-size: 12.5px; }
     .dashed, .vo { height: 28px; font-size: 12px; font-weight: 500; }
@@ -3642,7 +3713,7 @@
     .mini { height: 22px; padding: 0 6px; font-size: 11.5px; }
     .preset { padding: 7px 10px; }
     .asideR { gap: 9px; padding: 10px 12px; }
-    .inspTabs { top: -10px; gap: 0; margin: 0 -12px; padding: 0 4px; }
+    .inspTabs { background: var(--p1); top: -10px; gap: 0; margin: 0 -12px; padding: 0 4px; }
     .timing { padding: 4px 0 8px; }
     .box, .syncBox, .fxItem { padding: 4px 0 8px; }
     .acts { gap: 4px; padding-bottom: 9px; }
@@ -3651,8 +3722,9 @@
     .secHead { margin: 2px -12px 0; padding: 9px 12px 3px; width: calc(100% + 24px); }
     .binItem { padding: 5px; }
 
-    .stage { padding: 8px !important; }
-    .transport { flex: 0 0 auto; gap: 2px; min-height: 40px; padding: 0 8px; }
+    .stage { padding: 2px 4px 10px !important; }
+    .stage[data-md-full], .stage[data-md-immersive] { padding: 0 !important; }
+    .transport { gap: 2px; min-height: 40px; padding: 0 8px; }
     .transport .barBtn, .transport .barRound { height: 28px; }
     .play { width: 34px; height: 30px; }
     .time { order: -1; min-width: 118px; padding-left: 4px; color: var(--ph1); }

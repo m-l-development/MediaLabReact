@@ -319,7 +319,8 @@ export class MotionController {
   readonly els: {
     root: HTMLDivElement | null; canvas: HTMLCanvasElement | null; stage: HTMLDivElement | null; tl: HTMLDivElement | null; tlInner: HTMLDivElement | null
     clipRow: HTMLDivElement | null; ovRow: HTMLDivElement | null; musicRow: HTMLDivElement | null; ph: HTMLDivElement | null; time: HTMLSpanElement | null
-  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null }
+    backdrop: HTMLCanvasElement | null
+  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null, backdrop: null }
   private refs: Partial<Record<keyof MotionController['els'], (el: never) => void>> = {}
 
   constructor(deps: MDeps) {
@@ -1176,6 +1177,15 @@ export class MotionController {
     }
   }
 
+  private backdropAt = 0
+  /** Uskarp bakgrunn bak panelene (PC): en bitte liten kopi av bildet, høyst fem ganger i sekundet. */
+  private drawBackdrop(src: HTMLCanvasElement, now: number): void {
+    const b = this.els.backdrop
+    if (this.s.full || !b?.offsetParent || now - this.backdropAt < 200) return
+    this.backdropAt = now
+    b.getContext('2d')?.drawImage(src, 0, 0, b.width, b.height)
+  }
+
   private draw(p: Project): void {
     const c = this.els.canvas
     if (!c?.width) return
@@ -1188,6 +1198,7 @@ export class MotionController {
     } catch {
       // et bilde som ikke kan tegnes, hoppes over
     }
+    this.drawBackdrop(c, t0)
     if (this.s.full) {
       // fullskjerm viser bare komposisjonen (ingen markering); for treg 4K-tegning under avspilling: ned til 1080p
       if (this.playing && !this.fullDown && c.width > 2600) {
@@ -1351,9 +1362,11 @@ export class MotionController {
     const el = this.els.stage
     const p = this.s.proj
     if (!el || !p) return
-    const pad = this.s.full ? 0 : p.h > p.w * 1.05 ? 16 : 32
-    const aw = Math.max(40, el.clientWidth - pad)
-    const ah = Math.max(40, el.clientHeight - pad)
+    // luften rundt bildet er flatens egen padding (ulik på PC og mobil), så bildet alltid får plass helt og holdent
+    const cs = getComputedStyle(el)
+    const px = (v: string): number => (this.s.full ? 0 : parseFloat(v) || 0)
+    const aw = Math.max(40, el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight))
+    const ah = Math.max(40, el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom))
     const r = p.w / p.h
     let w = aw
     let h = aw / r
@@ -3591,7 +3604,7 @@ export class MotionController {
    * Eget lag (TB-66E8B2): navn og type. Tekst, Bilde, Video og Lyd får et nytt lag nederst i sitt spor; Undertekst har
    * ett spor, som får navnet. Tomt navn = standardnavnet.
    */
-  addLayer(name: string, type: LayerType): void {
+  addLayer(name: string, type: LayerType, fresh = false): void {
     const p = this.s.proj
     if (!p) return
     const nm = name.trim().slice(0, 40) || this.d.t(LAYER_LABEL[type])
@@ -3607,8 +3620,8 @@ export class MotionController {
       this.flash('Sporet har allerede 50 lag.')
       return
     }
-    // finnes det et tomt lag uten eget navn nederst, brukes det; ellers kommer et nytt lag nederst
-    const empty = n - 1 >= 0 && !(p[K] as { lane: number }[]).some((x) => (x.lane || 0) === n - 1) && !p.layers?.[layerKey(row, n - 1)]
+    // finnes det et tomt lag uten eget navn nederst, brukes det; ellers (og alltid med `fresh`) kommer et nytt lag nederst
+    const empty = !fresh && n - 1 >= 0 && !(p[K] as { lane: number }[]).some((x) => (x.lane || 0) === n - 1) && !p.layers?.[layerKey(row, n - 1)]
     const lane = empty ? n - 1 : n
     this.setProj((q) => ({ ...q, lanes: { ...q.lanes, [row]: Math.max(q.lanes[row] || 1, lane + 1) }, layers: { ...(q.layers ?? {}), [layerKey(row, lane)]: { name: nm, type } } }))
     this.flash('Laget «{name}» er lagt til.', { name: nm })

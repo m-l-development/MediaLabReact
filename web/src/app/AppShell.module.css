@@ -356,11 +356,11 @@
   }
 }
 
-/* Verktøyutseendet (data-ml-workspace="pro"): editoren fyller vinduet, og tilbakeknappene, krediteringen og de runde
-   knappene (tilbakemelding, konto, hurtigtaster, tema, admin) står på én smal linje øverst. Alt er med som før. */
+/* Verktøyutseendet (data-ml-workspace="pro"): editoren fyller vinduet. Tilbakeknappene og de runde knappene
+   (tilbakemelding, konto, hurtigtaster, tema) står på én smal linje øverst, krediteringen og admin nederst. Alt er med som før. */
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) {
   .shell:has([data-ml-workspace='pro']) {
-    --pro-bar: #161618;
+    --pro-bar: #141414;
     --pro-text: #a5a5ad;
     --pro-strong: #f4f4f6;
     --pro-hover: #3a3a41;
@@ -408,19 +408,13 @@
     min-height: min(480px, calc(100dvh - 32px));
   }
   .shell:has([data-ml-workspace='pro']) .main > .credit {
-    position: fixed;
-    top: 0;
-    left: 50%;
-    z-index: 51;
-    min-height: 32px;
+    min-height: 26px;
     padding: 0;
     color: var(--pro-text);
     font-size: 11.5px;
     font-weight: 400;
     letter-spacing: 0;
     text-transform: none;
-    transform: translateX(-50%);
-    pointer-events: none;
   }
   .shell:has([data-ml-workspace='pro']) .dock {
     top: 3px;
@@ -438,11 +432,23 @@
     backdrop-filter: none;
     color: var(--pro-text);
   }
+  /* rapportknappen skal være lett å finne: ikon og tekst (teksten er knappens egen tittel, så den følger språket) */
+  .shell:has([data-ml-workspace='pro']) .dock [data-ch-feedback] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 6px;
+    padding: 0 9px;
+    color: var(--pro-strong);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .shell:has([data-ml-workspace='pro']) .dock [data-ch-feedback]::after {
+    content: attr(title);
+  }
   .shell:has([data-ml-workspace='pro']) .adminFab {
-    top: 3px;
-    right: 128px;
-    bottom: auto;
-    left: auto;
+    bottom: 0;
+    left: 6px;
     z-index: 52;
   }
 }

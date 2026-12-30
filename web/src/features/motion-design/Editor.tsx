@@ -247,6 +247,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         const fs = [...(e.dataTransfer.files || [])]
         if (fs.length) void c.addFiles(fs, 'drop')
       }}>
+      <canvas ref={c.bind('backdrop')} className={s.backdrop} width={64} height={36} aria-hidden="true" />
       <header className={s.bar}>
         <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><span>←</span><span>{tx('Prosjekter')}</span></button>
         <input className={s.name} value={p.name} aria-label={tx('Prosjektnavn')} onChange={(e) => {

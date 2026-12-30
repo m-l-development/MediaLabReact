@@ -29,14 +29,14 @@ for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720]] as const) {
       if (k === 'Loop Studio') continue
       expect(r.ws, `${k}: arbeidsflaten er merket`).not.toBeNull()
       expect(r.ws!.h, `${k}: bruker høyden (mellom topplinjen og bunnlinjen)`).toBeGreaterThan(h - 120)
-      // verktøyutseendet: kreditten, knappene til høyre og «← Media Lab» står på én smal linje over editoren
+      // verktøyutseendet: knappene til høyre og «← Media Lab» står på én smal linje over editoren, kreditten under den
       if (await page.locator('[data-ml-workspace="pro"]').count()) {
         const top = await page.evaluate(() => document.querySelector('[data-ml-workspace]')!.getBoundingClientRect().top)
-        for (const [name, b] of [['kreditten', r.credit], ['knappene til høyre', r.dock], ['«← Media Lab»', r.back]] as const) {
+        for (const [name, b] of [['knappene til høyre', r.dock], ['«← Media Lab»', r.back]] as const) {
           expect(b && b.top >= 0 && b.bottom <= top + 1 && b.left >= 0 && b.right <= w, `${k}: ${name} står på linjen øverst`).toBe(true)
         }
-        expect(r.back!.right < r.credit!.left && r.credit!.right < r.dock!.left, `${k}: ingen overlapp på linjen øverst`).toBe(true)
-        expect(r.ws!.bottom, `${k}: editoren går helt ned`).toBeGreaterThanOrEqual(h - 1)
+        expect(r.back!.right, `${k}: ingen overlapp på linjen øverst`).toBeLessThan(r.dock!.left)
+        expect(r.credit && r.credit.top >= r.ws!.bottom - 1 && r.credit.bottom <= h + 1, `${k}: «Design by …» står nederst`).toBe(true)
       } else {
       // bunnlinjen er der: kreditten under editoren, knappene i bunnlinjen og «← Media Lab» over editoren – ingen overlapp
       expect(r.credit, `${k}: «Design by …» vises`).not.toBeNull()
