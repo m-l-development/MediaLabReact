@@ -981,6 +981,9 @@ export const no = {
   'export.err.generic': 'Eksporten feilet. Prøv igjen, eller velg lavere oppløsning eller et annet format.',
   'export.err.memory': 'Bildet ble for stort for minnet på denne enheten. Prøv lavere oppløsning eller JPG.',
   'export.note.webpFallback': 'Nettleseren kan ikke lage WebP. Filen ble lagret som PNG.',
+  'export.missing.empty': 'Tomme bildeplasser: {names}. Det blir tomt der bildet skulle vært. Du kan eksportere likevel.',
+  'export.missing.lost': 'Bilder som ikke kunne hentes: {names}. De mangler i filen. Sjekk nettet, eller sett inn bildet på nytt. Du kan eksportere likevel.',
+  'export.missing.fonts': 'Skrifttyper som ikke kunne lastes: {names}. Filen bruker en annen skrifttype. Last siden på nytt og prøv igjen, eller eksporter likevel.',
   // Dropbox
   'dbx.name': 'Dropbox',
   'dbx.title': 'Dropbox',
@@ -1997,6 +2000,9 @@ export const en: Messages = {
   'export.err.generic': 'The export failed. Try again, or choose a lower resolution or another format.',
   'export.err.memory': 'The image was too large for the memory on this device. Try a lower resolution or JPG.',
   'export.note.webpFallback': 'This browser cannot create WebP. The file was saved as PNG.',
+  'export.missing.empty': 'Empty image slots: {names}. The file is blank where the image should be. You can still export.',
+  'export.missing.lost': 'Images that could not be loaded: {names}. They are missing from the file. Check your connection, or insert the image again. You can still export.',
+  'export.missing.fonts': 'Fonts that could not be loaded: {names}. The file uses another font. Reload the page and try again, or export anyway.',
   // Dropbox (L9)
   'dbx.name': 'Dropbox',
   'dbx.title': 'Dropbox',

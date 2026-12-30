@@ -703,6 +703,21 @@ button:disabled {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
 }
 
+.expHost {
+  position: relative;
+  z-index: 41;
+  height: 0;
+}
+
+.expHost .expMenu {
+  top: 8px;
+  right: 10px;
+  width: min(320px, calc(100vw - 48px));
+  max-height: calc(100dvh - 200px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .expMenu .seg button {
   height: 30px;
 }
