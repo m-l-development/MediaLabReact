@@ -19,7 +19,8 @@ vi.mock('./raster', () => ({
   alphaAtSize: (c: { mask: Mask }) => c.mask,
 }))
 
-const { GPU_FAIL_KEY, GPU_RUN_TIMEOUT_MS, Segmenter } = await import('./segmenter')
+const { GPU_FAIL_KEY, GPU_RUN_TIMEOUT_MS, GpuError, Segmenter } = await import('./segmenter')
+const { AiSegmenter } = await import('./segment-client')
 
 /** Modell som svarer `out` per enhet (webgpu/wasm); lastingen tar én mikrooppgave, som en ekte nedlasting. */
 function models(out: Record<string, Out>) {
@@ -31,7 +32,8 @@ function models(out: Record<string, Out>) {
 }
 
 const src = { width: 10, height: 100 } as HTMLCanvasElement
-const run = (s: InstanceType<typeof Segmenter>, key: 'fine' | 'fast' = 'fast') => s.removeBackground(key, src, () => undefined, () => undefined)
+type Seg = Pick<InstanceType<typeof Segmenter>, 'removeBackground'>
+const run = (s: Seg, key: 'fine' | 'fast' = 'fast') => s.removeBackground(key, src, () => undefined, () => undefined)
 const devices = () => pipeline.mock.calls.map((c) => c[2].device)
 const runs = () => pipeline.mock.calls.map((c) => `${c[1]} ${c[2].device} ${c[2].dtype}`)
 
@@ -71,15 +73,24 @@ describe('Segmenter: modellen lastes én gang og henger ikke', () => {
     expect(localStorage.getItem(GPU_FAIL_KEY)).toBe(null)
   })
 
+  it('GPU-feil og GPU som ikke svarer, gir GpuError: reserven må kjøres i en ny tråd, ikke i samme', async () => {
+    vi.useFakeTimers()
+    models({ webgpu: 'hang' })
+    const p = run(new Segmenter()).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(GPU_RUN_TIMEOUT_MS + 10)
+    expect(await p).toBeInstanceOf(GpuError)
+    expect(devices()).toEqual(['webgpu'])
+  })
+
   it('GPU-kjøring som aldri svarer, gir opp etter en stund og bruker WASM i stedet for å henge', async () => {
     vi.useFakeTimers()
     models({ webgpu: 'hang', wasm: { mask: good } })
-    const p = run(new Segmenter())
+    const p = run(new AiSegmenter())
     await vi.advanceTimersByTimeAsync(GPU_RUN_TIMEOUT_MS + 10)
     expect(await p).toBe(good)
     expect(devices()).toEqual(['webgpu', 'wasm'])
     pipeline.mockClear()
-    await run(new Segmenter())
+    await run(new AiSegmenter())
     expect(devices()).toEqual(['wasm'])
   })
 
@@ -88,22 +99,22 @@ describe('Segmenter: modellen lastes én gang og henger ikke', () => {
       if (device === 'webgpu') throw new Error('no gpu')
       return () => Promise.resolve({ channels: 1, toCanvas: () => ({ mask: good }) })
     })
-    expect(await run(new Segmenter())).toBe(good)
+    expect(await run(new AiSegmenter())).toBe(good)
     expect(devices()).toEqual(['webgpu', 'wasm'])
     expect(JSON.parse(localStorage.getItem(GPU_FAIL_KEY) ?? '{}')).toHaveProperty('fast')
     pipeline.mockClear()
-    await run(new Segmenter())
+    await run(new AiSegmenter())
     expect(devices()).toEqual(['wasm'])
   })
 
   it('gammel GPU-feil (over 30 dager) eller ødelagt lagret verdi: GPU prøves igjen', async () => {
     models({})
     localStorage.setItem(GPU_FAIL_KEY, JSON.stringify({ fast: Date.now() - 31 * 864e5 }))
-    await run(new Segmenter())
+    await run(new AiSegmenter())
     expect(devices()).toEqual(['webgpu'])
     pipeline.mockClear()
     localStorage.setItem(GPU_FAIL_KEY, '{ødelagt')
-    await run(new Segmenter())
+    await run(new AiSegmenter())
     expect(devices()).toEqual(['webgpu'])
   })
 

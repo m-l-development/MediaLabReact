@@ -1,7 +1,7 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
 import { shrink } from './raster'
-import { bgScale, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
+import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
  * AI-segmenteringen (Segmenter) i egen tråd, med samme grensesnitt som Segmenter. Brukes av Isolate Subject, Photo
@@ -112,7 +112,7 @@ export class AiSegmenter {
         } else if (m.type === 'pct') onPct(m.pct)
         else if (m.type === 'done') { end(); resolve(m.mask) }
         else {
-          const e = m.name === 'StallError' ? new StallError() : Object.assign(new Error(m.message), { name: m.name })
+          const e = m.name === 'StallError' ? new StallError() : m.name === 'GpuError' ? new GpuError(m.message) : Object.assign(new Error(m.message), { name: m.name })
           end()
           reject(e)
           // etter en feil (f.eks. tomt for minne) svarer ONNX Runtime ikke lenger i samme tråd: ny tråd neste gang
@@ -138,13 +138,29 @@ export class AiSegmenter {
     return this.direct ? this.direct.isModelLoaded(key) : this.loaded.has(key)
   }
 
+  /**
+   * Feiler WebGPU, huskes det (her, for AI-tråden har ikke localStorage), og kjøringen gjentas på WASM i en ny tråd.
+   */
   async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
-    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct)
+    const gen = this.gen
+    try {
+      return await this.cutout(key, src, onPhase, onPct, gpuFailed(key))
+    } catch (e) {
+      if (!(e instanceof GpuError)) throw e
+      markGpuFailed(key)
+      this.core = null
+      if (gen !== this.gen) throw new CancelledError()
+      return this.cutout(key, src, onPhase, onPct, true)
+    }
+  }
+
+  private async cutout(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
+    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
     const gen = this.gen
     // bare så stort som modellen ser: full oppløsning ga flere hundre MB ekstra i tråden og flere sekunder ventetid
     const bmp = await createImageBitmap(shrink(src, bgScale(key, src.width, src.height)))
     if (gen !== this.gen) throw new CancelledError()
-    const a = await this.call({ id: ++this.seq, op: 'bg', key, bmp, size: { width: src.width, height: src.height } }, [bmp], onPhase, onPct)
+    const a = await this.call({ id: ++this.seq, op: 'bg', key, bmp, size: { width: src.width, height: src.height }, wasmOnly }, [bmp], onPhase, onPct)
     if (!a) throw new Error('Tomt svar fra modellen')
     this.loaded.add(key)
     return a

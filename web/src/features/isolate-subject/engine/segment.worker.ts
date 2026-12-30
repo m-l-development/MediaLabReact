@@ -9,7 +9,7 @@ import { Segmenter, type ModelKey, type Phase, type SamPrompt, type Size } from 
  * lastet på nytt – også etter at verktøyet var lukket. Her frigjøres alt når tråden avsluttes (segment-client.ts).
  */
 export type SegRequest =
-  | { id: number; op: 'bg'; key: ModelKey; bmp: ImageBitmap; size: Size }
+  | { id: number; op: 'bg'; key: ModelKey; bmp: ImageBitmap; size: Size; wasmOnly: boolean }
   | { id: number; op: 'sam'; imgId: number; bmp: ImageBitmap | null; prompt: SamPrompt; negatives: { x: number; y: number }[]; whole: boolean; size: Size }
   | { id: 0; op: 'forget' }
   /** Avbrutt mens modellen lastes ned: nedlastingen fullføres (nyttig neste gang), men bildet behandles ikke. */
@@ -50,7 +50,7 @@ self.onmessage = async (ev: MessageEvent<SegRequest>) => {
   const pct = (n: number) => post({ id: q.id, type: 'pct', pct: n })
   try {
     let mask: Mask | null
-    if (q.op === 'bg') mask = await seg.removeBackground(q.key, canvasOf(q.bmp), phase, pct, q.size)
+    if (q.op === 'bg') mask = await seg.removeBackground(q.key, canvasOf(q.bmp), phase, pct, q.size, q.wasmOnly)
     else {
       if (q.bmp) {
         cur = { id: q.imgId, c: canvasOf(q.bmp) }

@@ -34,8 +34,22 @@ export type Phase = 'model' | 'run' | 'analyze' | 'seg'
 /** Modeller der WebGPU har feilet på denne maskinen (TB-7BF5C1): neste gang går vi rett til WASM uten å laste ned GPU-filen først. */
 export const GPU_FAIL_KEY = 'ml.isolate.gpuFail'
 const GPU_FAIL_DAYS = 30
-/** En GPU-kjøring som ikke svarer innen dette, regnes som feilet, og WASM brukes i stedet (ellers hang verktøyet for alltid). */
-export const GPU_RUN_TIMEOUT_MS = 40_000
+/**
+ * En GPU-kjøring som ikke svarer innen dette, regnes som feilet, og WASM brukes i stedet (ellers hang verktøyet for
+ * alltid). WASM bruker 1–5 s på MODNet, så det lønner seg ikke å vente lenger på en treg GPU.
+ */
+export const GPU_RUN_TIMEOUT_MS = 15_000
+
+/**
+ * WebGPU feilet eller svarte ikke. ONNX Runtime er da ubrukelig i tråden: også WASM feiler, eller venter til GPU-en er
+ * ferdig (målt med programvare-GPU: 111 s i stedet for 1 s). Reserven må derfor kjøres i en ny tråd (segment-client.ts).
+ */
+export class GpuError extends Error {
+  constructor(why = '') {
+    super(`WebGPU: ${why}`)
+    this.name = 'GpuError'
+  }
+}
 
 function readGpuFails(): Partial<Record<ModelKey, number>> {
   try {
@@ -46,12 +60,12 @@ function readGpuFails(): Partial<Record<ModelKey, number>> {
   }
 }
 
-function gpuFailed(key: ModelKey): boolean {
+export function gpuFailed(key: ModelKey): boolean {
   const at = readGpuFails()[key]
   return typeof at === 'number' && Date.now() - at < GPU_FAIL_DAYS * 864e5
 }
 
-function markGpuFailed(key: ModelKey): void {
+export function markGpuFailed(key: ModelKey): void {
   localStore.set(GPU_FAIL_KEY, JSON.stringify({ ...readGpuFails(), [key]: Date.now() }))
 }
 
@@ -108,7 +122,7 @@ export interface SamPrompt {
 
 /**
  * AI-delen av Isolate Subject. Modeller lastes én gang og gjenbrukes til `dispose()` (når verktøyet lukkes).
- * WebGPU brukes for MODNet når den finnes, med WASM som reserve – også når GPU-en feiler eller ikke svarer.
+ * WebGPU brukes for MODNet når den finnes. Feiler den, kastes GpuError, og kalleren bruker WASM i en ny tråd.
  */
 export class Segmenter {
   private pipes: Partial<Record<ModelKey, Pipe>> = {}
@@ -137,22 +151,17 @@ export class Segmenter {
 
   private async loadPipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
     const { gpu: gpuType, wasm } = RUN[key]
-    const gpu = !!gpuType && !wasmOnly && !gpuFailed(key) && (await hasWebGpu())
-    const tries: [string, string][] = gpu && gpuType ? [['webgpu', gpuType], ['wasm', wasm]] : [['wasm', wasm]]
-    let err: unknown = null
-    for (const [device, dtype] of tries) {
-      try {
-        const p = (await T.pipeline('background-removal', MODELS[key], { device, dtype, progress_callback: progressTracker(onPct) })) as Pipe
-        p.device = device
-        p.dtype = dtype
-        this.pipes[key] = p
-        return p
-      } catch (e) {
-        err = e
-        if (device === 'webgpu') markGpuFailed(key)
-      }
+    const gpu = !!gpuType && !wasmOnly && (await hasWebGpu())
+    const [device, dtype] = gpu && gpuType ? ['webgpu', gpuType] : ['wasm', wasm]
+    try {
+      const p = (await T.pipeline('background-removal', MODELS[key], { device, dtype, progress_callback: progressTracker(onPct) })) as Pipe
+      p.device = device
+      p.dtype = dtype
+      this.pipes[key] = p
+      return p
+    } catch (e) {
+      throw device === 'webgpu' ? new GpuError(String(e)) : e
     }
-    throw err ?? new Error('pipeline')
   }
 
   isModelLoaded(key: ModelKey): boolean {
@@ -170,30 +179,23 @@ export class Segmenter {
     return alphaAtSize(img.toCanvas(), W, H, img.channels === 4 ? 3 : 0)
   }
 
-  /** Bakgrunnsfjerning med Person (MODNet) eller Objekt (ormbg). */
-  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src): Promise<Mask> {
+  /** Bakgrunnsfjerning med Person (MODNet) eller Objekt (ormbg). Kaster GpuError når WebGPU feiler: prøv igjen med `wasmOnly` i en ny tråd. */
+  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src, wasmOnly = false): Promise<Mask> {
     const T = await loadTransformers()
     onPhase(this.pipes[key] ? 'run' : 'model')
-    let pipe = await this.pipe(T, key, onPct, false)
+    const pipe = await this.pipe(T, key, onPct, wasmOnly)
     onPhase('run')
     const small = shrink(src, bgScale(key, src.width, src.height))
     const raw = new T.RawImage(rgbaOf(small), small.width, small.height, 4)
-    let a: Mask | null = null
-    const onGpu = pipe.device !== 'wasm'
+    const run = this.infer(pipe, raw, size.width, size.height)
+    if (pipe.device === 'wasm') return run
+    let a: Mask
     try {
-      const run = this.infer(pipe, raw, size.width, size.height)
-      a = onGpu ? await withTimeout(run, GPU_RUN_TIMEOUT_MS) : await run
-      if (pipe.dtype === 'fp16' && isDegenerate(a)) a = null
+      a = await withTimeout(run, GPU_RUN_TIMEOUT_MS)
     } catch (e) {
-      if (!onGpu) throw e
+      throw new GpuError(String(e))
     }
-    if (!a) {
-      markGpuFailed(key)
-      onPhase('model')
-      pipe = await this.pipe(T, key, onPct, true)
-      onPhase('run')
-      a = await this.infer(pipe, raw, size.width, size.height)
-    }
+    if (pipe.dtype === 'fp16' && isDegenerate(a)) throw new GpuError('ubrukelig maske')
     return a
   }
 

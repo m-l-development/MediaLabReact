@@ -7,7 +7,6 @@ const LIMIT = 150_000
 
 for (const [model, dtype, threads] of [
   ['ormbg', 'uint8', 1], ['ormbg', 'uint8', 2], ['ormbg', 'uint8', 3],
-  ['ormbg', 'fp16', 1], ['ormbg', 'fp32', 1], ['ormbg', 'fp32', 2],
   ['sam', 'std', 1], ['sam', 'std', 2],
 ]) {
   const ctx = await browser.newContext(engine === 'webkit' ? devices['iPhone 13'] : {})

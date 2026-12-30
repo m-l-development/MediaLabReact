@@ -46,6 +46,10 @@ jobs:
           ML_TEST_NO_BACKEND: '1'
 
   quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        del: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -59,4 +63,4 @@ jobs:
           cd web && npx playwright install chrome
       - name: Ekte modeller (masker, utfylling og undertekster)
         working-directory: web
-        run: npx playwright test -c e2e-real --trace off
+        run: npx playwright test -c e2e-real --trace off --shard=${{ matrix.del }}/4
