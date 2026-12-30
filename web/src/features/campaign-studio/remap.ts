@@ -91,6 +91,8 @@ export function deriveLayout(doc: PdDoc, source: PageLayout['source'] = 'templat
 export function layoutOf(doc: PdDoc, layout: PageLayout | null | undefined): PageLayout {
   if (layout && Object.keys(layout.slots).some((id) => doc.layers.some((L) => L.id === id))) return layout
   const source = layout?.source ?? (doc.layers.some((L) => L.type === 'shape') ? 'template' : 'blank')
+  // en side laget her uten lag fra layouten («Egen side»): alt på den er brukerens, også formene
+  if (source === 'theme') return { ...deriveLayout(doc, 'blank', layout?.themeId ?? null, layout?.layoutId ?? null), source }
   return deriveLayout(doc, source, layout?.themeId ?? null, layout?.layoutId ?? null)
 }
 
@@ -207,6 +209,17 @@ function covers(L: PdLayer, w: number, h: number): boolean {
   return b.x0 <= w * 0.02 && b.y0 <= h * 0.02 && b.x1 >= w * 0.98 && b.y1 >= h * 0.98
 }
 
+/** Indeksen til det øverste bildet eller den øverste tette flaten i `over` som dekker minst halve laget (-1 = ingen). */
+function hiddenBy(L: PdLayer, over: readonly PdLayer[]): number {
+  const a = bounds([L])
+  const area = Math.max(1, (a.x1 - a.x0) * (a.y1 - a.y0))
+  return over.findLastIndex((P) => {
+    if (P.hidden || (P.op ?? 1) <= 0.5 || (P.blend && P.blend !== 'source-over') || !(P.type === 'image' || (P.type === 'shape' && fillRange(P)))) return false
+    const b = bounds([P])
+    return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)) >= area * 0.5
+  })
+}
+
 /** Det nye kortet med det brukeren har endret på det gamle (fyll og utseende); plass og størrelse følger layouten. */
 function carryCard(N: PdLayer, O: PdLayer, b: SlotBase | undefined, placed: boolean): PdLayer {
   if (N.type !== 'shape' || O.type !== 'shape') return N
@@ -233,7 +246,7 @@ function fillRange(L: PdLayer): [string, string] | null {
  * Lesbar tekst på flater brukeren har farget selv (`own`) eller sin egen bakgrunn (`bg`): layoutens tekstfarge er valgt mot
  * malens. Det samme gjelder parkert tekst på en av layoutens flater. En farge brukeren har satt på teksten, røres ikke.
  */
-function readableOnOwn(d: PdDoc, own: ReadonlySet<string>, bg: boolean, slots: Record<string, string>, base: Record<string, SlotBase>, theme: Theme | null): void {
+function readableOnOwn(d: PdDoc, own: ReadonlySet<string>, bg: boolean | 'parkert', slots: Record<string, string>, base: Record<string, SlotBase>, theme: Theme | null): void {
   d.layers = d.layers.map((L, i) => {
     // en tekst med egen boks bak seg (`hl`) leses mot boksen
     if (L.type !== 'text' || L.hl || !slots[L.id] || slots[L.id]?.startsWith('deco:') || !HEXC.test(L.color)) return L
@@ -255,7 +268,7 @@ function readableOnOwn(d: PdDoc, own: ReadonlySet<string>, bg: boolean, slots: R
       break
     }
     if (!on) {
-      if (!bg || !d.bg || !HEXC.test(d.bg)) return L
+      if (!bg || (bg === 'parkert' && !isParked(slots[L.id])) || !d.bg || !HEXC.test(d.bg)) return L
       on = [d.bg, d.bg2 && HEXC.test(d.bg2) ? d.bg2 : d.bg]
     }
     const range = on
@@ -438,7 +451,15 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // først hvert sitt eget felt (rad 3 blir i rad 3 selv om rad 1 og 2 er urørt), så første ledige med passende rolle.
   // Brukerens innhold går foran eksempeltekstene i begge rundene.
   const target = new Map<(typeof order)[number], TextLayer>()
-  for (const sample of [false, true]) {
+  if (opt.same) {
+    // samme layout: hver tekst blir i feltet den står i, og det som er parkert, forblir parkert
+    for (const t of order) {
+      const slot = t.parked ? undefined : allText.find((N) => !used.has(N.id) && built.info.slots[N.id] === info.slots[t.L.id])
+      if (!slot) continue
+      used.add(slot.id)
+      target.set(t, slot)
+    }
+  } else for (const sample of [false, true]) {
     const part = order.filter((t) => !!t.sample === sample)
     for (const t of part) {
       const slot = allText.find((N) => !used.has(N.id) && built.info.slots[N.id] === exactKey(t.role, t.n))
@@ -501,12 +522,16 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // bilder først i sitt eget felt, så i første ledige; tomme plasser til slutt
   const imgAt = new Map<(typeof imgOrder)[number], ImageLayer>()
   const freeImg = new Set(newImg)
-  for (const im of imgOrder) {
+  if (opt.same) for (const im of imgOrder) {
+    const N = im.parked ? undefined : newImg.find((q) => freeImg.has(q) && built.info.slots[q.id] === info.slots[im.L.id])
+    if (N && freeImg.delete(N)) imgAt.set(im, N)
+  }
+  else for (const im of imgOrder) {
     const N = im.L.src ? newImg.find((q) => freeImg.has(q) && built.info.slots[q.id] === `image:${im.n}`) : undefined
     if (N && freeImg.delete(N)) imgAt.set(im, N)
   }
   for (const im of imgOrder) {
-    if (imgAt.has(im)) continue
+    if (opt.same || imgAt.has(im)) continue
     const N = newImg.find((q) => freeImg.has(q))
     if (N && freeImg.delete(N)) imgAt.set(im, N)
   }
@@ -590,6 +615,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
       const end = i < 0 ? layers.length : i
       for (i = 0; i < end && covers(layers[i] as PdLayer, w, h);) i++
     }
+    // et bildefelt eller en flate i den nye layouten skal ikke skjule et eget lag som var synlig
+    if (i >= 0 && !opt.same && !covers(L, w, h) && hiddenBy(L0, old.layers.slice((at.get(L0.id) as number) + 1)) < 0) i += hiddenBy(c ?? L, layers.slice(i)) + 1
     layers.splice(i < 0 ? layers.length : i, 0, c ?? L)
   }
   // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
@@ -700,7 +727,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     read.layers.splice(Math.max(0, read.layers.findIndex(isField)), 0, kort)
     own.add(kort.id)
   }
-  readableOnOwn(read, own, !!ownBg?.bg && built.info.under !== 'own', slots, base, built.theme)
+  readableOnOwn(read, own, ownBg?.bg && built.info.under !== 'own' ? true : 'parkert', slots, base, built.theme)
   layers.splice(0, layers.length, ...read.layers)
   const doc: PdDoc = { ...built.doc, ...ownBg, id: old.id, name: old.name, layers, created: old.created, updated: Date.now(), ...(old.back ? { back: old.back, side: 'front' as const } : {}), ...(old.bleed ? { bleed: old.bleed } : {}) }
   return { doc, info: { ...built.info, slots, base }, moved, unplaced, empty, replaced, newBinds }
@@ -932,10 +959,9 @@ function applyIdentity(doc: PdDoc, info: PageLayout, lay: LayoutVariant, theme: 
         if (keep && b) base[id] = b
         return keep ? O : N
       }
-      // parkert tekst står der den stod, men får en lesbar farge
-      const c = b?.color === O.color ? readable(O, doc.bg, theme, doc) : null
-      if (b) base[id] = c ? { ...b, color: c } : b
-      return c ? { ...O, color: c } : O
+      // parkert tekst står der den stod (lesbar farge: se under)
+      if (b) base[id] = b
+      return O
     }
     if (O === N) {
       if (changedDeco(O, b, key)) kept.push({ layerId: id, label: label(O), what: 'dekor' })
@@ -990,8 +1016,10 @@ function applyIdentity(doc: PdDoc, info: PageLayout, lay: LayoutVariant, theme: 
     const at = new Map(doc.layers.map((L, i) => [L.id, i]))
     next = { ...doc, scheme: r.doc.scheme ?? null, layers: [...layers].sort((a, b) => (at.get(a.id) ?? doc.layers.length) - (at.get(b.id) ?? doc.layers.length)) }
   }
+  // parkert tekst får en farge som er lesbar på det den faktisk står på
+  if (keep) readableOnOwn(next, new Set(), 'parkert', slots, base, theme)
   // layoutens egen tekst i etiketter og tegn huskes, så en etikett brukeren har skrevet om, fortsatt regnes som brukerens
-  for (const L of layers) {
+  for (const L of next.layers) {
     const role = roleOf(slots[L.id])
     const was = info.base[L.id]?.text
     if (was != null && base[L.id] && (role === 'label' || role === 'glyph')) base[L.id] = { ...(base[L.id] as SlotBase), text: was }

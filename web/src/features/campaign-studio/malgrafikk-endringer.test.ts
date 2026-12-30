@@ -297,4 +297,86 @@ describe('F-04: brukerens endringer', () => {
     })
     expect(n).toBeGreaterThan(20)
   })
+
+  const relay = (q: Page, theme: TplPick['theme'], l: string, t: LibPhoto, g: Group): Page => {
+    const r = remapLayout(q, theme, l, own(t), { ident: pageIdentity({ groups: [g] }, q, undefined, true) })
+    return { ...q, stored: { ...q.stored, doc: r.doc }, layout: r.info }
+  }
+  const pairs = [['info', 'tekstside'], ['kontakt', 'sentrert'], ['forside-typo', 'mosaikk'], ['sentrert', 'dato-program'], ['program', 'sitat']] as const
+  const contrastBad = (q: { doc: PdDoc; layout: PageLayout }): string[] => q.doc.layers.flatMap((L, i) => {
+    if (L.type !== 'text' || L.hl || !q.layout.slots[L.id]?.startsWith('park:') || !/^#[0-9a-f]{6}$/i.test(L.color)) return []
+    const on = q.doc.layers.slice(0, i).findLast((P) => P.type !== 'text' && P.type !== 'glow' && P.type !== 'fx' && !P.hidden && (P.op ?? 1) > 0.5 && Math.abs(L.x - P.x) <= P.w / 2 && Math.abs(L.y - P.y) <= P.h / 2)
+    const fill = !on ? (q.doc.bg2 ? null : q.doc.bg) : on.type === 'shape' && on.kind === 'rect' && !on.fill2 && !on.paint?.length && !on.poly ? on.fill : null
+    return fill && /^#[0-9a-f]{6}$/i.test(fill) && worstContrast(L.color, [fill, fill]) < 2.5 ? [`${L.text} ${L.color} på ${fill}`] : []
+  })
+
+  it('rød tråd av og på flytter ingen tekster mellom feltene, og parkert tekst er lesbar', () => {
+    lib.forEach((t, i) => {
+      for (const [a, b] of pairs) {
+        const { p, g, pick } = start(t, a)
+        const q = relay(p, pick.theme, b, t, g)
+        const lead = groupFor(pickOf(other(i)), 'tråd')
+        const c = { groups: [g, lead] }
+        const on = threadPage(c, q, DEFAULT_THREAD(lead.id)).page
+        const off = threadPage(c, on, null).page
+        const m = `${t.id} ${a} → ${b}`
+        const keys = (x: Page) => Object.fromEntries(x.stored.doc.layers.map((L) => [L.id, x.layout?.slots[L.id]]))
+        expect(keys(on), m).toEqual(keys(q))
+        expect(keys(off), m).toEqual(keys(q))
+        for (const L of q.stored.doc.layers) {
+          const O = off.stored.doc.layers.find((x) => x.id === L.id)
+          if (L.type === 'text') expect(Math.hypot((O?.x ?? 1e9) - L.x, (O?.y ?? 1e9) - L.y), `${m} ${L.text}`).toBeLessThan(t.doc.w * 0.015)
+        }
+        const mal = applyTheme(q.stored.doc, q.layout, pickOf(other(i)).theme, undefined, { under: other(i).doc })
+        for (const x of [{ doc: q.stored.doc, layout: q.layout! }, { doc: on.stored.doc, layout: on.layout! }, { doc: off.stored.doc, layout: off.layout! }, mal]) expect(contrastBad(x), m).toEqual([])
+      }
+    })
+  })
+
+  it('egen tekst i «Sitat» finnes i ett eksemplar etter rød tråd og malbytte', () => {
+    lib.forEach((t, i) => {
+      for (const a of ['side-ved-side', 'tekstside', 'delt']) {
+        const { p, g, pick } = start(t, a)
+        const q0 = relay(p, pick.theme, 'sitat', t, g)
+        for (const T of q0.stored.doc.layers.filter((L) => L.type === 'text' && fields({ doc: q0.stored.doc, layout: q0.layout! }).includes(q0.stored.doc.layers.indexOf(L)))) {
+          const q = edit(q0, (L) => (L.id === T.id ? { ...L, text: 'MIN TEKST' } as PdLayer : L))
+          const lead = groupFor(pickOf(other(i)), 'tråd')
+          const on = threadPage({ groups: [g, lead] }, q, DEFAULT_THREAD(lead.id)).page
+          for (const [w, d] of [['tråd', on.stored.doc], ['mal', applyTheme(q.stored.doc, q.layout, pickOf(other(i)).theme, undefined, { under: other(i).doc }).doc], ['innebygd', applyTheme(q.stored.doc, q.layout, THEMES[0]!, undefined, { under: null }).doc]] as const)
+            expect(d.layers.filter((L) => L.type === 'text' && L.text === 'MIN TEKST'), `${t.id} ${a} ${w}`).toHaveLength(1)
+        }
+      }
+    })
+  })
+
+  it('et eget lag som var synlig, havner ikke bak et bildefelt eller en flate etter layoutbytte (også uten malgrafikk)', () => {
+    const f = own(lib[0]!)
+    let n = 0
+    for (const [a, b] of [['forside-bilde', 'ramme'], ['forside-typo', 'stor-tekst'], ['tekstside', 'delt'], ['program', 'pamelding'], ['sentrert', 'galleri']] as const) for (const theme of THEMES) {
+      const first = remapLayout({ stored: { doc: { ...lib[0]!.doc, layers: [] } }, layout: { themeId: null, layoutId: null, source: 'theme', slots: {}, base: {} } }, theme, a, f)
+      for (const [x, y] of [[0.5, 0.5], [0.3, 0.3], [0.7, 0.75]] as const) {
+        const hi = first.doc.layers.findIndex((L) => first.info.slots[L.id] === 'heading:0')
+        const layers = [...first.doc.layers]
+        const mine = shapeLayer({ id: 'min', x: f.w * x, y: f.h * y, w: 80, h: 60, fill: '#00aa88' })
+        layers.splice(hi, 0, mine)
+        const r = remapLayout({ stored: { doc: { ...first.doc, layers } }, layout: first.info }, theme, b, f)
+        const k = r.doc.layers.findIndex((L) => L.id === 'min')
+        const me = r.doc.layers[k]!
+        const over = r.doc.layers.slice(k + 1).find((P) => (P.type === 'image' || (P.type === 'shape' && /^#/.test(P.fill))) && (P.op ?? 1) > 0.5 && Math.abs(me.x - P.x) < P.w / 2 - 40 && Math.abs(me.y - P.y) < P.h / 2 - 30)
+        const was = layers.slice(hi + 1).some((P) => (P.type === 'image' || (P.type === 'shape' && /^#/.test(P.fill))) && (P.op ?? 1) > 0.5 && Math.abs(mine.x - P.x) < P.w / 2 && Math.abs(mine.y - P.y) < P.h / 2)
+        if (!was) { n++; expect(over, `${theme.id} ${a} → ${b} ${x}`).toBeUndefined() }
+      }
+    }
+    expect(n).toBeGreaterThan(20)
+  })
+
+  it('«Egen side»: egne former slettes ikke ved layoutbytte eller temabytte', () => {
+    for (const theme of THEMES) {
+      const f = own(lib[0]!)
+      const doc: PdDoc = { ...lib[0]!.doc, layers: [shapeLayer({ id: 'min', x: 300, y: 300, w: 200, h: 100, fill: '#00aa88' })] }
+      const layout: PageLayout = { themeId: theme.id, layoutId: 'egen', source: 'theme', slots: {}, base: {} }
+      expect(remapLayout({ stored: { doc }, layout }, theme, 'program', f).doc.layers.some((L) => L.id === 'min'), theme.id).toBe(true)
+      expect(applyTheme(doc, layout, THEMES[0]!, undefined, { under: null }).doc.layers.some((L) => L.id === 'min'), theme.id).toBe(true)
+    }
+  })
 })
