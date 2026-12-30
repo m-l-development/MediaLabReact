@@ -177,20 +177,24 @@ export function MediaLibrary() {
   async function upload(files: File[]) {
     if (!files.length) return
     setBusy(true)
-    let added = 0
+    let added = 0, same = 0
     const failed: string[] = []
+    // like filer lagres én gang (samme asset): de telles for seg, så tallet stemmer med det som vises
+    const known = new Set((await assets.query().catch(() => [])).map((a) => a.id))
     for (const f of files) {
       try {
         // filen havner i mappen som er åpen (også om samme fil lå et annet sted fra før)
         const a = await assets.register(f)
         await assets.setFolder(a.id, folder)
-        added++
+        if (known.has(a.id)) same++
+        else added++
+        known.add(a.id)
       } catch (e) {
         failed.push(`${f.name}: ${e instanceof ServiceError ? e.message : t('media.error.read')}`)
       }
     }
     setBusy(false)
-    setMessage(failed.length ? `${t('media.uploaded', { count: added })} ${failed.join(' · ')}` : t('media.uploaded', { count: added }))
+    setMessage([added || !same ? t('media.uploaded', { count: added }) : '', same ? t('media.alreadyThere', { count: same }) : '', failed.join(' · ')].filter(Boolean).join(' '))
   }
 
   async function runImport() {

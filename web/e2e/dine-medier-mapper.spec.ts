@@ -81,6 +81,17 @@ test('mapper: opprett, last opp i mappen, flytt ut, gi nytt navn, og alt står d
   await expect(page.locator('[data-media-card]')).toHaveCount(1)
 })
 
+test('to like filer: meldingen stemmer med det som vises', async ({ page }) => {
+  await page.goto('/app/medier')
+  const input = page.locator('input[type=file]')
+  await input.setInputFiles([file('a.png'), file('b.png')])
+  await expect(page.getByText('1 fil(er) lagt til. 1 fil(er) er like')).toBeVisible()
+  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+  await input.setInputFiles(file('a.png'))
+  await expect(page.getByText(/^1 fil\(er\) er like/)).toBeVisible()
+  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+})
+
 test('Dropbox i Dine medier: mappe, flytt, konflikt, slett med bekreftelse og kopi begge veier', async ({ page }) => {
   const db = await fakeDropbox(page)
   await page.goto('/app/medier')
