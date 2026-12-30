@@ -412,9 +412,16 @@ export class IsolateController {
     }
   }
 
+  /** Venter vi på AI-utfyllingen (også mens modellen lastes ned)? */
+  canQuickFill(): boolean {
+    return !!this.state.get().busy && this.filler.waitingForAi
+  }
+
   /** «Bruk rask utfylling»: ikke vent på AI-utfyllingen. */
   quickFill(): void {
-    if (this.state.get().busy) this.filler.quick()
+    if (!this.canQuickFill()) return
+    this.filler.quick()
+    this.set({ busy: 'fill', pct: 0 })
   }
 
   // ---------- Hva skal beholdes / hva skal fjernes ----------
@@ -710,7 +717,10 @@ export class IsolateController {
       this.segmenter.forgetImage()
       this.redraw({ busy: null, pct: 0, ready: true, marks: [], error: null, note: res.why === 'quick' ? null : res.why === 'device' ? 'isolate.fill.deviceNote' : res.why === 'failed' ? 'isolate.fill.patchNote' : null, pending: 'fill' })
     } catch {
-      if (tok === this.token && this.alive) this.set({ busy: null, pct: 0, error: 'isolate.fill.failed' })
+      if (tok !== this.token || !this.alive) return
+      // ingen utfylling å vise: en senere «Avbryt» skal ikke angre et tidligere steg
+      if (!this.state.get().pending) this.effect = null
+      this.set({ busy: null, pct: 0, error: 'isolate.fill.failed' })
     }
   }
 
@@ -813,6 +823,7 @@ export class IsolateController {
       return m
     } catch (e) {
       if (tok === this.token) this.set({ busy: null, error: e instanceof CancelledError ? null : this.offlineOr('isolate.error.notFound', e) })
+      if (e instanceof CancelledError) throw e
       return null
     }
   }

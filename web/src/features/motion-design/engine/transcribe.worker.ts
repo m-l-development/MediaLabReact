@@ -1,12 +1,12 @@
 /// <reference lib="webworker" />
-import { loadTransformers } from '../../../services/ai/transformers'
+import { loadTransformers, singleThread } from '../../../services/ai/transformers'
 import { asr, type AsrChunk } from './transcribe'
 
 /**
  * Egen tråd for talegjenkjenningen (Whisper) i Motion Design. Tråden avsluttes når teksten er ferdig, og da frigjøres
  * ONNX Runtime sitt WebAssembly-minne (det krymper aldri; i hovedtråden ble en ny modell liggende for hver kjøring).
  */
-export type AsrRequest = { audio: Float32Array; lang: string; model: string; gpu: boolean }
+export type AsrRequest = { audio: Float32Array; lang: string; model: string; gpu: boolean; ios: boolean }
 export type AsrReply =
   | { type: 'pct'; pct: number }
   | { type: 'listening'; pct: number }
@@ -15,6 +15,7 @@ export type AsrReply =
 
 self.onmessage = async (ev: MessageEvent<AsrRequest>) => {
   const post = (r: AsrReply) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(r)
+  if (ev.data.ios) singleThread()
   try {
     const T = await loadTransformers()
     const chunks = await asr(T.pipeline as unknown as Parameters<typeof asr>[0], ev.data.audio, ev.data.lang, ev.data.model, (pct) => post({ type: 'pct', pct }), (pct) => post({ type: 'listening', pct }), ev.data.gpu)

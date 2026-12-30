@@ -1,12 +1,12 @@
 # AI-verktøyene med ekte modeller (Hugging Face), målt mot main på samme maskin. Ikke med i den vanlige kontrollen:
-# modellene lastes ned fra nettet. Kjøres for hånd, eller når målingen selv endres på en gren.
+# modellene lastes ned fra nettet. Kjøres for hånd, eller når målingen eller AI-motorene endres på en gren.
 name: AI med ekte modeller
 
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main, connecthub]
-    paths: [.github/workflows/ai-real.yml, web/e2e-real/ai-speed.mjs]
+    paths: [.github/workflows/ai-real.yml, web/e2e-real/ai-speed.mjs, 'web/src/services/ai/**', 'web/src/features/isolate-subject/engine/**', 'web/src/features/motion-design/engine/transcribe*']
 
 permissions:
   contents: read

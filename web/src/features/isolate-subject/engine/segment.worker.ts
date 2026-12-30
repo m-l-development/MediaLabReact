@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import type { Mask } from './mask'
+import { singleThread } from '../../../services/ai/transformers'
 import { makeCanvas } from './raster'
 import { Segmenter, type ModelKey, type Phase, type SamPrompt, type Size } from './segmenter'
 
@@ -31,8 +32,9 @@ function canvasOf(bmp: ImageBitmap): HTMLCanvasElement {
   return c
 }
 
-self.onmessage = async (ev: MessageEvent<SegRequest>) => {
+self.onmessage = async (ev: MessageEvent<SegRequest & { ios?: boolean }>) => {
   const q = ev.data
+  if (q.ios) singleThread()
   if (q.op === 'forget') {
     seg.forgetImage()
     cur = null

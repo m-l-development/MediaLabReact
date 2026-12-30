@@ -2258,8 +2258,12 @@ export class PhotoController {
     this.set({ maskEdit: null })
   }
 
+  /** Øker ved avbrudd: et resultat som blir ferdig etterpå, brukes ikke. */
+  private aiGen = 0
+
   /** «Avbryt» mens AI-en jobber. */
   cancelAi(): void {
+    this.aiGen++
     this.d.cancelAi?.()
   }
 
@@ -2323,6 +2327,7 @@ export class PhotoController {
     const remove = new Uint8ClampedArray(W * H)
     for (let i = 0; i < remove.length; i++) remove[i] = (md[i * 4 + 3] ?? 0) > 127 ? 255 : 0
     const rgba = g.getImageData(0, 0, W, H).data
+    const gen = this.aiGen
     this.set({ fillBusy: { phase: 'run', pct: 0 } })
     try {
       let out: Uint8ClampedArray = rgba
@@ -2340,6 +2345,7 @@ export class PhotoController {
       if (!blob) throw new Error('blob')
       const src = await this.d.putImage(blob, `${L.name || 'bilde'}-fjernet.${blob.type === 'image/png' ? 'png' : 'jpg'}`)
       this.M.media.set(src, await loadImg(blob))
+      if (gen !== this.aiGen) return
       this.patchL(L.id, { src })
       this.set({ maskEdit: null })
       this.flash(note ?? (mode === 'blur' ? 'Området er gjort uskarpt. Angre henter originalen tilbake.' : 'Objektet er fjernet og bakgrunnen fylt inn med AI. Angre henter originalen tilbake.'))
@@ -2402,9 +2408,11 @@ export class PhotoController {
     const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
     if (!L || L.type !== 'image' || !E || this.s.busy) return
     const src = baseOf(E, 1024)
+    const gen = this.aiGen
     this.set({ busy: 'model' })
     try {
       const m = await this.d.cutout(src, 'object', (phase, pct) => this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen || !this.s.doc?.layers.some((q) => q.id === id && q.type === 'image' && q.src === L.src)) return
       const g = m?.getContext('2d', { willReadFrequently: true })
       if (!m || !g) {
         this.flash('Fant ikke noe tydelig motiv i bildet.')
@@ -2454,16 +2462,18 @@ export class PhotoController {
     if (!L || L.type !== 'image' || !L.src || this.s.busy) return
     const E = this.M.media.get(L.src)
     if (!E) return
+    const gen = this.aiGen
     this.set({ busy: 'model', pct: 0 })
     try {
       const b = baseOf(E, 2048)
       const m = await this.d.cutout(b, kind, (phase, pct) => this.alive && this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen) return
       if (!m) {
         this.flash('Fant ikke noe tydelig motiv. Prøv den andre modellen eller bruk penselen.')
         return
       }
-      // laget kan være slettet eller et annet prosjekt åpnet mens AI-en jobbet
-      if (!this.s.doc?.layers.some((q) => q.id === L.id)) return
+      // laget kan være slettet, ha fått et annet bilde, eller et annet prosjekt åpnet mens AI-en jobbet
+      if (!this.s.doc?.layers.some((q) => q.id === L.id && q.type === 'image' && q.src === L.src)) return
       this.commitMask(L, { c: m, v: (this.M.masks.get(L.id)?.v ?? 0) + 1 })
       this.flash('Motivet er klippet ut. Bruk penselen for å rette opp.')
     } catch (e) {

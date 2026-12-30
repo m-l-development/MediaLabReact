@@ -6,7 +6,7 @@
  * Selve gjenkjenningen kjøres i en egen tråd (transcribe.worker.ts) som avsluttes når teksten er ferdig, så modellens
  * minne frigjøres (før ble en ny modell liggende i hovedtråden for hver kjøring). Uten Worker (tester) kjøres den her.
  */
-import { hasWebGpu, loadTransformers, progressTracker, type ProgressCallback } from '../../../services/ai/transformers'
+import { hasWebGpu, isIos, loadTransformers, progressTracker, type ProgressCallback } from '../../../services/ai/transformers'
 import { CancelledError } from '../../isolate-subject/engine/segment-client'
 import { renderAudio, type GetBlob } from './audio'
 import { totalDur, uid, type Project, type Sub } from './model'
@@ -106,7 +106,7 @@ function inWorker(audio: Float32Array, lang: string, model: string, gpu: boolean
       end()
       reject(new Error(e.message || 'Talegjenkjenningen stoppet'))
     }
-    w.postMessage({ audio, lang, model, gpu } satisfies AsrRequest)
+    w.postMessage({ audio, lang, model, gpu, ios: isIos() } satisfies AsrRequest)
   })
 }
 
@@ -125,7 +125,9 @@ async function runAsr(audio: Float32Array, lang: string, model: string, onPct: (
 export async function transcribe(p: Project, getBlob: GetBlob, o: { lang: string; model: string; signal?: AbortSignal; onProgress: (msg: string, vars?: Record<string, string | number>) => void }): Promise<Sub[]> {
   const total = totalDur(p)
   o.onProgress('Henter lyd fra klippene …')
-  const buf = await renderAudio(p, getBlob, 16000, total, { noMusic: true, mono: true, raw: true })
+  // «Avbryt» virker med en gang, også mens lyden hentes
+  const stopped = new Promise<never>((_, reject) => o.signal?.addEventListener('abort', () => reject(new CancelledError()), { once: true }))
+  const buf = await Promise.race([renderAudio(p, getBlob, 16000, total, { noMusic: true, mono: true, raw: true }), stopped])
   if (o.signal?.aborted) throw new CancelledError()
   if (!buf) throw new Error('Fant ingen lyd i videoklippene.')
   o.onProgress('Laster talemodellen …')

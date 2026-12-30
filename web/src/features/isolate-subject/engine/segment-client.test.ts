@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./raster', () => ({ shrink: (c: unknown) => c, makeCanvas: () => ({}), alphaAtSize: () => null, rgbaOf: () => null }))
-const { AiSegmenter, CancelledError, SILENT_MS } = await import('./segment-client')
+const { AiSegmenter, CancelledError, IDLE_MS, SILENT_MS } = await import('./segment-client')
 const { StallError } = await import('./segmenter')
 
 class FakeWorker extends EventTarget {
@@ -125,5 +125,22 @@ describe('AiSegmenter: avbryt og låst tråd', () => {
     expect(last().sent[0]).toMatchObject({ wasmOnly: true })
     t.dispose()
     localStorage.clear()
+  })
+
+  it('avbrutt nedlasting som fortsatt har fremdrift, stoppes ikke av tidsgrensen for ubrukt tråd', async () => {
+    const s = new AiSegmenter()
+    const p = start(s).catch((e: unknown) => e)
+    await tick()
+    last().say({ id: 1, type: 'phase', phase: 'model' })
+    last().say({ id: 1, type: 'pct', pct: 10 })
+    s.cancel()
+    await p
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(IDLE_MS / 2)
+      last().say({ id: 1, type: 'pct', pct: 20 + i })
+    }
+    expect(last().dead).toBe(false)
+    await vi.advanceTimersByTimeAsync(IDLE_MS + 1)
+    expect(last().dead).toBe(true)
   })
 })

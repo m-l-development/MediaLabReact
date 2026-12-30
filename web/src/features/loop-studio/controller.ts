@@ -3547,11 +3547,11 @@ export class LoopController {
       await this.tp
       const T = (window as unknown as { Tesseract: import('./engine/vendor').TesseractLib }).Tesseract
       const c = await this.prepImage(f), o = location.origin
-      // uten livstegn på 90 s regnes lesingen som låst (feilen vises, og knappen virker igjen)
+      // uten livstegn på 4 minutter (språkfilen på 2,5 MB lastes uten fremdrift) regnes lesingen som låst (feilen vises, og knappen virker igjen)
       const r = await stallGuard((activity) => T.recognize(c, 'nor', {
         workerPath: o + '/vendor/tesseract-5.1.1/worker.min.js', corePath: o + '/vendor/tesseract-core-5.1.1/', langPath: o + '/vendor/tessdata',
         logger: (m) => { activity(); if (m.status === 'recognizing text' && this.alive) this.setState({ parseMsg: 'Leser bildet … ' + Math.round(m.progress * 100) + ' %' }) },
-      }))
+      }), 240_000)
       const text = String(r.data.text || '').split('\n').map((l) => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join('\n')
       this.setState({ programText: text, busy: '' }, () => {
         this.applyProgram()

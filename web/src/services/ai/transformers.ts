@@ -12,10 +12,16 @@ const TRANSFORMERS_URL = `${VENDOR}transformers.min.js${ISOLATED}`
 
 /**
  * iPhone og iPad har stramme minnegrenser per side: én tråd der, som før COEP. Safari på Mac får flere (målt 2026-12-30 i
- * WebKit på Apple-brikke: Objekt 14 s med én tråd, 8 s med to). iPad kan oppgi seg som Mac og får da også flere.
+ * WebKit på Apple-brikke: Objekt 14 s med én tråd, 8 s med to). iPad oppgir seg som Mac og kjennes igjen på berøring.
  */
-export function isIos(ua: string = navigator.userAgent): boolean {
-  return /iPhone|iPad|iPod/.test(ua)
+export function isIos(ua: string = navigator.userAgent, touch: number = navigator.maxTouchPoints ?? 0): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
+}
+
+let single = false
+/** Berøring er ikke synlig i en egen tråd, så siden sier fra til tråden når den kjører på iPhone eller iPad. */
+export function singleThread(): void {
+  single = true
 }
 
 /** Den delen av transformers.js-API-et Media Lab bruker (holdes smalt med vilje). */
@@ -67,7 +73,7 @@ export function loadTransformers(): Promise<TransformersLib> {
     m.env.allowLocalModels = false
     const ort = `${location.origin}${VENDOR}ort-wasm-simd-threaded.jsep`
     m.env.backends.onnx.wasm.wasmPaths = { mjs: `${ort}.mjs${ISOLATED}`, wasm: `${ort}.wasm${ISOLATED}` }
-    if (isIos()) m.env.backends.onnx.wasm.numThreads = 1
+    if (single || isIos()) m.env.backends.onnx.wasm.numThreads = 1
     return m
   }).catch((e: unknown) => {
     lib = null

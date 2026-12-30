@@ -132,6 +132,27 @@ export class Segmenter {
   /** Nedlastinger som pågår: et nytt klikk, nytt bilde eller bytte av modus venter på den samme i stedet for å starte en ny. */
   private loading = new Map<string, { p: Promise<Pipe>; listeners: Set<(n: number) => void> }>()
 
+  private samLoading: { p: Promise<{ model: SamModelLike; proc: SamProcessorLike }>; listeners: Set<(n: number) => void> } | null = null
+
+  /** SlimSAM lastes én gang, også når brukeren avbryter og prøver igjen mens den lastes ned. */
+  private loadSam(T: TransformersLib, onPct: (n: number) => void) {
+    if (this.samLoading) {
+      this.samLoading.listeners.add(onPct)
+      return this.samLoading.p
+    }
+    const listeners = new Set([onPct])
+    const p = stallGuard(async (activity) => {
+      const cb = progressTracker((n) => { activity(); for (const f of listeners) f(n) })
+      const [model, proc] = await Promise.all([
+        T.SamModel.from_pretrained(SAM_ID, { progress_callback: cb }),
+        T.AutoProcessor.from_pretrained(SAM_ID, { progress_callback: cb }),
+      ])
+      return (this.sam = { model, proc })
+    }).finally(() => { this.samLoading = null })
+    this.samLoading = { p, listeners }
+    return p
+  }
+
   private pipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
     const cached = this.pipes[key]
     if (cached && !(wasmOnly && cached.device !== 'wasm')) return Promise.resolve(cached)
@@ -204,14 +225,7 @@ export class Segmenter {
     const T = await loadTransformers()
     if (!this.sam) {
       onPhase('model')
-      const [model, proc] = await stallGuard((activity) => {
-        const cb = progressTracker((n) => { activity(); onPct(n) })
-        return Promise.all([
-          T.SamModel.from_pretrained(SAM_ID, { progress_callback: cb }),
-          T.AutoProcessor.from_pretrained(SAM_ID, { progress_callback: cb }),
-        ])
-      })
-      this.sam = { model, proc }
+      this.sam = await this.loadSam(T, onPct)
     }
     const { model, proc } = this.sam
     if (!this.embedding || this.embedding.src !== src) {
@@ -313,6 +327,7 @@ export class Segmenter {
     for (const p of Object.values(this.pipes)) void p?.dispose?.().catch(() => undefined)
     this.pipes = {}
     this.loading.clear()
+    this.samLoading = null
     this.sam = null
     this.embedding = null
   }

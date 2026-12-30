@@ -39,6 +39,8 @@ export class FillRunner {
   /** AI feilet eller svarte ikke i denne økten: ikke prøv igjen (reserven brukes straks). */
   private aiBroken = false
   private seq = 0
+  /** AI-utfyllingen pågår (nedlasting eller kjøring): da kan den byttes med rask utfylling. */
+  waitingForAi = false
   /** Avslutter kallet som venter: 'stalled'/'quick' = fortsett med den innholdsbevisste utfyllingen, ellers avvist. */
   private stop: ((r: 'stalled' | 'quick' | 'cancel') => void) | null = null
 
@@ -84,7 +86,7 @@ export class FillRunner {
 
   /** «Bruk rask utfylling»: slutter å vente på AI-en og fyller fra bildet rundt i stedet. */
   quick(): void {
-    this.stop?.('quick')
+    if (this.waitingForAi) this.stop?.('quick')
   }
 
   private send(rgba: Uint8ClampedArray, W: number, H: number, mask: Mask, opt: { grow: number; seed: number }, device: Device | null, onProgress: FillProgress): Promise<FillResult | 'stalled' | 'quick'> {
@@ -99,6 +101,7 @@ export class FillRunner {
       }
       const end = () => {
         clearTimeout(timer)
+        this.waitingForAi = false
         this.stop = null
         w.removeEventListener('message', onMsg)
         w.removeEventListener('error', onErr)
@@ -127,6 +130,7 @@ export class FillRunner {
       }
       w.addEventListener('message', onMsg)
       w.addEventListener('error', onErr)
+      this.waitingForAi = !!device
       this.stop = (r) => {
         end()
         if (r === 'cancel') reject(new CancelledError())
@@ -141,6 +145,6 @@ export class FillRunner {
   }
 
   dispose(): void {
-    this.kill()
+    this.cancel()
   }
 }

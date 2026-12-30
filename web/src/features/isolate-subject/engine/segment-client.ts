@@ -1,6 +1,7 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
 import { shrink } from './raster'
+import { isIos } from '../../../services/ai/transformers'
 import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
@@ -49,8 +50,11 @@ export class AiSegmenter {
   }
 
   private worker(): Worker {
-    this.w ??= new Worker(new URL('./segment.worker.ts', import.meta.url), { type: 'module' })
-    return this.w
+    if (this.w) return this.w
+    const w = (this.w = new Worker(new URL('./segment.worker.ts', import.meta.url), { type: 'module' }))
+    // en avbrutt nedlasting som fortsatt har fremdrift, får gå ferdig før tråden avsluttes
+    w.addEventListener('message', () => { if (this.w === w && !this.pending.size) this.rest() })
+    return w
   }
 
   /** Avslutter tråden: alt minnet (modeller, analyse) frigjøres. Kall som venter, avvises med `why`. */
@@ -65,11 +69,21 @@ export class AiSegmenter {
     for (const p of [...this.pending.values()]) p(why)
   }
 
+  /** Ingen AI-bruk på en stund: tråden avsluttes og minnet frigjøres. */
+  private rest() {
+    clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.kill(), IDLE_MS)
+  }
+
   /** Tråden ga lyd fra seg. Blir det helt stille mens noen venter, er den låst: den avsluttes, så neste forsøk starter friskt. */
   private alive() {
     this.heard = Date.now()
     clearTimeout(this.watch)
-    if (this.pending.size) this.watch = setTimeout(() => this.kill(new StallError()), SILENT_MS)
+    if (this.pending.size) this.watch = setTimeout(() => {
+      // maskinen eller telefonen sov: tråden sto også stille, og får ny tid i stedet for en falsk feil
+      if (Date.now() - this.heard > SILENT_MS + 5000) this.alive()
+      else this.kill(new StallError())
+    }, SILENT_MS)
   }
 
   /**
@@ -99,17 +113,19 @@ export class AiSegmenter {
         this.pending.delete(q.id)
         if (this.pending.size) return
         clearTimeout(this.watch)
-        // ingen AI-bruk på en stund: tråden avsluttes og minnet frigjøres
-        if (this.w === w) this.idle = setTimeout(() => this.kill(), IDLE_MS)
+        if (this.w === w) this.rest()
       }
       const onMsg = (ev: MessageEvent<SegReply>) => {
         const m = ev.data
         this.alive()
         if (m.id !== q.id) return
         if (m.type === 'phase') {
-          this.downloading = m.phase === 'model'
+          this.downloading = false
           onPhase(m.phase)
-        } else if (m.type === 'pct') onPct(m.pct)
+        } else if (m.type === 'pct') {
+          this.downloading = m.pct < 100
+          onPct(m.pct)
+        }
         else if (m.type === 'done') { end(); resolve(m.mask) }
         else {
           const e = m.name === 'StallError' ? new StallError() : m.name === 'GpuError' ? new GpuError(m.message) : Object.assign(new Error(m.message), { name: m.name })
@@ -130,7 +146,7 @@ export class AiSegmenter {
       w.addEventListener('message', onMsg)
       w.addEventListener('error', onErr)
       this.alive()
-      w.postMessage(q, transfer)
+      w.postMessage({ ...q, ios: isIos() }, transfer)
     })
   }
 

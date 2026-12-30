@@ -1476,6 +1476,8 @@ export class ThumbController {
   // ---------- maler ----------
 
   enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
+    // et utklipp som pågår, hører til malen som forlates (en kopi har samme lag-id-er)
+    if (this.s.ai) this.cancelAi()
     this.bmCat = null
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
     // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
@@ -2938,24 +2940,32 @@ export class ThumbController {
     return !!this.d.isolate
   }
 
+  /** Øker ved hver kjøring og ved avbrudd: et resultat fra en eldre kjøring brukes aldri. */
+  private aiGen = 0
+
   async runAI(id: string, kind: 'person' | 'object'): Promise<void> {
     if (this.s.ai) return
     const l = this.layer(id)
     if (!l || l.type !== 'image' || !l.src || !this.canCutout(l.src)) return
+    const gen = ++this.aiGen
+    const old = () => !this.alive || gen !== this.aiGen
     this.set({ ai: { id, phase: 'model', pct: 0 } })
     try {
       // bilder fra menighetens filer o.l. hentes først inn i Dine medier (TB-7EB53A: valget manglet for slike bilder)
       const from = l.src.startsWith('m:') ? l.src : await this.d.toLocal?.(l.src)
+      if (old()) return
       if (!from) throw new Error('src')
-      const src = await this.d.cutout(from, kind, (phase, pct) => this.alive && this.set({ ai: { id, phase, pct } }))
+      const src = await this.d.cutout(from, kind, (phase, pct) => !old() && this.set({ ai: { id, phase, pct } }))
       await this.d.images.load(src)
-      if (!this.alive) return
+      if (old()) return
       const cur = this.layer(id)
-      this.setL(id, { src, orig: (cur?.type === 'image' && cur.orig?.startsWith('m:') && cur.orig) || from })
+      // bildet i laget er byttet eller laget er slettet mens AI-en jobbet: utklippet hører ikke til her
+      if (cur?.type !== 'image' || cur.src !== l.src) return this.set({ ai: null })
+      this.setL(id, { src, orig: (cur.orig?.startsWith('m:') && cur.orig) || from })
       this.set({ ai: null })
       this.flash('Bakgrunnen er fjernet. Under «Beskjær» kan du kutte bildet.')
     } catch (e) {
-      if (!this.alive) return
+      if (old()) return
       this.set({ ai: null })
       if (e instanceof CancelledError) return
       this.flash(e instanceof Error && e.name === 'StallError' ? 'AI-en stoppet opp. Prøv igjen.' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.')
@@ -2964,6 +2974,8 @@ export class ThumbController {
 
   /** «Avbryt» mens bakgrunnen fjernes. */
   cancelAi(): void {
+    this.aiGen++
+    if (this.s.ai) this.set({ ai: null })
     this.d.cancelAi?.()
   }
 

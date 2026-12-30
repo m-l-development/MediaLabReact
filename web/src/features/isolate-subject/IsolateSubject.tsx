@@ -545,7 +545,7 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
           {/* AI-utfyllingen gir ingen fremdrift underveis: en stripe som går viser at bildet behandles */}
           {s.busy === 'fill' && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
           <small>{s.busy === 'model' ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
-          {s.busy === 'fill' && aiCapable() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
+          {ctl.canQuickFill() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
           <Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button>
         </div>
       )}
