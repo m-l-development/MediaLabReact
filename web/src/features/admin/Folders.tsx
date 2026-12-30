@@ -8,6 +8,7 @@ import { useDropboxStatus } from '../dropbox/useDropbox'
 import { useAdmin } from './context'
 import { errText, fmtDate, go, mb } from './lib'
 import { fill } from './members'
+import { originalBlob } from '../../services/file-cache'
 import { downloadOriginal, peekThumb, saveBlob, thumbUrl } from './thumbs'
 import { Badge, Btn, Card, Dialog, Empty, Field } from './ui'
 
@@ -95,9 +96,9 @@ function Preview({ list, id, onId, onClose, info, canDel, onDownload, onDelete }
     files.urls([xid]).then(async (urls) => {
       const url = urls[xid]
       if (!url) throw new Error('not_found')
-      const r = await fetch(url, { signal: AbortSignal.timeout(60000) })
-      if (!r.ok) throw new Error('http')
-      u = URL.createObjectURL(await r.blob())
+      const b = await originalBlob(xid, url, 60_000)
+      if (!b) throw new Error('http')
+      u = URL.createObjectURL(b)
       if (live) setLoaded({ id: xid, src: u, err: false })
       else URL.revokeObjectURL(u)
     }).catch(() => { if (live) setLoaded({ id: xid, src: null, err: true }) })

@@ -166,6 +166,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Commit': 'Commit',
   'ConnectHub Dev': 'ConnectHub Dev',
   'ConnectHubs e-post er ikke satt opp på serveren ennå. Til da sender Supabase invitasjoner og «Glemt passord» med standardtekst, og malene under brukes ikke.': 'ConnectHub email is not set up on the server yet. Until then Supabase sends invitations and “Forgot password” with default text, and the templates below are not used.',
+  'Mange bruker MediaLab akkurat nå. Prøv igjen om litt.': 'Many people are using MediaLab right now. Try again shortly.',
   'Databasen eller lagringen svarte ikke i tide. Prøv igjen.': 'The database or storage did not respond in time. Try again.',
   'Dato': 'Date',
   'Deaktiver konto': 'Disable account',

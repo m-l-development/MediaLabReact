@@ -59,6 +59,7 @@ export function dbError(e) {
   if (code === 'CH054') return { status: 413, error: 'cloud_quota_user' };           // brukerens skyprosjekter har nådd 25 MB
   if (code === 'CH055') return { status: 413, error: 'cloud_quota_church' };         // menighetens delte skyprosjekter har nådd 100 MB
   if (code === 'CH056') return { status: 507, error: 'cloud_quota_total' };          // skylagringen for prosjekter er full (200 MB totalt)
+  if (/^(53300|57014|55P03|PGRST00[0-3])$/.test(String(code))) return { status: 503, error: 'overloaded' };   // databasen har for mye å gjøre akkurat nå
   if (code === '22023' || code === '23514' || code === '22P02') return { status: 400, error: 'invalid' };
   return { status: 502, error: 'backend_error' };
 }

@@ -2323,7 +2323,10 @@ export class LoopController {
       if (failed) this.deps.toast(failed + ' ' + this.t('bilder kunne ikke lastes opp og vises ikke for de andre.'))
     } catch (e) {
       const code = e instanceof ServiceError ? e.code : ''
-      this.setState({ saveMsg: code === 'settings_conflict' ? 'Loopen er endret av en annen i menigheten. Åpne den på nytt fra Loop Studio for å se endringene. Dine endringer er ikke lagret der.'
+      // slettet av Admin mens den var åpen her: arbeidet er fortsatt i editoren og kan lagres som ny
+      const gone = !!cur && code === 'invalid' && (await sd.svc.get(cur.id).then((r) => !r, () => false))
+      if (gone) this.sharedEntry = null
+      this.setState({ saveMsg: gone ? 'Loopen er slettet av en annen i menigheten. Trykk Lagre igjen for å legge den tilbake som en ny loop.' : code === 'settings_conflict' ? 'Loopen er endret av en annen i menigheten. Åpne den på nytt fra Loop Studio for å se endringene. Dine endringer er ikke lagret der.'
         : code === 'rate_limited' ? 'Menighetens disk er full (30). Be Admin slette en loop.' : 'Kunne ikke lagre på menighetens disk. Prøv igjen.' })
     } finally {
       this.sharedSaving = false

@@ -1,5 +1,7 @@
 import { callServer, directUpload } from '../infrastructure/api/server'
 import { ServiceError } from './errors'
+import { originalBlob } from './file-cache'
+import { retryRead } from './retry'
 import type { DataAdapter } from './auth/types'
 
 /**
@@ -63,8 +65,14 @@ export interface FilesService {
 export function createFilesService(data: DataAdapter | null, token: () => Promise<string | null>): FilesService {
   const urls = async (ids: string[]) => {
     if (!ids.length) return {}
-    const r = await callServer<{ urls?: Record<string, string> }>(await token(), 'file.urls', { ids: ids.slice(0, 100) })
-    return r.urls ?? {}
+    // høyst 100 per kall (serverens grense)
+    const out: Record<string, string> = {}
+    for (let i = 0; i < ids.length; i += 100) {
+      const part = ids.slice(i, i + 100)
+      const r = await retryRead(async () => callServer<{ urls?: Record<string, string> }>(await token(), 'file.urls', { ids: part }))
+      Object.assign(out, r.urls ?? {})
+    }
+    return out
   }
   return {
     available: () => !!data,
@@ -79,9 +87,7 @@ export function createFilesService(data: DataAdapter | null, token: () => Promis
     urls,
     async blob(id) {
       const u = (await urls([id]))[id]
-      if (!u) return null
-      const r = await fetch(u, { signal: AbortSignal.timeout(30000) })
-      return r.ok ? r.blob() : null
+      return u ? originalBlob(id, u) : null
     },
     async upload(file, { churchId, folder = 'bilder' }) {
       precheckUpload(file, { logo: folder === 'logoer' })

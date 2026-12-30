@@ -1,5 +1,6 @@
 import { ServiceError } from '../../services/errors'
 import type { FilesService } from '../../services/files'
+import { cachedBlob, limiter, rememberBlob } from '../../services/file-cache'
 
 /**
  * Miniatyrbilder i filvisningene, portert fra dagens thumbs.jsx: hentes først når de nærmer seg skjermen, lenkene hentes
@@ -25,12 +26,17 @@ async function shrink(blob: Blob): Promise<Blob | null> {
     bmp.close()
   }
 }
-async function fetchThumb(url: string): Promise<string | null> {
+const slot = limiter(6)
+/** Miniatyren huskes i nettleseren, så originalen lastes ned høyst én gang per enhet (se file-cache.ts). */
+async function fetchThumb(id: string, url: string): Promise<string | null> {
+  const known = await cachedBlob('thumb', id)
+  if (known) return URL.createObjectURL(known)
   const r = await fetch(url, { signal: AbortSignal.timeout(20000) })
   if (!r.ok) return null
   const b = await r.blob()
   let small: Blob | null = null
   try { small = b.size > 60000 ? await shrink(b) : null } catch { small = null }
+  void rememberBlob('thumb', id, small ?? b)
   return URL.createObjectURL(small ?? b)
 }
 function done(id: string, u: string | null) {
@@ -54,7 +60,7 @@ function flush() {
   for (let i = 0; i < ids.length; i += 60) {
     const part = ids.slice(i, i + 60)
     files.urls(part).then(
-      (urls) => part.forEach((id) => { const u = urls[id]; (u ? fetchThumb(u) : Promise.resolve(null)).then((x) => done(id, x), () => done(id, null)) }),
+      (urls) => part.forEach((id) => { const u = urls[id]; (u ? slot(() => fetchThumb(id, u)) : Promise.resolve(null)).then((x) => done(id, x), () => done(id, null)) }),
       () => part.forEach((id) => done(id, null)),
     )
   }

@@ -38,15 +38,31 @@ export async function verifyJwt(token, { jwks, issuer, audience = 'authenticated
   } catch (e) { return null; }
 }
 
-/* Henter og hurtigbufrer JWKS (10 min). Ved ukjent nøkkel-ID hentes listen på nytt én gang (nøkkelrotasjon). */
-const cache = new Map();
+/* Henter og hurtigbufrer JWKS (10 min). Ved ukjent nøkkel-ID hentes listen på nytt (nøkkelrotasjon), men høyst hvert
+   30. sekund, så tokener med oppdiktet nøkkel-ID ikke gir et kall til leverandøren hver gang. Samtidige forespørsler deler
+   én henting. Svarer ikke leverandøren, brukes forrige liste i inntil 24 timer (nøklene er offentlige og endres sjelden),
+   så et kort utfall ikke stenger ute alle som er innlogget. Uten noen liste avvises forespørselen som før. */
+const cache = new Map(), inFlight = new Map();
+const FRESH = 600000, FORCE_EVERY = 30000, STALE = 86400000, RETRY_AFTER_FAIL = 15000;
 export async function getJwks(issuer, fetchFn = fetch, { force = false, now = Date.now() } = {}) {
   const hit = cache.get(issuer);
-  if (hit && !force && now - hit.at < 600000) return hit.jwks;
-  const r = await fetchFn(issuer + '/.well-known/jwks.json', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });   /* sperren skal aldri henge */
-  if (!r.ok) throw new Error('JWKS ' + r.status);
-  const jwks = await r.json();
-  cache.set(issuer, { jwks, at: now });
-  return jwks;
+  if (hit && now - hit.at < (force ? FORCE_EVERY : FRESH)) return hit.jwks;
+  if (hit && hit.failedAt && now - hit.failedAt < RETRY_AFTER_FAIL && now - hit.at < STALE) return hit.jwks;
+  let p = inFlight.get(issuer);
+  if (!p) {
+    p = (async () => {
+      const r = await fetchFn(issuer + '/.well-known/jwks.json', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });   /* sperren skal aldri henge */
+      if (!r.ok) throw new Error('JWKS ' + r.status);
+      const jwks = await r.json();
+      cache.set(issuer, { jwks, at: now });
+      return jwks;
+    })().finally(() => inFlight.delete(issuer));
+    inFlight.set(issuer, p);
+  }
+  try { return await p; }
+  catch (e) {
+    if (hit && now - hit.at < STALE) { hit.failedAt = now; return hit.jwks; }
+    throw e;
+  }
 }
 export function kidOf(token) { try { return json(String(token).split('.')[0]).kid || null; } catch (e) { return null; } }

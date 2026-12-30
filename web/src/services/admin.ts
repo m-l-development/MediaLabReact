@@ -69,7 +69,7 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
   const call = async <T>(action: string, body: unknown) => server<T & Record<string, unknown>>(await token(), action, body)
   const s = {
     available: () => !!d,
-    churches: async () => data().select<Church>('churches', { columns: 'id, name, status, created_at, delete_after, storage_quota_mb, quota_custom, logo_file_id', order: 'name' }),
+    churches: async () => data().select<Church>('churches', { columns: 'id, name, status, created_at, delete_after, storage_quota_mb, quota_custom, logo_file_id', order: ['name', 'id'], all: true }),
     /** Logo: en fil i menighetens Logoer-mappe (null = ingen logo). */
     setChurchLogo: async (churchId: string, fileId: string | null) => data().rpc('set_church_logo', { p_church: churchId, p_file: fileId || null }),
     /** Navn på en annen bruker: Admin i brukerens menighet, eller stab. */
@@ -87,7 +87,9 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
         data().select<RoleRow>('user_roles', { columns: 'id, user_id, role, church_id, expires_at', eq: { church_id: churchId }, isNull: ['revoked_at'] }).then((rs) => rs.filter((r) => roleLive(r))),
       ])
       const ids = ms.map((m) => m.user_id)
-      const users = ids.length ? await data().select<AppUser>('app_users', { columns: USER_COLS, inList: { id: ids } }) : []
+      // i bunker: hundrevis av ID-er i én adresse blir for langt for nettleseren og databasen
+      const users: AppUser[] = []
+      for (let i = 0; i < ids.length; i += 100) users.push(...(await data().select<AppUser>('app_users', { columns: USER_COLS, inList: { id: ids.slice(i, i + 100) } })))
       const byId = new Map(users.map((u) => [u.id, u]))
       const name = (u: AppUser | null) => (u ? u.full_name || u.email : '')
       return ms
@@ -96,7 +98,7 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
     },
     setMembershipStatus: async (userId: string, churchId: string, status: string) => data().update('memberships', { user_id: userId, church_id: churchId }, { status }),
 
-    users: async () => data().select<AppUser>('app_users', { columns: USER_COLS, order: 'email' }),
+    users: async () => data().select<AppUser>('app_users', { columns: USER_COLS, order: ['email', 'id'], all: true }),
     setUserStatus: async (userId: string, status: string) => data().rpc('set_user_status', { p_user: userId, p_status: status }),
     assignRole: async (userId: string, role: string, churchId: string | null, reason?: string) => data().rpc('assign_role', { p_user: userId, p_role: role, p_church: churchId || null, p_reason: reason || null }),
     revokeRole: async (roleId: string, reason?: string) => data().rpc('revoke_role', { p_role_id: roleId, p_reason: reason || null }),
@@ -112,8 +114,8 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
     resendInvitation: async (id: string) => call<{ email_sent?: boolean }>('invite.resend', { id }),
     revokeInvitation: async (id: string) => data().rpc('revoke_invitation', { p_id: id }),
 
-    allMemberships: async () => data().select<Membership>('memberships', { columns: 'user_id, church_id, status, created_at, updated_at' }),
-    allRoles: async () => (await data().select<RoleRow>('user_roles', { columns: 'id, user_id, role, church_id, assigned_at, extra_admin, expires_at, duration', isNull: ['revoked_at'] })).filter((r) => roleLive(r)),
+    allMemberships: async () => data().select<Membership>('memberships', { columns: 'user_id, church_id, status, created_at, updated_at', order: ['user_id', 'church_id'], all: true }),
+    allRoles: async () => (await data().select<RoleRow>('user_roles', { columns: 'id, user_id, role, church_id, assigned_at, extra_admin, expires_at, duration', isNull: ['revoked_at'], order: 'id', all: true })).filter((r) => roleLive(r)),
     /** Developer/Moderator fjerner sin egen midlertidige Admin-tilgang (gis bare via requestAdminAccess). */
     removeSelfAsAdmin: async (churchId: string) => data().rpc('remove_self_as_admin', { p_church: churchId }),
     /** Midlertidig Admin-tilgang: forespørsel (uten Admin i menigheten gis den med en gang med valgt varighet). */
@@ -141,8 +143,8 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
       data().update('app_users', { id }, { first_name: first.trim() || null, last_name: last.trim() || null, phone: phone.trim() || null }),
     userActivity: async (userId: string) =>
       data().select<AuditRow>('audit_logs', { columns: 'id, action, target_type, church_id, meta, created_at', eq: { actor_user_id: userId }, order: 'created_at', desc: true, limit: 25 }),
-    audit: async (churchId: string | null) =>
-      data().select<AuditRow>('audit_logs', { columns: 'id, actor_user_id, action, target_type, target_id, church_id, reason, meta, created_at', ...(churchId ? { eq: { church_id: churchId } } : {}), order: 'created_at', desc: true, limit: 200 }),
+    audit: async (churchId: string | null, limit = 200) =>
+      data().select<AuditRow>('audit_logs', { columns: 'id, actor_user_id, action, target_type, target_id, church_id, reason, meta, created_at', ...(churchId ? { eq: { church_id: churchId } } : {}), order: 'created_at', desc: true, limit }),
     systemStatus: async () => data().rpc<SystemStatus>('system_status'),
     /** Opprydning (ADM-13): private filer fra fjernede medlemmer. Bare metadata; databasen og serveren kontrollerer alt. */
     cleanupOverview: async () => data().rpc<CleanupChurch[]>('cleanup_overview'),

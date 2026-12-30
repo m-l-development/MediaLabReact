@@ -3,6 +3,7 @@ import { createStore, type Store } from '../../shared/lib/store'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { ServiceError, withTimeout } from '../errors'
 import { callAnonymous, callServer } from '../../infrastructure/api/server'
+import { clearFileCache } from '../file-cache'
 import { clearMe, readMe, sameMe, writeMe } from './me-cache'
 import type { AuthAdapter, AuthState, DataAdapter, Session } from './types'
 
@@ -302,6 +303,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 
     async signOut() {
       clearMe()
+      void clearFileCache()
       if (parishTimer) clearInterval(parishTimer)
       parishTimer = null
       if (auth) await auth.signOut()

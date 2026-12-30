@@ -1,13 +1,14 @@
 /**
  * Varsel om ny versjon (PLT-04), samme regler som media-lab/src/shared/ml-update.js:
- * - Hvert bygg har et nummer (BUILD) og filen version.json. Siden sjekker omtrent hvert minutt og når fanen blir synlig.
+ * - Hvert bygg har et nummer (BUILD) og filen version.json. Siden sjekker omtrent hvert femte minutt og når fanen blir synlig.
  * - Ved ny versjon lagres arbeidet (verktøyets livssyklus) og et kort med «Oppdater nå» / «Senere» vises.
  * - «Senere» skjuler kortet i 10 minutter. Ingen tvungen omlasting. Mens verktøyet er opptatt (eksport, AI), ventes det.
  * - I utvikling (BUILD = «dev») er sjekken av, med mindre en test slår den på (sessionStorage `ml.updateCheck`).
  */
 import { createStore, type Store } from '../shared/lib/store'
 
-export const EVERY = 60 * 1000
+/** Hvert femte minutt: hver sjekk er en forespørsel hos verten, og med mange åpne faner blir hvert minutt for mye. */
+export const EVERY = 5 * 60 * 1000
 export const SNOOZE = 10 * 60 * 1000
 
 export type UpdatePhase = 'saving' | 'saved' | 'failed' | 'nothing'

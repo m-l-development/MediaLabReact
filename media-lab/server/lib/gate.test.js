@@ -81,3 +81,20 @@ test('decide: JWKS utilgjengelig → avvis (lukket ved feil)', async () => {
   const r = await decide({ url: 'https://x.test/media-lab.dc.html', cookieHeader: 'ch_at=a.b.c', env: { VERCEL_ENV: 'production' }, fetchFn, now: NOW });
   assert.equal(r.action, 'unavailable');
 });
+
+test('JWKS: oppdiktede nøkkel-ID-er og samtidige kall gir ikke ett kall hver, og et kort utfall stenger ingen ute', async () => {
+  const { getJwks } = await import('./jwt.js');
+  const iss = 'https://mange.invalid/auth/v1'; let n = 0, down = false; const T = 1e12;
+  const f = async () => { n++; if (down) throw new Error('nede'); return { ok: true, json: async () => ({ keys: [n] }) }; };
+  await Promise.all(Array.from({ length: 20 }, () => getJwks(iss, f, { now: T })));
+  assert.equal(n, 1);
+  for (let i = 0; i < 50; i++) await getJwks(iss, f, { force: true, now: T + 1000 });
+  assert.equal(n, 1);
+  await getJwks(iss, f, { force: true, now: T + 31000 });
+  assert.equal(n, 2);                                             // nøkkelrotasjon oppdages innen 30 sekunder
+  down = true;
+  assert.deepEqual((await getJwks(iss, f, { now: T + 700000 })).keys, [2]);
+  assert.deepEqual((await getJwks(iss, f, { now: T + 701000 })).keys, [2]);
+  assert.equal(n, 3);                                             // og prøver ikke på nytt for hver forespørsel
+  await assert.rejects(getJwks(iss, f, { now: T + 90000000 }));   // etter et døgn: lukket ved feil
+});
