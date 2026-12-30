@@ -6,6 +6,7 @@ import { cleanTheme, paletteOfTheme, type ThemeValue } from '../../shared/templa
 import type { ToolId } from '../../domain/tool'
 import { loadFonts } from '../../shared/fonts/loader'
 import { bitmapImages, blobBitmap, closePic } from '../../shared/lib/blob-image'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
 import { createStore, type Store } from '../../shared/lib/store'
 import { idle } from '../../shared/lib/idle'
 import { audioStats, beats, clearAudioCache, pcm, toWav, wave } from './engine/audio'
@@ -130,6 +131,8 @@ export interface MDeps {
   isolate?(blob: Blob, name: string, apply: (png: Blob, name: string) => void): void
   storage: { get(k: string): string | null; set(k: string, v: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
   /** Oversetter en tekst (også meldinger fra motoren). */
   t(p: Phrase, v?: Vars): string
   pickFile(mode: FileMode, accept: string): void
@@ -304,7 +307,7 @@ export class MotionController {
   private vr: [number, number][] = []
   private rects: Rects = {}
   private drag: DragState | null = null
-  private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[] } | null = null
+  private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[]; stamp: string } | null = null
   private lookClip: { col: AnyRec; aud: AnyRec | null } | null = null
   private exporting = false
   private abort = false
@@ -634,8 +637,17 @@ export class MotionController {
   async leave(): Promise<void> {
     this.stop()
     if (this.svT) await this.saveNow()
-    else if (this.dirty) {
-      if (this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?')) await this.saveNow()
+    if (this.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        await this.saveNow()
+        // lagringen feilet: bli i editoren, så ingenting går tapt
+        if (this.dirty) {
+          this.flash('Kunne ikke lagre')
+          return
+        }
+      }
       this.dirty = false
     }
     this.closeMedia()
@@ -2627,9 +2639,25 @@ export class MotionController {
     }).filter((x): x is { type: Kind; it: Item } => !!x)
     const st = (x: { type: Kind; it: Item }) => (x.type === 'clip' ? (lay.find((l) => l.c.id === x.it.id)?.start ?? 0) : startOf(x.it))
     const sts = items.map(st)
-    this.clip = { items, t0: Math.min(...sts), st: sts }
+    const stamp = newStamp('motion')
+    this.clip = { items, t0: Math.min(...sts), st: sts, stamp }
+    claimClipboard(stamp, items.flatMap((x) => (x.type === 'text' || x.type === 'sub' ? [(x.it as TextItem | Sub).text] : [])).join('\n'))
     this.set({ hasClip: true })
     this.flash(items.length === 1 ? 'Kopiert. Lim inn med Ctrl+V.' : '{n} elementer kopiert. Lim inn med Ctrl+V.', { n: items.length })
+  }
+
+  /** Merket på utklippstavlen for det som kan limes inn (null = ingenting). */
+  clipStamp(): string | null {
+    return this.clip?.stamp ?? null
+  }
+
+  /** Velger alt på tidslinjen (låste spor hoppes over). */
+  selectAll(): void {
+    const p = this.s.proj
+    if (!p) return
+    const out: Sel[] = []
+    for (const type of ['clip', 'text', 'sub', 'music', 'ov'] as const) if (!this.locked(type)) for (const x of itemsOf(p, type)) out.push({ type, id: x.id })
+    this.set({ multi: out.length > 1 ? out : [], sel: out[out.length - 1] ?? null, replaceFor: null, xform: null })
   }
 
   cut(): void {
@@ -4364,6 +4392,12 @@ export class MotionController {
 
   /* ---------- tastatur ---------- */
 
+  /** Tar editoren imot en innliming nå (ikke mens eksporten, en velger eller en meny er åpen)? */
+  get canPaste(): boolean {
+    const S = this.s
+    return S.view === 'edit' && !!S.proj && !S.exp && !S.picker && !S.folderDlg && !S.menu
+  }
+
   onKey(e: KeyboardEvent): void {
     if (this.s.view !== 'edit' || this.s.exp || this.s.picker || this.s.folderDlg) return
     // fullskjerm: Escape avslutter (også der nettleseren selv ikke gjør det)
@@ -4425,9 +4459,10 @@ export class MotionController {
       this.cut()
       return
     }
-    if (mod && k === 'v') {
+    // Ctrl/⌘+V avgjøres i innlimingen (MotionDesign.tsx): det som ble kopiert sist, her eller et bilde et annet sted
+    if (mod && k === 'a') {
       e.preventDefault()
-      this.paste()
+      this.selectAll()
       return
     }
     if (mod) return

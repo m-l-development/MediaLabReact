@@ -13,6 +13,8 @@ import { userStore } from '../../infrastructure/local-user'
 import { useStore } from '../../shared/lib/store'
 import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
+import { readPaste } from '../../shared/lib/app-clipboard'
+import { askLeave } from '../../shared/ui/ask-leave'
 import { MotionController, type FileMode, type Loc } from './controller'
 import { Editor } from './Editor'
 import { FONTS } from './engine/model'
@@ -74,6 +76,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
       confirm: (p, v) => window.confirm(say(p, v)),
+      askLeave: () => askLeave(langRef.current),
       t: say,
       pickFile(mode, accept) {
         modeRef.current = mode
@@ -162,6 +165,14 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     // ikke mens «Isoler motiv»-popupen er åpen over editoren (Delete skulle ellers slette klippet bak)
     const key = (e: KeyboardEvent) => { if (!popupOpen()) c.onKey(e) }
     const poke = () => c.poke()
+    const paste = (e: ClipboardEvent) => {
+      if (popupOpen() || !c.canPaste) return
+      const got = readPaste(e, c.clipStamp())
+      if (!got) return
+      e.preventDefault()
+      if (got === 'own') c.paste()
+      else void c.addFiles([got], 'drop')
+    }
     const hide = () => {
       if (c.dirty && c.s.autosave) void c.saveNow()
     }
@@ -175,12 +186,14 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     const full = () => c.fullChanged()
     document.addEventListener('fullscreenchange', full)
     window.addEventListener('keydown', key)
+    window.addEventListener('paste', paste)
     window.addEventListener('pagehide', hide)
     window.addEventListener('beforeunload', before)
     for (const ev of evs) window.addEventListener(ev, poke, { capture: true, passive: true })
     return () => {
       document.removeEventListener('fullscreenchange', full)
       window.removeEventListener('keydown', key)
+      window.removeEventListener('paste', paste)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('beforeunload', before)
       for (const ev of evs) window.removeEventListener(ev, poke, { capture: true })

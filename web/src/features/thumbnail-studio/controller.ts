@@ -1,3 +1,4 @@
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
 import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
@@ -233,6 +234,8 @@ export interface Deps {
   }
   storage: { get(k: string): string | null; set(k: string, v: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
   prompt(p: Phrase, def: string): string | null
   /** Oversatt tekst (navn på grunnoppsett o.l. som lagres). */
   t(p: Phrase, v?: Vars): string
@@ -362,7 +365,9 @@ export class ThumbController {
   private lastAt = 0
   private pendLink: string | null = null
   private drag: Drag | null = null
-  private clip: { layers: Layer[] } | null = null
+  private clip: { layers: Layer[]; stamp?: string } | null = null
+  /** Hvor mange ganger det samme er limt inn i det som er åpent (hver kopi forskyves litt mer). */
+  private pasted = { key: '-', n: 0 }
   private msgTimer: ReturnType<typeof setTimeout> | undefined
   private autoTimer: ReturnType<typeof setTimeout> | undefined
   private autoBusy = false
@@ -1474,6 +1479,7 @@ export class ThumbController {
 
   enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
     this.bmCat = null
+    this.pasted = { key: '-', n: 0 }
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
     // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
     if (!baseEdit && !noOffer) this.offerRescue(tplId)
@@ -1921,7 +1927,20 @@ export class ThumbController {
     clearTimeout(this.autoTimer)
     if (this.s.dirty && this.s.autoSave && this.autoOk() && !this.autoBusy) await this.autoRun()
     if (!this.alive) return
-    if (this.s.dirty && !this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?')) return
+    if (this.s.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?') ? 'discard' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        // menighetens mal: brukeren velger selv mellom «Oppdater for menigheten» og en egen kopi
+        if (this.s.sharedEdit) {
+          this.set({ save: true })
+          return
+        }
+        if ((await this.saveForUpdate()) === false) this.flash('Maks 5 maler per kategori.')
+        // ikke lagret (full kategori eller feil): bli i editoren, så ingenting går tapt
+        if (!this.alive || this.s.dirty) return
+      }
+    }
     this.set({ view: 'cat', baseEdit: false, doc: null, hist: [], fut: [], sel: null, dirty: false, exp: false, save: false, sharedEdit: null })
     this.location()
     void this.loadSharedTpls()
@@ -2378,6 +2397,27 @@ export class ThumbController {
     this.set({ sel: null, multi: [] })
   }
 
+  /** Velger alle lag som kan endres (ikke låste eller skjulte). */
+  selectAll(): void {
+    const ids = (this.s.doc?.layers ?? []).filter((l) => !l.lock && !l.hidden).map((l) => l.id)
+    this.set({ sel: ids[ids.length - 1] ?? null, multi: ids.length > 1 ? ids : [], barSel: null })
+  }
+
+  /** Dupliserer det som er valgt (ett eller flere lag). */
+  dupSel(): void {
+    const ids = this.selIds()
+    if (ids.length < 2) {
+      if (ids[0]) this.dupLayer(ids[0])
+      return
+    }
+    const map = new Map(ids.map((id) => [id, uid()]))
+    this.edit((d) => {
+      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: map.get(l.id) ?? uid(), x: l.x + 40, y: l.y + 40, role: null, link: l.link ? (map.get(l.link) ?? l.link) : null })))
+    })
+    const out = [...map.values()]
+    this.set({ sel: out[out.length - 1] ?? null, multi: out, barSel: null })
+  }
+
   dupLayer(id: string): void {
     const nid = uid()
     this.edit((d) => {
@@ -2408,14 +2448,23 @@ export class ThumbController {
 
   // ---------- kopier og lim inn (også mellom maler og faner) ----------
 
-  getClip(): Layer[] {
-    let c: { layers?: unknown } | null = null
+  /** Merket på utklippstavlen for lagene som kan limes inn (null = ingen). */
+  clipStamp(): string | null {
+    return this.getClip().length ? this.readClip()?.stamp || 'thumb' : null
+  }
+
+  private readClip(): { layers?: unknown; stamp?: string } | null {
+    let c: { layers?: unknown; stamp?: string } | null = null
     try {
-      c = JSON.parse(this.d.storage.get(CLIP_KEY) ?? 'null') as { layers?: unknown } | null
+      c = JSON.parse(this.d.storage.get(CLIP_KEY) ?? 'null') as { layers?: unknown; stamp?: string } | null
     } catch {
       c = null
     }
-    if (!c || !Array.isArray(c.layers)) c = this.clip
+    return c && Array.isArray(c.layers) ? c : this.clip
+  }
+
+  getClip(): Layer[] {
+    const c = this.readClip()
     return c && Array.isArray(c.layers) ? (c.layers as Layer[]).filter((l) => l && ['text', 'image', 'shape', 'glow'].includes(l.type)).slice(0, 120) : []
   }
 
@@ -2429,9 +2478,12 @@ export class ThumbController {
     const ids = this.selIds()
     if (!d || !ids.length) return false
     const pick = d.layers.filter((l) => ids.includes(l.id) || (!!l.link && ids.includes(l.link)))
-    const clip = { v: 1, t: this.now(), layers: clone(pick) }
+    const stamp = newStamp('thumb')
+    const clip = { v: 1, t: this.now(), stamp, layers: clone(pick) }
+    this.pasted = { key: '-', n: 0 }
     this.clip = clip
     this.d.storage.set(CLIP_KEY, JSON.stringify(clip))
+    claimClipboard(stamp, pick.flatMap((l) => (l.type === 'text' && l.text ? [l.text] : [])).join('\n'))
     if (cut) {
       const gone = pick.map((l) => l.id)
       this.edit((dd) => {
@@ -2455,8 +2507,11 @@ export class ThumbController {
     for (const l of src) map[l.id] = uid()
     const b = gbox(src)
     const same = src.some((l) => d.layers.some((x) => x.id === l.id))
-    let dx = same ? 40 : 0
-    let dy = same ? 40 : 0
+    // samme lag limt inn flere ganger: hver kopi litt lenger ned til høyre, så de ikke ligger oppå hverandre
+    const key = this.readClip()?.stamp ?? ''
+    this.pasted = this.pasted.key === key ? { key, n: this.pasted.n + 1 } : { key, n: same ? 1 : 0 }
+    let dx = 40 * this.pasted.n
+    let dy = dx
     if (at) {
       dx = Math.round(at.x - (b.x + b.w / 2))
       dy = Math.round(at.y - (b.y + b.h / 2))

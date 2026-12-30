@@ -717,6 +717,7 @@ export const EN = {
   'Posisjon X': 'Position X',
   'Posisjon Y': 'Position Y',
   'Prosjekter': 'Projects',
+  'Alle sider': 'All pages',
   'Prosjektet er lagret.': 'Project saved.',
   'Prosjektet kunne ikke åpnes.': 'The project could not be opened.',
   'Prosjektnavn': 'Project name',

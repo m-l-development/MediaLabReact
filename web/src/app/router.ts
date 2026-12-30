@@ -76,7 +76,7 @@ export const sameRoute = (a: Route, b: Route): boolean => hrefFor(a) === hrefFor
 
 export interface Router {
   route: Store<Route>
-  navigate(target: Route, opts?: { replace?: boolean; hash?: string }): void
+  navigate(target: Route, opts?: { replace?: boolean; hash?: string }): void | Promise<void>
   /** Kalles før navigering; returner false for å stoppe (f.eks. ulagrede endringer). */
   setGuard(guard: ((next: Route) => boolean | Promise<boolean>) | null): void
   dispose(): void
