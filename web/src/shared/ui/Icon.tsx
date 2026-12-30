@@ -3,7 +3,7 @@ import type { ToolId } from '../../domain/tool'
 export type IconName =
   | ToolId
   | 'hub' | 'folder' | 'back' | 'external' | 'sun' | 'moon' | 'globe' | 'shield' | 'logout' | 'menu' | 'close'
-  | 'alert' | 'refresh' | 'collab' | 'check' | 'trash' | 'trashRead' | 'download' | 'upload' | 'move' | 'library'
+  | 'alert' | 'refresh' | 'collab' | 'check' | 'trash' | 'trashRead' | 'download' | 'upload' | 'move' | 'library' | 'edit'
 
 const PATHS: Record<IconName, string> = {
   'loop-studio': 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
@@ -32,6 +32,7 @@ const PATHS: Record<IconName, string> = {
   download: 'M12 4v11M7 10.5l5 5 5-5M4 20h16',
   upload: 'M12 16V5M7 9.5l5-5 5 5M4 20h16',
   move: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8 13h7M12.5 10l3 3-3 3',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   library: 'M4 5h12v12H4zM8 21h12V9M10 8v6M7 11h6',
   trashRead: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M9.5 13.5l2 2 3.5-4',
 }

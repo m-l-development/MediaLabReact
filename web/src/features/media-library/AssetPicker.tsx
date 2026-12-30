@@ -5,6 +5,7 @@ import { useT } from '../../shared/i18n/i18n'
 import { useAssetUrl } from '../../shared/media/useAssetUrl'
 import { Button } from '../../shared/ui/Button'
 import styles from './AssetPicker.module.css'
+import { allFolders } from './folders'
 import { describe } from './format'
 
 interface AssetPickerProps {
@@ -22,6 +23,8 @@ export function AssetPicker({ kinds, onPick, onClose }: AssetPickerProps) {
   const { assets } = useWorkspace()
   const dialog = useRef<HTMLDialogElement>(null)
   const [items, setItems] = useState<Asset[] | null>(null)
+  const [folder, setFolder] = useState<string | null>(null)
+  const folders = allFolders([], items ?? [])
 
   useEffect(() => {
     dialog.current?.showModal?.()
@@ -39,8 +42,14 @@ export function AssetPicker({ kinds, onPick, onClose }: AssetPickerProps) {
         <Button size="small" onClick={() => dialog.current?.close()}>{t('picker.cancel')}</Button>
       </header>
       {items && items.length === 0 && <p className={styles.empty}>{t('picker.empty')}</p>}
+      {folders.length > 0 && (
+        <div className={styles.folders} role="group" aria-label={t('media.filter')}>
+          <Button size="small" aria-pressed={folder === null} variant={folder === null ? 'primary' : 'default'} onClick={() => setFolder(null)}>{t('media.kind.all')}</Button>
+          {folders.map((f) => <Button key={f} size="small" aria-pressed={folder === f} variant={folder === f ? 'primary' : 'default'} onClick={() => setFolder(f)}>{f}</Button>)}
+        </div>
+      )}
       <ul className={styles.grid}>
-        {items?.map((a) => (
+        {items?.filter((a) => folder === null || a.folder === folder).map((a) => (
           <li key={a.id}>
             <PickItem asset={a} onPick={() => {
               void assets.touch(a.id)

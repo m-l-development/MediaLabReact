@@ -34,6 +34,8 @@ export interface DropboxService {
   createFolder(name: string, folder: string): Promise<{ path: string }>
   /** Flytter en fil eller mappe inn i `folder` med samme navn. Overskriver aldri. */
   move(path: string, folder: string): Promise<{ path: string }>
+  /** Nytt navn i samme mappe. Overskriver aldri. */
+  rename(path: string, name: string): Promise<{ path: string }>
   /** Sletter en fil eller mappe med alt innhold. Spør alltid brukeren først. */
   remove(path: string): Promise<void>
 }
@@ -149,6 +151,7 @@ export function createDropboxService(token: () => Promise<string | null>, deps: 
     },
     createFolder: (name, folder) => call<{ path: string }>('dropbox.createFolder', { name, folder }),
     move: (path, folder) => call<{ path: string }>('dropbox.move', { path, folder }),
+    rename: (path, name) => call<{ path: string }>('dropbox.move', { path, folder: path.slice(0, path.lastIndexOf('/')), name }),
     async remove(path) {
       await call('dropbox.remove', { path })
     },
