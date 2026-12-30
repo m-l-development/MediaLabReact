@@ -166,7 +166,7 @@ export function FullBar({ c, T, playing, tx }: { c: MotionController; T: number;
       </div>
       <span className={s.fullTime} data-md-full-time="">{label}</span>
       <button type="button" className={s.fullExit} data-md-full-exit="" aria-label={tx(c.s.immersive ? 'Lukk visningen' : 'Avslutt fullskjerm')} title={tx(c.s.immersive ? 'Lukk visningen' : 'Avslutt fullskjerm') + ' (Esc)'} onClick={() => c.toggleFull()}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
         <kbd>Esc</kbd>
       </button>
     </div>

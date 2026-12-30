@@ -5,11 +5,11 @@
 .fab {
   position: relative;
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .fab[data-test-role] {
-  box-shadow: 0 0 0 2px #2f4fd8;
+  box-shadow: 0 0 0 2px var(--color-text-strong);
 }
 .badge {
   position: absolute;
@@ -19,9 +19,9 @@
   height: 15px;
   padding: 0 3px;
   border-radius: var(--radius-pill);
-  background: #9b1c3c;
-  color: var(--color-text-strong);
-  font: 700 9px/15px Archivo, Helvetica, sans-serif;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: 600 9px/15px var(--font-sans);
 }
 .menu {
   position: fixed;
@@ -37,9 +37,9 @@
   gap: 8px;
   padding: 14px;
   border-radius: var(--radius-lg);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font: 500 13px/1.45 Archivo, Helvetica, sans-serif;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font: 400 13px/1.45 var(--font-sans);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   text-align: left;
 }
@@ -62,7 +62,7 @@
 .head {
   margin-top: 4px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--color-text-muted);
@@ -85,9 +85,9 @@
   padding: 6px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: #fff;
-  color: var(--color-on-accent);
-  font: 600 13px Archivo, Helvetica, sans-serif;
+  background: var(--color-bg-sunken);
+  color: var(--color-text-strong);
+  font: 600 13px var(--font-sans);
   cursor: pointer;
   text-align: left;
 }
@@ -102,9 +102,9 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-pill);
-  background: #9b1c3c;
-  color: var(--color-text-strong);
-  font: 700 10.5px/18px Archivo, Helvetica, sans-serif;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: 600 10.5px/18px var(--font-sans);
   text-align: center;
 }
 .back {
@@ -112,8 +112,8 @@
   padding: 2px 0;
   border: 0;
   background: transparent;
-  color: var(--color-on-accent);
-  font: 700 12.5px Archivo, Helvetica, sans-serif;
+  color: var(--color-text-strong);
+  font: 600 12.5px var(--font-sans);
   cursor: pointer;
 }
 .btn {
@@ -125,7 +125,7 @@
   color: var(--color-text-strong);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 .btn:disabled {
@@ -135,17 +135,17 @@
 .light {
   border-color: var(--color-border);
   background: transparent;
-  color: var(--color-on-accent);
-}
-.danger {
-  border-color: #9b1c3c;
-  background: #9b1c3c;
   color: var(--color-text-strong);
 }
+.danger {
+  border-color: var(--color-danger);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
 .dangerLine {
-  border-color: #9b1c3c;
+  border-color: var(--color-danger);
   background: transparent;
-  color: #9b1c3c;
+  color: var(--color-danger);
 }
 .start {
   align-self: flex-start;
@@ -169,7 +169,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
   cursor: pointer;
 }
 .iconBtn:disabled {
@@ -188,13 +188,13 @@
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .unread {
-  background: rgba(155, 28, 60, 0.08);
+  background: color-mix(in srgb, var(--color-danger), transparent 86%);
 }
 .notifTop {
   display: flex;
@@ -209,12 +209,12 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #9b1c3c;
+  background: var(--color-accent);
 }
 .notifBody {
   display: block;
   font-size: 12px;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
 }
 .notifWhen {
   display: block;
@@ -228,7 +228,7 @@
   padding: 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: #fff;
+  background: var(--color-bg-sunken);
 }
 .prefTitle {
   font-weight: 600;
@@ -241,8 +241,8 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-on-accent);
-  font: 600 13px Archivo, Helvetica, sans-serif;
+  color: var(--color-text-strong);
+  font: 600 13px var(--font-sans);
   cursor: pointer;
   text-align: left;
 }
@@ -262,7 +262,7 @@
   transition: background 0.15s;
 }
 .trackOn {
-  background: #2a9d8f;
+  background: var(--color-accent);
 }
 .knob {
   position: absolute;
@@ -279,7 +279,7 @@
 }
 .addr {
   font-size: 12px;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
   word-break: break-all;
 }
 .input,
@@ -288,8 +288,8 @@
   padding: 0 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: #fff;
-  color: var(--color-on-accent);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-strong);
   font: inherit;
   font-size: 14px;
 }
@@ -302,20 +302,20 @@
   margin: 0;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  background: rgba(42, 157, 143, 0.15);
-  color: #1d5c55;
+  background: color-mix(in srgb, var(--color-success), transparent 86%);
+  color: var(--color-success);
   font-size: 12px;
 }
 .err {
-  color: #9b1c3c;
+  color: var(--color-danger);
   font-size: 12px;
 }
 .errBox {
   margin: 0;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  background: rgba(155, 28, 60, 0.12);
-  color: #9b1c3c;
+  background: color-mix(in srgb, var(--color-danger), transparent 86%);
+  color: var(--color-danger);
   font-size: 12px;
 }
 .zone {
@@ -324,14 +324,14 @@
   gap: 6px;
   margin-top: 6px;
   padding-top: 10px;
-  border-top: 1px solid rgba(155, 28, 60, 0.25);
+  border-top: 1px solid color-mix(in srgb, var(--color-danger), transparent 86%);
 }
 .zoneHead {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-  color: #9b1c3c;
+  color: var(--color-danger);
 }
 .form {
   display: flex;
@@ -344,7 +344,7 @@
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
 }
 .pwRow {
   position: relative;
@@ -382,7 +382,7 @@
   color: var(--color-text-muted);
 }
 .checkOk {
-  color: #1d5c55;
+  color: var(--color-success);
 }
 .check {
   display: flex;
@@ -400,3 +400,6 @@
     bottom: auto;
   }
 }
+
+/* på forsiden står knappene i linjen øverst */
+:root:has([data-ml-hub]) .menu { top: 72px; bottom: auto; }

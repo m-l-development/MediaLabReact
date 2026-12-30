@@ -456,3 +456,32 @@
     z-index: 52;
   }
 }
+
+/* Forsiden: språk, tilbakemelding, konto og tema står i linjen øverst til høyre */
+.shell:has([data-ml-hub]) .dock {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: auto;
+  align-items: center;
+  height: 48px;
+}
+.shell:has([data-ml-hub]) .dock > .lang { border: 0; background: transparent; backdrop-filter: none; }
+@media (min-width: 901px) {
+  .shell:has([data-ml-hub]) .dock { right: 32px; }
+  .shell:has([data-ml-hub]) .main { padding-inline: 24px; }
+  .shell:has([data-ml-hub]) .fab { border: 0; background: transparent; backdrop-filter: none; }
+  .shell:has([data-ml-hub]) .fab:hover { background: var(--glass-hover); }
+  /* rapportknappen med tekst, som i verktøyene */
+  .shell:has([data-ml-hub]) .dock [data-ch-feedback] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 8px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    color: var(--color-text-strong);
+    font-size: var(--type-caption);
+  }
+  .shell:has([data-ml-hub]) .dock [data-ch-feedback]::after { content: attr(title); }
+}

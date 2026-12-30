@@ -7,6 +7,7 @@ import type { Keys } from './engine/kf'
 import { useState } from 'react'
 import { fmtD, fmtT, LAYER_LABEL, LAYER_TYPES, layerKey, layout, ovDur, totalDur, type LayerType, type Project, type TrackKey } from './engine/model'
 import type { Phrase, Tx } from './texts'
+import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 const css = (u: string) => (u ? `url("${u.replace(/["\\\n]/g, '')}")` : 'none')
@@ -54,7 +55,7 @@ function NewLayer({ c, tx }: { c: MotionController; tx: Tx }) {
   }
   return (
     <span className={s.newLayer}>
-      <button type="button" className={`${s.barBtn} ${s.small}`} style={{ height: 30 }} aria-expanded={open} data-md-newlayer="" onClick={() => setOpen((v) => !v)}>{tx('+ Nytt lag')}</button>
+      <button type="button" className={`${s.barBtn} ${s.small}`} style={{ height: 30 }} aria-expanded={open} data-md-newlayer="" onClick={() => setOpen((v) => !v)}><Icon name="plus" size={16} />{tx('+ Nytt lag').replace('+ ', '')}</button>
       {open && (
         <form className={s.newLayerPop} data-md-newlayer-form="" onSubmit={(e) => { e.preventDefault(); add() }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
           <label>{tx('Navn')}<input autoFocus maxLength={40} value={name} placeholder={tx(LAYER_LABEL[type])} data-md-newlayer-name="" onChange={(e) => setName(e.target.value)} /></label>
@@ -83,7 +84,7 @@ function MuteBtn({ c, p, tx, lane }: { c: MotionController; p: Project; tx: Tx; 
   const on = !!p.muteA?.includes(lane)
   return (
     <button type="button" className={`${s.ico} ${on ? s.icoOn : ''}`} aria-pressed={on} data-md-mute={lane} title={tx(on ? 'Slå på lyden i sporet' : 'Demp sporet')} aria-label={tx(on ? 'Slå på lyden i sporet' : 'Demp sporet')} onClick={() => c.toggleMuteA(lane)}>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />{on ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M16 9a4.2 4.2 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11" />}</svg>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />{on ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M16 9a4.2 4.2 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11" />}</svg>
     </button>
   )
 }
@@ -143,8 +144,8 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
   return (
     <section className={s.tlWrap} style={{ maxHeight: maxH, height: fixH }}>
       <div className={s.tlBar}>
-        <button type="button" className={s.zBtn} title={tx('Zoom ut')} aria-label={tx('Zoom ut')} onClick={() => c.zoomBy(1 / 1.5)}>−</button>
-        <button type="button" className={s.zBtn} title={tx('Zoom inn')} aria-label={tx('Zoom inn')} onClick={() => c.zoomBy(1.5)}>+</button>
+        <button type="button" className={s.zBtn} title={tx('Zoom ut')} aria-label={tx('Zoom ut')} onClick={() => c.zoomBy(1 / 1.5)}><Icon name="minus" size={16} /></button>
+        <button type="button" className={s.zBtn} title={tx('Zoom inn')} aria-label={tx('Zoom inn')} onClick={() => c.zoomBy(1.5)}><Icon name="plus" size={16} /></button>
         {!adv && <button type="button" className={`${s.barBtn} ${s.small}`} style={{ height: 30 }} onClick={() => c.fitZoom()}>{tx('Vis alt')}</button>}
         <NewLayer c={c} tx={tx} />
         {adv && <TlTools c={c} S={S} p={p} tx={tx} />}
@@ -162,22 +163,22 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
               <div key={k} className={s.headRow} style={{ height: h, paddingTop: nl ? 4 : 0, opacity: q.hide ? 0.5 : 1 }} data-track={k}>
                 <div className={s.headLine} style={{ height: lh }}>
                   <span className={s.headName} data-md-lane={adv ? laneName(k, 0) : undefined} data-md-layer={label(k, 0)} title={tx('Dobbeltklikk for å gi laget et navn')} onDoubleClick={() => rename(k, 0)}>{shown(k, 0) || tx(name)}</span>
-                  {nl > 0 && <button type="button" className={s.ico} data-md-addlayer="" title={tx('Legg til lag')} aria-label={tx('Legg til lag')} onClick={() => c.addLane(k as keyof typeof LANEH)}>+</button>}
-                  {k === 'video' && <button type="button" className={s.ico} data-md-addvideo="" title={tx('Legg til et videolag over hovedvideoen')} aria-label={tx('Legg til et videolag over hovedvideoen')} onClick={() => c.addLayer('', 'video', true)}>+</button>}
+                  {nl > 0 && <button type="button" className={s.ico} data-md-addlayer="" title={tx('Legg til lag')} aria-label={tx('Legg til lag')} onClick={() => c.addLane(k as keyof typeof LANEH)}><Icon name="plus" size={16} /></button>}
+                  {k === 'video' && <button type="button" className={s.ico} data-md-addvideo="" title={tx('Legg til et videolag over hovedvideoen')} aria-label={tx('Legg til et videolag over hovedvideoen')} onClick={() => c.addLayer('', 'video', true)}><Icon name="plus" size={16} /></button>}
                   {adv && k === 'music' && <MuteBtn c={c} p={p} tx={tx} lane={0} />}
                   <button type="button" className={`${s.ico} ${q.hide ? s.icoHid : ''}`} title={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-label={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-pressed={q.hide} onClick={() => c.toggleTrack(k, 'hide')}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
                   </button>
                   <button type="button" className={`${s.ico} ${q.lock ? s.icoOn : ''}`} title={tx(q.lock ? 'Lås opp spor' : 'Lås spor')} aria-label={tx(q.lock ? 'Lås opp spor' : 'Lås spor')} aria-pressed={q.lock} onClick={() => c.toggleTrack(k, 'lock')}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
                   </button>
-                  <button type="button" className={`${s.ico} ${s.icoDel}`} title={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} aria-label={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} onClick={() => c.clearLane0(k, nl)}>×</button>
+                  <button type="button" className={`${s.ico} ${s.icoDel}`} title={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} aria-label={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} onClick={() => c.clearLane0(k, nl)}><Icon name="close" size={14} /></button>
                 </div>
                 {Array.from({ length: Math.max(0, nl - 1) }, (_, i) => (
                   <div key={i} className={s.lane} style={{ height: LANEH[k as keyof typeof LANEH] }}>
                     <span className={s.flex} data-md-lane={adv ? laneName(k, i + 1) : undefined} data-md-layer={label(k, i + 1)} title={tx('Dobbeltklikk for å gi laget et navn')} onDoubleClick={() => rename(k, i + 1)}>{shown(k, i + 1)}</span>
                     {adv && k === 'music' && <MuteBtn c={c} p={p} tx={tx} lane={i + 1} />}
-                    <button type="button" className={`${s.ico} ${s.icoDel}`} title={tx('Fjern lag')} aria-label={tx('Fjern lag')} onClick={() => c.delLane(k as keyof typeof LANEH, i + 1)}>×</button>
+                    <button type="button" className={`${s.ico} ${s.icoDel}`} title={tx('Fjern lag')} aria-label={tx('Fjern lag')} onClick={() => c.delLane(k as keyof typeof LANEH, i + 1)}><Icon name="close" size={14} /></button>
                   </div>
                 ))}
               </div>

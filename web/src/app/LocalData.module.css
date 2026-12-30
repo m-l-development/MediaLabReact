@@ -7,8 +7,8 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: var(--color-surface);
-  font-family: Archivo, Helvetica, Arial, sans-serif;
+  background: var(--color-bg);
+  font-family: var(--font-sans);
 }
 .box {
   width: min(460px, 100%);
@@ -17,8 +17,8 @@
   gap: 12px;
   padding: 20px;
   border-radius: var(--radius-lg);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 .box strong {
@@ -28,7 +28,7 @@
   margin: 0;
   font-size: 13.5px;
   line-height: 1.55;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
 }
 .box .note {
   font-size: 12.5px;
@@ -48,24 +48,24 @@
   border-radius: var(--radius-pill);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 .primary {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
-  color: var(--color-text-strong);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 .secondary,
 .light {
   border: 1px solid var(--color-border);
   background: transparent;
-  color: var(--color-on-accent);
+  color: var(--color-text-strong);
 }
 .danger {
-  border: 1px solid #9b1c3c;
-  background: #9b1c3c;
-  color: var(--color-text-strong);
+  border: 1px solid var(--color-danger);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 .light,
 .danger {

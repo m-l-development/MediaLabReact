@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '../../app/Link'
 import { useServices } from '../../app/services'
 import { preloadTool } from '../../app/tool-loader'
@@ -12,6 +12,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
 import { useRecent } from '../../shared/recent/recent'
+import { ToolArt } from './ToolArt'
 import styles from './Hub.module.css'
 
 type Folder = 'some' | 'tools' | null
@@ -99,18 +100,70 @@ export function Hub({ me }: { me: Me | null }) {
   const recent = useRecent(5)
   const firstName = me ? (displayName(me).split(' ')[0] ?? '') : ''
 
+  const last = recent[0]
+  const tools = folder ? FOLDER_TOOLS[folder] : ALL_TOOLS
+
   return (
-    <div className={styles.hub}>
-      <h1 className={styles.title}>{folder === 'some' ? 'SoMe' : folder === 'tools' ? 'Tools' : t('app.name')}</h1>
-      {!folder && me && <p className={styles.greeting}>{t('hub.greeting', { name: firstName })}</p>}
-      {!folder && church && (
-        <p className={styles.church} data-ch-hub-church={church.id}>
-          {logoUrl
-            ? <img className={styles.churchLogo} src={logoUrl} alt="" />
-            : <span className={styles.churchInitials} aria-hidden="true">{church.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}</span>}
-          <span>{church.name}</span>
-        </p>
+    <div className={styles.hub} data-ml-hub="">
+      <header className={styles.top}>
+        <img className={styles.logo} src="/images/logo-symbol.png" alt="" />
+        <h1 className={styles.brand}>{folder === 'some' ? 'SoMe' : folder === 'tools' ? 'Tools' : t('app.name')}</h1>
+      </header>
+
+      {!folder && (
+        <nav className={styles.folders} aria-label={t('hub.foldersHeading')}>
+          <Link to={{ name: 'library' }} className={styles.folderLink}>
+            <Icon name="library" size={20} /> {t('media.title')}
+          </Link>
+          {member && <a className={styles.folderLink} href="/fellesmappe">
+            <Icon name="folder" size={20} /> {t('nav.sharedFolder')}
+          </a>}
+          {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} data-ch-inbox-link="">
+            <Icon name="inbox" size={20} /> {me?.parish ? t('inbox.title') : t('send.title')}
+          </Link>}
+          {member && collab && (
+            <a className={styles.folderLink} href="/samarbeidsmappe">
+              <Icon name="collab" size={20} /> {t('nav.collabFolder')}
+            </a>
+          )}
+        </nav>
       )}
+
+      <div className={styles.intro}>
+        <div className={styles.introText}>
+          {!folder && (me || church) && (
+            <div className={styles.who}>
+              {church && (
+                <p className={styles.church} data-ch-hub-church={church.id}>
+                  {logoUrl
+                    ? <img className={styles.churchLogo} src={logoUrl} alt="" />
+                    : <span className={styles.churchInitials} aria-hidden="true">{church.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}</span>}
+                  <span>{church.name}</span>
+                </p>
+              )}
+              {me && <p>{t('hub.greeting', { name: firstName })}</p>}
+            </div>
+          )}
+          <h2 className={styles.title}>{folder ? t(folder === 'some' ? 'folder.some.desc' : 'folder.tools.desc') : t('hub.ask')}</h2>
+        </div>
+        {folder
+          ? <Button className={styles.back} onClick={() => openFolder(null)}><Icon name="back" size={20} /> {t('nav.back')}</Button>
+          : last
+            ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} data-hub-continue=""><span>{t('hub.continue', { name: last.name })}</span></Link>
+            : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
+      </div>
+
+      {!folder && (
+        <div className={styles.filter}>
+          <span className={styles.filterOn}>{t('hub.all')}</span>
+          <button type="button" onClick={() => openFolder('some')}>SoMe</button>
+          <button type="button" onClick={() => openFolder('tools')}>Tools</button>
+        </div>
+      )}
+
+      <div className={styles.grid} data-folder={folder ?? undefined}>
+        {tools.map((id) => <ToolCard key={id} id={id} big={!folder && BIG.includes(id)} />)}
+      </div>
 
       {folder === null && recent.length > 0 && (
         <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
@@ -126,67 +179,23 @@ export function Hub({ me }: { me: Me | null }) {
           </div>
         </section>
       )}
-
-      {folder === null && (
-        <div className={styles.grid}>
-          <ToolCard id="loop-studio" label={t('group.video')} />
-          <ToolCard id="thumbnail-studio" label={t('group.image')} />
-          <FolderCard label={t('group.some')} title="SoMe" desc={t('folder.some.desc')} count={3} onOpen={() => openFolder('some')} />
-          <FolderCard label={t('hub.folderLabel')} title="Tools" desc={t('folder.tools.desc')} count={2} onOpen={() => openFolder('tools')} />
-        </div>
-      )}
-
-      {folder === 'some' && (
-        <div className={styles.grid}>
-          <ToolCard id="motion-design" label={t('group.video')} />
-          <ToolCard id="photo-design" label={t('group.image')} />
-          <ToolCard id="campaign-studio" label={t('group.image')} />
-        </div>
-      )}
-
-      {folder === 'tools' && (
-        <div className={styles.grid}>
-          <ToolCard id="isolate-subject" label={t('group.image')} />
-          <ToolCard id="mockups" label={t('group.image')} />
-        </div>
-      )}
-
-      {folder && (
-        <Button className={styles.back} onClick={() => openFolder(null)}>
-          <Icon name="back" size={16} /> {t('nav.back')}
-        </Button>
-      )}
-
-      {!folder && (
-        <nav className={styles.folders} aria-label={t('hub.foldersHeading')}>
-          <Link to={{ name: 'library' }} className={styles.folderLink} style={{ '--folder-color': '#f3f1ec' } as CSSProperties}>
-            <Icon name="photo-design" size={18} /> {t('media.title')}
-          </Link>
-          {member && <a className={styles.folderLink} href="/fellesmappe" style={{ '--folder-color': '#e0a43a' } as CSSProperties}>
-            <Icon name="folder" size={18} /> {t('nav.sharedFolder')}
-          </a>}
-          {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} style={{ '--folder-color': '#9b8cff' } as CSSProperties} data-ch-inbox-link="">
-            <Icon name="folder" size={18} /> {me?.parish ? t('inbox.title') : t('send.title')}
-          </Link>}
-          {member && collab && (
-            <a className={styles.folderLink} href="/samarbeidsmappe" style={{ '--folder-color': '#3fb8a8' } as CSSProperties}>
-              <Icon name="collab" size={18} /> {t('nav.collabFolder')}
-            </a>
-          )}
-        </nav>
-      )}
-
     </div>
   )
 }
 
-function ToolCard({ id, label }: { id: ToolId; label: string }) {
+/** Alle verktøyene: de tre man bruker mest først og størst (video, bilde, ukens program). */
+const BIG: readonly ToolId[] = ['motion-design', 'photo-design', 'loop-studio']
+const ALL_TOOLS: readonly ToolId[] = [...BIG, 'thumbnail-studio', 'campaign-studio', 'isolate-subject', 'mockups']
+
+function ToolCard({ id, big }: { id: ToolId; big: boolean }) {
   const t = useT()
   const tool = toolById(id)
   return (
     <Link
       to={{ name: 'tool', tool: id, query: {} }}
       className={styles.card}
+      data-big={big ? '' : undefined}
+      title={t(toolDescKey(id))}
       // forhåndslasting: når pekeren kommer inn eller beveger seg over kortet (kortet kan dukke opp under en stillestående
       // peker når en mappe åpnes), ved trykk og ved fokus
       onPointerEnter={() => preloadTool(tool)}
@@ -194,31 +203,13 @@ function ToolCard({ id, label }: { id: ToolId; label: string }) {
       onPointerDown={() => preloadTool(tool)}
       onFocus={() => preloadTool(tool)}
     >
-      <span className={styles.label}>{label}</span>
-      <span className={styles.cardTitle}>{t(toolTitleKey(id))}</span>
-      <span className={styles.desc}>{t(toolDescKey(id))}</span>
-      <span className={styles.footer}>
-        <span className={styles.open}>{t('tool.open')}</span>
-        {!tool.load && <span className={styles.legacy}>{t('tool.notBuilt.badge')}</span>}
+      {big && <span className={styles.art}><ToolArt id={id} /></span>}
+      <span className={styles.cardText}>
+        <Icon name={id} size={24} />
+        <span className={styles.cardTitle}>{t(toolTitleKey(id))}</span>
+        <span className={styles.desc}>{t(`hub.do.${id}`)}</span>
+        {!tool.load && <span className={styles.desc}>{t('tool.notBuilt.badge')}</span>}
       </span>
     </Link>
-  )
-}
-
-function FolderCard({ label, title, desc, count, onOpen }: { label: string; title: string; desc: string; count: number; onOpen: () => void }) {
-  const t = useT()
-  return (
-    <button type="button" className={styles.card} onClick={onOpen}>
-      <span className={styles.labelRow}>
-        <span className={styles.label}>{label}</span>
-        <Icon name="folder" size={18} />
-      </span>
-      <span className={styles.cardTitle} data-case={title === 'SoMe' ? 'keep' : undefined}>{title}</span>
-      <span className={styles.desc}>{desc}</span>
-      <span className={styles.footer}>
-        <span className={styles.open}>{t('tool.open')}</span>
-        <span className={styles.count}>{t('folder.count', { count })}</span>
-      </span>
-    </button>
   )
 }

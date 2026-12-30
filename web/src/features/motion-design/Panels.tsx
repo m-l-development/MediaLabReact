@@ -13,12 +13,12 @@ import s from './MotionDesign.module.css'
 const css = (u: string) => (u ? `url("${u.replace(/["\\\n]/g, '')}")` : 'none')
 
 const ICONS: Record<Tab, React.ReactNode> = {
-  media: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" fill="currentColor" /></svg>,
-  text: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></svg>,
-  subs: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 14h4M13 14h4M7 10.5h10" /></svg>,
-  audio: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
-  logo: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>,
-  trans: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="11" height="12" rx="1.5" /><rect x="10.5" y="6" width="11" height="12" rx="1.5" fill="currentColor" fillOpacity="0.35" /></svg>,
+  media: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" fill="currentColor" /></svg>,
+  text: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></svg>,
+  subs: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 14h4M13 14h4M7 10.5h10" /></svg>,
+  audio: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
+  logo: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>,
+  trans: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="11" height="12" rx="1.5" /><rect x="10.5" y="6" width="11" height="12" rx="1.5" fill="currentColor" fillOpacity="0.35" /></svg>,
 }
 const TABS: [Tab, Phrase][] = [['media', 'Media'], ['text', 'Tekst'], ['subs', 'Undertekst'], ['audio', 'Musikk'], ['logo', 'Logo'], ['trans', 'Overganger']]
 
@@ -230,7 +230,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
                 <span className={s.eyebrowSm}>{tx('På tidslinjen')}</span>
                 {p.music.map((m) => (
                   <button key={m.id} type="button" className={`${s.track} ${S.sel?.id === m.id ? s.trackSel : ''}`} onClick={() => c.set({ sel: { type: 'music', id: m.id } })}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9d998f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 auto' }}><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9d998f" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 auto' }}><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
                     <span className={s.trackName}>{m.name || p.media.find((x) => x.id === m.media)?.name || tx('Lydspor')}</span>
                     <span className={s.trackMeta}>{fmtD(m.start)} – {fmtD(m.start + (m.loop ? T - m.start : m.out - m.in))}</span>
                   </button>
@@ -257,7 +257,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
             <span className={s.eyebrowSm}>{tx('Velg logo')}</span>
             <div className={s.logoGrid}>
               <button type="button" className={`${s.logoOpt} ${s.logoNone}`} title={tx('Ingen logo')} aria-label={tx('Ingen logo')} aria-pressed={!lg.on || !lg.src} onClick={() => c.patchLogo({ on: false, src: '' })}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
                 <span>{tx('Ingen')}</span>
               </button>
               {p.media.filter((m) => m.kind === 'image').map((m) => (

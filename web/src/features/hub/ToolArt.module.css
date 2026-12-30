@@ -1,0 +1,27 @@
+.art { display: block; width: 100%; max-width: 280px; height: auto; overflow: hidden; }
+.art :is(rect, circle, path) { stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.c1 { fill: var(--color-surface-raised); }
+.c2 { fill: var(--color-chip-on); }
+.c3 { fill: var(--color-border-strong); }
+.tick, .wave, .text, .dots { fill: none; stroke: var(--color-text-dim); }
+.text { stroke: var(--color-text-muted); }
+.dots { stroke-width: 3 !important; }
+.head { animation: play 9s linear infinite; }
+.head path { fill: none; stroke: var(--color-accent-strong); }
+.head .knob { fill: var(--color-accent-strong); stroke: none; }
+.sel { fill: none; stroke: var(--color-text-strong); }
+.grip { fill: var(--color-text-strong); }
+.layer { animation: move 8s var(--ease) infinite; }
+.reel { animation: reel 12s var(--ease) infinite; }
+@keyframes play { from { transform: translateX(0); } to { transform: translateX(228px); } }
+@keyframes move {
+  0%, 12% { transform: none; }
+  40%, 58% { transform: translate(-46px, 22px); }
+  88%, 100% { transform: none; }
+}
+@keyframes reel {
+  0%, 38% { transform: none; }
+  50%, 88% { transform: translateX(-124px); }
+  100% { transform: translateX(-248px); }
+}
+@media (prefers-reduced-motion: reduce) { .head, .layer, .reel { animation: none; } }
