@@ -91,3 +91,10 @@
   color: var(--color-text-dim);
   font-size: 0.6875rem;
 }
+
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
