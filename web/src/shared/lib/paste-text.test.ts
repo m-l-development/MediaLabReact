@@ -34,4 +34,8 @@ describe('tekst limt inn utenfra', () => {
     expect(wrapLines('kort', 24)).toBe('kort')
     expect(cleanPasted('a'.repeat(5000)).length).toBe(2000)
   })
+  it('en fil som ikke er et bilde, blir ikke tekst; et tegn deles aldri i to', () => {
+    expect(readPasteText(paste({ 'text/plain': 'rapport.pdf', Files: '' }), null)).toBe(null)
+    expect(cleanPasted('a'.repeat(1999) + '😀')).toBe('a'.repeat(1999))
+  })
 })

@@ -1,3 +1,7 @@
+const MAX = 2000
+/** Er teksten kuttet av cleanPasted? (Et halvt tegn på slutten tas også bort.) */
+export const wasCut = (s: string): boolean => s.length >= MAX - 1
+
 /** Tekst fra utklippstavlen: like linjeskift, ingen usynlige tegn, og høyst 2000 tegn (et tekstlag, ikke et dokument). */
 export function cleanPasted(s: string): string {
   return s
@@ -7,7 +11,8 @@ export function cleanPasted(s: string): string {
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-    .slice(0, 2000)
+    .slice(0, MAX)
+    .replace(/[\ud800-\udbff]$/, '')
 }
 
 /** Deler lange linjer ved ordmellomrom, så ingen er lengre enn `max` tegn (ett langt ord får stå). */

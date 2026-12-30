@@ -1,4 +1,5 @@
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { wasCut } from '../../shared/lib/paste-text'
 import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
@@ -2213,12 +2214,23 @@ export class ThumbController {
     this.edit((d) => Object.assign(d.vig, patch), 'vig:' + Object.keys(patch).join(','))
   }
 
+  /** Valget uten lag som ikke finnes lenger (etter Angre, Gjør om og Escape). */
+  private keepSel(): void {
+    this.set((s) => {
+      const has = (id: string | null) => !!id && !!s.doc?.layers.some((l) => l.id === id)
+      if ((!s.sel || has(s.sel)) && s.multi.every(has)) return null
+      const m = s.multi.filter(has)
+      return { sel: has(s.sel) ? s.sel : (m[m.length - 1] ?? null), multi: m.length > 1 ? m : [], barSel: null }
+    })
+  }
+
   undo(): void {
     this.lastKey = null
     this.set((s) => {
       const last = s.hist[s.hist.length - 1]
       return last && s.doc ? { doc: JSON.parse(last) as Doc, hist: s.hist.slice(0, -1), fut: [JSON.stringify(s.doc), ...s.fut].slice(0, 60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   redo(): void {
@@ -2227,6 +2239,7 @@ export class ThumbController {
       const next = s.fut[0]
       return next && s.doc ? { doc: JSON.parse(next) as Doc, fut: s.fut.slice(1), hist: [...s.hist, JSON.stringify(s.doc)].slice(-60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   select(id: string | null, shift = false): void {
@@ -2290,7 +2303,7 @@ export class ThumbController {
     const h = Math.min(920, Math.max(160, n * 105))
     const l0 = L('text', { text, x: 260, y: Math.round((H - h) / 2), w: 1400, h })
     this.addLayer({ ...l0, textStyle: thumbTextStyle(l0) })
-    this.flash('Teksten er limt inn som et tekstlag.')
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addGlow(): void {
@@ -2589,7 +2602,7 @@ export class ThumbController {
 
   /** Lagene i samme gruppe (laget selv når det ikke er gruppert). */
   grpOf(l: Layer): string[] {
-    return l.grp ? (this.s.doc?.layers ?? []).filter((x) => x.grp === l.grp && !x.lock && !x.hidden).map((x) => x.id) : [l.id]
+    return l.grp ? (this.s.doc?.layers ?? []).filter((x) => x.id === l.id || (x.grp === l.grp && !x.lock && !x.hidden)).map((x) => x.id) : [l.id]
   }
 
   private setSel(ids: readonly string[], last?: string): void {
@@ -2935,10 +2948,10 @@ export class ThumbController {
     return this.s.doc ? hit(this.s.doc.layers, p) : null
   }
 
-  /** Høyreklikkmenyen på lerretet (kopier, lim inn, speil, dupliser, slett). */
-  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null): void {
+  /** Høyreklikkmenyen (kopier, lim inn, speil, dupliser, slett). `one` (laglisten): bare laget, ikke hele gruppen. */
+  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null, one = false): void {
     const m = this.s.multi
-    if (t && !(m.length > 1 && m.includes(t.id)) && this.s.sel !== t.id) this.setSel(this.grpOf(t), t.id)
+    if (t && !(m.length > 1 && m.includes(t.id)) && this.s.sel !== t.id) this.setSel(one ? [t.id] : this.grpOf(t), t.id)
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1920
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080
     this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0, id: t?.id ?? null } })
@@ -2974,10 +2987,19 @@ export class ThumbController {
     this.pointerUp()
     if (!g) return
     this.set((s) => ({ doc: JSON.parse(g.doc) as Doc, hist: s.hist.slice(0, g.n), fut: g.fut }))
+    this.keepSel()
   }
 
   pointerUp(): void {
+    const g = this.drag
     this.drag = null
+    // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+    const at = g?.copy && g.moved ? this.layer(g.id) : null
+    const from = g?.group?.find((q) => q.id === g.id) ?? g?.l0
+    if (g && at && from && at.x === from.x && at.y === from.y) {
+      this.set((s) => ({ doc: JSON.parse(g.snap) as Doc, hist: s.hist.slice(0, -1) }))
+      this.keepSel()
+    }
     this.lastKey = null
     if (this.s.gx.length || this.s.gy.length) this.set({ gx: [], gy: [] })
   }

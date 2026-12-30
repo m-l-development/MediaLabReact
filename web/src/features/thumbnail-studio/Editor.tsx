@@ -282,7 +282,7 @@ function LayersPanel({ c, S, tx }: EditorProps) {
                 onContextMenu={(e) => {
                   // samme lagmeny som på lerretet, for laget i raden
                   e.preventDefault()
-                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l)
+                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l, true)
                 }}
                 onDragStart={(e) => {
                   dndPayload = { id: l.id }

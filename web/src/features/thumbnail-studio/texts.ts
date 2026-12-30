@@ -149,6 +149,7 @@ export const EN = {
   'Dra i kantene eller hjørnene. Dra inne i rammen for å flytte den.': 'Drag the edges or corners. Drag inside the frame to move it.',
   'Dra: flytt (Alt + dra: lag en kopi)': 'Drag: move (Alt + drag: make a copy)',
   'Teksten er limt inn som et tekstlag.': 'The text was pasted as a text layer.',
+  'Teksten var lang, så bare de første 2000 tegnene er limt inn.': 'The text was long, so only the first 2000 characters were pasted.',
   'Du er frakoblet. Første gang må AI-modellen lastes ned.': 'You\'re offline. The AI model has to be downloaded the first time.',
   'Du har endringer som ikke er lagret. Gå tilbake likevel?': 'You have unsaved changes. Go back anyway?',
   'Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text has properties from the template (for example a gradient, outline or image in the letters) that cannot be kept with this change. Continue? You can undo afterwards.',

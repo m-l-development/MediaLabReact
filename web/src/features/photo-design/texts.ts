@@ -777,6 +777,7 @@ export const EN = {
   'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen': 'Shift-click: select several layers, and move or scale them together',
   'Dra: flytt (Alt + dra: lag en kopi)': 'Drag: move (Alt + drag: make a copy)',
   'Teksten er limt inn som et tekstlag.': 'The text was pasted as a text layer.',
+  'Teksten var lang, så bare de første 2000 tegnene er limt inn.': 'The text was long, so only the first 2000 characters were pasted.',
   'Hjørner: endre størrelse (Shift endrer forholdet)': 'Corners: resize (Shift changes the ratio)',
   'Piltaster: finjuster (Shift = 10 px)': 'Arrow keys: nudge (Shift = 10 px)',
   'Delete: slett · ⌘D: dupliser · ⌘Z: angre': 'Delete: delete · ⌘D: duplicate · ⌘Z: undo',

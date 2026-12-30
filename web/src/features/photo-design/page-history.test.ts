@@ -93,3 +93,20 @@ describe('Photo: Alt+dra', () => {
     expect(c.s.doc?.layers.map((l) => l.id)).toEqual(['s1', 't'])
   })
 })
+
+describe('Photo: Alt+dra', () => {
+  it('skjelven Alt+klikk gir ingen usynlig dobbel, en ordentlig draing gir en kopi', async () => {
+    const { c, go } = kit()
+    await go('1')
+    const near = c.wrapDown([100, 100], false, true)
+    near?.move([104, 102], { altKey: true, shiftKey: false })
+    near?.up()
+    expect(c.s.doc?.layers).toHaveLength(1)
+    expect(c.canUndo).toBe(false)
+    const far = c.wrapDown([100, 100], false, true)
+    far?.move([400, 330], { altKey: true, shiftKey: false })
+    far?.up()
+    expect(c.s.doc?.layers).toHaveLength(2)
+    expect(x(c)).toBe(100)
+  })
+})

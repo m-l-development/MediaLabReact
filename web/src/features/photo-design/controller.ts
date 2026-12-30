@@ -2,7 +2,7 @@ import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
 import { createStore, type Store } from '../../shared/lib/store'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
-import { fitPasted } from '../../shared/lib/paste-text'
+import { fitPasted, wasCut } from '../../shared/lib/paste-text'
 import { intoView, layerClip, nextOffset, setLayerClip, type LayerClip } from './layer-clip'
 import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
@@ -1120,14 +1120,15 @@ export class PhotoController {
 
   /**
    * Campaign: tar vare på angre-historikken for siden som forlates, så Ctrl+Z virker når brukeren kommer tilbake til den.
-   * De siste sidene holder (historikken har masker i full størrelse i minnet).
+   * De siste sidene holder, færre når det er malt mye på masker (historikken har masker i full størrelse i minnet).
    */
   private keepHistory(): void {
     const { doc, projectId, view } = this.s
     if (this.standalone || !doc || !projectId || view !== 'edit') return
     this.kept.delete(projectId)
     if (this.past.length || this.future.length) this.kept.set(projectId, { past: this.past, future: this.future, sig: pdSig(syncBatch(doc)) })
-    while (this.kept.size > 6) {
+    const masks = () => new Set([...this.kept.values()].flatMap((h) => [...h.past, ...h.future].flatMap((x) => [...x.masks.values()].map((m) => m.c)))).size
+    while (this.kept.size > 6 || (this.kept.size > 1 && masks() > 16)) {
       const [k, old] = this.kept.entries().next().value as [string, { past: Snapshot[]; future: Snapshot[] }]
       this.kept.delete(k)
       this.freeDropped([...old.past, ...old.future])
@@ -1344,7 +1345,7 @@ export class PhotoController {
     const tl = textLayer({ x: d.w / 2, y: d.h / 2, text: f.text, size: f.size, color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
-    this.flash('Teksten er limt inn som et tekstlag.')
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addShape(kind: string): void {
@@ -1869,6 +1870,7 @@ export class PhotoController {
     const b0 = bounds(d.layers.filter((L) => orig.has(L.id)))
     const P = snapPrep(d, copy ? [] : [...orig.keys()])
     let moved = false
+    let still = false
     return {
       move: (p, ev) => {
         let dx = p[0] - p0[0]
@@ -1882,6 +1884,7 @@ export class PhotoController {
         const sn = snapAt(d, P, { x0: b0.x0 + dx, x1: b0.x1 + dx, y0: b0.y0 + dy, y1: b0.y1 + dy }, 7 / this.sc(), 2 / this.sc(), !snapActive(!copy && ev.altKey))
         dx += sn.dx
         dy += sn.dy
+        still = Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05
         this.set((s) => (s.doc ? {
           doc: { ...s.doc, layers: s.doc.layers.map((q) => {
             const o = orig.get(q.id)
@@ -1893,7 +1896,13 @@ export class PhotoController {
       },
       up: () => {
         this.set({ guides: null })
-        if (moved) this.queueSave()
+        // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+        const back = copy && moved && still ? this.past.pop() : null
+        if (back) {
+          this.restore(back)
+          this.hk = null
+          this.setSel(ids)
+        } else if (moved) this.queueSave()
       },
     }
   }

@@ -77,7 +77,10 @@ export function readPaste(e: ClipboardEvent, stamp: string | null): 'own' | File
 export function readPasteText(e: ClipboardEvent, stamp: string | null): 'own' | File | { text: string } | null {
   const got = readPaste(e, stamp)
   if (got === 'own' || pasteElsewhere(e) || pasteStamp(e)) return got
+  const types = [...(e.clipboardData?.types ?? [])]
+  // en fil som ikke er et bilde (PDF o.l.): teksten er bare filnavnet
+  if (!got && types.includes('Files') && !types.includes('text/html')) return null
   const text = cleanPasted(e.clipboardData?.getData?.('text/plain') ?? '')
-  if (got && !(text && !/^https?:\/\/\S+$/.test(text) && [...(e.clipboardData?.types ?? [])].includes('text/html'))) return got
+  if (got && !(text && !/^https?:\/\/\S+$/.test(text) && types.includes('text/html'))) return got
   return text ? { text } : null
 }
