@@ -60,7 +60,7 @@ const masks = {}
 for (const t of targets) {
   const [name, url] = t.split('=')
   for (const kind of ['person', 'object']) {
-    const ctx = await browser.newContext(engine === 'webkit' ? devices['iPhone 13'] : { viewport: { width: 1440, height: 950 } })
+    const ctx = await browser.newContext(engine === 'webkit' ? devices['Desktop Safari'] : { viewport: { width: 1440, height: 950 } })
     const page = await ctx.newPage()
     await page.addInitScript(() => {
       window.mlGaps = []

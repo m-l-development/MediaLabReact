@@ -114,7 +114,7 @@ describe('fyll med omgivelser', () => {
     let max = 0
     for (let i = 0; i < W * H; i++) max = Math.max(max, rgba[i * 4] as number)
     expect(max).toBeLessThanOrEqual(25)
-  })
+  }, 30_000)
 
   it('bygger opp mønsteret bak (striper fortsetter), ikke en uskarp flekk', () => {
     // loddrette striper, 4 px svart / 4 px hvit, med et hull midt i

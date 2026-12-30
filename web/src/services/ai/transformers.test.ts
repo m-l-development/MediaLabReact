@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import viteConfig from '../../../vite.config.ts?raw'
-import { hasWebGpu, ISOLATED, isWebKit, progressTracker } from './transformers'
+import { hasWebGpu, ISOLATED, isIos, progressTracker } from './transformers'
 
 describe('hasWebGpu: bare en WebGPU som faktisk starter, regnes med', () => {
   it('ingen WebGPU, ingen adapter, eller adapter som ikke gir enhet → nei', async () => {
@@ -8,6 +8,11 @@ describe('hasWebGpu: bare en WebGPU som faktisk starter, regnes med', () => {
     expect(await hasWebGpu({ requestAdapter: async () => null })).toBe(false)
     expect(await hasWebGpu({ requestAdapter: async () => ({ requestDevice: async () => { throw new Error('GPU-feil') } }) })).toBe(false)
     expect(await hasWebGpu({ requestAdapter: async () => { throw new Error('blokkert') } })).toBe(false)
+  })
+  it('programvare-GPU regnes ikke med (tregere enn WASM)', async () => {
+    const requestDevice = async () => ({})
+    expect(await hasWebGpu({ requestAdapter: async () => ({ isFallbackAdapter: true, requestDevice }) })).toBe(false)
+    expect(await hasWebGpu({ requestAdapter: async () => ({ info: { isFallbackAdapter: true }, requestDevice }) })).toBe(false)
   })
   it('adapter og enhet → ja, og testenheten frigjøres', async () => {
     const destroy = vi.fn()
@@ -33,11 +38,11 @@ describe('flere tråder (COEP)', () => {
     expect(ISOLATED).toMatch(/^\?.+/)
     expect(viteConfig).toContain("worker: { rolldownOptions: { output: { entryFileNames: 'assets/coep-[name]-[hash].js' } } }")
   })
-  it('WebKit (Safari, alle nettlesere på iPhone/iPad) får én tråd; Chrome, Edge og Firefox får flere', () => {
+  it('alle nettlesere på iPhone/iPad får én tråd; Safari på Mac, Chrome, Edge og Firefox får flere', () => {
     const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
-    expect(isWebKit(mac + ' Version/18.0 Safari/605.1.15')).toBe(true)
-    expect(isWebKit('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1')).toBe(true)
-    expect(isWebKit('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0')).toBe(false)
-    expect(isWebKit('Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe(false)
+    expect(isIos(mac + ' Version/18.0 Safari/605.1.15')).toBe(false)
+    expect(isIos('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1')).toBe(true)
+    expect(isIos('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0')).toBe(false)
+    expect(isIos('Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe(false)
   })
 })

@@ -10,9 +10,12 @@ const VENDOR = '/vendor/transformers-3.5.1/'
 export const ISOLATED = '?coep=1'
 const TRANSFORMERS_URL = `${VENDOR}transformers.min.js${ISOLATED}`
 
-/** WebKit (Safari og alle nettlesere på iPhone/iPad) har strammere minnegrenser: én tråd der, som før COEP. */
-export function isWebKit(ua: string = navigator.userAgent): boolean {
-  return /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|Android/.test(ua))
+/**
+ * iPhone og iPad har stramme minnegrenser per side: én tråd der, som før COEP. Safari på Mac får flere (målt 2026-12-30 i
+ * WebKit på Apple-brikke: Objekt 14 s med én tråd, 8 s med to). iPad kan oppgi seg som Mac og får da også flere.
+ */
+export function isIos(ua: string = navigator.userAgent): boolean {
+  return /iPhone|iPad|iPod/.test(ua)
 }
 
 /** Den delen av transformers.js-API-et Media Lab bruker (holdes smalt med vilje). */
@@ -64,7 +67,7 @@ export function loadTransformers(): Promise<TransformersLib> {
     m.env.allowLocalModels = false
     const ort = `${location.origin}${VENDOR}ort-wasm-simd-threaded.jsep`
     m.env.backends.onnx.wasm.wasmPaths = { mjs: `${ort}.mjs${ISOLATED}`, wasm: `${ort}.wasm${ISOLATED}` }
-    if (isWebKit()) m.env.backends.onnx.wasm.numThreads = 1
+    if (isIos()) m.env.backends.onnx.wasm.numThreads = 1
     return m
   }).catch((e: unknown) => {
     lib = null
@@ -92,7 +95,7 @@ export function progressTracker(onPercent: (pct: number) => void): ProgressCallb
 }
 
 interface GpuLike {
-  requestAdapter(): Promise<{ requestDevice(): Promise<{ destroy?: () => void }> } | null>
+  requestAdapter(): Promise<{ isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean }; requestDevice(): Promise<{ destroy?: () => void }> } | null>
 }
 
 /**
@@ -104,7 +107,8 @@ export async function hasWebGpu(gpu: GpuLike | undefined = (navigator as Navigat
   if (!gpu) return false
   try {
     const adapter = await gpu.requestAdapter()
-    if (!adapter) return false
+    // en programvare-GPU (ingen brukbar skjermbrikke) er mye tregere enn WASM
+    if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) return false
     const device = await adapter.requestDevice()
     device.destroy?.()
     return true
