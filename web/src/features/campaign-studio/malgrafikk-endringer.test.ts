@@ -48,7 +48,8 @@ function ways(t: LibPhoto, i: number, p: Page, pick: TplPick): [string, R][] {
   ]
 }
 
-describe('F-04: brukerens endringer', () => {
+// alle 165 malene i hver test: kan ta over fem sekunder på en treg maskin
+describe('F-04: brukerens endringer', { timeout: 60_000 }, () => {
   it('P1-1: et omfarget kort ligger under innholdet, i ett eksemplar, med lesbar tekst', () => {
     let n = 0
     lib.forEach((t, i) => {
