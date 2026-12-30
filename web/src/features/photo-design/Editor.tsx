@@ -10,6 +10,7 @@ import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
+import { MissingNotice } from '../../shared/export/MissingNotice'
 import { useStore } from '../../shared/lib/store'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
@@ -136,6 +137,18 @@ export function Editor(p: EditorProps) {
     if (S.narrow && nLayers > prevN.current && mtab !== 'edit') setMtab('edit')
     prevN.current = nLayers
   }, [nLayers, S.narrow, mtab])
+  // eksportmenyen holder seg innenfor vinduet over linjen nederst på siden, uansett hvor høyt den starter og hvor mye den viser; resten rulles i menyen
+  const menuRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!S.expOpen) return
+    const fit = () => {
+      const el = menuRef.current
+      if (el) el.style.maxHeight = `${Math.max(120, window.innerHeight - el.getBoundingClientRect().top - 56)}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [S.expOpen, S.narrow])
   const d = S.doc
   if (!d) return null
   const mobile = S.narrow && !d.batch
@@ -143,6 +156,39 @@ export function Editor(p: EditorProps) {
   // bilder som må forstørres mye i eksporten (bare et varsel, stopper ikke eksporten)
   const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
   const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  const expMenu = S.expOpen && (
+    <div className={s.expMenu} ref={menuRef}>
+      <div className={`${s.seg} ${s.segFmt}`}>
+        {([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" data-pd-exp-fmt={k} aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
+      </div>
+      {S.exp.fmt === 'pdf' ? (
+        <>
+          <span className={s.expNote}>{tx(d.bleed ? 'CMYK · 300 dpi · 3 mm utfallende' : 'CMYK · 300 dpi · uten utfallende')}{d.back ? ` · ${tx('2 sider')}` : ''}</span>
+          <span className={s.note}>{tx('Fil klar for trykkeriet. Utfallende slås av og på under Dokument.')}</span>
+        </>
+      ) : (
+        <div className={s.seg}>
+          {([1, 2] as const).map((k) => <button key={k} type="button" aria-pressed={S.exp.scale === k} onClick={() => c.ui({ exp: { ...S.exp, scale: k } })}>{k}× · {d.w * k} × {d.h * k}</button>)}
+        </div>
+      )}
+      {(S.exp.fmt === 'png' || S.exp.fmt === 'webp' || S.exp.fmt === 'tiff') && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
+      {S.exp.fmt === 'tiff' && <span className={s.note}>{tx('TIFF har full kvalitet til trykk og videre redigering, men er en stor fil. Den kan bare lastes ned.')}</span>}
+      <MissingNotice {...c.missing()} />
+      {low.length > 0 && <span className={s.note} data-pd-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: `${S.exp.scale}×` })}</span>}
+      <button type="button" className={s.primary} disabled={S.busy === 'exp'} onClick={() => onExport('download')}>{tx(S.busy === 'exp' ? 'Lager …' : 'Last ned')}</button>
+      {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && (
+        <div className={s.row2}>
+          <button type="button" className={s.pillDark} onClick={() => onExport('copy')}>{tx('Kopier bilde')}</button>
+          <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
+        </div>
+      )}
+      {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
+        <div className={s.row2}>
+          {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
+        </div>
+      )}
+    </div>
+  )
   return (
     <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
       <ExportQueuePanel />
@@ -181,39 +227,10 @@ export function Editor(p: EditorProps) {
           </button>
         </span>
         <button type="button" className={s.exportBtn} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
-        {S.expOpen && (
-          <div className={s.expMenu}>
-            <div className={`${s.seg} ${s.segFmt}`}>
-              {([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" data-pd-exp-fmt={k} aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
-            </div>
-            {S.exp.fmt === 'pdf' ? (
-              <>
-                <span className={s.expNote}>{tx(d.bleed ? 'CMYK · 300 dpi · 3 mm utfallende' : 'CMYK · 300 dpi · uten utfallende')}{d.back ? ` · ${tx('2 sider')}` : ''}</span>
-                <span className={s.note}>{tx('Fil klar for trykkeriet. Utfallende slås av og på under Dokument.')}</span>
-              </>
-            ) : (
-              <div className={s.seg}>
-                {([1, 2] as const).map((k) => <button key={k} type="button" aria-pressed={S.exp.scale === k} onClick={() => c.ui({ exp: { ...S.exp, scale: k } })}>{k}× · {d.w * k} × {d.h * k}</button>)}
-              </div>
-            )}
-            {(S.exp.fmt === 'png' || S.exp.fmt === 'webp' || S.exp.fmt === 'tiff') && <Toggle label={tx('Gjennomsiktig bakgrunn')} on={S.exp.t} onClick={() => c.ui({ exp: { ...S.exp, t: !S.exp.t } })} />}
-            {S.exp.fmt === 'tiff' && <span className={s.note}>{tx('TIFF har full kvalitet til trykk og videre redigering, men er en stor fil. Den kan bare lastes ned.')}</span>}
-            {low.length > 0 && <span className={s.note} data-pd-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: `${S.exp.scale}×` })}</span>}
-            <button type="button" className={s.primary} disabled={S.busy === 'exp'} onClick={() => onExport('download')}>{tx(S.busy === 'exp' ? 'Lager …' : 'Last ned')}</button>
-            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && (
-              <div className={s.row2}>
-                <button type="button" className={s.pillDark} onClick={() => onExport('copy')}>{tx('Kopier bilde')}</button>
-                <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
-              </div>
-            )}
-            {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
-              <div className={s.row2}>
-                {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
-              </div>
-            )}
-          </div>
-        )}
+        {!S.narrow && expMenu}
       </header>
+      {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
+      {S.narrow && expMenu && <div className={s.expHost}>{expMenu}</div>}
       {mobile ? (
         // Mobil: arbeidsflaten øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.work} data-narrow="1" data-mobile="1">

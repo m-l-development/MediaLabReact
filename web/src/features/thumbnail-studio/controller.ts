@@ -23,10 +23,12 @@ import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import type { FontUse, Missing } from '../../shared/export/missing'
+import { imageRefOf } from '../../components/fontpicker/images'
 import type { LayerExportSpec } from '../../shared/export/layer-export'
 import { thumbLayerSpec } from './engine/layer-export'
 import { legacyClear, thumbLossy, thumbTextStyle } from './engine/styled'
-import { legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
+import { fontLoads, legacyPatch, nearestWeight, styleWeight } from '../../components/text/legacy-style'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import type { Phrase, Vars } from './texts'
@@ -3113,6 +3115,39 @@ export class ThumbController {
       items.push({ name: l.name || (l.role === 'person' ? 'Person' : 'Bilde'), factor: f })
     }
     return lowResLayers(items)
+  }
+
+  /** Det som mangler i filen (F-10): tomme bildeplasser, bilder som ikke kunne hentes, og fontene som må lastes. */
+  missing(): { missing: Missing; fonts: FontUse[] } {
+    const missing: Missing = { empty: [], lost: [] }
+    const fonts: FontUse[] = []
+    const S = this.s
+    const bg = S.doc?.bg
+    // bakgrunnsbildet er med i filen når bakgrunnen ikke er gjennomsiktig
+    if (bg?.type === 'image' && bg.src && !(S.expT && S.expFmt !== 'jpg') && this.d.images.failed(bg.src)) missing.lost.push(this.d.t('Bakgrunn'))
+    /** Lagets grenser (med rotasjon) når bildeflaten. */
+    const inside = (l: Layer): boolean => {
+      const a = ((l.rot || 0) * Math.PI) / 180
+      const hw = (Math.abs(l.w * Math.cos(a)) + Math.abs(l.h * Math.sin(a))) / 2
+      const hh = (Math.abs(l.w * Math.sin(a)) + Math.abs(l.h * Math.cos(a))) / 2
+      const cx = l.x + l.w / 2
+      const cy = l.y + l.h / 2
+      return cx + hw > 0 && cx - hw < W && cy + hh > 0 && cy - hh < H
+    }
+    for (const l of this.s.doc?.layers ?? []) {
+      if (l.hidden || !(l.op > 0) || !inside(l)) continue
+      if (l.type === 'text') {
+        if (!String(l.text || '').trim()) continue
+        fonts.push(...fontLoads(l))
+        const src = imageRefOf(l.textStyle) ?? (l.textStyle ? null : l.fillSrc)
+        if (src && this.d.images.failed(src)) missing.lost.push(l.name || this.d.t('Tekst'))
+      } else if (l.type === 'image') {
+        const name = l.name || this.d.t(l.role === 'person' ? 'Person' : 'Bilde')
+        if (!l.src) missing.empty.push(name)
+        else if (this.d.images.failed(l.src)) missing.lost.push(name)
+      }
+    }
+    return { missing, fonts }
   }
 
   async calcSize(): Promise<void> {

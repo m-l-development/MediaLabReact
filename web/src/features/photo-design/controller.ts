@@ -41,6 +41,8 @@ import { freeCanvas } from '../../shared/lib/free-canvas'
 import { encode, encodeResult, extOf, type ExportType } from '../../shared/export/encode'
 import { exportQueue } from '../../shared/export/queue'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
+import { NO_MISSING, type FontUse, type Missing } from '../../shared/export/missing'
+import { pdFonts, pdMissing } from './engine/missing'
 import { tr, type Phrase, type Vars } from './texts'
 import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
 import { pdLossy } from './engine/text-convert'
@@ -3199,6 +3201,13 @@ export class PhotoController {
       items.push({ name: L.name || this.d.t('Bilde'), factor: upscale(E.w, E.h, dm.w, dm.h, this.s.exp.scale, 'cover', L.cz || 1) })
     }
     return lowResLayers(items)
+  }
+
+  /** Det som mangler i filen (F-10): tomme bildeplasser, bilder som ikke kunne hentes, og fontene som må lastes. PDF har begge sider. */
+  missing(): { missing: Missing; fonts: FontUse[] } {
+    const d = this.s.doc
+    const both = this.s.exp.fmt === 'pdf'
+    return d ? { missing: pdMissing(d, both, (x) => this.M.media.has(x), this.d.t('Bilde')), fonts: pdFonts(d, both) } : { missing: NO_MISSING, fonts: [] }
   }
 
   /**

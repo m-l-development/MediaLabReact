@@ -6,6 +6,7 @@ import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ToolId } from '../../domain/tool'
 import { useLang } from '../../shared/i18n/i18n'
+import { MissingNotice } from '../../shared/export/MissingNotice'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import { ContextMenu as Menu } from '../../shared/ui/ContextMenu'
 import { PREV_ERR, type CropBox, type PanelKey, type State, type ThumbController } from './controller'
@@ -116,6 +117,7 @@ export function ExportDialog({ c, S, tx, onDownload, onCopy, onSaveMedia, sendTo
         ))}
       </div>
       <div className={s.ctrl}>
+        <MissingNotice {...c.missing()} />
         {low.length > 0 && (
           <span className={s.note} data-ts-lowres="">{tx('Lav oppløsning: {names} må forstørres til {pct} % i {res}. Det gir mykere kanter, ikke flere detaljer. Bruk gjerne et større bilde. Eksporten fungerer likevel.', { names: low.map((x) => x.name).join(', '), pct: Math.round((low[0]?.factor ?? 1) * 100), res: S.expRes === '4k' ? '4K' : '1080p' })}</span>
         )}

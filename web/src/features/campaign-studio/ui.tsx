@@ -81,6 +81,16 @@ export function useMediaCache(assets: AssetService, key: string | null): MediaCa
   return cur.m
 }
 
+/** Kan filen leses som bilde? Bildet frigjøres med en gang. */
+export async function readable(b: Blob): Promise<boolean> {
+  try {
+    release(await loadImg(b))
+    return true
+  } catch {
+    return false
+  }
+}
+
 function release(E: MediaEntry): void {
   dropCaches(E)
   closePic(E.img as Pic)
