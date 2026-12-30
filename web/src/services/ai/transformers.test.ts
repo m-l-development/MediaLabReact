@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hasWebGpu, progressTracker } from './transformers'
+import viteConfig from '../../../vite.config.ts?raw'
+import { hasWebGpu, ISOLATED, isWebKit, progressTracker } from './transformers'
 
 describe('hasWebGpu: bare en WebGPU som faktisk starter, regnes med', () => {
   it('ingen WebGPU, ingen adapter, eller adapter som ikke gir enhet → nei', async () => {
@@ -24,5 +25,19 @@ describe('progressTracker', () => {
     cb({ status: 'progress', file: 'b', loaded: 100, total: 100 })
     cb({ status: 'done', file: 'a' })
     expect(seen).toEqual([50, 25, 75])
+  })
+})
+
+describe('flere tråder (COEP)', () => {
+  it('trådskriptene har egne adresser, så en fil lagret i nettleseren før COEP aldri brukes', () => {
+    expect(ISOLATED).toMatch(/^\?.+/)
+    expect(viteConfig).toContain("worker: { rolldownOptions: { output: { entryFileNames: 'assets/coep-[name]-[hash].js' } } }")
+  })
+  it('WebKit (Safari, alle nettlesere på iPhone/iPad) får én tråd; Chrome, Edge og Firefox får flere', () => {
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+    expect(isWebKit(mac + ' Version/18.0 Safari/605.1.15')).toBe(true)
+    expect(isWebKit('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1')).toBe(true)
+    expect(isWebKit('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0')).toBe(false)
+    expect(isWebKit('Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe(false)
   })
 })

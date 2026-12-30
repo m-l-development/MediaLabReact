@@ -1,4 +1,4 @@
-/* Dropbox som valgfri integrasjon per bruker (L9, docs/dropbox.md). Hver bruker kobler til SIN EGEN Dropbox (app-mappe);
+/* Dropbox som valgfri integrasjon per bruker. Hver bruker kobler til SIN EGEN Dropbox (app-mappe);
    tokener deles aldri mellom brukere eller menigheter.
    - OAuth 2.0 «authorization code» med PKCE (S256) og app-hemmeligheten (bare på serveren). `state` er en kryptert,
      kortlivet (10 min) pakke med PKCE-verifikatoren, bundet til innlogget bruker – ingen lagring mellom start og fullføring.

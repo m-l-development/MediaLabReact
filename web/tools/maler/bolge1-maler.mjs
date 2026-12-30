@@ -1,4 +1,4 @@
-// Malbølge 1 (L5, docs/plan-videreutvikling-2026-12.md punkt 9): nye maler på tvers av kategorier og formater.
+// Malbølge 1: nye maler på tvers av kategorier og formater.
 //   P1-01–20: Photo Design (de nye formatene: A5, diplom, kirkeskjerm, presentasjon, nyhetsbrev, kanalbanner …)
 //   B1-01–10: Thumbnail Studio (1280 × 720)
 //

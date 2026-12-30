@@ -9,6 +9,7 @@
 // Before canvas drawing / export: await loadFont(font, 700, "normal").
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import "./FontPicker.css";
 import { DEFAULT_TEXT_STYLE, EFFECTS, SHAPES, PRESETS, StyledText, normalizeStyle, cloudWords, CLOUD_SIZES, LAYER_FX, EFFECT_SETTINGS, fxParams, CLOUD_SETTINGS, cloudParams, cloudPalette, retroColorsOf, stripeColorsOf, SHAPE_SETTINGS, shapeParams } from "./TextStyle.jsx";
 
@@ -50,7 +51,7 @@ const norm = (s) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae");
 
 /* ---------- a single row ---------- */
-function FontRow({ font, active, selected, fav, sample, onPick, onHover, onFav, base }) {
+function FontRow({ fit, font, active, selected, fav, sample, onPick, onHover, onLeave, onFav, base }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -74,7 +75,8 @@ function FontRow({ font, active, selected, fav, sample, onPick, onHover, onFav, 
       role="option"
       aria-selected={selected}
       className={"fp-row" + (active ? " is-active" : "") + (selected ? " is-selected" : "")}
-      onMouseEnter={() => onHover(font)}
+      onMouseEnter={(e) => onHover(font, e)}
+      onMouseLeave={onLeave}
       onClick={() => onPick(font)}
     >
       <div className="fp-row-main">
@@ -89,8 +91,8 @@ function FontRow({ font, active, selected, fav, sample, onPick, onHover, onFav, 
         </span>
       </div>
       <div className="fp-cuts" aria-label="Snitt som finnes">
-        <span className={s.bold ? "" : "off"} title="Fet">B</span>
-        <span className={s.italic ? "fp-i" : "fp-i off"} title="Kursiv">I</span>
+        <span className={s.bold ? "" : "off"} title={fit && !s.bold ? "Denne fonten støtter ikke Bold" : "Fet"}>B</span>
+        <span className={s.italic ? "fp-i" : "fp-i off"} title={fit && !s.italic ? "Denne fonten støtter ikke Italic" : "Kursiv"}>I</span>
       </div>
       <button
         type="button"
@@ -121,6 +123,10 @@ export default function FontPicker({
   backgroundImage, // URL of the image in the design – used by «Bildefyll»
   onTextColorChange, // optional: ready-made looks can also set the text colour
   baseSize = 90,     // the layer's text size in px (shown when textStyle.size is not set)
+  // Innholdstilpasset popup (Thumbnail, Photo): tegnes i <body> (ingen forelder kan bli referanseboks for position:
+  // fixed), høyden følger innholdet opp til plassen som finnes, og plasseringen bruker den målte høyden. Uten fit:
+  // som før (Motion, Loop).
+  fit = false,
 }) {
   const st = normalizeStyle(textStyle || {});
   const setSt = (patch) => onTextStyleChange?.({ ...st, ...patch });
@@ -143,6 +149,24 @@ export default function FontPicker({
   const triggerRef = useRef(null);
   const popRef = useRef(null);
   const searchRef = useRef(null);
+  // fit (TX-01): popupen kan åpnes under en musepeker/finger som står stille (smale skjermer: øverst, over feltet). Da
+  // skal ikke fonten som havner under pekeren forhåndsvises på lerretet – først når pekeren faktisk flyttes inn på eller
+  // innenfor raden. Det samme gjelder når listen endres under en peker som står stille.
+  const lastPt = useRef(null); // pekerens siste kjente plass
+  const previewRef = useRef(onPreview);
+  useEffect(() => { previewRef.current = onPreview; });
+  const waiting = useRef(null); // fonten som havnet under en stillestående peker (vises ved første flytting i raden)
+  useEffect(() => {
+    if (!fit || !open) return;
+    const move = (e) => {
+      const p = lastPt.current;
+      if (p && p.x === e.clientX && p.y === e.clientY) return;
+      lastPt.current = { x: e.clientX, y: e.clientY };
+      if (waiting.current) { previewRef.current?.(waiting.current); waiting.current = null; }
+    };
+    document.addEventListener("pointermove", move, true);
+    return () => { document.removeEventListener("pointermove", move, true); waiting.current = null; };
+  }, [fit, open]);
 
   if (current) ensureFontCss(current, base);
 
@@ -150,6 +174,7 @@ export default function FontPicker({
   const place = useCallback(() => {
     const r = triggerRef.current?.getBoundingClientRect();
     if (!r) return;
+    if (fit) { setPos(fitPlace(r, popRef.current)); return; }
     const margin = 12;
     const width = Math.max(r.width, 340);
     let left = r.right - width; // aligned to the field's right edge (the panel sits on the right)
@@ -164,22 +189,37 @@ export default function FontPicker({
       } else top = margin; // phone: at the top of the screen, over the canvas (the panel stays visible)
     }
     setPos({ left, top, width, height });
-  }, []);
+  }, [fit]);
 
   useEffect(() => {
     if (!open) return;
     place();
-    setTimeout(() => searchRef.current?.focus(), 0);
+    // fit: fokus uten å rulle panelet eller siden (popupen står allerede synlig)
+    setTimeout(() => (fit ? searchRef.current?.focus({ preventScroll: true }) : searchRef.current?.focus()), 0);
     const onDoc = (e) => {
       if (!popRef.current?.contains(e.target) && !triggerRef.current?.contains(e.target)) close();
     };
     window.addEventListener("resize", place);
     document.addEventListener("mousedown", onDoc);
+    // fit: følger feltet når panelet/siden rulles, og ny høyde (fane, søk, filter) gir ny plassering
+    let ro = null;
+    let roT = 0;
+    const onScroll = (e) => { if (!popRef.current?.contains(e.target)) place(); };
+    if (fit) {
+      window.addEventListener("scroll", onScroll, true);
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(() => place());
+        roT = setTimeout(() => { if (popRef.current) ro.observe(popRef.current); }, 0);
+      }
+    }
     return () => {
       window.removeEventListener("resize", place);
       document.removeEventListener("mousedown", onDoc);
+      if (fit) window.removeEventListener("scroll", onScroll, true);
+      clearTimeout(roT);
+      ro?.disconnect();
     };
-  }, [open, place]);
+  }, [open, place, fit]);
 
   const close = () => {
     setOpen(false);
@@ -260,23 +300,27 @@ export default function FontPicker({
         className="fp-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(e) => {
+          if (open) { close(); return; }
+          if (fit) lastPt.current = e.detail ? { x: e.clientX, y: e.clientY } : null; // tastatur: pekerens plass er ukjent
+          setOpen(true);
+        }}
       >
         <span style={{ fontFamily: current?.familie, fontStretch: current?.bredde ? current.bredde + "%" : undefined }}>{current?.navn || "Velg font"}</span>
         <span className="fp-chev" aria-hidden="true">⌃⌄</span>
       </button>
 
-      {open && pos ? (
+      {open && pos ? portal(fit,
         <div
           ref={popRef}
-          className="fp-pop"
-          style={{ left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
+          className={fit ? "fp-pop fp-fit" : "fp-pop"}
+          style={fit ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight } : { left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
           onKeyDown={onKey}
           onMouseLeave={() => onPreview?.(null)}
           role="dialog"
           aria-label="Velg font"
         >
-          <TopBar st={st} setSt={setSt} font={current} ulOpen={ulOpen} setUlOpen={setUlOpen} baseSize={baseSize} />
+          <TopBar st={st} setSt={setSt} font={current} ulOpen={ulOpen} setUlOpen={setUlOpen} baseSize={baseSize} fit={fit} />
           <div className="fp-head">
             <div className="fp-tabs" role="tablist">
               {[["font", "Font"], ["stil", "Stil"], ["effekter", "Effekter"]].map(([k, t]) => (
@@ -326,6 +370,7 @@ export default function FontPicker({
                   <div className="fp-section">{cat || (tab === "anbefalt" ? "Anbefalt for design" : tab === "favoritter" ? "Favoritter" : "Alle fonter")}</div>
                 ) : null}
                 <FontRow
+                  fit={fit}
                   font={f}
                   active={i === active}
                   selected={current?.id === f.id}
@@ -333,7 +378,14 @@ export default function FontPicker({
                   sample={sample}
                   base={base}
                   onPick={pick}
-                  onHover={(font) => { setActive(i); onPreview?.(font); }}
+                  onHover={(font, e) => {
+                    setActive(i);
+                    const p = lastPt.current;
+                    // mouseenter kommer før pointermove: samme plass som sist betyr at raden flyttet seg, ikke pekeren
+                    if (fit && (!p || (p.x === e.clientX && p.y === e.clientY))) { waiting.current = font; return; }
+                    onPreview?.(font);
+                  }}
+                  onLeave={fit ? () => { waiting.current = null; } : undefined}
                   onFav={toggleFav}
                 />
               </div>
@@ -357,6 +409,28 @@ export default function FontPicker({
       ) : null}
     </div>
   );
+}
+
+/* fit: popupen i <body>, innpakket i .fp (fargevariablene); uten fit: der den står (som før) */
+function portal(fit, el) {
+  if (!fit || typeof document === "undefined") return el;
+  return createPortal(<div className="fp fp-portal">{el}</div>, document.body);
+}
+
+/**
+ * fit: plassering etter målt høyde. PC: ved siden av feltet (til venstre for panelet), toppen på høyde med feltet og
+ * hele popupen innenfor vinduet. Uten plass ved siden: under feltet når det er plass, ellers øverst (smale skjermer).
+ */
+export function fitPlace(r, pop, vw = window.innerWidth, vh = window.innerHeight) {
+  const margin = 12;
+  const width = Math.min(Math.max(r.width, 340), vw - margin * 2);
+  const maxHeight = Math.max(200, Math.min(800, vh - margin * 2));
+  const h = Math.min(maxHeight, pop ? pop.offsetHeight : maxHeight);
+  const clampTop = (t) => Math.max(margin, Math.min(t, vh - h - margin));
+  if (r.left - width - 8 >= margin) return { left: r.left - width - 8, top: clampTop(r.top), width, maxHeight };
+  const left = Math.max(margin, Math.min(r.right - width, vw - width - margin));
+  if (r.bottom + 6 + h <= vh - margin) return { left, top: r.bottom + 6, width, maxHeight };
+  return { left, top: margin, width, maxHeight };
 }
 
 /* ---------- Stil: B I U S, placement 3×3, direction, curve ---------- */
@@ -594,7 +668,7 @@ function Dropdown({ label, title, children, open, setOpen, wide }) {
   );
 }
 
-function TopBar({ st, setSt, font, ulOpen, setUlOpen, baseSize }) {
+function TopBar({ st, setSt, font, ulOpen, setUlOpen, baseSize, fit }) {
   const [menu, setMenu] = useState(null); // "size" | "line" | "track"
   const toggle = (m) => (v) => { setMenu(v ? m : null); setUlOpen(false); };
   const canB = !font || hasStyle(font, "bold");
@@ -606,11 +680,20 @@ function TopBar({ st, setSt, font, ulOpen, setUlOpen, baseSize }) {
   return (
     <div className="fp-top">
       <div className="fp-tool">
+        {fit ? <>
+        {/* fit: forklaringen vises også når knappen ikke kan brukes (aria-disabled, ikke disabled) */}
+        <button type="button" className={st.bold ? "on" : ""} aria-disabled={!canB && !st.bold ? "true" : undefined} aria-pressed={!!st.bold}
+          title={canB ? "Fet" : "Denne fonten støtter ikke Bold"} onClick={() => { if (canB || st.bold) setSt({ bold: !st.bold }); }}><b>B</b></button>
+        <button type="button" className={st.italic ? "on" : ""} aria-disabled={!canI && !st.italic ? "true" : undefined} aria-pressed={!!st.italic}
+          title={canI ? "Kursiv" : "Denne fonten støtter ikke Italic"} onClick={() => { if (canI || st.italic) setSt({ italic: !st.italic }); }}>
+          <i style={{ fontFamily: "Georgia, serif" }}>I</i></button>
+        </> : <>
         <button type="button" className={st.bold ? "on" : ""} disabled={!canB && !st.bold}
           title={canB ? "Fet" : "Fonten har ikke ekte fet"} onClick={() => setSt({ bold: !st.bold })}><b>B</b></button>
         <button type="button" className={st.italic ? "on" : ""} disabled={!canI && !st.italic}
           title={canI ? "Kursiv" : "Fonten har ikke ekte kursiv"} onClick={() => setSt({ italic: !st.italic })}>
           <i style={{ fontFamily: "Georgia, serif" }}>I</i></button>
+        </>}
         <div className="fp-split">
           <button type="button" className={st.underline !== "none" ? "on" : ""} title="Understrek"
             onClick={() => setSt({ underline: st.underline === "none" ? "single" : "none" })}><u>U</u></button>

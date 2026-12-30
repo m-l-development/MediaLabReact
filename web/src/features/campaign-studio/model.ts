@@ -1,10 +1,11 @@
-import type { AssetId } from '../../domain/ids'
+import { isUuid, type AssetId } from '../../domain/ids'
+import { collectAssetRefs } from '../../services/projects/asset-refs'
 import type { ProjectSchema } from '../../services/projects/project-service'
 import type { Validation } from '../../domain/validation'
 import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, textBox, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
 import { fitText, marginOf } from './layouts'
-import { assetIdsOf, PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
+import { PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
 import { THEMES, type Deco, type Theme, type TplDeco, type TplRef } from './themes'
 
 /**
@@ -21,7 +22,7 @@ export interface EventInfo { title: string; date: string; time: string; place: s
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
 /** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
-export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter) */ text?: string }
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number }
 
 /**
  * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
@@ -78,7 +79,29 @@ export function themeIn(c: Pick<Campaign, 'groups'> | null | undefined, id: stri
 /** Temaet en side har (sidens egen identitet, ellers gruppens). */
 export const themeOfPage = (c: Pick<Campaign, 'groups'> | null | undefined, p: Pick<Page, 'layout'>): Theme | null => themeIn(c, p.layout?.themeId, p.layout?.theme)
 
-export interface Version { id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[]; thread?: Thread | null }
+/**
+ * En versjon. Sidene ligger enten i versjonen (`pages`, eldre kampanjer og nye versjoner før lagring), eller i
+ * versjonslageret (F-08): `refs` er hashene til sidene (i rekkefølge), `masks` hashene til maskene de bruker, `n`
+ * antall sider. Da er `pages` tom. Se version-chunks.ts.
+ */
+export interface Version {
+  id: string; at: number; name: string | null; kind: 'auto' | 'manual'; pages: Page[]; event: EventInfo; groups?: Group[]; thread?: Thread | null
+  /** Beskyttet: «Før gjenoppretting» og det som ble valgt bort i en konflikt. Slettes aldri uten brukerens valg. */
+  keep?: boolean
+  /** Uløst konflikt (F-07): mine endringer, lagret før konfliktdialogen ble vist. Tilbys ved neste åpning. */
+  draft?: boolean
+  /** Uløst konflikt: sidene slik de var før konflikten (grunnlaget), så «Ta inn endringene mine» blir en tre-veis sammenslåing. */
+  base?: Page[]
+  refs?: string[]
+  baseRefs?: string[]
+  masks?: string[]
+  n?: number
+  /** Bildene (asset-ID-er) sidene i versjonslageret bruker, så de regnes som «i bruk» (S-P-08). */
+  assets?: string[]
+}
+
+/** Antall sider i en versjon (uansett hvor sidene ligger). */
+export const versionSize = (v: Version): number => (v.refs ? (v.n ?? v.refs.length) : v.pages.length)
 
 /** Kampanjens røde tråd: hovedmalen (gruppe) og hva som er felles. Se thread.ts. */
 export interface Thread {
@@ -296,22 +319,67 @@ export function fillPage(p: Page, e: EventInfo): Page {
 
 // ---------- versjoner ----------
 
-/** Ny versjon av sidene og informasjonen (uten skisser: de lages på nytt ved åpning). Eldste automatiske kastes over taket. */
-export function addVersion(c: Campaign, kind: 'auto' | 'manual', name: string | null, now = Date.now()): Campaign {
-  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
+/** Ny versjon av sidene og informasjonen (uten skisser: de lages på nytt ved åpning). Se `capVersions` for grensene. */
+export function addVersion(c: Campaign, kind: 'auto' | 'manual', name: string | null, now = Date.now(), opts: { keep?: boolean } = {}): Campaign {
+  const v: Version = { id: uid('v'), at: now, name: name ? name.slice(0, 80) : null, kind, ...(opts.keep ? { keep: true } : {}), event: { ...c.event }, groups: structuredClone(c.groups), pages: structuredClone(c.pages).map((p) => ({ ...p, stored: { ...p.stored, thumb: '' } })), ...(c.thread ? { thread: { ...c.thread } } : {}) }
   const all = [...c.versions, v]
-  const autos = all.filter((x) => x.kind === 'auto')
-  const manual = all.filter((x) => x.kind === 'manual')
-  const keep = new Set([...autos.slice(-MAX_AUTO), ...manual.slice(-MAX_MANUAL)].map((x) => x.id))
-  return { ...c, versions: all.filter((x) => keep.has(x.id)) }
+  return { ...c, versions: capVersions(all) }
 }
 
-/** Gjenoppretter en versjon: dagens tilstand lagres først som egen versjon, ingen versjoner slettes. */
-export function restoreVersion(c: Campaign, id: string, now = Date.now()): Campaign {
+/** Automatiske versjoner: de nyeste beholdes alltid … */
+export const AUTO_RECENT = MAX_AUTO
+/** … deretter den nyeste per dag (så mange dager tilbake) … */
+export const AUTO_DAYS = 7
+/** … og den nyeste per uke (så mange uker tilbake). */
+export const AUTO_WEEKS = 4
+/** Anbefalt grense for versjoner som aldri slettes automatisk (manuelle + beskyttede). Over den: brukeren rydder selv. */
+export const MAX_SAVED = MAX_MANUAL + 10
+
+const DAY = 86_400_000
+
+/**
+ * Grensene for versjoner (F-08). Bare automatiske versjoner tynnes ut automatisk: de AUTO_RECENT nyeste beholdes,
+ * deretter den nyeste fra hver av de siste AUTO_DAYS dagene og hver av de siste AUTO_WEEKS ukene (så eldre historikk
+ * ikke forsvinner bare fordi kampanjen er åpnet og endret mange ganger). Manuelle og beskyttede versjoner (`keep`:
+ * «Før gjenoppretting», det som ble valgt bort i en konflikt, uløst konflikt) slettes aldri uten brukerens valg; over
+ * MAX_SAVED får brukeren beskjed (`savedOverLimit`).
+ */
+export function capVersions(all: readonly Version[]): Version[] {
+  const autos = all.filter((x) => !x.keep && x.kind === 'auto').sort((a, b) => b.at - a.at)
+  const keep = new Set(autos.slice(0, AUTO_RECENT).map((x) => x.id))
+  const days = new Set(autos.slice(0, AUTO_RECENT).map((x) => Math.floor(x.at / DAY)))
+  const weeks = new Set(autos.slice(0, AUTO_RECENT).map((x) => Math.floor(x.at / (7 * DAY))))
+  let nd = 0, nw = 0
+  for (const v of autos.slice(AUTO_RECENT)) {
+    const d = Math.floor(v.at / DAY), w = Math.floor(v.at / (7 * DAY))
+    if (!days.has(d) && nd < AUTO_DAYS) {
+      keep.add(v.id)
+      days.add(d)
+      weeks.add(w)
+      nd++
+    } else if (!weeks.has(w) && nw < AUTO_WEEKS) {
+      keep.add(v.id)
+      weeks.add(w)
+      nw++
+    }
+  }
+  return all.filter((x) => x.keep || x.kind === 'manual' || keep.has(x.id))
+}
+
+/** Manuelle og beskyttede versjoner over den anbefalte grensen (0 = innenfor). */
+export function savedOverLimit(c: Pick<Campaign, 'versions'>): number {
+  return Math.max(0, c.versions.filter((v) => v.keep || v.kind === 'manual').length - MAX_SAVED)
+}
+
+/**
+ * Gjenoppretter en versjon: dagens tilstand lagres først som beskyttet versjon («Før gjenoppretting»), og ingen andre
+ * versjoner slettes eller skyves ut. `pages` = versjonens sider når de ligger i versjonslageret (lastet av kalleren).
+ */
+export function restoreVersion(c: Campaign, id: string, now = Date.now(), pages?: Page[]): Campaign {
   const v = c.versions.find((x) => x.id === id)
   if (!v) return c
-  const before = addVersion(c, 'auto', 'Før gjenoppretting', now)
-  return normalizeOrder({ ...before, event: { ...v.event }, groups: v.groups?.length ? structuredClone(v.groups) : before.groups, pages: structuredClone(v.pages), thread: v.thread ? { ...v.thread } : null })
+  const before = addVersion(c, 'auto', 'Før gjenoppretting', now, { keep: true })
+  return normalizeOrder({ ...before, event: { ...v.event }, groups: v.groups?.length ? structuredClone(v.groups) : before.groups, pages: structuredClone(pages ?? v.pages), thread: v.thread ? { ...v.thread } : null })
 }
 
 // ---------- lagring ----------
@@ -354,6 +422,11 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (bx != null) b.x = bx
       if (by != null) b.y = by
       if (typeof v.text === 'string') b.text = v.text.slice(0, 400)
+      if (typeof v.home === 'string' && /^(heading|quote|sub|body|meta|image):\d{1,4}$/.test(v.home)) b.home = v.home
+      if (v.fresh === true) b.fresh = true
+      if (typeof v.fmt === 'string') b.fmt = v.fmt.slice(0, 200)
+      const bo = num(v.op)
+      if (bo != null) b.op = Math.min(1, Math.max(0, bo))
       base[k.slice(0, 40)] = b
     }
   }
@@ -418,15 +491,33 @@ function cleanGroups(x: unknown): Group[] {
   }).slice(0, 30)
 }
 
+const HASH = /^[0-9a-f]{64}$/
+/** Liste med hasher (versjonslageret); null = mangler eller ugyldig. */
+function hashList(x: unknown): string[] | null {
+  return Array.isArray(x) && x.every((h) => typeof h === 'string' && HASH.test(h)) ? [...(x as string[])] : null
+}
+
 export function validateCampaign(input: unknown): Validation<Campaign> {
   if (!isRec(input) || input.v !== 1 || typeof input.id !== 'string' || !Array.isArray(input.pages)) return { ok: false, errors: ['kampanje: ugyldig'] }
-  const pages = input.pages.map(cleanPage).filter((p): p is Page => !!p).slice(0, MAX_PAGES)
+  // S-P-06: sidene kuttes aldri ved lesing (eldre data, import, sammenslåing kan ha flere enn MAX_PAGES); grensen
+  // gjelder bare når brukeren legger til sider
+  const pages = input.pages.map(cleanPage).filter((p): p is Page => !!p)
   const versions: Version[] = Array.isArray(input.versions)
     ? input.versions.flatMap((v): Version[] => {
-        if (!isRec(v) || typeof v.id !== 'string' || !Array.isArray(v.pages)) return []
+        if (!isRec(v) || typeof v.id !== 'string') return []
+        const refs = hashList(v.refs)
+        if (!Array.isArray(v.pages) && !refs) return []
         const groups = cleanGroups(v.groups)
         const th = cleanThread(v.thread)
-        return [{ id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event), pages: v.pages.map(cleanPage).filter((p): p is Page => !!p), ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}) }]
+        const baseRefs = hashList(v.baseRefs)
+        const masks = hashList(v.masks)
+        const base = Array.isArray(v.base) ? v.base.map(cleanPage).filter((p): p is Page => !!p) : null
+        return [{
+          id: v.id, at: Number(v.at) || 0, name: typeof v.name === 'string' ? v.name.slice(0, 80) : null, kind: v.kind === 'manual' ? 'manual' : 'auto', event: cleanEvent(v.event),
+          pages: refs ? [] : (v.pages as unknown[]).map(cleanPage).filter((p): p is Page => !!p),
+          ...(groups.length ? { groups } : {}), ...(th ? { thread: th } : {}), ...(v.keep === true ? { keep: true } : {}), ...(v.draft === true ? { draft: true } : {}),
+          ...(refs ? { refs, n: typeof v.n === 'number' ? v.n : refs.length } : {}), ...(Array.isArray(v.assets) && v.assets.every((a) => typeof a === 'string' && isUuid(a)) ? { assets: [...(v.assets as string[])] } : {}), ...(masks ? { masks } : {}), ...(baseRefs ? { baseRefs } : {}), ...(base && !baseRefs ? { base } : {}),
+        }]
       })
     : []
   // eldre kampanjer (uten grupper): én gruppe uten tema med alle sidene
@@ -444,5 +535,19 @@ export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
   version: 1,
   migrations: {},
   validate: validateCampaign,
-  assetsOf: (c) => [...new Set(c.pages.flatMap((p) => assetIdsOf(p.stored.doc)))] as AssetId[],
+  // S-P-08: alle bilder kampanjen trenger: sidene, gruppenes maler, versjonene i dokumentet og versjonene i
+  // versjonslageret (deres bilder står i `assets`), så gjenoppretting aldri gir tom bildeplass
+  assetsOf: (c) => {
+    const out = collectAssetRefs({ pages: c.pages, groups: c.groups, versions: c.versions.map((v) => ({ pages: v.pages, base: v.base ?? null, groups: v.groups ?? null })) })
+    for (const v of c.versions) for (const a of v.assets ?? []) out.add(a)
+    return [...out] as AssetId[]
+  },
+}
+
+/**
+ * Tekstlag som er innhold uansett hva som står i dem: satt inn fra arrangementsinformasjonen, eller koblet til et felt som
+ * har en verdi (oppdateringen hopper over tekster som allerede er like, så `applied` alene er ikke nok). F-09.
+ */
+export function eventContent(p: Pick<Page, 'binds' | 'applied'>, e: EventInfo): ReadonlySet<string> {
+  return new Set([...Object.keys(p.applied), ...Object.entries(p.binds).filter(([, k]) => !!eventValue(e, k)).map(([id]) => id)])
 }

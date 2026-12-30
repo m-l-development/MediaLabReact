@@ -30,6 +30,13 @@ test('CSP: reglene utelukker hverandre – nøyaktig én CSP per vert, og alle a
   assert.ok(!common[0].headers.some(x => x.key === 'Content-Security-Policy'), 'CSP står bare i de to vertsreglene');
 });
 
+test('Isolering: COOP og COEP gjelder alle adresser (uten dem kjører AI-verktøyene på én kjerne)', () => {
+  const common = vercel.headers.filter(r => r.source === '/(.*)' && !r.has && !r.missing);
+  const value = k => common[0].headers.find(x => x.key === k)?.value;
+  assert.equal(value('Cross-Origin-Opener-Policy'), 'same-origin');
+  assert.equal(value('Cross-Origin-Embedder-Policy'), 'require-corp');
+});
+
 test('CSP: begge variantene har samme strenge regler', () => {
   const c = cspByHost(vercel);
   for (const csp of [c.production, c.other]) {

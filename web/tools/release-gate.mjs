@@ -243,8 +243,6 @@ const body = [
   mode === 'pr'
     ? `Godkjenn bare hvis toppen av pull requesten er ${sha.slice(0, 7)} og statusen «${STATUS_CONTEXT}» er grønn. Merge med «Create a merge commit». Etter produksjonsdeployen kontrollerer release-verify.yml produksjonen og spoler connecthub fram.`
     : 'Merges av release.yml (AUTO_MERGE) gjennom beskyttelsen på main.',
-  '',
-  '🤖 Generated with [Claude Code](https://claude.com/claude-code)',
 ].join('\n')
 let pr = (await gh(`/pulls?state=open&base=main&head=${owner}:connecthub`)).json?.[0]
 if (!pr) {

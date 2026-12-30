@@ -1,5 +1,5 @@
 /**
- * Kirkeåret for designforslagene (L8, docs/plan-videreutvikling-2026-12.md §9): hvilke høytider og sesonger som er nå,
+ * Kirkeåret for designforslagene: hvilke høytider og sesonger som er nå,
  * og hvilke som kommer snart, for en gitt dato. Rent regelbasert og uten tidssoner: datoen leses som lokal kalenderdato.
  *
  * Reglene (forenklet, nok til å foreslå maler):
