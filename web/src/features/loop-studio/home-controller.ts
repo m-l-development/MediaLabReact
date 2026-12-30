@@ -259,14 +259,14 @@ export class HomeController {
       scrollRightBtn: () => { const el = this.diskScrollRef.current; if (el) el.scrollBy({ left: Math.max(200, el.clientWidth * 0.8), behavior: 'smooth' }) },
       toggleDisk: () => this.setState((s) => ({ diskOpen: !s.diskOpen, disk: this.loadDisk() })),
       diskOpenStr: diskOpen ? ('true' as const) : ('false' as const),
-      diskBg: diskOpen ? '#f3f1ec' : 'rgba(12,12,12,0.55)', diskColor: diskOpen ? '#000' : '#f3f1ec', diskBorder: diskOpen ? '#f3f1ec' : 'rgba(255,255,255,0.16)',
+      diskBg: diskOpen ? 'var(--color-chip-on)' : 'var(--color-surface-raised)', diskColor: 'var(--color-text-strong)', diskBorder: diskOpen ? 'var(--color-border-strong)' : 'transparent',
       diskCount: disk.length + '/10', diskCountBg: diskOpen ? '#000' : 'rgba(255,255,255,0.12)', diskCountColor: diskOpen ? '#f3f1ec' : '#b3afa6',
       diskRowMax: diskOpen ? '100%' : '0px', diskRowOpacity: diskOpen ? 1 : 0, diskRowVis: diskOpen ? 'visible' : 'hidden', diskEmpty: disk.length === 0,
       disk: disk.map((d) => {
         const q = { mal: NAMES[d.base] ? d.base : 'blank', disk: d.id }
         return {
           border: d.fav ? 'rgba(233,231,226,0.45)' : 'rgba(255,255,255,0.16)',
-          favColor: d.fav ? '#e9e7e2' : '#6f6b64', favFill: d.fav ? 'currentColor' : 'none', favAria: d.fav ? ('true' as const) : ('false' as const),
+          favColor: d.fav ? 'var(--color-text-strong)' : 'var(--color-text-muted)', favFill: d.fav ? 'currentColor' : 'none', favAria: d.fav ? ('true' as const) : ('false' as const),
           favTitle: d.fav ? 'Fjern fra favoritter' : 'Favoritt – slettes aldri automatisk',
           onFav: () => writeDisk(this.loadDisk().map((x) => (x.id === d.id ? { ...x, fav: !x.fav } : x))),
           name: String(d.name || 'Uten navn').slice(0, 60),

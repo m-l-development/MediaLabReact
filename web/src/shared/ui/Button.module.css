@@ -1,14 +1,14 @@
-/* Pilleknapper som i dagens Media Lab: tynn kant i tekstfargen, versaler med sperring. */
+/* Vanlige knapper: fylt nøytral flate. Rødt er bare for hovedhandlingen på skjermen. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   height: 40px;
-  padding: 0 24px;
-  border: 1px solid var(--color-text-strong);
+  padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -43,20 +43,19 @@
 }
 
 .ghost {
-  border-color: var(--color-border);
+  background: transparent;
   color: var(--color-text);
 }
 
 .ghost:hover:not(:disabled) {
-  border-color: var(--color-border-strong);
   color: var(--color-text-strong);
-  background: transparent;
+  background: var(--color-surface-hover);
 }
 
 .small {
   height: 32px;
   padding: 0 14px;
-  font-size: 0.65625rem;
+  font-size: 0.75rem;
 }
 
 .block {

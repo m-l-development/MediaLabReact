@@ -136,9 +136,10 @@ button.card {
 .open {
   display: inline-flex;
   align-items: center;
-  height: 40px;
-  padding: 0 24px;
-  border: 1px solid var(--color-text-strong);
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  background: var(--color-chip-on);
   border-radius: var(--radius-pill);
   color: var(--color-text-strong);
   font-size: var(--text-sm);
@@ -256,7 +257,7 @@ button.card {
   }
 
   .title {
-    font-size: clamp(30px, 10vw, 44px);
+    font-size: var(--text-title);
   }
 
   .grid {

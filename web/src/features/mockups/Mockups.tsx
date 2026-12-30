@@ -23,6 +23,7 @@ import { aspectOf, clamp, inQuad, project, type Point, type Quad } from './engin
 import { clampPlacement, defaultPlacement, drawLogo, heightOf, readLogo, resizeFrom, type Logo, type LogoPlacement } from './engine/logo'
 import { centroid, clampOffset, designBox, imageCorners, moveSide, patchFreeform, sideDrag, projectQuad, scaleQuad, sideMid, snapMove, snapPoint, snapScale, toImage, translateQuad, unproject, ZOOM_MAX, ZOOM_MIN, type Guide } from './engine/place'
 import { DEFAULT_SETTINGS, detect, render, validQuad, warp, type MockupSettings } from './engine/render'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import styles from './Mockups.module.css'
 import { useMockupLibrary } from './useMockupLibrary'
 import { copyImage } from '../../shared/lib/clipboard'
@@ -976,8 +977,10 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
   const q = st.corners ?? []
   const targets = TOOLS.filter((tool) => tool.id !== 'mockups' && tool.load && tool.accepts.includes('image'))
 
+  const root = useRef<HTMLDivElement>(null)
   return (
-    <div className={styles.editor} data-ml-workspace="">
+    <div ref={root} className={styles.editor} data-ml-workspace="pro">
+      <WorkspaceBackdrop source={root} />
       <header className={styles.editorBar}>
         <Button size="small" variant="ghost" onClick={() => onOpen(null)}>← {t('mockups.allMockups')}</Button>
         <span className={styles.selName}>{mockup.name}<small>{t(`mockups.cat.${mockup.cat}`)}</small></span>
@@ -1020,7 +1023,7 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
           }}>
           <MoreButton at="center" className={styles.stageMore} />
           <div ref={wrap} className={styles.wrap} data-mk-wrap="" style={{ width: box.w, height: box.h }} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-mk-logo]')) openFull() }}>
-            <canvas ref={canvas} className={styles.stageCanvas} />
+            <canvas ref={canvas} className={styles.stageCanvas} data-ml-artboard="" />
             <canvas ref={overlay} className={styles.fullLayer} aria-hidden="true" />
             {editing && dQuad && iq && H && (
               <div className={styles.designLayer} data-mk-design="" onPointerDown={(e) => dragDesign(e, null)}>

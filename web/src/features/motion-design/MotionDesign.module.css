@@ -73,7 +73,7 @@
 
 .title {
   margin: 0;
-  font-size: clamp(36px, 6.5vw, 84px);
+  font-size: var(--text-title);
   font-weight: 600;
   font-stretch: normal;
   line-height: 1;
@@ -3196,7 +3196,7 @@
 
 .inspTab[aria-selected='true'] {
   background: var(--color-chip-on);
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   color: var(--color-text-strong);
   font-weight: 600;
 }

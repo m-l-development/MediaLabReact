@@ -42,7 +42,8 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
   // fast topplinje med liten tittel ved rulling (PLT-09), i verktøyene som i dagens app
   const isTool = route.name === 'tool'
   // Loop Studio har sin egen topplinje med «← Media Lab» (portert fra dagens app)
-  const ownBar = (route.name === 'tool' && route.tool === 'loop-studio') || route.name === 'admin'
+  const loop = route.name === 'tool' && route.tool === 'loop-studio'
+  const ownBar = route.name === 'admin'
   // admin har egen ramme (topplinje, sidemeny og bakgrunn) som i dagens app; knappefeltet beholdes
   const bare = route.name === 'admin'
   const shell = useRef<HTMLDivElement>(null)
@@ -53,8 +54,9 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
       {!bare && <Backdrop variant={isHub ? 'mesh' : 'lines'} images={pics} />}
       <a className={styles.skip} href="#main">{t('app.skipToContent')}</a>
 
+      {/* Loop Studio viser linjen bare over editoren på PC; startsiden og mobilen har sin egen */}
       {!ownBar && (
-        <header className={isTool ? `${styles.bar} ${styles.barFixed}` : styles.bar} data-ml-bar={isTool ? '' : undefined}>
+        <header className={isTool ? `${styles.bar} ${styles.barFixed}${loop ? ` ${styles.barLoop}` : ''}` : styles.bar} data-ml-bar={isTool ? '' : undefined}>
           {!isHub && (
             <span className={styles.backGroup}>
               <BackPill />

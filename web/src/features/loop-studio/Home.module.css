@@ -30,7 +30,7 @@
   box-shadow: var(--focus-ring), var(--shadow-card-hover);
 }
 :root[data-theme='light'] .tplBtn {
-  border-color: var(--color-text-strong) !important;
+  border-color: transparent !important;
   background: var(--color-surface-hover);
   color: var(--color-text-strong) !important;
   transition: background var(--duration) var(--ease), color var(--duration) var(--ease);

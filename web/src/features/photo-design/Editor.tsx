@@ -34,6 +34,7 @@ import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import s from './PhotoDesign.module.css'
 
 interface EditorProps {
@@ -193,8 +194,10 @@ export function Editor(p: EditorProps) {
       )}
     </div>
   )
+  const root = useRef<HTMLDivElement>(null)
   return (
-    <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
@@ -1234,7 +1237,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
             if (wr) setInline({ id: hitL.id, left: wr.left, top: wr.top })
           } else if (hitL.type === 'image') c.ui({ sel: hitL.id, multi: [], tool: S.tool === 'crop' ? 'move' : 'crop', tab: 'layer' })
         }}>
-        <canvas ref={canvas} width={10} height={10} className={s.canvas} />
+        <canvas ref={canvas} width={10} height={10} className={s.canvas} data-ml-artboard="" />
         {inlineEd}
         {d.bleed && <div className={s.safe} style={{ inset: BLEED * sc }} />}
         {S.guides?.lines.map(([x1, y1, x2, y2], i) => (

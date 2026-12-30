@@ -15,6 +15,7 @@ import { AssetPicker } from '../media-library/AssetPicker'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import { COLORS, IsolateController, type Aspect, type CropRect, type FillMode, type ImagePoint, type Target, type UiState } from './controller'
 import { aiCapable } from './engine/fill'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import styles from './IsolateSubject.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
 
@@ -49,6 +50,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   const [dragOver, setDragOver] = useState(false)
   const [savedId, setSavedId] = useState<AssetId | null>(null)
   const source = useRef<{ blob: Blob; name: string; assetId: AssetId | null } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -173,7 +175,8 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
   return (
-    <div className={styles.tool} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+    <div ref={root} className={styles.tool} data-ml-workspace={!embed && s.phase === 'work' ? 'pro' : undefined} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
       <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp" onChange={(e) => {
         const f = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
@@ -504,6 +507,7 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
       <div className={styles.checker}>
         <canvas
           ref={view}
+          data-ml-artboard=""
           className={styles.view}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {

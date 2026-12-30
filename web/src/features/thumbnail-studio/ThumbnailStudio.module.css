@@ -27,10 +27,9 @@
   gap: 8px;
   height: 40px;
   padding: 0 20px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
   font: inherit;
   font-size: 12.5px;
@@ -43,9 +42,7 @@
 
 .pillSm {
   height: 38px;
-  padding: 0 16px;
-  background: transparent;
-  backdrop-filter: none;
+  padding: 0 14px;
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -53,10 +50,10 @@
 .pillOn,
 .pillPrimary,
 .pillPrimarySm {
-  border-color: var(--color-accent);
-  background: var(--color-chip-on);
-  color: var(--color-text-strong);
-  font-weight: 700;
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -69,20 +66,17 @@
 
 .pill:hover,
 .pillSm:hover {
-  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
 }
 
 :root[data-theme='light'] .pill,
 :root[data-theme='light'] .pillSm {
   border-color: var(--color-border);
-  background: rgba(228, 225, 218, 0.6);
+  background: var(--color-surface-raised);
 }
 
-:root[data-theme='light'] .pillOn,
-:root[data-theme='light'] .pillPrimary,
-:root[data-theme='light'] .pillPrimarySm,
 :root[data-theme='light'] .btnOn {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
 }
@@ -96,9 +90,9 @@
   gap: 7px;
   height: 32px;
   padding: 0 13px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
   font: inherit;
   font-size: 12px;
@@ -107,7 +101,7 @@
 }
 
 .btnOn {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
   font-weight: 700;
@@ -267,7 +261,7 @@ button:disabled {
 
 .title {
   margin: 0;
-  font-size: clamp(36px, 7.5vw, 96px);
+  font-size: var(--text-title);
   font-weight: 600;
   font-stretch: normal;
   line-height: 1;
@@ -344,10 +338,11 @@ button:disabled {
 .catOpen span {
   display: inline-flex;
   align-items: center;
-  height: 40px;
-  padding: 0 24px;
-  border: 1px solid var(--color-text-strong);
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
+  background: var(--color-chip-on);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0;
@@ -367,7 +362,7 @@ button:disabled {
 
 :root[data-theme='light'] .catEdit {
   border-color: var(--color-border);
-  background: rgba(213, 210, 203, 0.7);
+  background: var(--color-surface);
 }
 
 .catEditHead {
@@ -383,7 +378,7 @@ button:disabled {
   padding: 0 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--color-bg-sunken);
   color: var(--color-text-strong);
   font: inherit;
   outline: none;
@@ -541,7 +536,7 @@ button:disabled {
 
 .catTitle {
   margin: 0;
-  font-size: clamp(30px, 5vw, 60px);
+  font-size: var(--text-title);
   font-weight: 600;
   font-stretch: normal;
   line-height: 1.05;
@@ -946,7 +941,7 @@ button:disabled {
 }
 
 .viewOpt[aria-checked='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
 }
 
@@ -1206,17 +1201,17 @@ button:disabled {
 
 .layerOn,
 .layerOn:hover {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
 }
 
 :root[data-theme='light'] .layerOn {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
 }
 
 .layerDrop {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: rgba(77, 163, 255, 0.16);
 }
 
@@ -1270,7 +1265,7 @@ button:disabled {
   min-width: 0;
   height: 24px;
   padding: 0 6px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text-strong);
@@ -1513,20 +1508,11 @@ button:disabled {
 }
 
 .tips span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  padding: 3px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  padding: 0;
   color: var(--color-text-muted);
   font-size: 11.5px;
-  line-height: 1.4;
 }
 
-:root[data-theme='light'] .tips span {
-  border-color: var(--color-border);
-}
 
 /* ---------- egenskaper ---------- */
 .props {
@@ -1603,7 +1589,7 @@ button:disabled {
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--color-bg-sunken);
 }
 
 .numBox input {
@@ -2747,4 +2733,79 @@ button:disabled {
 .newVer b {
   flex: 1 1 100%;
   font-weight: 600;
+}
+
+/* PC med mus: panelene ligger oppå en uskarp kopi av miniatyrbildet (WorkspaceBackdrop), som i Motion Design. */
+.editor[data-ml-workspace]:not([data-narrow]) {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-bg-sunken);
+}
+
+.editor[data-ml-workspace]:not([data-narrow]) .editBar,
+.editor[data-ml-workspace]:not([data-narrow]) .columns {
+  position: relative;
+  z-index: 1;
+}
+
+.editor[data-ml-workspace]:not([data-narrow]) .editBar {
+  z-index: 2;
+}
+
+@media (min-width: 1000px) and (min-height: 560px) and (hover: hover) and (pointer: fine) {
+  .editor[data-ml-workspace]:not([data-narrow]) {
+    gap: 8px;
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar {
+    gap: 6px;
+    min-height: 40px;
+    padding: 5px 8px;
+    background: var(--color-glass);
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pill,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pillSm,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pillPrimary,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .round,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .nameInput {
+    height: 30px;
+    padding-block: 0;
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pill,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pillSm,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .round {
+    padding: 0 10px;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pill:hover,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .pillSm:hover,
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .round:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .editBar .nameInput {
+    border-color: transparent;
+    background: var(--color-bg-sunken);
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .columns {
+    gap: 12px;
+    padding: 0 10px 10px;
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .col {
+    gap: 10px;
+  }
+
+  .editor[data-ml-workspace]:not([data-narrow]) .panel,
+  .editor[data-ml-workspace]:not([data-narrow]) .props {
+    padding: 14px;
+    border: 0;
+    background: var(--color-glass);
+    backdrop-filter: none;
+  }
 }

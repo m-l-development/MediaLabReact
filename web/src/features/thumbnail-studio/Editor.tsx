@@ -18,6 +18,7 @@ import { bakeList } from './engine/text-list'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import type { Phrase, Tx } from './texts'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import s from './ThumbnailStudio.module.css'
 
 interface EditorProps {
@@ -55,8 +56,10 @@ export function Editor(p: EditorProps) {
   // mobil: hvilket panel som er åpent over ikonlinjen
   const [mtab, setMtab] = useState<string | null>(null)
   const sel = S.sel ? c.layer(S.sel) : null
+  const root = useRef<HTMLDivElement>(null)
   return (
-    <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
       <div className={s.editBar}>
         <div className={s.editBarLeft}>
           <button type="button" className={s.pill} onClick={() => void c.leaveEdit()}>
@@ -596,7 +599,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
               const l = c.layer(S.sel)
               void c.addFile(f, l?.type === 'image' ? { mode: 'replace', id: l.id } : { mode: 'add' })
             }}>
-            <canvas ref={canvas} width={W} height={H} className={s.canvas} aria-label={tx('Lerret')} data-ts-canvas="" />
+            <canvas ref={canvas} width={W} height={H} className={s.canvas} aria-label={tx('Lerret')} data-ts-canvas="" data-ml-artboard="" />
             {dropHint && <div className={s.dropHint} data-ts-drop={dropHint} aria-live="polite">{tx(dropHint === 'replace' ? 'Slipp for å bytte bildet i det valgte laget' : 'Slipp for å legge til bildet')}</div>}
             <div ref={overlay} className={s.overlay} data-ts-overlay="1" onPointerDown={onDown} style={nav.panning || nav.space ? { cursor: 'inherit' } : undefined}
               onDoubleClick={() => {

@@ -15,7 +15,7 @@
 .title {
   margin: 0 0 28px;
   color: var(--color-text-strong);
-  font-size: clamp(40px, 8vw, 96px);
+  font-size: var(--text-title);
   font-weight: 600;
   font-stretch: normal;
   line-height: 1;
@@ -187,8 +187,8 @@
 
 .aspects button[aria-pressed='true'],
 .segmented button[aria-pressed='true'] {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .segmented i {
@@ -405,8 +405,8 @@
 
 .kind[aria-pressed='true'] {
   border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .kind[aria-pressed='true'] span {
@@ -507,8 +507,8 @@
 
 .toggle[aria-pressed='true'] {
   border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .toggle[aria-pressed='true'] small {
@@ -628,8 +628,8 @@
 }
 
 .tabs button[aria-selected='true'] {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 /* flervalg: valgte kort får et hakemerke; kort som er valgt i den andre fanen, er merket med fanens farge */
@@ -685,4 +685,71 @@
   margin: 0;
   color: var(--color-text-strong);
   font-size: 16px;
+}
+
+/* PC med mus: samme arbeidsflate som de andre verktøyene. Panelet ligger oppå en uskarp kopi av bildet. */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  .tool[data-ml-workspace='pro'] {
+    position: relative;
+    align-items: stretch;
+    overflow: hidden;
+    background: var(--color-bg-sunken);
+  }
+
+  .tool[data-ml-workspace='pro'] .topActions {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    padding: 5px 8px;
+    background: var(--color-glass);
+  }
+
+  .tool[data-ml-workspace='pro'] .topActions button {
+    height: 30px;
+  }
+
+  .tool[data-ml-workspace='pro'] .work {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
+    width: 100%;
+    min-height: 0;
+    padding: 10px;
+    align-items: stretch;
+  }
+
+  .tool[data-ml-workspace='pro'] .stageCol {
+    align-content: center;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .tool[data-ml-workspace='pro'] .stage {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .tool[data-ml-workspace='pro'] .view {
+    max-height: calc(100dvh - 250px);
+  }
+
+  .tool[data-ml-workspace='pro'] .stageCol > .row {
+    justify-content: center;
+  }
+
+  .tool[data-ml-workspace='pro'] .panel {
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    border: 0;
+    background: var(--color-glass);
+    backdrop-filter: none;
+  }
 }

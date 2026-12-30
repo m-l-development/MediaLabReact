@@ -8,7 +8,7 @@
   inset: 0;
   z-index: 15;
   overflow: auto;
-  background: var(--color-surface);
+  background: var(--color-bg);
   color: var(--color-text-strong);
   color-scheme: dark;
   font-family: initial;
@@ -121,4 +121,65 @@
     margin: 6px auto;
     box-shadow: none !important;
   }
+}
+
+/* Startsiden: den felles bakgrunnen (shared/ui/Backdrop) vises bak malene, som i de andre verktøyene. */
+.page[data-loop-view='home'] {
+  background: transparent;
+}
+:global(main:has([data-loop-view='home']) > footer) {
+  visibility: hidden;
+}
+
+/* PC med mus: editoren står mellom linjen øverst og krediteringen, med panelene oppå en uskarp kopi av loopen. */
+.page[data-ml-workspace='pro'] {
+  --loop-h: calc(100dvh - 58px);
+  --loop-foot: 0px;
+  position: relative;
+  inset: auto;
+  overflow: hidden;
+  background: var(--color-bg-sunken);
+}
+.page[data-ml-workspace='pro'] .editor {
+  position: relative;
+  z-index: 1;
+}
+.page[data-ml-workspace='pro'] [data-loop-foot] {
+  display: none !important;
+}
+.page[data-ml-workspace='pro'] [data-loop-side] {
+  box-sizing: border-box;
+  height: calc(var(--loop-h) - 20px) !important;
+  margin: 10px 0 10px 10px;
+  border: 0 !important;
+  border-radius: var(--radius-lg);
+  background: var(--color-glass) !important;
+}
+.page[data-ml-workspace='pro'] [data-loop-main] {
+  box-sizing: border-box;
+  padding: 14px 18px !important;
+}
+
+/* merknaden øverst (demo, grunnoppsett) får sin egen linje over editoren, så den ikke dekker angre og format */
+.page[data-ml-workspace='pro']:has([data-ch-demo-banner], [data-ch-base-banner]) {
+  --loop-h: calc(100dvh - 110px);
+}
+.page[data-ml-workspace='pro'] [data-ch-demo-banner],
+.page[data-ml-workspace='pro'] .baseBanner {
+  position: relative !important;
+  top: auto !important;
+  box-sizing: border-box;
+  height: 46px;
+  width: fit-content;
+  margin: 6px 0 0;
+  flex-wrap: nowrap !important;
+  box-shadow: none !important;
+}
+
+/* lys visning: tekst og knapper oppå slidebildene er lyse, som på bildet ellers (hsl: light-theme.ts regner om # og rgb) */
+.page[data-ml-mode='light'] [data-loop-card] [data-keep-color] {
+  --color-text-strong: hsl(0 0% 95%);
+  --color-text: hsl(0 0% 86%);
+  --color-text-muted: hsl(0 0% 77%);
+  --color-bg-sunken: hsl(0 0% 5%);
 }

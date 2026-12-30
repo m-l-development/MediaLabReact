@@ -58,7 +58,7 @@ export function LoopTemplates({ kv, tx, openEditor }: { kv: KV; tx: (s: string) 
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 16px 0', maxWidth: 1180, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
       <button type="button" data-loop-tpl-open="" onClick={() => setOpen(true)}
-        style={{ minHeight: 40, padding: '8px 16px', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 999, background: 'rgba(12,12,12,0.55)', color: '#f3f1ec', font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+        style={{ minHeight: 40, padding: '8px 16px', border: 0, borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', fontFamily: 'var(--font-sans)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
         {tx('Alle maler …')}
       </button>
       {open && (

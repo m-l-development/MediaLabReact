@@ -90,7 +90,7 @@
 
 .title {
   margin: 0;
-  font-size: clamp(34px, 7vw, 88px);
+  font-size: var(--text-title);
   font-weight: 600;
   font-stretch: normal;
   line-height: 1;
@@ -135,7 +135,7 @@
 }
 
 .format[aria-pressed='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
 }
@@ -267,7 +267,7 @@
 }
 
 .chip[aria-pressed='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
 }
@@ -1059,7 +1059,7 @@ button:disabled {
 
 .fxCats button[aria-pressed='true'],
 .fxStr button[aria-pressed='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
 }
@@ -1238,7 +1238,7 @@ button:disabled {
   min-width: 0;
   height: 24px;
   padding: 0 6px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text-strong);
@@ -1283,7 +1283,7 @@ button:disabled {
   min-height: 0;
   padding: 30px;
   overflow: auto;
-  background: #060606;
+  background: var(--color-bg-sunken);
 }
 
 /* hjelpelinjen under arbeidsflaten (bare PC): egen rad nederst, blir stående ved rulling */
@@ -1650,7 +1650,7 @@ button:disabled {
 
 .kindGrid button[aria-pressed='true'],
 .looks button[aria-pressed='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
   color: var(--color-text-strong);
 }
@@ -2213,7 +2213,7 @@ button:disabled {
   color: var(--color-text-strong);
 }
 :root[data-theme='light'] .layerNameInput {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
 }
 :root[data-theme='light'] .zoom button {
   color: var(--color-text-strong);
@@ -2221,7 +2221,7 @@ button:disabled {
 :root[data-theme='light'] .addGrid button[aria-pressed='true'],
 :root[data-theme='light'] .kindGrid button[aria-pressed='true'],
 :root[data-theme='light'] .looks button[aria-pressed='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-chip-on);
 }
 :root[data-theme='light'] .seg button {
@@ -3132,4 +3132,103 @@ button:disabled {
   width: 100%;
   height: auto;
   border-radius: 5px;
+}
+
+/* PC med mus: panelene ligger oppå en uskarp kopi av bildet (WorkspaceBackdrop), med luft rundt, som i Motion Design.
+   Selve bildet står fritt mellom panelene. Bare plassering og flater; mobil og smale vinduer er som før. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editor.editor:not([data-narrow]) {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-bg-sunken);
+  }
+
+  .editor:not([data-narrow]) .bar {
+    gap: 4px;
+    min-height: 40px;
+    padding: 5px 8px;
+    border: 0;
+    background: var(--color-glass);
+  }
+
+  .editor:not([data-narrow]) .bar .barBtn,
+  .editor:not([data-narrow]) .bar .barRound,
+  .editor:not([data-narrow]) .bar .autoBtn,
+  .editor:not([data-narrow]) .bar .docName,
+  .editor:not([data-narrow]) .bar .exportBtn {
+    height: 30px;
+  }
+
+  .editor:not([data-narrow]) .bar .barBtn,
+  .editor:not([data-narrow]) .bar .barRound,
+  .editor:not([data-narrow]) .bar .autoBtn,
+  .editor:not([data-narrow]) .bar .zoom {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .editor:not([data-narrow]) .bar .barBtn:hover,
+  .editor:not([data-narrow]) .bar .barRound:hover:not(:disabled),
+  .editor:not([data-narrow]) .bar .autoBtn:hover,
+  .editor:not([data-narrow]) .bar .zoom button:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .editor:not([data-narrow]) .bar .docName {
+    background: var(--color-bg-sunken);
+  }
+
+  .editor:not([data-narrow]) .work {
+    position: relative;
+    z-index: 1;
+    grid-template-columns: clamp(236px, 17vw, 280px) minmax(0, 1fr) clamp(286px, 20vw, 320px);
+    gap: 10px;
+    padding: 8px 10px 10px;
+  }
+
+  .editor:not([data-narrow]) .left,
+  .editor:not([data-narrow]) .right {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-glass);
+  }
+
+  .editor:not([data-narrow]) .layers {
+    background: transparent;
+  }
+
+  .editor:not([data-narrow]) .stage {
+    background: transparent;
+  }
+
+  /* hjelpeteksten er vanlig tekst på så få linjer som mulig, ikke knapper */
+  .editor:not([data-narrow]) .tips {
+    gap: 0 16px;
+  }
+
+  .editor:not([data-narrow]) .tips span {
+    min-height: 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font-size: 11px;
+    text-shadow: none;
+  }
+}
+
+/* lange navn («Fellesmappe», «Dine medier») får plass i knappene */
+.addGrid button {
+  min-width: 0;
+  padding: 0 7px;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* lys visning: formene er tegnet lyse; knappen snus, så de blir mørke på lys flate */
+:root[data-theme='light'] .shapeGrid button {
+  background-color: #1c1c1a;
+  border-color: #3c3c38;
+  filter: invert(1);
 }
