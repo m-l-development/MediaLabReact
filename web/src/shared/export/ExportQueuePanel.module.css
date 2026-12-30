@@ -110,3 +110,56 @@
   outline: 2px solid var(--color-accent, #f5b800);
   outline-offset: 1px;
 }
+
+/* Mobil: i sideflyten over ikonlinjen i stedet for flytende over den. Knappene står til høyre for navn og status. */
+.flow {
+  position: static;
+  z-index: auto;
+  flex: 0 0 auto;
+  width: auto;
+  max-height: 30dvh;
+  padding: 6px 10px;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.flow .head {
+  margin-bottom: 4px;
+}
+
+.flow .job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+}
+
+.flow .job > * {
+  grid-column: 1;
+}
+
+.flow .job > .btns {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.flow .job > .err,
+.flow .job > .note,
+.flow .job > .bar {
+  grid-column: 1 / -1;
+}
+
+.flow .btn {
+  min-height: 36px;
+}
+
+/* et panel er åpent under køen: bare selve jobben vises, så panelet får plassen */
+.flow:has(~ [data-dock-sheet]) {
+  max-height: 72px;
+}
+
+.flow:has(~ [data-dock-sheet]) .head {
+  display: none;
+}

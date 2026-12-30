@@ -162,6 +162,36 @@ function readable(L: TextLayer, bg: string | null | undefined, theme: Theme, doc
   return theme.colors.find((c) => hex.test(c) && Math.abs(luma(c) - luma(bg)) >= 120) ?? (luma(bg) > 128 ? '#111111' : '#ffffff')
 }
 
+/** Minste forskjell i lyshet mellom en tekst og boksen bak den. */
+const PLATE_DIFF = 70
+
+/**
+ * Bakgrunnsboks for en tekst som er lagt på et bildefelt: et bilde kan ha hvilke som helst farger, så teksten får sidens
+ * bakgrunnsfarge bak seg (svart eller hvitt når den ikke gir kontrast til en farge brukeren har valgt). Boksen er i
+ * samme farge som siden, så den synes ikke før feltet har et bilde.
+ */
+function withPlate(T: TextLayer, bg: string | null | undefined): TextLayer {
+  const hex = /^#[0-9a-f]{6}$/i
+  if (!hex.test(T.color)) return T
+  const c = bg && hex.test(bg) && Math.abs(luma(T.color) - luma(bg)) >= PLATE_DIFF ? bg : luma(T.color) > 128 ? '#111111' : '#ffffff'
+  return { ...T, hl: { c, px: T.size * 0.35, py: T.size * 0.22, r: T.size * 0.15 } }
+}
+
+/** Fjerner bakgrunnsboksen fra withPlate. En boks brukeren har laget eller endret fargen på, beholdes. */
+function dropPlate(L: TextLayer, b: SlotBase | undefined): TextLayer {
+  return b?.plate != null && L.hl?.c === b.plate ? { ...L, hl: null } : L
+}
+
+/** Berører teksten et bildefelt (også et tomt: brukeren kan legge inn bildet etterpå)? */
+function onImageField(T: TextLayer, layers: readonly PdLayer[]): boolean {
+  const t = bounds([T])
+  return layers.some((I) => {
+    if (I.type !== 'image' || I.hidden) return false
+    const b = bounds([I])
+    return b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0
+  })
+}
+
 /** Det nøyaktige feltet innholdet hører til: `rolle:nummer`. En omskrevet etikett (body:100 + n) hører til etikettfeltet. */
 const exactKey = (role: Role, n: number): string => (role === 'body' && n >= 100 && n < 200 ? `label:${n - 100}` : `${role}:${n}`)
 
@@ -298,12 +328,14 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   let card: { L: PdLayer; b: SlotBase | undefined; placed: boolean } | null = null
   // Eksempeltekster som kom med forrige layoutbytte, ryddes bort hvis brukeren ikke har tatt noen av dem i bruk. Har
   // brukeren skrevet i ett av feltene, kan de andre være bevisste (et klokkeslett ved en egen rad), og alle beholdes.
-  const sampleOf = (L: TextLayer): boolean => !opt.content?.has(L.id) && untouched(L, info.base[L.id])
+  // (Sammenlignes slik teksten var lagret, med en eventuell bakgrunnsboks.)
+  const stored = new Map(old.layers.map((L) => [L.id, L]))
+  const sampleOf = (L: TextLayer): boolean => !opt.content?.has(L.id) && untouched((stored.get(L.id) as TextLayer | undefined) ?? L, info.base[L.id])
   const engaged = old.layers.some((L) => L.type === 'text' && info.base[L.id]?.fresh && !opt.content?.has(L.id) && !sampleOf(L))
   for (const L0 of old.layers) {
     // et bilde som var dempet bak teksten, får sin egen dekkevne tilbake (en dekkevne brukeren har satt, beholdes)
     const own = info.base[L0.id]?.op
-    const L: PdLayer = L0.type === 'image' && own != null && Math.abs((L0.op ?? 1) - own * DIM) < 0.005 ? { ...L0, op: own } : L0
+    const L: PdLayer = L0.type === 'image' && own != null && Math.abs((L0.op ?? 1) - own * DIM) < 0.005 ? { ...L0, op: own } : L0.type === 'text' ? dropPlate(L0, info.base[L0.id]) : L0
     const key = info.slots[L.id]
     if (L.type === 'text' && key && !isParked(key) && !opt.same && !engaged && info.base[L.id]?.fresh && sampleOf(L)) {
       replaced.push({ layerId: L.id, label: label(L) })
@@ -590,15 +622,21 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // på et helsides bilde: fargen layoutens egen tekst har der
     const recolor = onImage && spot && !ownColor ? (newText[0]?.color ?? '#ffffff') : recolor0
     if (recolor) layer = { ...layer, color: recolor }
-    const T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
+    let T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
+    // på et bildefelt (Galleri, Bildemosaikk) er fargen valgt mot sidens bakgrunn, ikke mot bildet: boks bak teksten
+    const plate = spot && !onImage && !T.hl && onImageField(T, built.doc.layers) ? withPlate(T, built.doc.bg) : T
+    const plated = plate !== T ? plate.hl?.c : undefined
+    T = plate
     if (spot) layers.push(T)
     else bottomTexts.push(T)
     slots[O.id] = `park:${role}:${n}`
     // grunnlaget følger plasseringens skalering og farge, så det ikke tolkes som brukerens egen endring når teksten
     // kommer tilbake i et felt
-    if (ob) base[O.id] = { ...ob, ...(ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob.color != null ? { color: recolor } : {}) }
+    const { plate: _plate, ...ob0 } = ob ?? baseOf(O)
+    if (ob || plated) base[O.id] = { ...ob0, ...(ob && ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob0.color != null ? { color: recolor } : {}) }
     // en eksempeltekst forblir en eksempeltekst mens den er parkert
     if (parkedTexts[i]!.sample) base[O.id] = baseOf(T, true)
+    if (plated) base[O.id] = { ...(base[O.id] as SlotBase), plate: plated }
     unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra', where: spot ? 'free' : 'bottom' })
   })
   // bildene etter tekstene, i de største ledige flatene, med samme form som feltet før (samme utsnitt)
@@ -738,6 +776,15 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
     if (!key || !role || isParked(key)) {
       // F-09: parkert tekst får lesbar farge mot temaets bakgrunn (ikke en farge brukeren har valgt, og ikke på et bilde)
       const pb = info.base[S.id]
+      if (O.type === 'text' && isParked(key) && pb?.plate != null && O.hl?.c === pb.plate) {
+        // på et bildefelt: boksen følger den nye bakgrunnen, og teksten er lesbar på boksen
+        const own = pb.color !== O.color
+        const N = own ? O : { ...O, color: readable(O, sch.bg, theme, { ...doc, layers: [] }) ?? O.color }
+        const plate = withPlate(N, sch.bg).hl?.c ?? pb.plate
+        out.push({ ...N, hl: { ...O.hl, c: plate } })
+        base[S.id] = { ...pb, ...(own ? {} : { color: N.color }), plate }
+        continue
+      }
       const c = O.type === 'text' && isParked(key) && pb?.color === O.color ? readable(O, sch.bg, theme, doc) : null
       if (c && pb) base[S.id] = { ...pb, color: c }
       out.push(c ? ({ ...O, color: c } as PdLayer) : O)

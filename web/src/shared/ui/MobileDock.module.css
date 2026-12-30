@@ -12,6 +12,11 @@
   animation: up 0.18s ease-out;
 }
 
+/* eksportkøen står over panelet: panelet gir fra seg plassen, så ikonlinjen alltid er synlig */
+[data-export-queue] ~ .sheet {
+  flex-shrink: 1;
+}
+
 @keyframes up {
   from {
     transform: translateY(24px);

@@ -503,7 +503,8 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         return [Object.assign(b, { name: c.exportName(b) })]
       }} onClose={() => setSendChurch(false)} />}
       {S.save && <SaveDialog c={c} S={S} tx={tx} />}
-      <ExportQueuePanel />
+      {/* på mobil står køen i editoren, over ikonlinjen (Editor.tsx) */}
+      {!(S.narrow && S.view === 'edit' && S.doc) && <ExportQueuePanel />}
       {S.cropId && <CropDialog c={c} S={S} tx={tx} images={images} />}
       {S.sendFor && <SendDialog c={c} S={S} tx={tx} />}
       {S.maskEdit && <MaskDialog c={c} S={S} tx={tx} />}
