@@ -3113,16 +3113,28 @@ export class ThumbController {
   missing(): { missing: Missing; fonts: FontUse[] } {
     const missing: Missing = { empty: [], lost: [] }
     const fonts: FontUse[] = []
+    const S = this.s
+    const bg = S.doc?.bg
+    // bakgrunnsbildet er med i filen når bakgrunnen ikke er gjennomsiktig
+    if (bg?.type === 'image' && bg.src && !(S.expT && S.expFmt !== 'jpg') && this.d.images.failed(bg.src)) missing.lost.push(this.d.t('Bakgrunn'))
+    /** Lagets grenser (med rotasjon) når bildeflaten. */
+    const inside = (l: Layer): boolean => {
+      const a = ((l.rot || 0) * Math.PI) / 180
+      const hw = (Math.abs(l.w * Math.cos(a)) + Math.abs(l.h * Math.sin(a))) / 2
+      const hh = (Math.abs(l.w * Math.sin(a)) + Math.abs(l.h * Math.cos(a))) / 2
+      const cx = l.x + l.w / 2
+      const cy = l.y + l.h / 2
+      return cx + hw > 0 && cx - hw < W && cy + hh > 0 && cy - hh < H
+    }
     for (const l of this.s.doc?.layers ?? []) {
-      if (l.hidden || !(l.op > 0)) continue
+      if (l.hidden || !(l.op > 0) || !inside(l)) continue
       if (l.type === 'text') {
         if (!String(l.text || '').trim()) continue
         fonts.push(...fontLoads(l))
         const src = imageRefOf(l.textStyle) ?? (l.textStyle ? null : l.fillSrc)
-        if (src && this.d.images.failed(src)) missing.lost.push(l.name || 'Tekst')
+        if (src && this.d.images.failed(src)) missing.lost.push(l.name || this.d.t('Tekst'))
       } else if (l.type === 'image') {
-        if (l.x >= W || l.y >= H || l.x + l.w <= 0 || l.y + l.h <= 0) continue
-        const name = l.name || (l.role === 'person' ? 'Person' : 'Bilde')
+        const name = l.name || this.d.t(l.role === 'person' ? 'Person' : 'Bilde')
         if (!l.src) missing.empty.push(name)
         else if (this.d.images.failed(l.src)) missing.lost.push(name)
       }

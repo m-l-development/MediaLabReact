@@ -87,6 +87,7 @@ test('F-10 Campaign og Photo: varsel per side, følger utvalget, og stopper ikke
   // samme side i Photo-editoren
   await page.locator('[data-cs-page]').first().locator('[data-cs-edit]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Fjern ferdige' }).click()
   await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
   await expect(page.locator('[data-export-empty]')).toContainText('Tom plass')
   await expect(page.locator('[data-export-fonts]')).toContainText('Pacifico')
@@ -95,6 +96,29 @@ test('F-10 Campaign og Photo: varsel per side, følger utvalget, og stopper ikke
   await expect(page.locator('[data-export-empty]')).toBeInViewport({ timeout: 3000 })
   await expect(page.locator('[data-pd-exp-fmt="png"]')).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: info.outputPath('photo.png') })
+  // menyen holder seg i vinduet også med varsel, og den nederste knappen nås ved å rulle i menyen (uten automatisk rulling)
+  const sizes = info.project.name === 'mobil' ? [[412, 839], [375, 667], [320, 568]] : [[1366, 768], [1280, 720], [1366, 650], [981, 800]]
+  for (const [width, height] of sizes as [number, number][]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.waitForTimeout(200)
+    const r = await page.evaluate(async () => {
+      const menu = document.querySelector('[data-pd-exp-fmt="png"]')?.closest('[class*="expMenu"]') as HTMLElement
+      const b = menu.getBoundingClientRect()
+      menu.scrollTop = 1e5
+      // svært lav skjerm: resten av siden rulles videre når menyen er rullet helt ned
+      if (b.bottom > window.innerHeight) window.scrollTo(0, 1e5)
+      await new Promise((ok) => requestAnimationFrame(ok))
+      const last = [...menu.querySelectorAll('button')].at(-1) as HTMLElement
+      const q = last.getBoundingClientRect()
+      const top = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)
+      const out = { bottom: b.bottom, h: window.innerHeight, hit: !!top && last.contains(top), name: last.textContent, over: top?.className }
+      menu.scrollTop = 0
+      return out
+    })
+    if (height > 600) expect(r.bottom, `${width}×${height}`).toBeLessThanOrEqual(r.h)
+    expect(r.hit, `${width}×${height}: ${JSON.stringify(r)}`).toBe(true)
+  }
   const dl2 = page.waitForEvent('download', { timeout: 60_000 })
   await page.getByRole('button', { name: 'Last ned', exact: true }).click()
   await dl2

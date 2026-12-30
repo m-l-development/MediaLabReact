@@ -137,6 +137,18 @@ export function Editor(p: EditorProps) {
     if (S.narrow && nLayers > prevN.current && mtab !== 'edit') setMtab('edit')
     prevN.current = nLayers
   }, [nLayers, S.narrow, mtab])
+  // eksportmenyen holder seg innenfor vinduet over linjen nederst på siden, uansett hvor høyt den starter og hvor mye den viser; resten rulles i menyen
+  const menuRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!S.expOpen) return
+    const fit = () => {
+      const el = menuRef.current
+      if (el) el.style.maxHeight = `${Math.max(200, window.innerHeight - el.getBoundingClientRect().top - 56)}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [S.expOpen, S.narrow])
   const d = S.doc
   if (!d) return null
   const mobile = S.narrow && !d.batch
@@ -145,7 +157,7 @@ export function Editor(p: EditorProps) {
   const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
   const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
   const expMenu = S.expOpen && (
-    <div className={s.expMenu}>
+    <div className={s.expMenu} ref={menuRef}>
       <div className={`${s.seg} ${s.segFmt}`}>
         {([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['pdf', 'PDF trykk']] as const).map(([k, l]) => <button key={k} type="button" data-pd-exp-fmt={k} aria-pressed={S.exp.fmt === k} onClick={() => c.ui({ exp: { ...S.exp, fmt: k } })}>{tx(l)}</button>)}
       </div>

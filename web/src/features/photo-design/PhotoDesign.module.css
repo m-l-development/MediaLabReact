@@ -701,6 +701,12 @@ button:disabled {
   border-radius: 16px;
   background: #0e0e0e;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  /* høyden settes i Editor.tsx etter plassen i vinduet; barna beholder høyden sin og menyen ruller */
+  overflow-y: auto;
+}
+
+.expMenu > * {
+  flex-shrink: 0;
 }
 
 .expHost {
@@ -713,9 +719,6 @@ button:disabled {
   top: 8px;
   right: 10px;
   width: min(320px, calc(100vw - 48px));
-  max-height: calc(100dvh - 200px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .expMenu .seg button {

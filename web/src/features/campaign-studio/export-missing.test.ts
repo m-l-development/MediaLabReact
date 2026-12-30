@@ -20,6 +20,14 @@ describe('F-10: det som mangler i et Photo-dokument', () => {
     expect(pdSrcs(d, true)).toEqual([])
   })
 
+  it('tekst utenfor flaten meldes ikke, og PDF med utfall tar med det som bare ligger i utfallet', () => {
+    const d = doc([textLayer({ name: 'Ute', x: -900, fillSrc: 'm:1', font: 'Anton' }), img({ name: 'Utfall', x: -115 })])
+    expect(pdMissing(d, false, none, 'Bilde')).toEqual({ empty: [], lost: [] })
+    expect(pdFonts(d, false)).toEqual([])
+    expect(pdMissing({ ...d, bleed: true }, true, none, 'Bilde').empty).toEqual(['Utfall'])
+    expect(pdMissing({ ...d, bleed: false }, true, none, 'Bilde').empty).toEqual([])
+  })
+
   it('baksiden regnes bare med i PDF', () => {
     const d = doc([], [img({ name: 'Bak' })])
     expect(pdMissing(d, false, none, 'Bilde').empty).toEqual([])
