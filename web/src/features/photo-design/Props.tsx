@@ -7,6 +7,8 @@ import TextLiveField from '../../components/text/TextLiveField'
 import { typoOf } from '../../components/text/typo'
 import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
 import { PATTERNS, patternPaint } from './engine/patterns'
+import { stopGroups } from '../thumbnail-studio/engine/paint'
+import { ClipPresets, Corners, GradColors, GradPresets, ShapePresets, WeightSelect, Worn } from './MalControls'
 import { QrFields } from '../../shared/qr/QrFields'
 import type { PointerEvent as RPE } from 'react'
 import * as FX from '../../shared/fx/fx'
@@ -211,7 +213,7 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
     // størrelse, linje- og bokstavavstand og kontur er i fontpopupen; lagets skygge er her som før
     ...(L.type === 'text' ? [rg('Skygge', 'shadow', 0, 100, 1, (v) => String(Math.round(v)), 0)] : []),
     ...(L.type === 'glow' ? [rg('Mykhet', 'soft', 0, 1, 0.01, pc, 0.6)] : []),
-    ...(L.type === 'shape' ? [rg('Hjørneradius', 'radius', 0, Math.round(Math.min(L.w, L.h) / 2), 1, px, 0), rg('Kontur', 'strokeW', 0, 60, 0.5, px, 0), ...(L.fill2 ? [rg('Vinkel på toning', 'gAng', 0, 360, 1, deg, 90)] : [])] : []),
+    ...(L.type === 'shape' ? [<Range key="radius" label={tx('Hjørneradius')} min={0} max={Math.round(Math.min(L.w, L.h) / 2)} step={1} val={L.radius ?? 0} show={L.radii?.length ? tx('Egne') : px(L.radius ?? 0)} on={(x) => P({ radius: x, ...(L.radii ? { radii: null } : {}) }, 'radius')} def={0} reset={() => P({ radius: 0, ...(L.radii ? { radii: null } : {}) })} />, rg('Kontur', 'strokeW', 0, 60, 0.5, px, 0), ...(L.fill2 ? [rg('Vinkel på toning', 'gAng', 0, 360, 1, deg, 90)] : [])] : []),
     rg('Gjennomsiktighet', 'op', 0, 1, 0.01, pc, 1), rg('Rotasjon', 'rot', -180, 180, 1, deg, 0),
     // zoom i utsnittet: 10–1000 %, logaritmisk glider (100 % midt på), tallet skrives i prosent
     ...(has ? [<Range key="cz" label={tx('Zoom i utsnittet')} min={-1} max={1} step={0.005} val={Math.log10(Math.max(0.1, (L as ImageLayer).cz || 1))} show={`${Math.round(((L as ImageLayer).cz || 1) * 100)} %`}
@@ -297,6 +299,8 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
                   <TextQuickBar style={c.textStyleOf(L)} font={fontEntry(L.font, L.stretch)} baseSize={L.size} onChange={(ts) => c.setTextStyle(L.id, ts)} />
                 </div>
               </div>
+              <WeightSelect L={L} tx={tx} P={P} />
+              {stopGroups(L.paint).length > 0 && <GradColors id={L.id} paint={L.paint ?? []} tx={tx} set={(paint) => P({ paint }, 'gradc')} />}
               <ColorPick val={L.color} label={tx('Tekstfarge')} cmyk={S.adv} set={(v) => c.setCol(L, 'color', v, 'tcolor')} />
               <Toggle label={tx('Store bokstaver')} on={L.upper} onClick={() => P({ upper: !L.upper })} />
               <Toggle label={tx('Understrek')} on={!!L.bar} onClick={() => P({ bar: !L.bar, barColor: L.barColor || L.color, barH: L.barH ?? Math.max(2, Math.round(L.size * 0.07)), barW: L.barW ?? 1, barGap: L.barGap ?? 1 })} />
@@ -314,8 +318,10 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
           {L.type === 'shape' && L.kind !== 'qr' && (
             <>
               <div className={s.kindGrid}>
-                {SHAPES.map(([k, l]) => <button key={k} type="button" aria-pressed={(L.kind || 'rect') === k} onClick={() => P((q) => ({ kind: k, ...(k === 'line' && q.type === 'shape' ? { h: Math.max(2, Math.min(q.h, q.w * 0.05)) } : {}) }))}>{tx(l as Phrase)}</button>)}
+                {SHAPES.map(([k, l]) => <button key={k} type="button" aria-pressed={(L.kind || 'rect') === k} onClick={() => P((q) => ({ kind: k, ...(q.type === 'shape' && q.radii ? { radii: null } : {}), ...(k === 'line' && q.type === 'shape' ? { h: Math.max(2, Math.min(q.h, q.w * 0.05)) } : {}) }))}>{tx(l as Phrase)}</button>)}
               </div>
+              {stopGroups(L.paint).length > 0 && <GradColors id={L.id} paint={L.paint ?? []} tx={tx} set={(paint) => P({ paint }, 'gradc')} />}
+              {stopGroups(L.paint).length > 0 && <span className={s.eyebrowSm}>{tx('Farge under forløpet')}</span>}
               <ColorPick val={L.fill} label={tx('Fyllfarge')} cmyk={S.adv} set={(v) => c.setCol(L, 'fill', v, 'sfill')} />
               <Toggle label={tx('Ingen fyll')} on={L.fill === 'rgba(0,0,0,0)'} onClick={() => P({ fill: L.fill === 'rgba(0,0,0,0)' ? '#f5b82c' : 'rgba(0,0,0,0)' })} />
               <Toggle label={tx('Toning')} on={!!L.fill2} onClick={() => P({ fill2: L.fill2 ? null : '#000000' })} />
@@ -855,6 +861,12 @@ function Extras({ L, S, tx, P, pickFile }: { L: PdLayer; S: PState; tx: Tx; P: (
       )
     }
   }
+  if (L.type === 'text' && !L.textStyle && (adv || keep('worn', (L.grunge ?? 0) > 0))) out.push(<Worn key="worn" L={L} tx={tx} P={P} />)
+  if ((L.type === 'shape' && L.kind !== 'qr' && L.kind !== 'line') || L.type === 'image') {
+    if (adv || keep('rad', !!L.radii?.length)) out.push(<Corners key="rad" L={L} tx={tx} P={P} />)
+    if (adv || keep('clip', !!L.poly?.length)) out.push(<ClipPresets key="clip" L={L} tx={tx} P={P} />)
+  }
+  if (L.type === 'shape' && L.kind !== 'qr' && adv) out.push(<GradPresets key="grp" L={L} tx={tx} P={P} />, <ShapePresets key="shp" L={L} tx={tx} P={P} />)
   if (L.type === 'shape') {
     if (adv || keep('pat', !!L.pat)) {
       out.push(

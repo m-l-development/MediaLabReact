@@ -5,6 +5,7 @@ import { fitSize } from './engine/render'
 import { bakeList } from './engine/text-list'
 import { cleanFilters, FILTERS, filterDef, newFilter, type FilterId, type ImgFilter } from './engine/filters'
 import type { Phrase, Vars } from './texts'
+import { groupHex, recolorGroup, stableGroups, type Paint } from './engine/paint'
 import type { QrSpec } from '../../shared/qr/qr'
 import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
 
@@ -133,6 +134,16 @@ export function linkNote(c: ThumbController, l: Layer, t: (p: Phrase, v?: Vars) 
   return []
 }
 
+/** Brukerens valg av form eller hjørneradius vinner over malens egne hjørner. */
+const noRadii = (l: { radii?: number[] | null }) => (l.radii?.length ? { radii: null } : {})
+
+/** Fargene i malens forløp, én fargeknapp per farge (plassering og type røres ikke). */
+function gradCtrls(id: string, paint: Paint[] | null | undefined, set: (p: Paint[]) => void): Ctrl[] {
+  const cols = stableGroups(id, paint)
+  if (!paint?.length || !cols.length) return []
+  return [NT('Formen har et fargeforløp fra malen. Her endrer du fargene i det:'), ...cols.map((x) => CO('Forløpsfarge', groupHex(paint, x), (v) => set(recolorGroup(paint, x, v)))), NT('Fargen under forløpet:')]
+}
+
 function common(c: ThumbController, l: Layer, glow: boolean): Ctrl[] {
   const set = (p: LayerPatch) => c.setL(l.id, p)
   const d = c.s.doc as Doc
@@ -194,8 +205,8 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
   } else if (l.type === 'image') {
     C.push(IM(c, l, l.role === 'person' ? 'Person' : 'Bilde'))
     if (l.src) C.push(...cropCtrls(c, l))
-    C.push(HD('Form og tilpasning'), SG('Form', l.shape, [['rect', 'Firkant'], ['rounded', 'Avrundet'], ['ellipse', 'Sirkel']], (v) => set({ shape: v })))
-    if (l.shape === 'rounded') C.push(SL('Hjørner', l.radius, 0, 400, 1, (v) => set({ radius: v }), 'px'))
+    C.push(HD('Form og tilpasning'), SG('Form', l.shape, [['rect', 'Firkant'], ['rounded', 'Avrundet'], ['ellipse', 'Sirkel']], (v) => set({ shape: v, ...noRadii(l) })))
+    if (l.shape === 'rounded' || l.radii?.length) C.push(SL('Hjørner', l.radius, 0, 400, 1, (v) => set({ radius: v, ...noRadii(l) }), 'px'))
     if (l.shape === 'ellipse' && l.w !== l.h) C.push(BT([{ label: 'Gjør helt rund', on: () => {
       const s = Math.min(l.w, l.h)
       set({ w: s, h: s, x: Math.round(l.x + (l.w - s) / 2), y: Math.round(l.y + (l.h - s) / 2) })
@@ -230,13 +241,14 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
   } else if (l.type === 'shape') {
     C.push(SG('Form', l.kind, [['rect', 'Firkant'], ['rounded', 'Avrundet'], ['ellipse', 'Sirkel'], ['line', 'Strek']], (v) => {
       if (v === l.kind) return
-      if (v === 'line') set({ kind: v, h: 8, y: Math.round(l.y + l.h / 2 - 4), radius: 0 })
+      if (v === 'line') set({ kind: v, h: 8, y: Math.round(l.y + l.h / 2 - 4), radius: 0, ...noRadii(l) })
       else if (l.kind === 'line') {
         const h = Math.max(l.h, 200)
         set({ kind: v, h, y: Math.round(l.y + l.h / 2 - h / 2), radius: 40 })
-      } else set({ kind: v })
+      } else set({ kind: v, ...noRadii(l) })
     }))
     const grad = () => {
+      C.push(...gradCtrls(l.id, l.paint, (paint) => set({ paint })))
       C.push(CO(l.fill2 ? 'Farge 1' : 'Farge', l.fill, (v) => set({ fill: v })), CK('Gradient', !!l.fill2, (v) => set({ fill2: v ? '#000000' : null })))
       if (l.fill2) C.push(CO('Farge 2', l.fill2, (v) => set({ fill2: v })), SL('Vinkel', l.angle, 0, 360, 1, (v) => set({ angle: v }), '°'))
     }
@@ -249,7 +261,7 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
         BT([{ label: 'Vannrett', on: () => set({ rot: 0 }) }, { label: 'Loddrett', on: () => set({ rot: 90 }) }]),
       )
     } else {
-      if (l.kind === 'rounded') C.push(SL('Hjørner', l.radius, 0, 400, 1, (v) => set({ radius: v }), 'px'))
+      if (l.kind === 'rounded' || l.radii?.length) C.push(SL('Hjørner', l.radius, 0, 400, 1, (v) => set({ radius: v, ...noRadii(l) }), 'px'))
       grad()
       C.push(SL('Kant', l.stroke, 0, 40, 1, (v) => set({ stroke: v }), 'px'))
       if (l.stroke > 0) C.push(CO('Kantfarge', l.strokeColor, (v) => set({ strokeColor: v })))

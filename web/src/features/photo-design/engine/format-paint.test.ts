@@ -207,12 +207,12 @@ describe('changeFormat på alle Photo-maler (R3-forhåndsliste)', () => {
 
 /** Én lags formatbytte slik koden var før B-5 (fasit for «alt annet er uendret»). */
 function changeFormatOld(L: PdLayer, d: PdDoc, f: { w: number; h: number }): PdLayer {
-  const bare = { ...L } as PdLayer & { paint?: unknown; radii?: unknown }
+  const bare = { ...L } as Record<string, unknown>
   const keep = { paint: bare.paint, radii: bare.radii }
   delete bare.paint
   delete bare.radii
-  const out = changeFormat({ ...d, layers: [bare], back: null }, f, null, null).doc.layers[0] as PdLayer & Record<string, unknown>
-  if (keep.paint !== undefined) out.paint = keep.paint
-  if (keep.radii !== undefined) out.radii = keep.radii
+  const out = changeFormat({ ...d, layers: [bare as unknown as PdLayer], back: null }, f, null, null).doc.layers[0] as PdLayer & Record<string, unknown>
+  if (keep.paint !== undefined) Object.assign(out, { paint: keep.paint })
+  if (keep.radii !== undefined) Object.assign(out, { radii: keep.radii })
   return out
 }

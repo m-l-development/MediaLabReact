@@ -18,6 +18,7 @@ import { base, BASE_KEYS, layout, LAYOUT_KEYS, type BaseKey } from './engine/lay
 import { sigOf, sigsOf, swapLayout } from './engine/swap-layout'
 import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library'
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
+import { resizedPaint, scalePaintsXY, type Paint } from './engine/paint'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
 import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
@@ -331,6 +332,8 @@ interface Drag {
   keep: boolean
   moved: boolean
   snap: string
+  /** Malens forløp ved starten av skaleringen (formen skaleres fra det, uten avrundingsfeil). */
+  paint: Paint[] | null
 }
 
 /**
@@ -2079,7 +2082,9 @@ export class ThumbController {
     if (!l.textStyle) {
       const lp = legacyPatch(l, thumbTextStyle(l), ts, { lsPx: false, valign: true })
       if (lp) {
-        if (Object.keys(lp).length) this.setL(id, lp as LayerPatch, 'ts:' + id)
+        // forløpet i bokstavene følger skriftstørrelsen
+        const k = typeof lp.size === 'number' && l.size > 0 ? lp.size / l.size : 1
+        if (Object.keys(lp).length) this.setL(id, { ...lp, ...(k !== 1 && l.paint?.length ? { paint: scalePaintsXY(l.paint, k, k, k) } : {}) } as LayerPatch, 'ts:' + id)
         return
       }
       if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
@@ -2158,7 +2163,9 @@ export class ThumbController {
       if (!l) return
       const dx = patch.x != null ? patch.x - l.x : 0
       const dy = patch.y != null ? patch.y - l.y : 0
-      Object.assign(l, patch)
+      // malens forløp følger formen når bredde eller høyde endres
+      const fit = l.type === 'shape' && !('paint' in patch) && (patch.w != null || patch.h != null) ? resizedPaint(l, patch.w ?? l.w, patch.h ?? l.h) : {}
+      Object.assign(l, patch, fit)
       if (dx || dy) for (const k of d.layers) if (k.link === id && k.id !== id) {
         k.x += dx
         k.y += dy
@@ -2553,6 +2560,8 @@ export class ThumbController {
           l.radius = r(l.radius * k)
           l.stroke = r(l.stroke * k)
         }
+        if ((l.type === 'shape' || l.type === 'text') && l.paint?.length) l.paint = scalePaintsXY(l.paint, k, k, k)
+        if ((l.type === 'shape' || l.type === 'image') && l.radii?.length) l.radii = l.radii.map((v) => r(v * k))
       }
     }, 'gscale')
   }
@@ -2668,6 +2677,7 @@ export class ThumbController {
     const kids = mode === 'move' ? d.layers.filter((x) => x.link && mv.includes(x.link) && !mv.includes(x.id) && !x.lock).map((x) => ({ id: x.id, x: x.x, y: x.y })) : []
     this.drag = {
       kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
+      paint: mode === 'resize' && l.type === 'shape' && l.paint?.length ? clone(l.paint) : null,
       l0: gb ? { ...gb, rot: 0 } : { x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot || 0, type: l.type },
       group: gb && gl ? gl.map((x) => ({ id: x.id, x: x.x, y: x.y })) : null,
     }
@@ -2763,7 +2773,7 @@ export class ThumbController {
         }
       } else {
         const l = d.layers.find((x) => x.id === g.id)
-        if (l) Object.assign(l, patch)
+        if (l) Object.assign(l, patch, g.paint && patch.w != null && patch.h != null ? resizedPaint({ w: L0.w, h: L0.h, paint: g.paint }, patch.w, patch.h) : {})
       }
       for (const q of g.kids) {
         const kk = d.layers.find((x) => x.id === q.id)
