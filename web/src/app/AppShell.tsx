@@ -19,6 +19,8 @@ interface AppShellProps {
   route: Route
   me: Me | null
   onSignOut: (() => void) | null
+  /** Logger ut uten å lagre det åpne verktøyet (etter at lokale data eller kontoen er slettet). */
+  onSignOutNow?: () => Promise<void> | void
   children: ReactNode
   /** Testrolle (PLT-16): den ekte innloggingen, valgt visning og om rollebytteren er med i bygget. */
   realMe?: Me | null
@@ -31,7 +33,7 @@ interface AppShellProps {
  * Rammen rundt alle sider, som i dagens Media Lab: ingen sidelinje, «← Media Lab» øverst til venstre på undersider,
  * språkvalg øverst til høyre på forsiden, admin-skjold nede til venstre og knappefelt (konto, lys/mørk) nede til høyre.
  */
-export function AppShell({ route, me, onSignOut, children, realMe = me, testRole = null, testAllowed = false }: AppShellProps) {
+export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe = me, testRole = null, testAllowed = false }: AppShellProps) {
   const t = useT()
   const isHub = route.name === 'hub'
   // knappefeltet (PLT-03): bare ett panel åpent om gangen
@@ -81,7 +83,7 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
       <div className={styles.dock}>
         {isHub && <LangToggle />}
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
-        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} />}
+        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
         <ThemeButton />
       </div>

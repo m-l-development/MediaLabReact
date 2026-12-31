@@ -156,6 +156,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
                 {WHISPER_MODELS.map(([k, l, t]) => <button key={k} type="button" className={s.seg} title={tx(t)} aria-pressed={S.ai.model === k} onClick={() => c.set((st) => ({ ai: { ...st.ai, model: k } }))}>{tx(l)}</button>)}
               </div>
               <button type="button" className={s.bigLight} style={{ height: 36, fontSize: 12.5 }} disabled={S.ai.busy} onClick={() => void c.runAI()}>{tx(S.ai.busy ? 'Jobber …' : 'Lag undertekster med AI')}</button>
+              {S.ai.busy && <button type="button" className={s.seg} data-md-ai-cancel="" onClick={() => c.cancelAI()}>{tx('Avbryt')}</button>}
               {S.ai.msg && <span className={`${s.aiMsg} ${S.ai.err ? s.aiErr : ''}`} role="status">{tx(S.ai.msg.p, S.ai.msg.v)}</span>}
             </div>
             <div className={s.row}>

@@ -30,6 +30,8 @@ let lib: Promise<LibPhoto[]> | null = null
 /** Malene lastes først når de trengs (egen fil). */
 export function loadLibrary(): Promise<LibPhoto[]> {
   lib ??= import('./photos.json').then((m) => m.default as unknown as LibPhoto[])
+  // et nettbrudd skal ikke huskes: neste åpning henter malene på nytt
+  lib.catch(() => { lib = null })
   return lib
 }
 

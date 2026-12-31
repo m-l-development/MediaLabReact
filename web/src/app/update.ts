@@ -32,7 +32,7 @@ export interface UpdateWatcher {
   later(): void
   /** Verktøyet som er åpent nå (lagring og «opptatt»). */
   setTool(tool: Pick<UpdateDeps, 'save' | 'busy'>): void
-  /** «Oppdater nå»: lagrer og laster siden på nytt. */
+  /** «Oppdater nå»: lagrer og laster siden på nytt (ikke når lagringen feilet, før brukeren har fått vite det). */
   updateNow(reload: () => void): Promise<void>
 }
 
@@ -68,8 +68,13 @@ export function createUpdateWatcher(d: UpdateDeps): UpdateWatcher {
       state.set({ open: false, phase: 'nothing' })
     },
     async updateNow(reload) {
+      // kunne arbeidet ikke lagres, får brukeren vite det først; trykker de en gang til, er det deres valg
+      const warned = state.get().phase === 'failed'
       state.set({ open: true, phase: 'saving' })
-      await d.save()
+      if ((await d.save()) === false && !warned) {
+        state.set({ open: true, phase: 'failed' })
+        return
+      }
       reload()
     },
   }

@@ -182,5 +182,7 @@ let cat: Promise<CatalogEntry[]> | null = null
 /** Katalogutdraget lastes først når forslagene åpnes (egen fil). */
 export function loadPhotoCatalog(): Promise<CatalogEntry[]> {
   cat ??= import('./photo-catalog.json').then((m) => m.default as CatalogEntry[])
+  // et nettbrudd skal ikke huskes: neste åpning henter malene på nytt
+  cat.catch(() => { cat = null })
   return cat
 }

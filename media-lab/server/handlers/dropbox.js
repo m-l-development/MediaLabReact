@@ -230,12 +230,14 @@ export const routes = {
     const r = await withToken(ctx, s, a => s.dbx.createFolder(a, path));
     return json({ ok: true, path: (r && r.metadata && r.metadata.path_display) || path });
   }),
-  /* Flytter en fil eller mappe til en annen mappe med samme navn. Overskriver aldri (dropbox_conflict). */
+  /* Flytter en fil eller mappe til en annen mappe, eller gir den nytt navn (`name`). Overskriver aldri (dropbox_conflict). */
   'dropbox.move': wrap(async ctx => {
     const s = setup(ctx), { path, folder } = ctx.body;
     if (!validPath(path) || !validPath(folder, { root: true })) return fail('invalid');
     if ((folder + '/').toLowerCase().startsWith(path.toLowerCase() + '/')) return fail('invalid');   // ikke inn i seg selv
-    const to = folder + path.slice(path.lastIndexOf('/'));
+    const name = ctx.body.name == null ? path.slice(path.lastIndexOf('/') + 1) : safeFolder(ctx.body.name);
+    if (!name) return fail('invalid');
+    const to = folder + '/' + name;
     if (to !== path) await withToken(ctx, s, a => s.dbx.move(a, path, to));
     return json({ ok: true, path: to });
   }),

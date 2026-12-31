@@ -115,10 +115,21 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
   const sharedDisk: LoopDeps['sharedDisk'] = loopDisk.available()
     ? { svc: loopDisk, churchId, isAdmin: () => { const c = churchId(); return !!c && isChurchAdmin(me, c as ChurchId) } }
     : null
-  const editorHref = (q: Record<string, string>) => hrefFor({ name: 'tool', tool: 'loop-studio', query: q })
+  // «Åpne i Loop» fra Dine medier på startsiden: bildet følger med til loopen eller malen brukeren velger
+  const waiting = !isEditor(query) ? query.asset : undefined
+  const withAsset = (q: Record<string, string>) => (waiting && Object.keys(q).length ? { ...q, asset: waiting } : q)
+  useEffect(() => {
+    if (waiting) showToast(trLoop(langRef.current, 'Velg en loop eller en mal, så legges bildet inn.'))
+  }, [waiting])
+  const editorHref = (q: Record<string, string>) => hrefFor({ name: 'tool', tool: 'loop-studio', query: withAsset(q) })
   const [session, setSession] = useState(0)
   const openEditor = (q: Record<string, string>) => {
-    router.navigate({ name: 'tool', tool: 'loop-studio', query: q })
+    const query = withAsset(q)
+    void (async () => {
+      // bildet følger med til editoren: startsiden i historikken skal ikke legge det i neste loop også (nettleserens tilbake)
+      if (waiting) await router.navigate({ name: 'tool', tool: 'loop-studio', query: {} }, { replace: true })
+      await router.navigate({ name: 'tool', tool: 'loop-studio', query })
+    })()
     setSession((n) => n + 1)
   }
   const goHome = () => router.navigate({ name: 'tool', tool: 'loop-studio', query: {} })
@@ -194,7 +205,8 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
             t: (s) => trLoop(langRef.current, s),
             lang: () => langRef.current,
             query,
-            setQuery: (q) => router.navigate({ name: 'tool', tool: 'loop-studio', query: q }, { replace: true }),
+            owner: userId ?? '',
+            setQuery: ({ asset: _a, ...q }) => router.navigate({ name: 'tool', tool: 'loop-studio', query: q }, { replace: true }),
             goHome,
             open: openEditor,
             repo: base.repo,
@@ -292,8 +304,9 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
     c.mount()
     registerLifecycle({
       save: async () => {
-        c.saveNow()
+        await c.saveNow()
         await deps.repo.flush()
+        if (c.unsaved) throw new Error('unsaved')
       },
       isBusy: () => c.isBusy(),
       dispose: () => c.unmount(),
@@ -311,7 +324,7 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
   const goHome = (e: { preventDefault(): void; button?: number; metaKey?: boolean; ctrlKey?: boolean }) => {
     if ((e.button ?? 0) !== 0 || e.metaKey || e.ctrlKey) return
     e.preventDefault()
-    c.saveNow()
+    void c.saveNow()
     deps.goHome()
   }
   return (

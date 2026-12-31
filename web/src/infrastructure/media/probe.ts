@@ -80,11 +80,18 @@ function probeAudio(blob: Blob): Promise<{ meta: Asset['meta'] }> {
   }))
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('Filen svarte ikke')), ms)
+    p.then(resolve, reject).finally(() => clearTimeout(t))
+  })
+}
+
 /** Leser størrelse/varighet og lager miniatyr (WebP, maks 320 px) i nettleseren. */
 export const browserProbe: MediaProbe = {
   probe(blob, kind) {
     if (kind === 'image') return probeImage(blob)
-    if (kind === 'video') return probeVideo(blob)
-    return probeAudio(blob)
+    // en ødelagt video eller lydfil kan la nettleseren vente for alltid: filen legges da inn uten mål og miniatyr
+    return withTimeout(kind === 'video' ? probeVideo(blob) : probeAudio(blob), 20_000)
   },
 }

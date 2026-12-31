@@ -1,4 +1,5 @@
 import { softCopy } from '../../shared/ui/soft-copy'
+import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
 import { legacyTextStyle } from '../../components/fontpicker/styled-layer'
@@ -7,6 +8,7 @@ import { cleanTheme, paletteOfTheme, type ThemeValue } from '../../shared/templa
 import type { ToolId } from '../../domain/tool'
 import { loadFonts } from '../../shared/fonts/loader'
 import { bitmapImages, blobBitmap, closePic } from '../../shared/lib/blob-image'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
 import { createStore, type Store } from '../../shared/lib/store'
 import { idle } from '../../shared/lib/idle'
 import { audioStats, beats, clearAudioCache, pcm, toWav, wave } from './engine/audio'
@@ -28,6 +30,7 @@ import { boxFrac, drawFrame, type MediaEls, type Rect, type Rects } from './engi
 import { transcribe } from './engine/transcribe'
 import type { FolderStatus, MotionFiles } from './files'
 import type { MdEntry, MdRepo } from './repo'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 import type { Phrase, Vars } from './texts'
 import type { DirHandle } from '../../infrastructure/fs/project-folders'
 import { newQr, qrPng, qrRows, updateQr, type QrSpec } from '../../shared/qr/qr'
@@ -134,6 +137,10 @@ export interface MDeps {
   isolate?(blob: Blob, name: string, apply: (png: Blob, name: string) => void): void
   storage: { get(k: string): string | null; set(k: string, v: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
+  /** Hvem de ulagrede endringene tilhører (innlogget bruker). */
+  owner?: string
   /** Oversetter en tekst (også meldinger fra motoren). */
   t(p: Phrase, v?: Vars): string
   pickFile(mode: FileMode, accept: string): void
@@ -281,6 +288,11 @@ function markFixed(a: Project, b: Project, key?: string): Project {
   return changed ? { ...b, clips, texts, ov } : b
 }
 
+/** Det som ligger i nødlageret for et prosjekt. `rev` = revisjonen endringene bygde på. */
+interface MdRescue { project: Project; projectId: string | null; rev: number | null }
+/** Signatur av innholdet (uten miniatyrer og tid). */
+const mdSig = (p: Project): string => sigOf({ ...p, thumb: '', updated: 0, media: p.media.map((m) => ({ ...m, thumb: '' })) })
+
 export class MotionController {
   readonly state: Store<MState>
   M: MediaEls = { vids: {}, imgs: {} }
@@ -308,7 +320,7 @@ export class MotionController {
   private vr: [number, number][] = []
   private rects: Rects = {}
   private drag: DragState | null = null
-  private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[] } | null = null
+  private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[]; stamp: string } | null = null
   private lookClip: { col: AnyRec; aud: AnyRec | null } | null = null
   private exporting = false
   private abort = false
@@ -410,11 +422,20 @@ export class MotionController {
   }
 
   dispose(): void {
+    if (!this.alive) return // kalles både av visningen og av skallet
     if (this.s.immersive) {
       document.documentElement.removeAttribute('data-ml-immersive')
       window.removeEventListener('keydown', this.immKey)
     }
+    // lukkes med ulagrede endringer (utlogging, feil i visningen): tas vare på og lagres så langt det går
+    if (this.dirty) {
+      this.rescueNow()
+      void this.saveNow()
+    }
     this.alive = false
+    this.aiStop?.abort()
+    // en eksport som pågår, stopper (filene den leser, frigjøres under)
+    this.abort = true
     cancelAnimationFrame(this.raf)
     clearInterval(this.voI)
     clearTimeout(this.toastT)
@@ -428,10 +449,35 @@ export class MotionController {
 
   /* ---------- prosjekter ---------- */
 
+  private askedNew = false
+
+  /** Fanen er synlig igjen: er prosjektet lagret i en annen fane og ikke endret her, vises det nyeste. */
+  async checkRemote(): Promise<void> {
+    const id = this.s.projectId, at = this.s.proj
+    // urørt siden vi begynte å lese? (begynner brukeren å redigere, vinner det, og lagringen tar konflikten)
+    const still = () => this.alive && this.s.view === 'edit' && this.s.projectId === id && this.s.proj === at && !this.dirty && !this.svT && !this.saving && !this.isBusy && !this.playing
+    if (!id || this.checking || !still()) return
+    this.checking = true
+    try {
+      const n = await this.d.repo.newer(id)
+      if (n && still() && (await this.openProject(n.project, id, () => still() && n.adopt()))) this.flash('Prosjektet er oppdatert med endringer fra en annen fane.')
+    } finally {
+      this.checking = false
+    }
+  }
+  private checking = false
+
   async refresh(): Promise<void> {
     try {
       const entries = await this.d.repo.list()
-      if (this.alive) this.set({ entries, ready: true })
+      if (!this.alive) return
+      this.set({ entries, ready: true })
+      // et nytt prosjekt som aldri ble lagret (full nettleser): tilbys én gang per åpning
+      if (this.s.view === 'home' && !this.askedNew) {
+        this.askedNew = true
+        const back = await this.offerRescue(null, null)
+        if (back) await this.openRescued(back)
+      }
     } catch {
       if (this.alive) this.set({ ready: true, msg: { p: 'Nettleseren tillater ikke lagring her. Prøv et vanlig vindu (ikke privat).' } })
     }
@@ -550,23 +596,27 @@ export class MotionController {
   async openEntry(e: MdEntry): Promise<void> {
     try {
       const p = await this.d.repo.open(e.id)
-      await this.openProject(p, e.id)
+      const back = await this.offerRescue(e.id, p)
+      if (back) await this.openRescued(back)
+      else await this.openProject(p, e.id)
     } catch {
       this.set({ msg: { p: 'Prosjektet kunne ikke åpnes.' } })
     }
   }
 
-  async openProject(raw: Project, projectId: string | null): Promise<void> {
+  /** `still` = kontrolleres i samme øyeblikk som prosjektet byttes; sier den nei, skjer ingenting. → om det ble åpnet. */
+  async openProject(raw: Project, projectId: string | null, still?: () => boolean): Promise<boolean> {
     let p: Project
     try {
       p = normalize(raw)
     } catch {
       this.set({ msg: { p: 'Prosjektet kunne ikke åpnes.' } })
-      return
+      return false
     }
-    this.closeMedia()
+    if (!still) this.closeMedia()
+    const urls: Record<string, string> = {}
     let fst = await this.d.files.status(p).catch((): FolderStatus => ({ folder: null, access: false, inBrowser: 0, notCopied: 0 }))
-    if (fst.folder && !fst.access && (await this.d.files.requestAccess(p).catch(() => false))) fst = await this.d.files.status(p)
+    if (!still && fst.folder && !fst.access && (await this.d.files.requestAccess(p).catch(() => false))) fst = await this.d.files.status(p)
     let missing = 0
     for (const m of p.media) {
       const b = await this.d.files.open(m.id)
@@ -574,7 +624,7 @@ export class MotionController {
         missing++
         continue
       }
-      this.urls[m.id] = URL.createObjectURL(b)
+      urls[m.id] = URL.createObjectURL(b)
       if (m.kind === 'image' && /png|webp|gif/.test(b.type) && !/^data:image\/(webp|png)/.test(m.thumb)) {
         const bm = await blobBitmap(b)
         if (bm) {
@@ -583,7 +633,7 @@ export class MotionController {
           bm.close()
         } else {
           const im = new Image()
-          im.src = this.urls[m.id] ?? ''
+          im.src = urls[m.id] ?? ''
           try {
             await im.decode()
             const th = thumbOf(im, im.naturalWidth, im.naturalHeight, true)
@@ -594,6 +644,12 @@ export class MotionController {
         }
       }
     }
+    if (still && !still()) {
+      for (const u of Object.values(urls)) URL.revokeObjectURL(u)
+      return false
+    }
+    this.closeMedia()
+    this.urls = urls
     this.dirty = false
     this.past = []
     this.future = []
@@ -607,6 +663,7 @@ export class MotionController {
     this.syncMediaEls()
     setTimeout(() => this.fitZoom(), 60)
     for (const m of p.media) if (m.kind !== 'image' && this.s.proj?.id === p.id) await this.makeWave(m.id)
+    return true
   }
 
   closeMedia(): void {
@@ -638,9 +695,18 @@ export class MotionController {
 
   async leave(): Promise<void> {
     this.stop()
-    if (this.svT) await this.saveNow()
-    else if (this.dirty) {
-      if (this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?')) await this.saveNow()
+    // autolagring på, eller en lagring som pågår: gjør den ferdig, så spørsmålet bare kommer når noe faktisk er ulagret
+    if (this.svT || this.saving || (this.s.autosave && this.dirty)) await this.saveNow()
+    if (this.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        await this.saveNow()
+        // lagringen feilet: bli i editoren, så ingenting går tapt
+        if (this.dirty) {
+          return
+        }
+      } else rescueClear(rescueKey(this.rescueBase(this.s.projectId)))
       this.dirty = false
     }
     this.closeMedia()
@@ -842,8 +908,9 @@ export class MotionController {
   }
 
   private queueSave(): void {
+    // også med autolagring: til lagringen er ferdig, kan endringen gå tapt hvis siden lukkes
+    this.dirty = true
     if (!this.s.autosave) {
-      this.dirty = true
       if (this.s.saved !== 'Ikke lagret') this.set({ saved: 'Ikke lagret' })
       return
     }
@@ -877,9 +944,81 @@ export class MotionController {
     return m ? m.thumb : null
   }
 
+  // ---------- nødlagring: lukking, omlasting og lagringsfeil ----------
+
+  private rescueBase(id: string | null): string {
+    return `md.${this.d.owner || 'lokal'}.${id ?? 'new'}`
+  }
+
+  /** Ulagrede endringer skrives synkront til nettleserens nødlager. → false = ingenting å ta vare på, eller ikke plass. */
+  rescueNow(): boolean {
+    const p = this.s.proj
+    if (!p || this.s.view !== 'edit' || !this.dirty) return false
+    const id = this.s.projectId
+    const key = rescueKey(this.rescueBase(id))
+    const put = (project: Project) => rescuePut(key, { project, projectId: id, rev: id ? this.d.repo.revOf(id) : null } satisfies MdRescue, mdSig(p))
+    // miniatyrene er bare til pynt: uten dem når prosjektet ellers ikke får plass (de hentes fra det lagrede)
+    return put(p) || put({ ...p, thumb: '', media: p.media.map((m) => ({ ...m, thumb: '' })) })
+  }
+
+  /**
+   * Tilbyr ulagrede endringer fra forrige økt. → prosjektet som skal åpnes i stedet (og om det skal lagres), ellers null.
+   * Har noen lagret prosjektet i mellomtiden, blir endringene et eget prosjekt.
+   */
+  private async offerRescue(id: string | null, saved: Project | null): Promise<{ project: Project; id: string | null; key: string } | null> {
+    for (const { key, r } of rescueEntries<MdRescue>(this.rescueBase(id))) {
+      let mine: Project
+      try {
+        mine = normalize(r.data.project)
+      } catch {
+        continue
+      }
+      if (saved && r.sig === mdSig(saved)) {
+        rescueClear(key)
+        continue
+      }
+      // autolagring på og ingen andre har lagret imens: det siste sekundet hentes uten spørsmål
+      const last = this.s.autosave && !!id && this.d.repo.revOf(id) === r.data.rev
+      if (!last && !this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+        rescueClear(key)
+        continue
+      }
+      const thumbs = new Map((saved?.media ?? []).map((m) => [m.id, m.thumb]))
+      mine = { ...mine, media: mine.media.map((m) => (m.thumb ? m : { ...m, thumb: thumbs.get(m.id) ?? '' })) }
+      if (!saved || !id || this.d.repo.revOf(id) === r.data.rev) return { project: mine, id, key }
+      return { project: { ...mine, id: uid('p'), name: `${mine.name || this.d.t('Uten navn')} (${this.d.t('gjenopprettet')})` }, id: null, key }
+    }
+    return null
+  }
+
+  /** Åpner de gjenopprettede endringene og lagrer dem straks; nødlagringen ryddes først når de er lagret. */
+  private async openRescued(o: { project: Project; id: string | null; key: string }): Promise<void> {
+    await this.openProject(o.project, o.id)
+    if (this.s.view !== 'edit') return
+    rescueAdopt(o.key, this.rescueBase(o.id))
+    this.dirty = true
+    await this.saveNow()
+    if (!this.dirty) this.flash('Endringene er hentet tilbake.')
+  }
+
+  private saving: Promise<void> | null = null
+
+  /** Lagrer det som vises (én lagring om gangen, så et nytt prosjekt ikke blir opprettet to ganger). */
   async saveNow(): Promise<void> {
+    while (this.saving) await this.saving
+    const run = this.write()
+    this.saving = run
+    try {
+      await run
+    } finally {
+      this.saving = null
+    }
+  }
+
+  private async write(): Promise<void> {
     clearTimeout(this.svT)
     this.svT = undefined
+    if (!this.alive && !this.dirty) return // lukket, og lagringen før denne tok med alt
     const p = this.s.proj
     if (!p) return
     let thumb = p.thumb || ''
@@ -889,13 +1028,41 @@ export class MotionController {
       // beholder forrige miniatyr
     }
     try {
-      const id = await this.d.repo.save(this.s.projectId, { ...p, thumb, updated: this.now() })
-      const inFolder = await this.d.files.writeProject(p).catch(() => false)
-      this.dirty = false
-      if (this.alive && this.s.proj?.id === p.id) this.set({ projectId: id, saved: inFolder ? 'Lagret i prosjektmappen' : 'Lagret i nettleseren' })
-      if (this.s.projectId !== id) this.location(true)
+      const before = this.s.projectId
+      const id = await this.d.repo.save(before, { ...p, thumb, updated: this.now() })
+      const copy = this.d.repo.takeCopy()
+      const inFolder = copy ? false : await this.d.files.writeProject(p).catch(() => false)
+      // endret mens lagringen pågikk: fortsatt ulagret
+      const cur = this.s.proj
+      const all = cur === p
+      if (cur?.id === p.id || !cur) this.dirty = !!cur && !all
+      for (const k of [rescueKey(this.rescueBase(before)), rescueKey(this.rescueBase(id))]) {
+        if (all) rescueClear(k)
+        else rescueClearIf(k, mdSig(p))
+      }
+      if (cur && cur.id === p.id) {
+        const saved = !all ? (this.s.autosave ? 'Lagrer …' : 'Ikke lagret') : inFolder ? 'Lagret i prosjektmappen' : 'Lagret i nettleseren'
+        // også når editoren er lukket: en lagring som venter, skal bygge på riktig prosjekt
+        this.set({ projectId: id, saved, ...(copy ? { proj: { ...cur, id: copy.docId, name: copy.name } } : {}) })
+        if (copy) {
+          // angre/gjør om skal ikke gå tilbake til originalens identitet (og prosjektmappe)
+          const own = (h: string): string => {
+            const x = JSON.parse(h) as Project
+            return JSON.stringify({ ...x, id: copy.docId, ...(x.name === p.name ? { name: copy.name } : {}) })
+          }
+          this.past = this.past.map(own)
+          this.future = this.future.map(own)
+        }
+        if (this.alive && before !== id) this.location(true)
+        if (!all && this.s.autosave && !this.svT) this.queueSave()
+      }
+      if (copy) this.flash('Prosjektet ble endret i en annen fane. Endringene dine ligger nå i «{name}», og ingenting er overskrevet.', { name: copy.name })
     } catch {
-      if (this.alive) this.set({ saved: 'Kunne ikke lagre' })
+      this.dirty = true
+      const kept = this.rescueNow()
+      if (!this.alive) return
+      this.set({ saved: 'Kunne ikke lagre' })
+      this.flash(kept ? 'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner prosjektet. Prøv å lagre igjen, eller eksporter.' : 'Kunne ikke lagre. Nettleseren kan være full.')
     }
   }
 
@@ -940,6 +1107,8 @@ export class MotionController {
       if (this.s.view === 'edit' && loc.p !== this.s.projectId) {
         this.stop()
         if (this.svT || this.dirty) await this.saveNow()
+        // gikk det ikke, har brukeren alt svart ja til å gå ut (router-vakten), og endringene ligger i nødlageret
+        this.dirty = false
         this.closeMedia()
         this.set({ proj: null, projectId: null, sel: null, multi: [], exp: null, xform: null, menu: null, folderDlg: false })
       }
@@ -2644,9 +2813,25 @@ export class MotionController {
     }).filter((x): x is { type: Kind; it: Item } => !!x)
     const st = (x: { type: Kind; it: Item }) => (x.type === 'clip' ? (lay.find((l) => l.c.id === x.it.id)?.start ?? 0) : startOf(x.it))
     const sts = items.map(st)
-    this.clip = { items, t0: Math.min(...sts), st: sts }
+    const stamp = newStamp('motion')
+    this.clip = { items, t0: Math.min(...sts), st: sts, stamp }
+    claimClipboard(stamp, items.flatMap((x) => (x.type === 'text' || x.type === 'sub' ? [(x.it as TextItem | Sub).text] : [])).join('\n'))
     this.set({ hasClip: true })
     this.flash(items.length === 1 ? 'Kopiert. Lim inn med Ctrl+V.' : '{n} elementer kopiert. Lim inn med Ctrl+V.', { n: items.length })
+  }
+
+  /** Merket på utklippstavlen for det som kan limes inn (null = ingenting). */
+  clipStamp(): string | null {
+    return this.clip?.stamp ?? null
+  }
+
+  /** Velger alt på tidslinjen (låste spor hoppes over). */
+  selectAll(): void {
+    const p = this.s.proj
+    if (!p) return
+    const out: Sel[] = []
+    for (const type of ['clip', 'text', 'sub', 'music', 'ov'] as const) if (!this.locked(type)) for (const x of itemsOf(p, type)) out.push({ type, id: x.id })
+    this.set({ multi: out.length > 1 ? out : [], sel: out[out.length - 1] ?? null, replaceFor: null, xform: null })
   }
 
   cut(): void {
@@ -4444,6 +4629,12 @@ export class MotionController {
 
   /* ---------- tastatur ---------- */
 
+  /** Tar editoren imot en innliming nå (ikke mens eksporten, en velger eller en meny er åpen)? */
+  get canPaste(): boolean {
+    const S = this.s
+    return S.view === 'edit' && !!S.proj && !S.exp && !S.picker && !S.folderDlg && !S.menu
+  }
+
   onKey(e: KeyboardEvent): void {
     if (this.s.view !== 'edit' || this.s.exp || this.s.picker || this.s.folderDlg) return
     // fullskjerm: Escape avslutter (også der nettleseren selv ikke gjør det)
@@ -4505,9 +4696,10 @@ export class MotionController {
       this.cut()
       return
     }
-    if (mod && k === 'v') {
+    // Ctrl/⌘+V avgjøres i innlimingen (MotionDesign.tsx): det som ble kopiert sist, her eller et bilde et annet sted
+    if (mod && k === 'a') {
       e.preventDefault()
-      this.paste()
+      this.selectAll()
       return
     }
     if (mod) return
@@ -4573,6 +4765,13 @@ export class MotionController {
 
   /* ---------- AI og eksport ---------- */
 
+  private aiStop: AbortController | null = null
+
+  /** «Avbryt» mens undertekstene lages. */
+  cancelAI(): void {
+    this.aiStop?.abort()
+  }
+
   async runAI(): Promise<void> {
     const p = this.s.proj
     if (!p || this.s.ai.busy) return
@@ -4582,11 +4781,21 @@ export class MotionController {
     }
     if (p.subs.length && !this.d.confirm('Erstatte undertekstene som finnes?')) return
     this.set((s) => ({ ai: { ...s.ai, busy: true, msg: { p: 'Starter …' }, err: false } }))
+    const stop = (this.aiStop = new AbortController())
     try {
-      const subs = await transcribe(p, this.getBlob, { lang: this.s.ai.lang, model: this.s.ai.model, onProgress: (m, v) => this.alive && this.set((s) => ({ ai: { ...s.ai, msg: v ? { p: m, v } : { p: m } } })) })
+      const subs = await transcribe(p, this.getBlob, { lang: this.s.ai.lang, model: this.s.ai.model, signal: stop.signal, onProgress: (m, v) => this.alive && this.set((s) => ({ ai: { ...s.ai, msg: v ? { p: m, v } : { p: m } } })) })
+      // et annet prosjekt er åpnet i mellomtiden: tekstene hører ikke til der
+      if (this.s.proj?.id !== p.id) {
+        this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: null } }))
+        return
+      }
       if (subs.length) this.setProj((q) => ({ ...q, subs }))
       this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: subs.length ? { p: '{n} undertekster er laget. Les over og rett feil.', v: { n: subs.length } } : { p: 'Fant ingen tale i klippene.' } } }))
     } catch (e) {
+      if (e instanceof CancelledError) {
+        this.set((s) => ({ ai: { ...s.ai, busy: false, err: false, msg: { p: 'Avbrutt.' } } }))
+        return
+      }
       this.set((s) => ({ ai: { ...s.ai, busy: false, err: true, msg: { p: 'Klarte ikke å lage undertekster. {err}', v: { err: e instanceof Error ? this.d.t(e.message) : '' } } } }))
     }
   }

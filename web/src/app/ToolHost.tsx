@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { LEGACY_PATH } from '../domain/tool'
 import { useT } from '../shared/i18n/i18n'
 import { toolTitleKey } from '../shared/i18n/messages'
@@ -6,8 +6,7 @@ import { Button, ButtonLink } from '../shared/ui/Button'
 import { Icon } from '../shared/ui/Icon'
 import { Spinner } from '../shared/ui/Spinner'
 import { isChunkLoadError } from './chunk-error'
-import { HEAL_KEY, healChunk } from './heal'
-import { sessionStore } from '../shared/lib/storage'
+import { canHeal, healChunk } from './heal'
 import { ErrorBoundary, type FallbackProps } from './ErrorBoundary'
 import { retryToolLoads, TOOL_COMPONENTS } from './tool-loader'
 import styles from './ToolHost.module.css'
@@ -74,11 +73,20 @@ export function ToolHost({ tool, query, onLifecycle }: ToolHostProps) {
 function ToolErrorFallback({ error, reset }: FallbackProps) {
   const t = useT()
   const chunk = isChunkLoadError(error)
-  // første gang: hent filene forbi hurtigbufferen og last siden én gang til (PLT-05)
-  const healing = chunk && !sessionStore.get(HEAL_KEY)
+  // første gang: hent filene forbi hurtigbufferen og last siden én gang til (PLT-05); uten nett vises feilen med en gang
+  const [healing, setHealing] = useState(() => canHeal(error))
   useEffect(() => {
-    healChunk(error)
+    let on = true
+    void healChunk(error).then((ok) => { if (on && !ok) setHealing(false) })
+    return () => { on = false }
   }, [error])
+  // nettet er tilbake: prøv igjen av seg selv
+  useEffect(() => {
+    if (!chunk) return
+    const again = () => { retryToolLoads(); reset() }
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [chunk, reset])
   if (healing) return <Spinner label={t('tool.loadError.healing')} />
   return (
     <section className={styles.notice} role="alert">

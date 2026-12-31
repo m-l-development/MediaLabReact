@@ -77,7 +77,8 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   function cancel() {
-    if (!embed || s.busy) return
+    if (!embed) return
+    if (s.busy) ctl.cancelRun()
     if (s.historySize > 0 && !window.confirm(t('isolate.embed.discard'))) return
     embed.onCancel()
   }
@@ -173,7 +174,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   const targets = embed ? [] : TOOLS.filter((tool) => tool.id !== 'isolate-subject' && tool.load && tool.accepts.includes('image'))
-  const busyLabel = s.busy === 'model' ? t('isolate.busy.model', { pct: s.pct })
+  const busyLabel = s.busy === 'model' ? (s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
     : s.busy === 'analyze' ? t('isolate.busy.analyze') : s.busy === 'fill' ? t('isolate.busy.fill')
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
@@ -188,7 +189,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       {embed && (
         <div className={styles.embedBar} data-isolate-embed="">
           <h2>{t('isolate.embed.title')}</h2>
-          <Button variant="ghost" disabled={!!s.busy} onClick={cancel} data-embed-cancel="">{t('isolate.embed.cancel')}</Button>
+          <Button variant="ghost" onClick={cancel} data-embed-cancel="">{t('isolate.embed.cancel')}</Button>
           <Button variant="primary" disabled={!s.ready || !!s.busy || s.editing} onClick={() => void insert()} data-embed-insert="">{t('isolate.embed.insert')}</Button>
         </div>
       )}
@@ -314,6 +315,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
             {s.mode && s.mode !== 'point' && <p className={styles.note}>{t(`isolate.kind.${s.mode}.note`)}</p>}
             {s.note && <p className={styles.note} role="status" data-run-note="">{t(s.note)}</p>}
             {s.error && <p className={styles.error} role="alert">{t(s.error)}</p>}
+            {s.error && s.retry && <Button size="small" disabled={!ctl.canRun()} onClick={() => void ctl.run()} data-run-retry="">{t('isolate.retry')}</Button>}
 
             <h2 className={styles.step}>{t('isolate.step2')}</h2>
             <div className={styles.segmented} role="group">
@@ -456,7 +458,7 @@ function EditStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
   return (
     <div className={styles.editStage} data-isolate-edit="">
       <MaskEditor key={`${target.image.width}x${target.image.height}-${s.historySize}`} image={target.image} mask={target.mask} onChange={() => ctl.maskChanged()} selectObject={(x, y) => ctl.selectObject(x, y)} />
-      {s.busy && <div className={styles.busy} role="status"><span>{busyLabel}</span>{s.busy === 'model' && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}</div>}
+      {s.busy && <div className={styles.busy} role="status"><span>{busyLabel}</span>{s.busy === 'model' && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}<Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button></div>}
       {/* det som fjernes i redigeringen: fyll med omgivelser (standard), gjennomsiktig eller farge – brukes ved «Ferdig» */}
       <div className={styles.markBox} data-edit-fill="">
         <p className={styles.sub}>{t('isolate.edit.after')}</p>
@@ -492,7 +494,9 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
   useEffect(() => {
     paint()
     return () => cancelAnimationFrame(raf.current)
-  })
+    // bare når bildet eller valgene som vises er endret: fremdriften i prosent tegnet før hele bildet på nytt for hvert steg
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctl, s.frame, s.mode, s.marks, s.markKeep, s.cmp, s.soft, s.tight, s.cropToSubject, s.bgType, s.bg])
 
   const toImage = (e: ReactPointerEvent): ImagePoint | null => {
     const c = view.current
@@ -550,6 +554,8 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
           {/* AI-utfyllingen gir ingen fremdrift underveis: en stripe som går viser at bildet behandles */}
           {s.busy === 'fill' && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
           <small>{s.busy === 'model' ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
+          {ctl.canQuickFill() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
+          <Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button>
         </div>
       )}
     </div>
