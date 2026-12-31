@@ -76,7 +76,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
   const tApp = useT()
   const { router, auth, files, churchSettings } = useServices()
   // «Bruk i …» (SHR-02): resultatet lagres i Dine medier og åpnes i det andre verktøyet
-  const sendTo = sendTargets('photo-design', 'image').map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) }))
+  const sendTo = sendTargets(embedded ? 'campaign-studio' : 'photo-design', 'image').map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) }))
   const { assets, projects, userId } = useWorkspace()
   const langRef = useRef(lang)
   useEffect(() => {

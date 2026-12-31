@@ -31,6 +31,10 @@ import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { pasteStamp, readPaste } from '../../shared/lib/app-clipboard'
 import { popupOpen } from '../../shared/lib/popup'
 import type { AssetId } from '../../domain/ids'
+import type { ToolId } from '../../domain/tool'
+import { sendTargets } from '../../app/send-targets'
+import { toolTitleKey } from '../../shared/i18n/messages'
+import { useT } from '../../shared/i18n/i18n'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import { exportBase } from './export-names'
 import { StartHead } from '../../shared/ui/StartHead'
@@ -341,7 +345,8 @@ function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S:
   )
 }
 
-function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
+function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2, to?: ToolId | 'media') => void }) {
+  const t = useT()
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
   const [fmt, setFmt] = useState<'png' | 'jpg' | 'pdf'>('png')
@@ -350,6 +355,7 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
   const chosen = pages.filter((p) => ids.includes(p.id))
   const lost = useLostSrcs(pages, media, assets)
   const miss = exportMissing(chosen, fmt === 'pdf', lost, tx('Bilde'))
+  const go = (to?: ToolId | 'media') => run(chosen.map((p) => p.id), fmt, scale, to)
   const byFmt = (() => {
     const m = new Map<string, string[]>()
     for (const p of pages) {
@@ -375,9 +381,21 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
       </div>
       <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
       <MissingNotice {...miss} />
+      {/* «Bruk i …» (SHR-02): sidene lagres i Dine medier, og én side kan åpnes rett i et annet studio */}
+      {fmt !== 'pdf' && (
+        <>
+          <div className={s.rowWrap} data-cs-send="">
+            <button type="button" className={s.ghost} disabled={!ids.length || !!S.busy} onClick={() => go('media')} data-cs-send-to="media">{tx('Lagre i Dine medier')}</button>
+            {ids.length === 1 && sendTargets('campaign-studio', 'image').map((x) => (
+              <button key={x.id} type="button" className={s.ghost} disabled={!!S.busy} onClick={() => go(x.id)} data-cs-send-to={x.id}>{t('share.useIn', { tool: t(toolTitleKey(x.id)) })}</button>
+            ))}
+          </div>
+          {ids.length !== 1 && <p className={s.note}>{tx('Velg én side for å åpne den rett i et annet studio.')}</p>}
+        </>
+      )}
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
-        <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => run(pages.filter((p) => ids.includes(p.id)).map((p) => p.id), fmt, scale)} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
+        <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => go()} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
       </div>
     </Modal>
   )
@@ -647,7 +665,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   }
 
   // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
-  async function runExport(ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) {
+  // `to`: til Dine medier i stedet for nedlasting, og én side kan åpnes rett i et annet studio
+  async function runExport(ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2, to?: ToolId | 'media') {
+    let open: { tool: ToolId; id: AssetId } | null = null
     const back = S.view === 'edit' ? S.active : null
     c.set({ dialog: null, busy: 'exp' })
     try {
@@ -668,13 +688,26 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${fmt}`, blob: b })
       }
       if (!out.length) c.flash('Eksporten feilet.')
+      else if (to) {
+        const saved: AssetId[] = []
+        for (const f of out) {
+          const a = await assets.register(f.blob, { name: f.name, origin: { type: 'generated', tool: 'campaign-studio' } }).catch(() => null)
+          if (!a) break
+          saved.push(a.id)
+        }
+        const id = saved[0]
+        if (!id) c.flash('Kunne ikke lagre i Dine medier.')
+        else if (saved.length < ids.length) c.flash('{n} av {m} sider ble lagret i Dine medier. Prøv igjen med resten.', { n: saved.length, m: ids.length })
+        else if (to !== 'media') open = { tool: to, id }
+        else c.flash('Lagret i Dine medier: {n} sider.', { n: saved.length })
+      }
       else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
       else {
         const z = new ZipWriter()
         for (const f of out) await z.add(f.name, f.blob)
         download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
       }
-      if (out.length) c.flash('Eksportert: {n} sider.', { n: out.length })
+      if (out.length && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
       if (back) await p.open(back)
       else c.backToPages()
     } catch {
@@ -682,6 +715,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     } finally {
       c.set({ busy: '' })
     }
+    // først når eksporten ikke er i gang lenger (ellers stoppes navigeringen)
+    if (open) router.navigate({ name: 'tool', tool: open.tool, query: { asset: open.id } })
   }
 
   /** Tilbake til sideoversikten: endringer i editoren lagres først (oversikten og layoutvelgeren viser dem straks). */
@@ -925,7 +960,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
           </div>
         </Modal>
       )}
-      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k) => void runExport(ids, f, k)} />}
+      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k, to) => void runExport(ids, f, k, to)} />}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>
