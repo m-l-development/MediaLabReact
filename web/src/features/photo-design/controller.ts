@@ -1658,7 +1658,13 @@ export class PhotoController {
       if (gen !== this.aiGen || !this.alive || get()?.src !== src) return
       this.M.media.set(key, cut)
       this.setDoc((d) => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id ? { ...q, src: key, cutSrc: src } : q)) }), false)
-      if (this.fitText(id, cut, !make && smart) === false) this.flash('Motivet dekker for mye av ordet, så teksten står foran bildet.')
+      // slått på med knappen: utsnittet beholdes når det passer, ellers finnes et der motivet når tittelen
+      let ok = this.fitText(id, cut, !make && smart)
+      if (ok === false && make) {
+        this.setDoc((d) => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id ? { ...q, src: key, cutSrc: src } : q)) }), false)
+        ok = this.fitText(id, cut, true)
+      }
+      if (ok === false) this.flash('Motivet dekker for mye av ordet, så teksten står foran bildet.')
     } catch (e) {
       if (e instanceof CancelledError) return
       this.flash('Motivet kunne ikke klippes ut nå. Teksten står foran bildet.')

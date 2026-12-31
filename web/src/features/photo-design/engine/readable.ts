@@ -192,10 +192,14 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
   if (opt.keep) {
     if (front?.src) best = { sc: 0, c: cs[0] as Crop }
   } else if (!opt.over && front && p.subject && ink?.pts.length) {
+    // de små tekstene skal helst ikke stå på motivet
+    const small = d.layers.filter(auto).filter((q) => q.id !== T?.id)
+    const sb = small.length ? join(small.map(boxOf)) : null
     for (const c of cs) {
-      const o = covered(p, sampler(p, L0, c), ink)
+      const see = sampler(p, L0, c)
+      const o = covered(p, see, ink)
       if (o.all < 0.012 || o.all > 0.17 || o.worst > 0.4) continue
-      const sc = -Math.abs(o.all - 0.07) * 7 - Math.max(0, o.worst - 0.28) * 4 - (c.cz - 1) * 2.2 - Math.abs(c.cx) * 0.15
+      const sc = -Math.abs(o.all - 0.07) * 7 - Math.max(0, o.worst - 0.28) * 4 - (c.cz - 1) * 2.2 - Math.abs(c.cx) * 0.15 - (sb ? inSubject(p, see, sb).share * 1.5 : 0)
       if (!best || sc > best.sc) best = { sc, c }
     }
   }

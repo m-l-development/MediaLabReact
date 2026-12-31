@@ -100,6 +100,16 @@
   cursor: pointer;
 }
 
+.compact .card {
+  flex-direction: row;
+  align-items: center;
+}
+
+.compact .thumb {
+  flex: none;
+  width: 56px;
+}
+
 .card:hover {
   border-color: var(--color-border-strong);
   background: var(--color-surface-hover);
@@ -189,6 +199,14 @@
 }
 
 @media (max-width: 700px) {
+  .modal {
+    padding: 18px;
+  }
+
+  .head {
+    flex-direction: column;
+  }
+
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

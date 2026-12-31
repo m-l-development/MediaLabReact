@@ -270,7 +270,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             <ColorBar value={S.scheme} onChange={(v) => c.setScheme(v)} tx={tx} scope="home" />
             <TemplateProfileSwitch />
           </div>}
-          startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl"
+          startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl" compact
           start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> },
             ...TEMPLATES.filter((t) => START_TPLS.includes(t.k)).map((t) => ({ id: t.k, name: tx(t.l as Phrase), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create(t.k) }, preview: <TplPreview k={t.k} w={w} h={h} scheme={c.schemeFor(t.k)} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k)} tx={tx} /> }))]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.')} cancelLabel={tx('Avbryt')}

@@ -33,6 +33,7 @@ test('ekte utklipp av egne bilder i fotomaler', async ({ page }) => {
         return how
       }, { timeout: 300_000, intervals: [200] }).not.toBe('')
       await page.waitForTimeout(500)
+      if (how === 'bak' && (await behind.getAttribute('aria-pressed')) !== 'true') how = 'foran etter måling'
       out.push(how)
       const img = await page.locator('[data-pd-wrap] canvas').first().evaluate((c: HTMLCanvasElement) => {
         const k = document.createElement('canvas')

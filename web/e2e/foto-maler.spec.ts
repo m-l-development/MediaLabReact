@@ -41,10 +41,19 @@ async function swap(page: Page, name: string) {
   await page.locator('[data-layer]').filter({ hasText: 'Bilde' }).last().click()
   const ch = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Bytt bilde' }).click()
+  const n = await page.evaluate(() => (window as unknown as { __cutRuns?: number }).__cutRuns ?? 0)
   await (await ch).setFiles({ name: 'eget.webp', mimeType: 'image/webp', buffer: IMG(name) })
+  // knappen står på fra malens eget utklipp; det nye er først i gang når modellen er spurt på nytt
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __cutRuns?: number }).__cutRuns ?? 0)).toBe(n + 1)
 }
 const shot = (page: Page) => page.locator('[data-pd-wrap] canvas').first().evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
 const behind = (page: Page) => page.locator('[data-pd-behind]')
+/** Står på, og blir stående etter at teksten er målt mot utklippet. */
+async function stays(page: Page) {
+  await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(400)
+  await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
+}
 
 test('eget bilde i en fotomal: tittelen står bak motivet, ett angresteg, av og på, lagres og åpnes likt', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
@@ -55,13 +64,13 @@ test('eget bilde i en fotomal: tittelen står bak motivet, ett angresteg, av og 
   await open(page, 'F-001', own)
   const first = await shot(page)
   await swap(page, own)
-  await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
+  await stays(page)
   await expect.poll(() => shot(page)).not.toBe(first)
   // foran, og bak igjen
   await behind(page).click()
   await expect(behind(page)).toHaveAttribute('aria-pressed', 'false')
   await behind(page).click()
-  await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
+  await stays(page)
   // lagret og åpnet igjen: samme bilde
   await page.getByRole('button', { name: 'Lagre', exact: true }).click()
   await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()
@@ -84,7 +93,7 @@ test('byttet angres i ett steg, også når utklippet kom etterpå', async ({ pag
   await page.waitForTimeout(400)
   const first = await shot(page)
   await swap(page, own)
-  await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
+  await stays(page)
   await page.locator('body').press('Control+z')
   await expect.poll(() => shot(page)).toBe(first)
 })
