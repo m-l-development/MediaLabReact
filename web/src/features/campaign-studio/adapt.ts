@@ -1,3 +1,4 @@
+import { isFront } from '../photo-design/engine/front'
 import { carryCrop, type Dims } from '../../shared/image/focus'
 import { bounds, changeFormat } from '../photo-design/engine/layout'
 import type { Format, ImageLayer, PdDoc, PdLayer } from '../photo-design/engine/model'
@@ -80,6 +81,9 @@ export function adaptFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>, opt: { dims?: 
     const k = L.size / was0
     return { ...L, hl: { ...L.hl, px: L.hl.px * k, py: L.hl.py * k, r: L.hl.r * k } }
   }
-  const out = (L: PdLayer): PdLayer => keepBox(keepCrop(fix(L)))
+  // et annet format: tittelen flytter seg i forhold til motivet, så teksten legges foran bildet (alltid lesbar)
+  const far = Math.abs(doc.w / doc.h / (d.w / d.h) - 1) > 0.02
+  const lift = (L: PdLayer): PdLayer => (far && isFront(L) && L.src ? { ...L, src: null } : L)
+  const out = (L: PdLayer): PdLayer => lift(keepBox(keepCrop(fix(L))))
   return { ...doc, layers: doc.layers.map(out), back: doc.back ? { ...doc.back, layers: doc.back.layers.map(out) } : (doc.back ?? null) }
 }

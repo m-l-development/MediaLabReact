@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ServicesContext, type Services } from '../../app/services'
 import type { Me } from '../../domain/account'
@@ -90,6 +90,20 @@ describe('Forsiden: mappesnarveier', () => {
     expect(link('/fellesmappe')).toBeTruthy()
     await new Promise((r) => setTimeout(r, 20))
     expect(link('/samarbeidsmappe')).toBeNull()
+  })
+
+  it('«Filer» åpner og lukker listen med mappene (trykk, Escape og trykk utenfor)', () => {
+    show(member(), false)
+    const b = document.querySelector<HTMLButtonElement>('[data-hub-files]')!
+    const open = () => b.getAttribute('aria-expanded')
+    expect(open()).toBe('false')
+    fireEvent.click(b)
+    expect(open()).toBe('true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(open()).toBe('false')
+    fireEvent.click(b)
+    fireEvent.pointerDown(document.body)
+    expect(open()).toBe('false')
   })
 
   it('uten menighet: ingen mappesnarveier', () => {

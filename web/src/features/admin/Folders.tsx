@@ -6,7 +6,7 @@ import { zipParts } from '../../shared/lib/zip'
 import { DropboxPanel } from '../dropbox/DropboxPanel'
 import { useDropboxStatus } from '../dropbox/useDropbox'
 import { useAdmin } from './context'
-import { errText, fmtDate, go, mb } from './lib'
+import { errText, fmtDate, go, mb, useHashRoute } from './lib'
 import { fill } from './members'
 import { originalBlob } from '../../services/file-cache'
 import { downloadOriginal, peekThumb, saveBlob, thumbUrl } from './thumbs'
@@ -144,6 +144,7 @@ export function FilesView({ churchId, area: routeArea }: { churchId: string; are
   // Dropbox er brukerens egen, ikke menighetens: vises bare i Filer-seksjonen, og bare når den er satt opp
   const { status: dbx, refresh: refreshDbx } = useDropboxStatus()
   const hasDbx = routed && !!dbx?.configured && dbx.allowed, inDbx = routeArea === 'dropbox' && (hasDbx || !dbx)
+  const dbxPath = useHashRoute().slice(2).filter(Boolean).map((x) => '/' + x).join('') // #/filer/dropbox/<mappe>/<mappe>
   const want: AreaKey = URL_AREA[routeArea ?? ''] ?? 'delt'
   const [fl, setFl] = useState<FolderState>({ area: want, folder: AREAS[want].folders[0]?.[0] ?? 'bilder', list: [], loading: true, usage: null, over: false, links: [], linksReady: false, link: null, copy: null })
   const [sel, setSel] = useState<Set<string>>(() => new Set())
@@ -364,7 +365,7 @@ export function FilesView({ churchId, area: routeArea }: { churchId: string; are
       </nav>
       {inDbx ? (dbx ? (
         <section className="ch-card ch-folder-card">
-          <DropboxPanel status={dbx} refresh={refreshDbx} onSave={saveBlob} classes={{ button: `ch-btn${dbx.connected ? '' : ' primary'}`, note: 'ch-muted', error: 'ch-note warn' }} />
+          <DropboxPanel status={dbx} refresh={refreshDbx} onSave={saveBlob} path={dbxPath} onPath={(p) => go('filer', 'dropbox', ...p.split('/'))} classes={{ button: `ch-btn${dbx.connected ? '' : ' primary'}`, note: 'ch-muted', error: 'ch-note warn' }} />
         </section>
       ) : <Card><Empty>{t('Laster …')}</Empty></Card>) : noGroup ? <Card><Empty><span data-ch-nogroup="">{t('Menigheten er ikke med i noen aktiv samarbeidsgruppe nå. Samarbeidsmappen vises når menigheten blir med i en gruppe, og forsvinner når gruppen avsluttes eller menigheten fjernes.')}</span></Empty></Card> : (
         <>

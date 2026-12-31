@@ -42,3 +42,10 @@ describe('fastLazy', () => {
     expect(n).toBe(2)
   })
 })
+
+describe('fastLazy når delen ikke kom', () => {
+  it('«undefined» i stedet for en modul er en feil, ikke evig venting', async () => {
+    const l = fastLazy((() => Promise.resolve(undefined)) as never)
+    await expect(l.preload()).rejects.toThrow('Failed to fetch dynamically imported module')
+  })
+})

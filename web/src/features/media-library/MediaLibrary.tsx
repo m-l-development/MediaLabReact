@@ -3,6 +3,7 @@ import { useServices } from '../../app/services'
 import { TOOLS } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
 import { allFolders, folderName, FOLDERS_KEY, inView, sameFolder } from './folders'
+import { usePlace } from './location'
 import { describe, formatBytes, librarySummary, type LibrarySummary } from './format'
 import type { Asset, AssetKind } from '../../domain/asset'
 import { ServiceError } from '../../services/errors'
@@ -10,6 +11,8 @@ import type { ImportResult } from '../../services/legacy-import/share-import'
 import { useT } from '../../shared/i18n/i18n'
 import { toolTitleKey, type MessageKey } from '../../shared/i18n/messages'
 import type { ToolId } from '../../domain/tool'
+import { pastedImage } from '../../shared/lib/paste'
+import { zipParts } from '../../shared/lib/zip'
 import { subscribeSettled } from '../../shared/lib/store'
 import { useAssetUrl } from '../../shared/media/useAssetUrl'
 import { SendToChurch, type SendFile } from '../parish/SendToChurch'
@@ -17,14 +20,19 @@ import { dropboxErrorKey, useDropboxStatus } from '../dropbox/useDropbox'
 import { DropboxPanel } from '../dropbox/DropboxPanel'
 import { withExtension } from '../../services/dropbox'
 import { Button } from '../../shared/ui/Button'
-import { FolderNameForm, MoveBar } from '../../shared/ui/FolderTools'
+import { FloatingArea, MoveBar, NameDialog, Notice, PreviewDialog, SelectionBar, type Note } from '../../shared/ui/FileTools'
 import { Icon } from '../../shared/ui/Icon'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './MediaLibrary.module.css'
 
 type Filter = 'all' | AssetKind
-const DROPBOX_HASH = '#dropbox'
+const MAX_ZIP_BYTES = 500 * 1048576
+/** Filer som dras fra et kort til en mappe (ikke filer utenfra). */
+const DRAG = 'application/x-medialab-assets'
+const EXT = /\.[A-Za-z0-9]{1,5}$/
 const FILTERS: readonly Filter[] = ['all', 'image', 'video', 'audio']
 const KIND_KEY: Record<Filter, MessageKey> = { all: 'media.kind.all', image: 'media.kind.image', video: 'media.kind.video', audio: 'media.kind.audio' }
 
@@ -38,19 +46,21 @@ export function MediaLibrary() {
   const { router, dropbox } = useServices()
   const { status: dbx, refresh: refreshDbx } = useDropboxStatus()
   const hasDbx = !!dbx?.configured && dbx.allowed
-  // #dropbox: samme visning etter innloggingen hos Dropbox og ved omlasting
-  const [wantDbx, setWantDbx] = useState(() => window.location.hash === DROPBOX_HASH)
-  const inDbx = hasDbx && wantDbx
+  const [place, go] = usePlace()
+  const inDbx = hasDbx && place.at === 'dropbox'
   const { assets, shareImport, settings } = useWorkspace()
   const [filter, setFilter] = useState<Filter>('all')
   const [text, setText] = useState('')
   const [items, setItems] = useState<Asset[]>([])
-  const [message, setMessage] = useState<string | null>(null)
+  const [note, setNote] = useState<Note | null>(null)
+  const say = useCallback((msg: string, err = false) => setNote({ text: msg, err }), [])
   const [all, setAll] = useState<Asset[]>([])
-  const [stored, setStored] = useState<string[]>([])
-  const [folder, setFolder] = useState<string | null>(null)
-  const [naming, setNaming] = useState<'new' | 'rename' | null>(null)
-  const [moving, setMoving] = useState<Asset | null>(null)
+  const [stored, setStored] = useState<string[] | null>(null)
+  const [naming, setNaming] = useState<'new' | 'rename' | Asset | null>(null)
+  const [moving, setMoving] = useState<Asset[]>([])
+  /** Valgte filer; null = ikke i utvalgsmodus. */
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
+  const [preview, setPreview] = useState<Asset | null>(null)
   // «Send til menighet» for ett kort (Menighetsbruker-innboksen)
   const [sendIt, setSendIt] = useState<Asset | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -110,41 +120,50 @@ export function MediaLibrary() {
     void loadFolders()
   }, [loadFolders])
 
-  const folders = allFolders(stored, all)
+  const folders = allFolders(stored ?? [], all)
+  const wanted = place.at === 'local' ? place.folder : null
+  // en mappe som er fjernet eller har fått nytt navn (gammel adresse, tilbakeknappen): vis filene utenfor mapper
+  const folder = wanted !== null && (stored === null || summary === null || folders.includes(wanted)) ? wanted : null
   const searching = text.trim() !== ''
   const shown = inView(items, folder, searching)
+  const chosen = picked ? shown.filter((a) => picked.has(a.id)) : []
 
-  function showDropbox(on: boolean) {
-    setWantDbx(on)
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + (on ? DROPBOX_HASH : ''))
-  }
   function openFolder(f: string | null) {
-    setFolder(f)
     setText('')
-    setNaming(null)
-    setMessage(null)
+    setNote(null)
+    setPicked((p) => p && new Set())
+    go({ at: 'local', folder: f })
   }
 
-  async function saveFolder(input: string) {
-    const name = folderName(input), old = naming === 'rename' ? folder : null
-    if (!name) return
-    if (folders.some((f) => f !== old && sameFolder(f, name))) return setMessage(t('folder.exists'))
-    setBusy(true)
+  /** Ny mappe, nytt navn på mappen eller nytt navn på en fil. Gir en feiltekst til dialogen, eller null. */
+  async function saveName(target: 'new' | 'rename' | Asset, input: string): Promise<string | null> {
+    const name = folderName(input)
+    if (!name) return t('media.error.change')
     try {
+      if (typeof target === 'object') {
+        // filendelsen beholdes, så nedlastede filer fortsatt kan åpnes
+        const ext = EXT.exec(target.name)?.[0] ?? ''
+        const full = ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name
+        await assets.rename(target.id, full)
+        say(t('media.renamed', { name: full }))
+        return null
+      }
+      const old = target === 'rename' ? folder : null
+      if (folders.some((f) => f !== old && sameFolder(f, name))) return t('folder.exists')
       // navnet først: skulle flyttingen av filene stoppe midtveis, finnes begge mappene, og ingen fil blir borte
       await settings.update<string[]>(FOLDERS_KEY, (list) => [...new Set([...(list ?? []), name])])
       if (old && old !== name) {
         for (const a of await assets.query()) if (a.folder === old) await assets.setFolder(a.id, name)
         await settings.update<string[]>(FOLDERS_KEY, (list) => (list ?? []).filter((f) => f !== old))
-        setFolder(name)
       }
-      setNaming(null)
-      setMessage(old ? null : t('folder.created', { name }))
+      await loadFolders()
+      if (old) go({ at: 'local', folder: name }, true)
+      say(t(old ? 'media.renamed' : 'folder.created', { name }))
+      return null
     } catch {
-      setMessage(t('workspace.error.title'))
+      await loadFolders()
+      return t('media.error.change')
     }
-    await loadFolders()
-    setBusy(false)
   }
 
   /** Fjerner bare mappen. Filene legges utenfor den og slettes aldri. */
@@ -154,29 +173,32 @@ export function MediaLibrary() {
     try {
       for (const a of await assets.query()) if (a.folder === name) await assets.setFolder(a.id, null)
       await settings.update<string[]>(FOLDERS_KEY, (list) => (list ?? []).filter((f) => f !== name))
-      setFolder(null)
-      setNaming(null)
-      setMessage(t('folder.deleted', { name }))
+      go({ at: 'local', folder: null }, true)
+      say(t('folder.deleted', { name }))
     } catch {
-      setMessage(t('workspace.error.title'))
+      say(t('media.error.change'), true)
     }
     await loadFolders()
     setBusy(false)
   }
 
-  async function dropHere(a: Asset) {
+  const label = (list: readonly Asset[]) => (list.length === 1 ? list[0]?.name ?? '' : t('select.files', { count: list.length }))
+  async function moveTo(list: readonly Asset[], target: string | null) {
+    if (!list.length) return
     try {
-      await assets.setFolder(a.id, folder)
-      setMessage(t('dbx.moved', { name: a.name }))
+      for (const a of list) await assets.setFolder(a.id, target)
+      say(t('dbx.moved', { name: label(list) }))
+      setMoving([])
+      setPicked(null)
     } catch {
-      setMessage(t('workspace.error.title'))
+      say(t('media.error.change'), true)
     }
-    setMoving(null)
   }
 
-  async function upload(files: File[]) {
+  const upload = useCallback(async (files: File[]) => {
     if (!files.length) return
     setBusy(true)
+    setNote({ text: t('app.loading'), busy: true })
     let added = 0, same = 0
     const failed: string[] = []
     // like filer lagres én gang (samme asset): de telles for seg, så tallet stemmer med det som vises
@@ -194,62 +216,143 @@ export function MediaLibrary() {
       }
     }
     setBusy(false)
-    setMessage([added || !same ? t('media.uploaded', { count: added }) : '', same ? t('media.alreadyThere', { count: same }) : '', failed.join(' · ')].filter(Boolean).join(' '))
+    say([added || !same ? t('media.uploaded', { count: added }) : '', same ? t('media.alreadyThere', { count: same }) : '', failed.join(' · ')].filter(Boolean).join(' '), failed.length > 0)
+  }, [assets, folder, say, t])
+
+  /** Innlimte bilder heter «image.png» i nettleseren; de får et navn som kan kjennes igjen. */
+  const paste = useCallback((blob: Blob) => {
+    const d = new Date(), two = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type.replace('image/', '')
+    void upload([new File([blob], blob instanceof File && !/^image\.\w+$/i.test(blob.name) ? blob.name : `${t('media.pasteName')} ${stamp}.${ext}`, { type: blob.type })])
+  }, [upload, t])
+  useEffect(() => {
+    if (inDbx) return
+    const onPaste = (e: ClipboardEvent) => {
+      const file = pastedImage(e)
+      if (!file) return
+      e.preventDefault()
+      paste(file)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [inDbx, paste])
+  /** «Lim inn bilde» for mobil, der Ctrl+V ikke finnes. Nettleseren spør brukeren selv. */
+  async function pasteButton() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => x.startsWith('image/'))
+        if (type) return paste(await item.getType(type))
+      }
+    } catch {
+      // avslått, eller ingenting å lese
+    }
+    say(t('media.pasteEmpty'), true)
   }
 
   async function runImport() {
     setBusy(true)
     const r: ImportResult = await shareImport.run()
     setBusy(false)
-    setMessage(t('media.import.done', { imported: r.imported, failed: r.failed.length }))
+    say(t('media.import.done', { imported: r.imported, failed: r.failed.length }), r.failed.length > 0)
   }
 
-  /** Lagrer en kopi i brukerens Dropbox (app-mappen /Eksport). Originalen i «Dine medier» røres ikke. */
-  async function saveToDropbox(a: Asset) {
-    if (!dropbox) return
-    setMessage(t('dbx.saving'))
+  /** Lagrer kopier i brukerens Dropbox (app-mappen /Eksport). Originalene i «Dine medier» røres ikke. */
+  async function saveToDropbox(list: readonly Asset[]) {
+    if (!dropbox || !list.length) return
+    setBusy(true)
+    setNote({ text: t('dbx.saving'), busy: true })
+    const failed: string[] = []
+    let last = ''
+    for (const a of list) {
+      try {
+        const blob = await assets.open(a.id)
+        last = (await dropbox.upload(blob, withExtension(a.name, blob.type), '/Eksport')).path
+      } catch (e) {
+        const k = dropboxErrorKey(e)
+        failed.push(`${a.name}: ${k.key === 'dbx.error.load' ? t('dbx.error.save') : t(k.key, k.vars)}`)
+      }
+    }
+    setBusy(false)
+    say([last && t('dbx.saved', { path: list.length === 1 ? last : '/Eksport' }), ...failed].filter(Boolean).join(' · '), failed.length > 0)
+  }
+
+  async function remove(list: readonly Asset[]) {
+    const [one] = list
+    if (!one || !confirm(list.length === 1 ? t('media.confirmDelete', { name: one.name }) : t('media.confirmDeleteMany', { count: list.length }))) return
+    let deleted = 0, inUse = 0
     try {
-      const blob = await assets.open(a.id)
-      const r = await dropbox.upload(blob, withExtension(a.name, blob.type), '/Eksport')
-      setMessage(t('dbx.saved', { path: r.path }))
+      for (const a of list) {
+        if ((await assets.release(a.id)) === 'in-use') inUse++
+        else deleted++
+      }
+    } catch {
+      return say(t('media.error.change'), true)
+    }
+    setPicked((p) => p && new Set())
+    setMoving((m) => m.filter((a) => !list.includes(a)))
+    say(list.length === 1 ? t(inUse ? 'media.inUse' : 'media.deleted', { name: one.name })
+      : [deleted ? t('media.deletedMany', { count: deleted }) : '', inUse ? t('media.inUseMany', { count: inUse }) : ''].filter(Boolean).join(' '), inUse > 0)
+  }
+
+  /** Én fil lastes ned som den er, flere som én ZIP. */
+  async function download(list: readonly Asset[]) {
+    const [one] = list
+    if (!one) return
+    if (list.length > 1 && list.reduce((n, a) => n + a.content.size, 0) > MAX_ZIP_BYTES) return say(t('media.zipLarge'), true)
+    setNote({ text: t('app.loading'), busy: true })
+    try {
+      let blob: Blob
+      if (list.length === 1) blob = await assets.open(one.id)
+      else {
+        const files: { name: string; data: Uint8Array }[] = []
+        for (const a of list) files.push({ name: a.name, data: new Uint8Array(await (await assets.open(a.id)).arrayBuffer()) })
+        blob = new Blob(zipParts(files) as BlobPart[], { type: 'application/zip' })
+      }
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = list.length === 1 ? one.name : `${folder ?? t('media.title')}.zip`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      setNote(null)
     } catch (e) {
-      const k = dropboxErrorKey(e)
-      setMessage(k.key === 'dbx.error.load' ? t('dbx.error.save') : t(k.key, k.vars))
+      say(e instanceof ServiceError && e.message ? e.message : t('media.error.read'), true)
     }
   }
 
-  async function remove(a: Asset) {
-    if (!confirm(t('media.confirmDelete', { name: a.name }))) return
-    const r = await assets.release(a.id)
-    setMessage(r === 'in-use' ? t('media.inUse', { name: a.name }) : t('media.deleted', { name: a.name }))
-  }
+  const toggle = (a: Asset) => setPicked((p) => {
+    const next = new Set(p ?? [])
+    if (!next.delete(a.id)) next.add(a.id)
+    return next
+  })
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setDragging(false)
-    if (inDbx) return
+    if (inDbx || !e.dataTransfer.types.includes('Files')) return
     void upload(Array.from(e.dataTransfer.files))
   }
 
   const targets = (a: Asset) => TOOLS.filter((tool) => tool.load && tool.accepts.includes(a.kind))
 
   return (
-    <div className={styles.page}>
-    <h1 className={styles.pageTitle}>{t('media.title')}</h1>
+    <div className={st.page}>
+    <StartHead title={t('media.title')} lead={t('media.lead')}>
+      {!inDbx && <button type="button" className={st.primary} onClick={() => fileInput.current?.click()} disabled={busy}>{t('media.upload')}</button>}
+    </StartHead>
     <section
       className={styles.library}
-      aria-labelledby="media-title"
+      aria-label={t('media.title')}
       data-dragging={dragging}
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
-        setDragging(true)
+        setDragging(!inDbx)
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
-      <header className={styles.head}>
-        <p id="media-title" className={styles.lead}>{t('media.lead')}</p>
-        {!inDbx && <Button onClick={() => fileInput.current?.click()} disabled={busy}>{t('media.upload')}</Button>}
         <input
           ref={fileInput}
           type="file"
@@ -262,16 +365,15 @@ export function MediaLibrary() {
             void upload(files)
           }}
         />
-      </header>
 
       {hasDbx && (
-        <div className={styles.filters} role="group" aria-label={t('media.place')}>
-          <button type="button" className={styles.chip} aria-pressed={!inDbx} onClick={() => showDropbox(false)}>{t('media.place.local')}</button>
-          <button type="button" className={styles.chip} aria-pressed={inDbx} data-media-dropbox="" onClick={() => showDropbox(true)}>{t('dbx.name')}</button>
+        <div className={st.filter} role="group" aria-label={t('media.place')}>
+          <button type="button" aria-pressed={!inDbx} onClick={() => { setNote(null); go({ at: 'local', folder: null }) }}>{t('media.place.local')}</button>
+          <button type="button" aria-pressed={inDbx} data-media-dropbox="" onClick={() => { setNote(null); setMoving([]); setPicked(null); go({ at: 'dropbox', path: '' }) }}>{t('dbx.name')}</button>
         </div>
       )}
 
-      {inDbx && dbx && <DropboxPanel status={dbx} refresh={refreshDbx} classes={{ button: styles.link ?? '', note: styles.usage ?? '', error: styles.message ?? '' }} />}
+      {inDbx && dbx && place.at === 'dropbox' && <DropboxPanel status={dbx} refresh={refreshDbx} path={place.path} onPath={(path) => go({ at: 'dropbox', path })} classes={{ button: styles.link ?? '', note: styles.usage ?? '', error: styles.folderTitle ?? '' }} />}
 
       {!inDbx && <>
       {pending > 0 && (
@@ -293,9 +395,9 @@ export function MediaLibrary() {
       {summary && summary.count > 0 && <p className={styles.usage} data-media-usage="">{t('media.usage', { count: summary.count, size: formatBytes(summary.bytes) })}</p>}
 
       <div className={styles.toolbar}>
-        <div className={styles.filters} role="group" aria-label={t('media.filter')}>
+        <div className={st.filter} role="group" aria-label={t('media.filter')}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" className={styles.chip} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {t(KIND_KEY[f])}
             </button>
           ))}
@@ -309,17 +411,22 @@ export function MediaLibrary() {
         {folder !== null && !searching && <Button size="small" disabled={busy} onClick={() => setNaming('rename')}>{t('folder.rename')}</Button>}
         {folder !== null && !searching && <Button size="small" disabled={busy} onClick={() => void removeFolder(folder)}>{t('folder.delete')}</Button>}
         {folder === null && !searching && <Button size="small" disabled={busy} onClick={() => setNaming('new')}>{t('folder.new')}</Button>}
+        {shown.length > 0 && <Button size="small" aria-pressed={picked !== null} onClick={() => setPicked((p) => (p ? null : new Set()))}>{t('select.start')}</Button>}
+        {typeof navigator.clipboard?.read === 'function' && <Button size="small" disabled={busy} onClick={() => void pasteButton()}>{t('media.paste')}</Button>}
       </div>
-      {naming && <FolderNameForm key={naming} initial={naming === 'rename' ? folder ?? '' : ''} submitLabel={t(naming === 'rename' ? 'folder.save' : 'folder.create')} busy={busy} onSubmit={(n) => void saveFolder(n)} onCancel={() => setNaming(null)} />}
-      {moving && <MoveBar name={moving.name} canDrop={!searching && (moving.folder ?? null) !== folder} onDrop={() => void dropHere(moving)} onCancel={() => setMoving(null)} />}
-
-      {message && <p className={styles.message} role="status">{message}</p>}
-
       {folder === null && !searching && folders.length > 0 && (
         <ul className={styles.folders}>
           {folders.map((f) => (
             <li key={f}>
-              <button type="button" className={styles.folder} data-media-folder-open={f} onClick={() => openFolder(f)}>
+              <button type="button" className={styles.folder} data-media-folder-open={f} onClick={() => openFolder(f)}
+                onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG)) e.preventDefault() }}
+                onDrop={(e) => {
+                  const ids = e.dataTransfer.getData(DRAG).split(',')
+                  if (!e.dataTransfer.types.includes(DRAG)) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  void moveTo(all.filter((a) => ids.includes(a.id)), f)
+                }}>
                 <Icon name="folder" size={24} />
                 <span className={styles.name}>{f}</span>
                 <span className={styles.meta}>{t('folder.files', { count: all.filter((a) => a.folder === f).length })}</span>
@@ -330,7 +437,7 @@ export function MediaLibrary() {
       )}
 
       {shown.length === 0 ? (
-        (folder !== null || searching || !folders.length) && <p className={styles.empty}>{t(folder !== null && !searching ? 'folder.empty' : 'media.empty')}</p>
+        (folder !== null || searching || filter !== 'all' || !folders.length) && <div className={st.empty}><Icon name="library" size={48} /><p>{t(searching || (filter !== 'all' && all.length > 0) ? 'media.noHits' : folder !== null ? 'folder.empty' : 'media.empty')}</p></div>
       ) : (
         <ul className={styles.grid}>
           {shown.map((a) => (
@@ -342,28 +449,69 @@ export function MediaLibrary() {
                 void assets.touch(a.id)
                 void router.navigate({ name: 'tool', tool, query: { asset: a.id } })
               }}
-              onRemove={() => void remove(a)}
+              selected={picked ? picked.has(a.id) : null}
+              onToggle={() => toggle(a)}
+              onPreview={() => setPreview(a)}
+              onRename={() => setNaming(a)}
+              onDownload={() => void download([a])}
+              dragIds={() => (picked?.has(a.id) ? chosen.map((x) => x.id) : [a.id]).join(',')}
+              onRemove={() => void remove([a])}
               onSend={() => setSendIt(a)}
-              onMove={() => { setMessage(null); setMoving(a) }}
-              {...(dropbox && dbx?.connected && a.kind === 'image' ? { onDropbox: () => void saveToDropbox(a) } : {})}
+              onMove={() => { setNote(null); setMoving([a]) }}
+              {...(dropbox && dbx?.connected && a.kind === 'image' ? { onDropbox: () => void saveToDropbox([a]) } : {})}
             />
           ))}
         </ul>
       )}
       </>}
     </section>
+    {!inDbx && (
+      <FloatingArea>
+        {note && <Notice note={note} onClose={() => setNote(null)} />}
+        {moving.length > 0 ? <MoveBar name={label(moving)} canDrop={!searching && moving.some((a) => (a.folder ?? null) !== folder)} busy={busy} onDrop={() => void moveTo(moving, folder)} onCancel={() => setMoving([])} />
+          : picked && (
+            <SelectionBar count={chosen.length} onAll={() => setPicked(new Set(shown.map((a) => a.id)))} onCancel={() => setPicked(null)}>
+              <Button size="small" disabled={!chosen.length || busy} onClick={() => { setNote(null); setMoving(chosen) }}>{t('folder.move')}</Button>
+              <Button size="small" disabled={!chosen.length || busy} onClick={() => void download(chosen)}>{t('media.download')}</Button>
+              {dropbox && dbx?.connected && <Button size="small" disabled={busy || !chosen.some((a) => a.kind === 'image')} onClick={() => void saveToDropbox(chosen.filter((a) => a.kind === 'image'))}>{t('dbx.save')}</Button>}
+              <Button size="small" disabled={!chosen.length || busy} onClick={() => void remove(chosen)}>{t('media.delete')}</Button>
+            </SelectionBar>
+          )}
+      </FloatingArea>
+    )}
+    {naming && (
+      <NameDialog title={t(naming === 'new' ? 'folder.new' : 'folder.rename')} label={t(typeof naming === 'object' ? 'folder.newName' : 'folder.name')}
+        initial={naming === 'new' ? '' : naming === 'rename' ? folder ?? '' : naming.name.replace(EXT, '')} submitLabel={t(naming === 'new' ? 'folder.create' : 'folder.save')}
+        onSubmit={(name) => saveName(naming, name)} onClose={() => setNaming(null)} />
+    )}
+    {preview && (() => {
+      const i = shown.findIndex((a) => a.id === preview.id), prev = i > 0 ? shown[i - 1] : undefined, next = i >= 0 ? shown[i + 1] : undefined
+      return (
+        <PreviewDialog key={preview.id} name={preview.name} meta={describe(preview)} kind={preview.kind} load={() => assets.open(preview.id)} onPrev={prev ? () => setPreview(prev) : undefined} onNext={next ? () => setPreview(next) : undefined} onClose={() => setPreview(null)}>
+          <Button size="small" onClick={() => void download([preview])}>{t('media.download')}</Button>
+        </PreviewDialog>
+      )
+    })()}
     {sendIt && <SendToChurch files={async () => [Object.assign(await assets.open(sendIt.id), { name: sendIt.name }) as SendFile]} onClose={() => setSendIt(null)} />}
     </div>
   )
 }
 
-function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox, onMove }: {
+function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox, onMove, selected, onToggle, onPreview, onRename, onDownload, dragIds }: {
   asset: Asset
   targets: readonly ToolId[]
   onOpenIn: (tool: ToolId) => void
   onRemove: () => void
   onSend?: () => void
   onMove: () => void
+  /** null = ikke i utvalgsmodus. */
+  selected: boolean | null
+  onToggle: () => void
+  onPreview: () => void
+  onRename: () => void
+  onDownload: () => void
+  /** ID-ene som følger med når kortet dras til en mappe. */
+  dragIds: () => string
   /** «Lagre i Dropbox» (L9): bare bilder, bare når brukeren er koblet til. */
   onDropbox?: () => void
 }) {
@@ -374,20 +522,21 @@ function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox, onMo
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const items = (): MenuItem[] => [
     ...targets.map((id) => ({ label: t('media.openIn', { tool: t(toolTitleKey(id)) }), onSelect: () => onOpenIn(id) })),
-    { label: t('media.download'), separator: targets.length > 0, disabled: !url, onSelect: () => {
-      if (!url) return
-      const a = document.createElement('a')
-      a.href = url
-      a.download = asset.name
-      a.click()
-    } },
+    { label: t('preview.open'), keys: 'Enter', separator: targets.length > 0, onSelect: onPreview },
+    { label: t('folder.rename'), keys: 'F2', onSelect: onRename },
+    { label: t('select.one'), checked: selected === true, onSelect: onToggle },
+    { label: t('media.download'), onSelect: onDownload },
     ...(onSend ? [{ label: t('send.menu'), onSelect: onSend }] : []),
     { label: t('folder.move'), onSelect: onMove },
     ...(onDropbox ? [{ label: t('dbx.save'), onSelect: onDropbox }] : []),
     { label: t('media.delete') + ' …', keys: 'Delete', separator: true, onSelect: onRemove },
   ]
   return (
-    <li className={styles.card} tabIndex={0} aria-label={asset.name} data-media-card=""
+    <li className={styles.card} tabIndex={0} aria-label={asset.name} data-media-card="" data-selected={selected === true || undefined} draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG, dragIds())
+        e.dataTransfer.effectAllowed = 'move'
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY })
@@ -401,14 +550,23 @@ function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox, onMo
         } else if (e.key === 'Delete') {
           e.preventDefault()
           onRemove()
+        } else if (e.key === 'F2') {
+          e.preventDefault()
+          onRename()
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          if (selected !== null || e.key === ' ') onToggle()
+          else onPreview()
         }
       }}>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={items} label={asset.name} onClose={() => setMenu(null)} />}
       <MoreButton className={styles.cardMore} of={asset.name} />
-      <div className={styles.preview}>
-        {url && asset.thumb ? <img src={url} alt="" loading="lazy" /> : <span className={styles.kind}>{t(KIND_KEY[asset.kind])}</span>}
+      <button type="button" className={styles.preview} aria-pressed={selected ?? undefined} aria-label={`${t(selected === null ? 'preview.open' : 'select.one')}: ${asset.name}`} data-media-open=""
+        onClick={(e) => (selected !== null || e.ctrlKey || e.metaKey ? onToggle() : onPreview())}>
+        {url && asset.thumb ? <img src={url} alt="" loading="lazy" draggable={false} /> : <span className={styles.kind}>{t(KIND_KEY[asset.kind])}</span>}
         {asset.origin.type === 'derived' && <span className={styles.badge}>{t('media.derived')}</span>}
-      </div>
+        {selected !== null && <span className={styles.check} data-on={selected}>{selected && <Icon name="check" size={16} />}</span>}
+      </button>
       <div className={styles.body}>
         <strong className={styles.name} title={asset.name}>{asset.name}</strong>
         <span className={styles.meta}>{describe(asset)}</span>
@@ -422,6 +580,10 @@ function AssetCard({ asset, targets, onOpenIn, onRemove, onSend, onDropbox, onMo
               </button>
             )
           })}
+          <button type="button" className={styles.action} onClick={onRename} title={t('folder.rename')}>
+            <Icon name="edit" size={16} />
+            <span className="visually-hidden">{t('folder.rename')}</span>
+          </button>
           <button type="button" className={styles.action} onClick={onMove} title={t('folder.move')}>
             <Icon name="move" size={16} />
             <span className="visually-hidden">{t('folder.move')}</span>

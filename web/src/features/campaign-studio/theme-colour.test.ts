@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
-import { loadLibrary } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
 import { libraryEntries } from './catalog'
 import { luma, themeFromTemplate } from './derive-theme'
 import { buildPage, buildPageFull, layoutById, LAYOUTS } from './layouts'

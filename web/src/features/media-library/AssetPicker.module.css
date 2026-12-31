@@ -4,16 +4,16 @@
   padding: 24px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: #0c0c0c;
+  background: var(--color-surface);
   color: var(--color-text);
 }
 
 :root[data-theme='light'] .dialog {
-  background: #efece6;
+  background: var(--color-surface-raised);
 }
 
 .dialog::backdrop {
-  background: rgba(0, 0, 0, 0.7);
+  background: var(--color-surface);
 }
 
 .head {
@@ -27,9 +27,9 @@
 .head h2 {
   font-size: var(--text-lg);
   font-weight: 600;
-  font-stretch: var(--stretch-heading);
-  letter-spacing: var(--tracking-heading);
-  text-transform: uppercase;
+  font-stretch: normal;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .empty {
@@ -90,4 +90,11 @@
   padding: 0 10px;
   color: var(--color-text-dim);
   font-size: 0.6875rem;
+}
+
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
 }

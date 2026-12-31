@@ -205,7 +205,7 @@ test.describe('QL-07: nettleserens tilbake lagrer editoren', () => {
     await photoNew(page, 'Lagret P')
     await page.locator('a[href="/app/"]').first().click()
     await page.goBack()
-    await page.locator('[data-pd-projects] button[class*="projThumb"]').first().click()
+    await page.locator('[data-pd-projects] [data-pd-open-project]').first().click()
     await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
     await page.evaluate(`(() => { const c = ${PD}; const L = c.s.doc.layers.find((l) => l.type === 'text'); c.patchL(L.id, { text: 'Photo før fram' }) })()`)
     await page.waitForTimeout(300)

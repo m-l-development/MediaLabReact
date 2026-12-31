@@ -12,12 +12,14 @@ import { useWorkspace } from '../../app/workspace-factory'
 import type { AssetId } from '../../domain/ids'
 import type { ToolId } from '../../domain/tool'
 import { userStore } from '../../infrastructure/local-user'
-import { pastedImage } from '../../shared/lib/paste'
+import { readPaste, readPasteText } from '../../shared/lib/app-clipboard'
+import { askLeave } from '../../shared/ui/ask-leave'
 import { useStore } from '../../shared/lib/store'
 import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
 import { PhotoController, type Pt, type SharedPd } from './controller'
 import { Editor } from './Editor'
+import { isBundled, openBundled } from './engine/bundled'
 import { PhotoCutout } from './engine/cutout'
 import { FillRunner } from '../isolate-subject/engine/fill'
 import { clearFxCache } from '../../shared/fx/fx'
@@ -100,7 +102,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     const c = new PhotoController({
       legacyDefaults: legacyDefaults(st.status === 'ready' ? st.me : null),
       repo,
-      openMedia: (src) => (src.startsWith('m:') ? assets.open(M_ID(src)).catch(() => null) : Promise.resolve(null)),
+      openMedia: (src) => (isBundled(src) ? openBundled(src).catch(() => null) : src.startsWith('m:') ? assets.open(M_ID(src)).catch(() => null) : Promise.resolve(null)),
       isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
       async putImage(blob, name) {
         const a = await assets.register(blob, { name })
@@ -133,8 +135,14 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       cutout: (src, kind, onProgress) => cutout.run(src, kind, onProgress),
       selectObject: (image, x, y) => cutout.select(image, x, y),
       aiFill: (rgba, W, H, mask, opt, onProgress) => filler.fill(rgba, W, H, mask, opt, onProgress),
+      cancelAi: () => {
+        cutout.cancel()
+        filler.cancel()
+      },
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v), remove: (k) => userStore.remove(k) },
       confirm: (p, v) => window.confirm(say(p, v)),
+      askLeave: () => askLeave(langRef.current),
+      owner: () => userId ?? '',
       prompt: (p, def) => window.prompt(say(p), def),
       t: say,
       // N-01: Campaign navngir eksporten etter siden (fast for komponentens levetid, som embedded ellers)
@@ -208,6 +216,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     registerLifecycle({
       save: async () => {
         if (c.s.view === 'edit' && c.s.doc && c.dirty) await c.saveNow()
+        if (c.s.view === 'edit' && c.s.doc && c.dirty) throw new Error('unsaved')
       },
       isBusy: () => !!c.s.busy,
       dispose: () => {
@@ -236,6 +245,17 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       live = false
     }
   }, [assetParam, assets, c])
+
+  // «Fortsett» på forsiden (?p=…): prosjektet åpnes, og adressen ryddes så omlasting ikke åpner det en gang til
+  const projectParam = embedded ? undefined : query.p
+  useEffect(() => {
+    if (!projectParam) return
+    const r = router.route.get()
+    if (r.name !== 'tool' || r.query.p !== projectParam) return
+    const { p: _p, ...rest } = r.query
+    router.navigate({ ...r, query: rest }, { replace: true })
+    if (c.s.view !== 'edit') void c.open(projectParam)
+  }, [projectParam, router, c])
 
   // Smal skjerm: arbeidsflaten øverst, panelene under
   useEffect(() => {
@@ -297,11 +317,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         if (c.copyLayers(k === 'x')) e.preventDefault()
         return
       }
-      if (!typing && mod && !e.altKey && k === 'v' && c.hasClip()) {
-        e.preventDefault()
-        c.pasteLayers()
-        return
-      }
+      // Ctrl/⌘+V avgjøres i innlimingen under: det som ble kopiert sist (lag her, eller et bilde et annet sted)
+      if (mod && k === 'v') return
       if (mod && k === 'd') {
         e.preventDefault()
         c.dup()
@@ -369,12 +386,13 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }
     }
     const paste = (e: ClipboardEvent) => {
-      if (popupOpen()) return
-      const file = pastedImage(e)
-      if (file) {
-        e.preventDefault()
-        c.receive(file, file.name)
-      }
+      if (popupOpen() || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
+      const got = c.s.view === 'edit' && !c.s.doc?.batch ? readPasteText(e, c.clipStamp()) : readPaste(e, null)
+      if (!got) return
+      e.preventDefault()
+      if (got === 'own') c.pasteLayers()
+      else if (!(got instanceof File)) c.addPastedText(got.text)
+      else c.receive(got, got.name)
     }
     window.addEventListener('keydown', key)
     window.addEventListener('paste', paste)
@@ -490,7 +508,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           onRestore={() => restoreInput.current?.click()}
           onBatch={() => c.createBatch()} />
       )}
-      {S.view === 'edit' && S.doc && <Editor c={c} S={S} tx={tx} pickFile={pickFile} onExport={(k, to) => void onExport(k, to)} sendTo={sendTo}
+      {S.view === 'edit' && S.doc && <Editor c={c} S={S} tx={tx} {...(embedded ? { home: 'Alle sider' as const } : {})} pickFile={pickFile} onExport={(k, to) => void onExport(k, to)} sendTo={sendTo}
         onZip={(z) => download(z, c.fname().replace(/\.\w+$/, '') + '.zip')} />}
       {S.pano && <PanoDialog c={c} S={S} tx={tx} />}
       {picker?.kind === 'media' && (

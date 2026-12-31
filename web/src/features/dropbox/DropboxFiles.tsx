@@ -6,7 +6,7 @@ import { DROPBOX_IMAGE, DROPBOX_UPLOAD_EXT, imageBlob, withExtension, type Dropb
 import { ServiceError } from '../../services/errors'
 import { useT } from '../../shared/i18n/i18n'
 import { Button } from '../../shared/ui/Button'
-import { FolderNameForm, MoveBar } from '../../shared/ui/FolderTools'
+import { FloatingArea, MoveBar, NameDialog, Notice, PreviewDialog, type Note } from '../../shared/ui/FileTools'
 import { Icon, type IconName } from '../../shared/ui/Icon'
 import { AssetPicker } from '../media-library/AssetPicker'
 import { formatBytes } from '../media-library/format'
@@ -31,17 +31,24 @@ function saveBlob(blob: Blob, name: string) {
  * Filbehandling i brukerens egen Dropbox (app-mappen): åpne og opprette mapper, laste opp og ned, flytte, slette og
  * kopiere til og fra «Dine medier». Felles for Filer og Dine medier. Ingenting overskrives, og sletting spør først.
  */
-export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => void; onSave?: (blob: Blob, name: string) => void }) {
+export function DropboxFiles({ refresh, onSave = saveBlob, path, onPath }: {
+  refresh: () => void
+  onSave?: (blob: Blob, name: string) => void
+  /** Åpen mappe ('' = øverst). Stedet eier den, så adressen og nettleserens tilbakeknapp følger mappene. */
+  path: string
+  onPath: (path: string) => void
+}) {
   const t = useT()
   const { dropbox } = useServices()
   const assets = use(WorkspaceContext)?.assets
-  const [path, setPath] = useState('')
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<View | null>(null)
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null)
-  const [naming, setNaming] = useState(false)
+  const [msg, setMsg] = useState<Note | null>(null)
+  const [naming, setNaming] = useState<'new' | DropboxEntry | null>(null)
+  const [shown, setShown] = useState<DropboxEntry | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [moving, setMoving] = useState<DropboxEntry | null>(null)
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -81,7 +88,7 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
   /** Kjører én handling om gangen, viser resultatet og leser mappen på nytt etter endringer. */
   async function run(fallback: Parameters<typeof errorText>[1], fn: () => Promise<string>, reload = true): Promise<boolean> {
     setBusy(true)
-    setMsg({ text: t('app.loading') })
+    setMsg({ text: t('app.loading'), busy: true })
     try {
       setMsg({ text: await fn() })
       return true
@@ -95,14 +102,13 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
   }
   const open = (p: string) => {
     setMsg(null)
-    setNaming(false)
-    setPath(p)
+    onPath(p)
   }
 
   async function upload(list: { name: string; open: () => Promise<Blob> }[]) {
     if (!dropbox || !list.length) return
     setBusy(true)
-    setMsg({ text: t('dbx.saving') })
+    setMsg({ text: t('dbx.saving'), busy: true })
     const bad: string[] = []
     let last = ''
     for (const f of list) {
@@ -138,10 +144,25 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
     await dropbox.move(e.path, path)
     return t('dbx.moved', { name: e.name })
   }).then((ok) => ok && setMoving(null))
-  const create = (name: string) => void run('dbx.error.change', async () => {
-    await dropbox.createFolder(name, path)
-    return t('folder.created', { name })
-  }).then((ok) => ok && setNaming(false))
+  /** Ny mappe eller nytt navn. Feil (f.eks. at navnet finnes) vises i dialogen. */
+  const saveName = async (target: 'new' | DropboxEntry, name: string): Promise<string | null> => {
+    try {
+      if (target === 'new') await dropbox.createFolder(name, path)
+      else {
+        // filendelsen beholdes, så filen fortsatt kan åpnes
+        const ext = target.tag === 'file' ? /\.[A-Za-z0-9]{1,8}$/.exec(target.name)?.[0] ?? '' : ''
+        const full = ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name
+        if (full !== target.name) await dropbox.rename(target.path, full)
+        setMoving((m) => (m && (m.path === target.path || m.path.startsWith(`${target.path}/`)) ? null : m))
+      }
+      setMsg({ text: t(target === 'new' ? 'folder.created' : 'media.renamed', { name }) })
+      setVersion((v) => v + 1)
+      return null
+    } catch (e) {
+      if (e instanceof ServiceError && (e.code === 'dropbox_reauth' || e.code === 'dropbox_not_connected')) refresh()
+      return errorText(e, 'dbx.error.change')
+    }
+  }
   async function more(v: View) {
     if (!dropbox || !v.cursor) return
     setBusy(true)
@@ -164,24 +185,34 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
   )
 
   return (
-    <div className={styles.files} data-dbx-files="">
+    <div className={styles.files} data-dbx-files="" data-dragging={dragging}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        e.stopPropagation()
+        setDragging(true)
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setDragging(false)
+        if (!busy) void upload([...e.dataTransfer.files].map((f) => ({ name: f.name, open: async () => f })))
+      }}>
       <div className={styles.bar}>
-        <Button size="small" variant="primary" disabled={busy} onClick={() => input.current?.click()}>{t('dbx.upload')}</Button>
+        <Button className={styles.main} size="small" variant="primary" disabled={busy} onClick={() => input.current?.click()}>{t('dbx.upload')}</Button>
         <input ref={input} type="file" multiple hidden data-dbx-upload="" accept={DROPBOX_UPLOAD_EXT.map((x) => `.${x}`).join(',')} onChange={(e) => {
           const list = [...(e.currentTarget.files ?? [])]
           e.currentTarget.value = ''
           void upload(list.map((f) => ({ name: f.name, open: async () => f })))
         }} />
         {assets && <Button size="small" disabled={busy} onClick={() => setPicking(true)}>{t('dbx.fromLibrary')}</Button>}
-        <Button size="small" disabled={busy} onClick={() => setNaming(true)}>{t('folder.new')}</Button>
+        <Button size="small" disabled={busy} onClick={() => setNaming('new')}>{t('folder.new')}</Button>
       </div>
-      {naming && <FolderNameForm submitLabel={t('folder.create')} busy={busy} onSubmit={create} onCancel={() => setNaming(false)} />}
-      {moving && <MoveBar name={moving.name} canDrop={canDrop} busy={busy} onDrop={() => drop(moving)} onCancel={() => setMoving(null)} />}
       <div className={styles.bar}>
         {path && <Button size="small" disabled={busy} onClick={() => open(parentOf(path))}>{t('dbx.up')}</Button>}
         <span className={styles.path} data-dbx-path="">{t('dbx.root')}{path}</span>
       </div>
-      {msg && <p className={styles.msg} role={msg.err ? 'alert' : 'status'}>{msg.text}</p>}
       {!sorted && !msg && <p className={styles.note} role="status">{t('app.loading')}</p>}
       {sorted?.length === 0 && !msg?.err && <p className={styles.note}>{t('dbx.emptyAll')}</p>}
       <ul className={styles.grid}>
@@ -193,18 +224,19 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
                 <span className={styles.name}>{e.name}</span>
               </button>
             ) : (
-              <div className={styles.open}>
-                <span className={styles.thumb} style={thumbs[e.path] ? { backgroundImage: `url("${thumbs[e.path]}")` } : undefined}>
+              <button type="button" className={styles.open} disabled={!isImage(e)} onClick={() => setShown(e)}>
+                <span className={styles.thumb} aria-hidden="true" style={thumbs[e.path] ? { backgroundImage: `url("${thumbs[e.path]}")` } : undefined}>
                   {thumbs[e.path] ? null : (/\.([^.]+)$/.exec(e.name)?.[1] ?? '').slice(0, 6)}
                 </span>
                 <span className={styles.name} title={e.name}>{e.name}</span>
-              </div>
+              </button>
             )}
             <span className={styles.meta}>{e.size === null ? '\u00a0' : formatBytes(e.size)}</span>
             <div className={styles.actions}>
               {assets && isImage(e) && action('library', t('dbx.copyIn'), e, () => void copyIn(e))}
               {e.tag === 'file' && action('download', t('media.download'), e, () => void download(e))}
               {action('move', t('folder.move'), e, () => { setMsg(null); setMoving(e) })}
+              {action('edit', t('folder.rename'), e, () => setNaming(e))}
               {action('trash', t('dbx.delete'), e, () => remove(e))}
             </div>
           </li>
@@ -212,6 +244,21 @@ export function DropboxFiles({ refresh, onSave = saveBlob }: { refresh: () => vo
       </ul>
       {view?.path === path && view.cursor && <Button size="small" disabled={busy} onClick={() => void more(view)}>{t('dbx.more')}</Button>}
       <p className={styles.note}>{t('dbx.where')}</p>
+      <FloatingArea>
+        {msg && <Notice note={msg} onClose={() => setMsg(null)} />}
+        {moving && <MoveBar name={moving.name} canDrop={canDrop} busy={busy} onDrop={() => drop(moving)} onCancel={() => setMoving(null)} />}
+      </FloatingArea>
+      {naming && (
+        <NameDialog title={t(naming === 'new' ? 'folder.new' : 'folder.rename')} label={t(naming !== 'new' && naming.tag === 'file' ? 'folder.newName' : 'folder.name')} initial={naming === 'new' ? '' : naming.tag === 'file' ? naming.name.replace(/\.[A-Za-z0-9]{1,8}$/, '') : naming.name}
+          submitLabel={t(naming === 'new' ? 'folder.create' : 'folder.save')} onSubmit={(name) => saveName(naming, name)} onClose={() => setNaming(null)} />
+      )}
+      {shown && (() => {
+        const images = (sorted ?? []).filter(isImage), i = images.findIndex((e) => e.path === shown.path), prev = images[i - 1], next = images[i + 1]
+        return (
+          <PreviewDialog key={shown.path} name={shown.name} {...(shown.size === null ? {} : { meta: formatBytes(shown.size) })} kind="image" load={async () => imageBlob(await dropbox.download(shown.path), shown.name)}
+            onPrev={prev ? () => setShown(prev) : undefined} onNext={next ? () => setShown(next) : undefined} onClose={() => setShown(null)} />
+        )
+      })()}
       {picking && assets && <AssetPicker kinds={IMAGES} onPick={(a: Asset) => void upload([{ name: a.name, open: () => assets.open(a.id) }])} onClose={() => setPicking(false)} />}
     </div>
   )

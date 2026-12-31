@@ -129,6 +129,11 @@ for (const E of EDITORS) {
       return after
     }
 
+    const anton = { sent: 0, done: 0 }
+    const isAnton = (r: { url(): string }) => /\/anton-latin-[^/]*\.woff2/.test(r.url())
+    page.on('request', (r) => { if (isAnton(r)) anton.sent++ })
+    page.on('requestfinished', (r) => { if (isAnton(r)) anton.done++ })
+    page.on('requestfailed', (r) => { if (isAnton(r)) anton.done++ })
     await E.open(page, 'SOL sol hav SOMMER')
     await open()
     await expectOnTop(page)
@@ -139,6 +144,8 @@ for (const E of EDITORS) {
     await P.getByPlaceholder(/Søk/).fill('anton')
     await P.locator('.fp-row', { hasText: 'Anton' }).first().click()
     await expect(page.locator('[data-fontpop] .fp-trigger')).toContainText('Anton')
+    // lerretet tegnes med reservefonten til filene er hentet: sammenlign først når Anton er på plass
+    await expect.poll(() => anton.sent > 0 && anton.sent === anton.done).toBe(true)
 
     // forhåndsvisning: lerretet viser fonten musen er over, og valgt font igjen etter Esc
     await open()

@@ -8,17 +8,18 @@ import { logoFields, subStyleFields } from './fields'
 import { Fields } from './Props'
 import { AdvBin } from './Advanced'
 import type { Phrase, Tx } from './texts'
+import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 const css = (u: string) => (u ? `url("${u.replace(/["\\\n]/g, '')}")` : 'none')
 
 const ICONS: Record<Tab, React.ReactNode> = {
-  media: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" fill="currentColor" /></svg>,
-  text: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></svg>,
-  subs: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 14h4M13 14h4M7 10.5h10" /></svg>,
-  audio: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
-  logo: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>,
-  trans: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="11" height="12" rx="1.5" /><rect x="10.5" y="6" width="11" height="12" rx="1.5" fill="currentColor" fillOpacity="0.35" /></svg>,
+  media: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" fill="currentColor" /></svg>,
+  text: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></svg>,
+  subs: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 14h4M13 14h4M7 10.5h10" /></svg>,
+  audio: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
+  logo: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>,
+  trans: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="11" height="12" rx="1.5" /><rect x="10.5" y="6" width="11" height="12" rx="1.5" fill="currentColor" fillOpacity="0.35" /></svg>,
 }
 const TABS: [Tab, Phrase][] = [['media', 'Media'], ['text', 'Tekst'], ['subs', 'Undertekst'], ['audio', 'Musikk'], ['logo', 'Logo'], ['trans', 'Overganger']]
 
@@ -103,9 +104,12 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
               </div>
             )}
             <button type="button" className={s.bigLight} onClick={() => c.pickMedia()}>{tx('+ Last opp video, bilder eller lyd')}</button>
-            <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}>{tx('Fra Dine medier')}</button>
-            <span className={s.hint}>{tx('Du kan også dra filer rett inn i vinduet. Filene blir i nettleseren og lastes aldri opp.')}</span>
-            <button type="button" className={s.dashed} onClick={() => c.addColor()}>{tx('+ Fargeflate')}</button>
+            <div className={s.binBtns}>
+              <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}><Icon name="library" size={16} />{tx('Fra Dine medier')}</button>
+              <button type="button" aria-label={tx('+ Fargeflate')} className={`${s.barBtn} ${s.small}`} onClick={() => c.addColor()}><Icon name="color" size={16} />{tx('Fargeflate')}</button>
+              <button type="button" aria-label={tx('+ Ramme (bilde-i-bilde)')} className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}><Icon name="frame" size={16} />{tx('Ramme')}</button>
+              <button type="button" aria-label={tx('+ QR-kode')} className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}><Icon name="qr" size={16} />{tx('QR-kode')}</button>
+            </div>
             {/* malens plassholdere: hvert felt kan byttes direkte (last opp eller velg fra medier) */}
             {c.phList().length > 0 && (
               <div data-md-ph-list="">
@@ -120,13 +124,12 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
               </div>
             )}
             {c.placeholders().length > 0 && <button type="button" className={s.dashed} data-md-fill-ph="" title={tx('Fyller malens plassholdere med de importerte bildene og videoene, i rekkefølge')} onClick={() => c.fillPlaceholders()}>{tx('Fyll plassholderne med mine filer')}</button>}
-            <button type="button" className={s.dashed} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}>{tx('+ Ramme (bilde-i-bilde)')}</button>
-            <button type="button" className={s.dashed} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}>{tx('+ QR-kode')}</button>
             {vis.length > 0 && (
               <div className={s.medGrid}>
                 {vis.map((m) => <MediaTile key={m.id} c={c} m={m} p={p} replace={rep} tx={tx} />)}
               </div>
             )}
+            <span className={s.hint}>{tx('Du kan også dra filer rett inn i vinduet. Filene blir i nettleseren og lastes aldri opp.')}</span>
           </>
         )}
         {S.tab === 'text' && (
@@ -153,6 +156,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
                 {WHISPER_MODELS.map(([k, l, t]) => <button key={k} type="button" className={s.seg} title={tx(t)} aria-pressed={S.ai.model === k} onClick={() => c.set((st) => ({ ai: { ...st.ai, model: k } }))}>{tx(l)}</button>)}
               </div>
               <button type="button" className={s.bigLight} style={{ height: 36, fontSize: 12.5 }} disabled={S.ai.busy} onClick={() => void c.runAI()}>{tx(S.ai.busy ? 'Jobber …' : 'Lag undertekster med AI')}</button>
+              {S.ai.busy && <button type="button" className={s.seg} data-md-ai-cancel="" onClick={() => c.cancelAI()}>{tx('Avbryt')}</button>}
               {S.ai.msg && <span className={`${s.aiMsg} ${S.ai.err ? s.aiErr : ''}`} role="status">{tx(S.ai.msg.p, S.ai.msg.v)}</span>}
             </div>
             <div className={s.row}>
@@ -230,7 +234,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
                 <span className={s.eyebrowSm}>{tx('På tidslinjen')}</span>
                 {p.music.map((m) => (
                   <button key={m.id} type="button" className={`${s.track} ${S.sel?.id === m.id ? s.trackSel : ''}`} onClick={() => c.set({ sel: { type: 'music', id: m.id } })}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9d998f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 auto' }}><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9d998f" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 auto' }}><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
                     <span className={s.trackName}>{m.name || p.media.find((x) => x.id === m.media)?.name || tx('Lydspor')}</span>
                     <span className={s.trackMeta}>{fmtD(m.start)} – {fmtD(m.start + (m.loop ? T - m.start : m.out - m.in))}</span>
                   </button>
@@ -257,7 +261,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
             <span className={s.eyebrowSm}>{tx('Velg logo')}</span>
             <div className={s.logoGrid}>
               <button type="button" className={`${s.logoOpt} ${s.logoNone}`} title={tx('Ingen logo')} aria-label={tx('Ingen logo')} aria-pressed={!lg.on || !lg.src} onClick={() => c.patchLogo({ on: false, src: '' })}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
                 <span>{tx('Ingen')}</span>
               </button>
               {p.media.filter((m) => m.kind === 'image').map((m) => (

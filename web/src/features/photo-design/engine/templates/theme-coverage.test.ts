@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { THEMES } from '../../../../shared/templates/theme'
 import { TEMPLATES, type PdDoc, type PdLayer, type Scheme } from '../model'
 import { applyScheme, rolesOf, schemeOfPreset, tplDoc } from '../palette'
-import { loadLibrary } from '.'
+import { loadLibrary } from '../../../../test/gamle-maler'
 
 /**
  * Fargevalget skal gjelde hele malen i Photo: tekst, flater, streker, markering bak tekst, toning på bilder, fargede

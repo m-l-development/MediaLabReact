@@ -20,7 +20,7 @@ test('galleriet: små forhåndsvisninger, raskt tegnet; editoren henter original
   const t0 = Date.now()
   await page.goto('/app/mockups')
   // alle forhåndsvisningene i galleriet er tegnet (ikke tomme)
-  await expect.poll(() => page.locator('canvas[class*="cardCanvas"]').evaluateAll((cs) => cs.length > 0 && cs.every((c) => {
+  await expect.poll(() => page.locator('canvas[data-fill]').evaluateAll((cs) => cs.length > 0 && cs.every((c) => {
     const cv = c as HTMLCanvasElement
     const g = cv.getContext('2d')
     if (!g || cv.width < 10) return false
@@ -36,7 +36,7 @@ test('galleriet: små forhåndsvisninger, raskt tegnet; editoren henter original
 
   // editoren: originalen (full oppløsning) hentes for den valgte mockupen
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
-  await page.locator('canvas[class*="cardCanvas"]').first().click()
+  await page.locator('canvas[data-fill]').first().click()
   await expect.poll(() => Object.keys(bytes).some((u) => /\/images\/mockups\/[^/]+\.jpe?g$/.test(u)), { timeout: 30_000 }).toBe(true)
   await expect(page.getByRole('button', { name: /Last ned/ }).first()).toBeEnabled({ timeout: 30_000 })
 })

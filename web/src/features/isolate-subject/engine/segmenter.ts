@@ -1,7 +1,7 @@
 import { hasWebGpu, loadTransformers, progressTracker, type RawImageLike, type SamInputs, type SamModelLike, type SamProcessorLike, type TransformersLib } from '../../../services/ai/transformers'
 import { localStore } from '../../../shared/lib/storage'
 import { isDegenerate, type Mask } from './mask'
-import { alphaAtSize, makeCanvas, toBlob } from './raster'
+import { alphaAtSize, makeCanvas, rgbaOf, shrink } from './raster'
 
 /**
  * Modellene (IS-03, IS-04, IS-06). Objekt var BiRefNet_lite, men den feiler i Chrome 154 både på WebGPU (shaderfeil)
@@ -18,15 +18,38 @@ const RUN: Record<ModelKey, { gpu: string | null; wasm: string }> = {
   fast: { gpu: 'fp32', wasm: 'fp32' },
 }
 
-type Pipe = ((input: string) => Promise<RawImageLike | RawImageLike[]>) & { device?: string; dtype?: string; dispose?: () => Promise<void> }
+/** Korteste side modellen ser (ormbg 1024 × 1024, MODNet 512). Større bilder skaleres ned før de sendes til AI-tråden. */
+const MODEL_SIDE: Record<ModelKey, number> = { fine: 1024, fast: 512 }
+/** Lengste side SlimSAM ser. */
+const SAM_SIDE = 1024
+export const bgScale = (key: ModelKey, W: number, H: number): number => Math.min(1, MODEL_SIDE[key] / Math.min(W, H))
+export const samScale = (W: number, H: number): number => Math.min(1, SAM_SIDE / Math.max(W, H))
+/** Størrelsen masken skal ha (originalbildets), når bildet som analyseres er skalert ned. */
+export interface Size { width: number; height: number }
+
+type Pipe = ((input: unknown) => Promise<RawImageLike | RawImageLike[]>) & { device?: string; dtype?: string; dispose?: () => Promise<void> }
 
 export type Phase = 'model' | 'run' | 'analyze' | 'seg'
 
 /** Modeller der WebGPU har feilet på denne maskinen (TB-7BF5C1): neste gang går vi rett til WASM uten å laste ned GPU-filen først. */
 export const GPU_FAIL_KEY = 'ml.isolate.gpuFail'
 const GPU_FAIL_DAYS = 30
-/** En GPU-kjøring som ikke svarer innen dette, regnes som feilet, og WASM brukes i stedet (ellers hang verktøyet for alltid). */
-export const GPU_RUN_TIMEOUT_MS = 90_000
+/**
+ * En GPU-kjøring som ikke svarer innen dette, regnes som feilet, og WASM brukes i stedet (ellers hang verktøyet for
+ * alltid). WASM bruker 1–5 s på MODNet, så det lønner seg ikke å vente lenger på en treg GPU.
+ */
+export const GPU_RUN_TIMEOUT_MS = 15_000
+
+/**
+ * WebGPU feilet eller svarte ikke. ONNX Runtime er da ubrukelig i tråden: også WASM feiler, eller venter til GPU-en er
+ * ferdig (målt med programvare-GPU: 111 s i stedet for 1 s). Reserven må derfor kjøres i en ny tråd (segment-client.ts).
+ */
+export class GpuError extends Error {
+  constructor(why = '') {
+    super(`WebGPU: ${why}`)
+    this.name = 'GpuError'
+  }
+}
 
 function readGpuFails(): Partial<Record<ModelKey, number>> {
   try {
@@ -37,12 +60,12 @@ function readGpuFails(): Partial<Record<ModelKey, number>> {
   }
 }
 
-function gpuFailed(key: ModelKey): boolean {
+export function gpuFailed(key: ModelKey): boolean {
   const at = readGpuFails()[key]
   return typeof at === 'number' && Date.now() - at < GPU_FAIL_DAYS * 864e5
 }
 
-function markGpuFailed(key: ModelKey): void {
+export function markGpuFailed(key: ModelKey): void {
   localStore.set(GPU_FAIL_KEY, JSON.stringify({ ...readGpuFails(), [key]: Date.now() }))
 }
 
@@ -99,7 +122,7 @@ export interface SamPrompt {
 
 /**
  * AI-delen av Isolate Subject. Modeller lastes én gang og gjenbrukes til `dispose()` (når verktøyet lukkes).
- * WebGPU brukes for MODNet når den finnes, med WASM som reserve – også når GPU-en feiler eller ikke svarer.
+ * WebGPU brukes for MODNet når den finnes. Feiler den, kastes GpuError, og kalleren bruker WASM i en ny tråd.
  */
 export class Segmenter {
   private pipes: Partial<Record<ModelKey, Pipe>> = {}
@@ -107,109 +130,108 @@ export class Segmenter {
   private embedding: { src: HTMLCanvasElement; inputs: SamInputs; emb: Record<string, unknown> } | null = null
 
   /** Nedlastinger som pågår: et nytt klikk, nytt bilde eller bytte av modus venter på den samme i stedet for å starte en ny. */
-  private loading = new Map<string, Promise<Pipe>>()
+  private loading = new Map<string, { p: Promise<Pipe>; listeners: Set<(n: number) => void> }>()
+
+  private samLoading: { p: Promise<{ model: SamModelLike; proc: SamProcessorLike }>; listeners: Set<(n: number) => void> } | null = null
+
+  /** SlimSAM lastes én gang, også når brukeren avbryter og prøver igjen mens den lastes ned. */
+  private loadSam(T: TransformersLib, onPct: (n: number) => void) {
+    if (this.samLoading) {
+      this.samLoading.listeners.add(onPct)
+      return this.samLoading.p
+    }
+    const listeners = new Set([onPct])
+    const p = stallGuard(async (activity) => {
+      const cb = progressTracker((n) => { activity(); for (const f of listeners) f(n) })
+      const [model, proc] = await Promise.all([
+        T.SamModel.from_pretrained(SAM_ID, { progress_callback: cb }),
+        T.AutoProcessor.from_pretrained(SAM_ID, { progress_callback: cb }),
+      ])
+      return (this.sam = { model, proc })
+    }).finally(() => { this.samLoading = null })
+    this.samLoading = { p, listeners }
+    return p
+  }
 
   private pipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
     const cached = this.pipes[key]
     if (cached && !(wasmOnly && cached.device !== 'wasm')) return Promise.resolve(cached)
     const id = `${key}:${wasmOnly ? 'wasm' : 'any'}`
     const running = this.loading.get(id)
-    if (running) return running
+    if (running) {
+      // viser fremdriften også for den som kom til senere
+      running.listeners.add(onPct)
+      return running.p
+    }
+    const listeners = new Set([onPct])
     // en nedlasting som stopper opp, avbrytes og fjernes fra køen, så neste forsøk starter på nytt
-    const p = stallGuard((activity) => this.loadPipe(T, key, (n) => { activity(); onPct(n) }, wasmOnly)).finally(() => this.loading.delete(id))
-    this.loading.set(id, p)
+    const p = stallGuard((activity) => this.loadPipe(T, key, (n) => { activity(); for (const f of listeners) f(n) }, wasmOnly)).finally(() => this.loading.delete(id))
+    this.loading.set(id, { p, listeners })
     return p
   }
 
   private async loadPipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
     const { gpu: gpuType, wasm } = RUN[key]
-    const gpu = !!gpuType && !wasmOnly && !gpuFailed(key) && (await hasWebGpu())
-    const tries: [string, string][] = gpu && gpuType ? [['webgpu', gpuType], ['wasm', wasm]] : [['wasm', wasm]]
-    let err: unknown = null
-    for (const [device, dtype] of tries) {
-      try {
-        const p = (await T.pipeline('background-removal', MODELS[key], { device, dtype, progress_callback: progressTracker(onPct) })) as Pipe
-        p.device = device
-        p.dtype = dtype
-        this.pipes[key] = p
-        return p
-      } catch (e) {
-        err = e
-        if (device === 'webgpu') markGpuFailed(key)
-      }
+    const gpu = !!gpuType && !wasmOnly && (await hasWebGpu())
+    const [device, dtype] = gpu && gpuType ? ['webgpu', gpuType] : ['wasm', wasm]
+    try {
+      const p = (await T.pipeline('background-removal', MODELS[key], { device, dtype, progress_callback: progressTracker(onPct) })) as Pipe
+      p.device = device
+      p.dtype = dtype
+      this.pipes[key] = p
+      return p
+    } catch (e) {
+      throw device === 'webgpu' ? new GpuError(String(e)) : e
     }
-    throw err ?? new Error('pipeline')
   }
 
   isModelLoaded(key: ModelKey): boolean {
     return !!this.pipes[key]
   }
 
-  private async infer(pipe: Pipe, url: string, W: number, H: number): Promise<Mask> {
-    const out = await pipe(url)
+  /**
+   * Pikslene gis rett til modellen. Før gikk bildet i full størrelse via en PNG-fil (koding, dekoding og flere kopier):
+   * målt til rundt 2 s ekstra per kjøring og flere hundre MB for et 12 MP-bilde.
+   */
+  private async infer(pipe: Pipe, img0: RawImageLike, W: number, H: number): Promise<Mask> {
+    const out = await pipe(img0)
     const img = Array.isArray(out) ? out[0] : out
     if (!img) throw new Error('Tomt svar fra modellen')
     return alphaAtSize(img.toCanvas(), W, H, img.channels === 4 ? 3 : 0)
   }
 
-  /** Bakgrunnsfjerning med Person (MODNet) eller Objekt (ormbg). */
-  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+  /** Bakgrunnsfjerning med Person (MODNet) eller Objekt (ormbg). Kaster GpuError når WebGPU feiler: prøv igjen med `wasmOnly` i en ny tråd. */
+  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src, wasmOnly = false): Promise<Mask> {
     const T = await loadTransformers()
     onPhase(this.pipes[key] ? 'run' : 'model')
-    let pipe = await this.pipe(T, key, onPct, false)
+    const pipe = await this.pipe(T, key, onPct, wasmOnly)
     onPhase('run')
-    const url = URL.createObjectURL(await toBlob(src))
+    const small = shrink(src, bgScale(key, src.width, src.height))
+    const raw = new T.RawImage(rgbaOf(small), small.width, small.height, 4)
+    const run = this.infer(pipe, raw, size.width, size.height)
+    if (pipe.device === 'wasm') return run
+    let a: Mask
     try {
-      let a: Mask | null = null
-      const onGpu = pipe.device !== 'wasm'
-      try {
-        const run = this.infer(pipe, url, src.width, src.height)
-        a = onGpu ? await withTimeout(run, GPU_RUN_TIMEOUT_MS) : await run
-        if (pipe.dtype === 'fp16' && isDegenerate(a)) a = null
-      } catch (e) {
-        if (!onGpu) throw e
-      }
-      if (!a) {
-        markGpuFailed(key)
-        onPhase('model')
-        pipe = await this.pipe(T, key, onPct, true)
-        onPhase('run')
-        a = await this.infer(pipe, url, src.width, src.height)
-      }
-      return a
-    } finally {
-      URL.revokeObjectURL(url)
+      a = await withTimeout(run, GPU_RUN_TIMEOUT_MS)
+    } catch (e) {
+      throw new GpuError(String(e))
     }
+    if (pipe.dtype === 'fp16' && isDegenerate(a)) throw new GpuError('ubrukelig maske')
+    return a
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */
-  async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false): Promise<Mask | null> {
+  async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false, size: Size = src): Promise<Mask | null> {
     const T = await loadTransformers()
     if (!this.sam) {
       onPhase('model')
-      const [model, proc] = await stallGuard((activity) => {
-        const cb = progressTracker((n) => { activity(); onPct(n) })
-        return Promise.all([
-          T.SamModel.from_pretrained(SAM_ID, { progress_callback: cb }),
-          T.AutoProcessor.from_pretrained(SAM_ID, { progress_callback: cb }),
-        ])
-      })
-      this.sam = { model, proc }
+      this.sam = await this.loadSam(T, onPct)
     }
     const { model, proc } = this.sam
     if (!this.embedding || this.embedding.src !== src) {
       onPhase('analyze')
-      const k = Math.min(1, 1024 / Math.max(src.width, src.height))
-      const small = makeCanvas(Math.round(src.width * k), Math.round(src.height * k))
-      small.getContext('2d')?.drawImage(src, 0, 0, small.width, small.height)
-      const url = URL.createObjectURL(await toBlob(small))
-      let raw: unknown
-      try {
-        raw = await T.RawImage.read(url)
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-      const inputs = await proc(raw)
+      const small = shrink(src, samScale(src.width, src.height))
+      const inputs = await proc(new T.RawImage(rgbaOf(small), small.width, small.height, 4))
       this.embedding = { src, inputs, emb: await model.get_image_embeddings(inputs) }
     }
     onPhase('seg')
@@ -282,10 +304,10 @@ export class Segmenter {
     }
     if (!on) return null
     g.putImageData(id, 0, 0)
-    const a = alphaAtSize(m, src.width, src.height)
+    const a = alphaAtSize(m, size.width, size.height)
     if (b) {
-      const W = src.width
-      const H = src.height
+      const W = size.width
+      const H = size.height
       const X0 = Math.floor(b.x0 * W)
       const X1 = Math.ceil(b.x1 * W)
       const Y0 = Math.floor(b.y0 * H)
@@ -305,6 +327,7 @@ export class Segmenter {
     for (const p of Object.values(this.pipes)) void p?.dispose?.().catch(() => undefined)
     this.pipes = {}
     this.loading.clear()
+    this.samLoading = null
     this.sam = null
     this.embedding = null
   }

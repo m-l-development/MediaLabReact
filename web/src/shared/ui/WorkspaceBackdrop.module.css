@@ -1,0 +1,30 @@
+.backdrop {
+  display: none;
+}
+
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* uskarpheten ligger i selve bildet (soft-copy.ts); her bare det skjermkortet gjør uten å tegne på nytt */
+    opacity: 0.46;
+    will-change: transform;
+    animation: drift 34s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  :root[data-theme='light'] .backdrop {
+    /* tonet mot den lyse flaten, så tekst rett på bakgrunnen alltid er lesbar */
+    opacity: 0.28;
+  }
+}
+
+@keyframes drift {
+  from { transform: scale(1.12) translate3d(-4%, -3%, 0); }
+  to { transform: scale(1.34) translate3d(5%, 4%, 0); }
+}

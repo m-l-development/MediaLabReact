@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { FORMATS, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
-import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
+import { type LibPhoto } from '../photo-design/engine/templates'
 import { adaptFormat } from './adapt'
 import { classifyLayers, collides, compositeParts, COLLISION_LIMITS, IDENTITY_CLASSES, isContentClass, isUncertain, roleStylesOf, underlayOf, type LayerInfo } from './identity'
 import { LAYOUTS } from './layouts'

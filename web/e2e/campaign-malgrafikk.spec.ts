@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { oldTemplates } from './gamle-maler'
 
 /**
  * F-04: sidene får malens egen grafikk (sol, åser, korn …) bak layoutens innhold, og den følger riktig med når layouten
@@ -28,6 +29,8 @@ async function stored(page: Page): Promise<SPage[]> {
 }
 const art = (p?: SPage) => (p?.stored.doc.layers ?? []).filter((L) => p?.layout.slots[L.id]?.startsWith('deco:mal:')).map(({ id: _id, ...L }) => L)
 const texts = (p?: SPage) => (p?.stored.doc.layers ?? []).filter((L) => L.type === 'text' && !p?.layout.slots[L.id]?.startsWith('deco:')).map((L) => L.text)
+
+test.beforeEach(({ page }) => oldTemplates(page))
 
 test('malens grafikk følger med ved layoutbytte, malbytte og rød tråd, og er lagret', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')

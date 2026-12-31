@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }, info) => {
 
 test('Photo: eksportkøen dekker ikke knappene', async ({ page }, info) => {
   await page.goto('/app/photo-design')
-  await page.getByRole('button', { name: 'Tomt', exact: true }).click()
+  await page.locator('[data-tpl="blank"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
   await page.getByRole('button', { name: 'Last ned', exact: true }).click()

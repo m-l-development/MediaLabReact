@@ -13,6 +13,7 @@ import { EASES, KF_PROPS, keyAt, keysOutside, type Ease, type PropDef } from './
 import type { Phrase, Tx } from './texts'
 import { NumField } from '../../shared/ui/NumField'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 const KIND: Record<Media['kind'], Phrase> = { video: 'Video', image: 'Bilde', audio: 'Lyd' }
@@ -32,8 +33,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
       )}
       <button type="button" className={s.bigLight} data-md-bin-import="" onClick={() => c.pickMedia()}>{tx('Importer video, lyd og bilder …')}</button>
       <div className={s.binBtns}>
-        <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}>{tx('Fra Dine medier')}</button>
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-color="" title={tx('Ensfarget flate eller fargeovergang på V1')} onClick={() => c.addColor()}>{tx('+ Fargeflate')}</button>}
+        <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}><Icon name="library" size={16} />{tx('Fra Dine medier')}</button>
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-color="" title={tx('Ensfarget flate eller fargeovergang på V1')} onClick={() => c.addColor()}><Icon name="color" size={16} />{tx('+ Fargeflate').replace('+ ', '')}</button>}
         {!rep && c.phList().length > 0 && (
           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} data-md-ph-list="">
             {c.phList().slice(0, 12).map((x) => <button key={x.ph} type="button" className={`${s.barBtn} ${s.small}`} data-md-ph={x.ph} title={tx('Last opp bilde eller video …')} onClick={() => c.uploadInto(x.id)}>{x.ph}</button>)}
@@ -41,8 +42,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
           </span>
         )}
         {!rep && c.placeholders().length > 0 && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-fill-ph="" title={tx('Fyller malens plassholdere med de importerte bildene og videoene, i rekkefølge')} onClick={() => c.fillPlaceholders()}>{tx('Fyll plassholderne med mine filer')}</button>}
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}>{tx('+ Ramme (bilde-i-bilde)')}</button>}
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}>{tx('+ QR-kode')}</button>}
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}><Icon name="frame" size={16} />{tx('+ Ramme (bilde-i-bilde)').replace(/^\+ | \(.*\)$/g, '')}</button>}
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}><Icon name="qr" size={16} />{tx('+ QR-kode').replace('+ ', '')}</button>}
       </div>
       <span className={s.hint}>{tx('MP4, MOV, WebM, PNG, JPG, WebP, GIF, MP3, WAV, M4A, AAC, OGG og FLAC. Du kan også dra filer inn i vinduet.')}</span>
       {S.binErr.length > 0 && (
@@ -64,8 +65,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
             </span>
             <span className={s.binBtns}>
               {rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-use="" onClick={() => c.replaceAny(rep, m)}>{tx('Bruk her')}</button>}
-              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v1" title={tx('Legg på hovedsporet V1 (etter valgt klipp, ellers sist)')} onClick={() => c.addToTrack(m, 'v1')}>V1</button>}
-              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v"title={tx('Legg på et nytt videospor øverst ved spillehodet (dekker sporene under)')} onClick={() => c.addToTrack(m, 'v')}>{tx('V+')}</button>}
+              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v1" title={tx('Legg på hovedsporet V1 (etter valgt klipp, ellers sist)')} onClick={() => c.addToTrack(m, 'v1')}>{tx('Hovedvideo')}</button>}
+              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v" title={tx('Legg på et nytt videospor øverst ved spillehodet (dekker sporene under)')} onClick={() => c.addToTrack(m, 'v')}>{tx('Nytt lag over')}</button>}
               {!rep && m.kind === 'audio' && <button type="button" className={s.mini} data-md-to="a" title={tx('Legg på et lydspor ved spillehodet')} onClick={() => c.addToTrack(m, 'a')}>{tx('Lydspor')}</button>}
             </span>
           </li>
@@ -113,17 +114,17 @@ export function AdvTiming({ c, S, p, tx }: { c: MotionController; S: MState; p: 
       </div>
       {sel.type === 'clip' && <span className={s.hint}>{tx('V1 er sammenhengende: klippene følger hverandre. Endre rekkefølgen med Alt+← / → eller ved å dra.')}</span>}
       <div className={s.acts}>
-        <button type="button" className={s.act} data-md-act="trim-l" title={tx('Q')} onClick={() => c.trimSel('l')}>{tx('Trim start hit')}</button>
-        <button type="button" className={s.act} data-md-act="trim-r" title={tx('W')} onClick={() => c.trimSel('r')}>{tx('Trim slutt hit')}</button>
-        <button type="button" className={s.act} data-md-act="split" title={tx('S')} onClick={() => c.split()}>{tx('Del ved spillehodet')}</button>
+        <button type="button" className={s.act} data-md-act="trim-l" title={tx('Q')} onClick={() => c.trimSel('l')}><Icon name="trimStart" size={16} />{tx('Trim start hit')}</button>
+        <button type="button" className={s.act} data-md-act="trim-r" title={tx('W')} onClick={() => c.trimSel('r')}><Icon name="trimEnd" size={16} />{tx('Trim slutt hit')}</button>
+        <button type="button" className={s.act} data-md-act="split" title={tx('S')} onClick={() => c.split()}><Icon name="cut" size={16} />{tx('Del ved spillehodet')}</button>
         {sp.end < totalDur(p) - 0.05 && (sel.type !== 'clip' || p.clips[p.clips.length - 1]?.id === sel.id) && (
-          <button type="button" className={s.act} data-md-act="to-end" title={tx('Varer til prosjektslutt ({t})', { t: fmtHMS(totalDur(p)) })} onClick={() => c.toEnd()}>{tx('Til prosjektslutt')}</button>
+          <button type="button" className={s.act} data-md-act="to-end" title={tx('Varer til prosjektslutt ({t})', { t: fmtHMS(totalDur(p)) })} onClick={() => c.toEnd()}><Icon name="toEnd" size={16} />{tx('Til prosjektslutt')}</button>
         )}
-        {lanes && <button type="button" className={s.act} data-md-act="up" title={tx('Alt+↑')} onClick={() => c.moveLaneSel(-1)}>{tx('Spor opp')}</button>}
-        {lanes && <button type="button" className={s.act} data-md-act="down" title={tx('Alt+↓')} onClick={() => c.moveLaneSel(1)}>{tx('Spor ned')}</button>}
-        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="left" title={tx('Alt+←')} onClick={() => c.moveClip(-1)}>{tx('Tidligere')}</button>}
-        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="right" title={tx('Alt+→')} onClick={() => c.moveClip(1)}>{tx('Senere')}</button>}
-        <button type="button" className={`${s.act} ${s.danger}`} data-md-act="del" title={tx('Delete')} onClick={() => c.delSel()}>{tx('Slett')}</button>
+        {lanes && <button type="button" className={s.act} data-md-act="up" title={tx('Alt+↑')} onClick={() => c.moveLaneSel(-1)}><Icon name="up" size={16} />{tx('Spor opp')}</button>}
+        {lanes && <button type="button" className={s.act} data-md-act="down" title={tx('Alt+↓')} onClick={() => c.moveLaneSel(1)}><Icon name="down" size={16} />{tx('Spor ned')}</button>}
+        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="left" title={tx('Alt+←')} onClick={() => c.moveClip(-1)}><Icon name="left" size={16} />{tx('Tidligere')}</button>}
+        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="right" title={tx('Alt+→')} onClick={() => c.moveClip(1)}><Icon name="right" size={16} />{tx('Senere')}</button>}
+        <button type="button" className={`${s.act} ${s.danger}`} data-md-act="del" title={tx('Delete')} onClick={() => c.delSel()}><Icon name="trash" size={16} />{tx('Slett')}</button>
       </div>
       <span className={s.keys}>{tx('Q/W: trim til spillehodet · S: del · ←/→: ett bilde · Shift+←/→: ett sekund')}</span>
     </div>

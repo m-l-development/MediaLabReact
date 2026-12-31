@@ -9,7 +9,7 @@
  */
 import { docFonts, loadImg, pdStyledReady, render as pdRender, type Media } from '../../features/photo-design/engine/render'
 import { imageLayer, newDoc, TEMPLATES, textLayer, type PdDoc, type PdLayer, type TextLayer as PdText } from '../../features/photo-design/engine/model'
-import { loadLibrary as loadPhotoLib } from '../../features/photo-design/engine/templates'
+import { loadLibrary as loadPhotoLib } from '../gamle-maler'
 import { ensureFonts, Renderer } from '../../features/thumbnail-studio/engine/render'
 import { ImageCache } from '../../features/thumbnail-studio/engine/images'
 import { H as TH, L as thumbL, W as TW, type Doc as ThumbDoc, type TextLayer as ThumbText } from '../../features/thumbnail-studio/engine/model'

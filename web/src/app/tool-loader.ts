@@ -13,10 +13,11 @@ export function fastLazy<P extends object>(load: () => Promise<{ default: Compon
   /** Feilen fra siste nedlasting: går til feilgrensen («Prøv igjen» og selvreparasjon) til retry() kalles. */
   let failed: { error: unknown } | null = null
   const preload = (): Promise<void> => {
-    pending ??= load().then(
-      (m) => { mod = m.default },
-      (e: unknown) => { pending = null; failed = { error: e }; throw e },
-    )
+    pending ??= load().then((m: { default: ComponentType<P> } | undefined) => {
+      // en stanset feil fra byggverktøyet kan gi «undefined» i stedet for en modul; uten denne ventet vi for alltid
+      if (!m?.default) throw new Error('Failed to fetch dynamically imported module')
+      mod = m.default
+    }).catch((e: unknown) => { pending = null; failed = { error: e }; throw e })
     return pending
   }
   function FastLazy(props: P) {

@@ -252,6 +252,7 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
                 <button type="button" className={s.smallBtn} onClick={() => P({ flipX: !L.flipX })}>{tx('Speil')}</button>
                 <button type="button" className={s.smallBtn} onClick={() => void c.trimEdges()}>{tx('Fjern tomme kanter')}</button>
                 <button type="button" className={s.smallBtn} onClick={() => c.showWhole()}>{tx('Vis hele bildet')}</button>
+                {has && !L.cutOf && <button type="button" className={c.isBehind(L.id) ? s.smallBtnOn : s.smallBtn} aria-pressed={c.isBehind(L.id)} title={tx('Legger tittelen bak motivet i bildet')} data-pd-behind="" onClick={() => void c.setBehind(L.id, !c.isBehind(L.id))}>{tx('Tekst bak motivet')}</button>}
                 {L.pano && <button type="button" className={s.smallBtnOn} data-pd-pano-edit="" onClick={() => c.openPano()}>{tx('Rediger panorama …')}</button>}
               </div>
               {S.tool === 'crop' && <span className={s.warnNote}>{tx('Dra i bildet for å flytte utsnittet. Dra i kantene for å beskjære rammen.')}</span>}

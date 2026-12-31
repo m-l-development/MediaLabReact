@@ -29,6 +29,7 @@ export function pdMissing(d: PdDoc, both: boolean, has: (src: string) => boolean
   for (const L of layersOf(d, both)) {
     if (!shown(d, L, both)) continue
     const name = L.name || word
+    if (L.type === 'image' && L.cutOf && !L.src) continue
     if (L.type === 'image' && !L.src) empty.push(name)
     else if (srcsOf(L).some((x) => !has(x))) lost.push(name)
   }

@@ -34,12 +34,16 @@ interface Props {
   testRole: string | null
   testAllowed: boolean
   onSignOut: (() => Promise<void> | void) | null
+  /** Uten å lagre det åpne verktøyet først (etter sletting). */
+  onSignOutNow?: () => Promise<void> | void
   open: boolean
   setOpen: (v: boolean) => void
   fabClass: string | undefined
+  /** Adressen til Admin, for dem som har tilgang. */
+  adminHref?: string | undefined
 }
 
-export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open, setOpen, fabClass }: Props) {
+export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, open, setOpen, fabClass, adminHref }: Props) {
   const t = useT()
   const { account } = useServices()
   const box = useRef<HTMLDivElement>(null)
@@ -91,8 +95,8 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open
   if (view === 'notifications') body = <Notifications list={list} refresh={refresh} back={back()} close={() => setOpen(false)} />
   else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} />
   else if (view === 'password' || view === 'password-done') body = <Password realMe={realMe} done={view === 'password-done'} back={back('account')} go={setView} />
-  else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOut} />
-  else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOut} />
+  else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
+  else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
   else {
     // rollene er de ekte (som i dagens app), også i testmodus
     const roles = [...new Set(realMe.roles.map((r) => ROLE[r.role] ?? r.role))].join(', ') || t('acc.user')
@@ -114,6 +118,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open
         {staff && <EmailPrefsBlock realMe={realMe} />}
         {onSignOut && <button type="button" className={s.btn} data-ch-logout="" onClick={() => void onSignOut()}>{t('auth.signOut')}</button>}
         <Nav label={t('acc.security')} onClick={() => setView('account')} />
+        {adminHref && <a className={s.nav} href={adminHref} data-ch-admin-link=""><span className={s.navLabel}>{t('nav.admin')}</span><span className={s.chev} aria-hidden="true">›</span></a>}
       </>
     )
   }

@@ -10,9 +10,10 @@
  * Grenser: localStorage har plass til noen få MB per side. Får ikke endringene plass, gir `rescuePut` false, og
  * kalleren varsler brukeren.
  */
-const PREFIX = 'medialab.rescue.'
+import { localDataWiped, localUser, RESCUE_PREFIX as PREFIX } from '../../infrastructure/local-user'
 
-export interface Rescue<T> { at: number; data: T; sig?: string }
+/** `o` = brukeren endringene tilhører (delt PC: en annen bruker får dem aldri tilbudt). Eldre oppføringer mangler den. */
+export interface Rescue<T> { at: number; data: T; sig?: string; o?: string }
 
 /** Kanonisk JSON (sorterte nøkler, uten undefined), så samme innhold gir samme tekst uansett feltrekkefølge. */
 function canon(v: unknown): unknown {
@@ -40,8 +41,10 @@ export function sigOf(value: unknown): string {
 }
 
 export function rescuePut(key: string, data: unknown, sig?: string, now = Date.now()): boolean {
+  if (localDataWiped()) return false
+  const o = localUser()
   try {
-    localStorage.setItem(PREFIX + key, JSON.stringify({ at: now, data, ...(sig ? { sig } : {}) }))
+    localStorage.setItem(PREFIX + key, JSON.stringify({ at: now, data, ...(sig ? { sig } : {}), ...(o ? { o } : {}) }))
     return true
   } catch {
     return false
@@ -99,7 +102,7 @@ export function rescueEntries<T>(base: string): { key: string; r: Rescue<T> }[] 
       const key = full.slice(PREFIX.length)
       if (key !== base && !(key.startsWith(`${base}.`) && !key.slice(base.length + 1).includes('.'))) continue
       const r = rescueGet<T>(key)
-      if (r) out.push({ key, r })
+      if (r && (!r.o || r.o === localUser())) out.push({ key, r })
     }
   } catch {
     // ingen tilgang til localStorage

@@ -1,55 +1,34 @@
 'use no memo'
-/* oxlint-disable react/refs -- meshRef og diskScrollRef eies av startsiden og leses bare i effekter og hendelser. */
+/* oxlint-disable react/refs -- diskScrollRef eies av startsiden og leses bare i effekter og hendelser. */
 /* Konvertert fra media-lab/src/pages/loop-studio/template.jsx (samme elementer og stiler, altså samme utseende). */
 import React from 'react'
 import { css, interp, list, val } from './dc'
 import type { HomeVals } from './home-controller'
 import { LoopBases } from './LoopBases'
 import { LoopSharedDisk } from './LoopSharedDisk'
+import { LoopPreview } from './LoopTemplates'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import P from './Home.module.css'
 
-export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string }) {
+export function HomeView({ v, tx, allTemplates }: { v: HomeVals; tx: (s: unknown) => string; allTemplates?: React.ReactNode }) {
   const I = (x: unknown) => interp(x, tx)
   return (
     <>
-    <div style={{"position":"relative","minHeight":"100dvh","boxSizing":"border-box","overflowX":"clip","display":"flex","flexDirection":"column","fontFamily":"Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif","color":"#f3f1ec","background":"#000","fontSize":"14px"}}>
+    <div style={{"position":"relative","boxSizing":"border-box","display":"flex","flexDirection":"column","fontFamily":"var(--font-sans)","color":"var(--color-text-strong)","background":"transparent","fontSize":"14px"}}>
       {"\n  "}
-      <div style={{"position":"absolute","left":"50%","top":"30%","width":"70vw","height":"50vw","maxWidth":"1100px","maxHeight":"760px","transform":"translate(-50%, -50%) rotate(-18deg)","borderRadius":"50%","background":"radial-gradient(closest-side, rgba(255,255,255,0.16), rgba(255,255,255,0.05) 55%, rgba(255,255,255,0) 100%)","filter":"blur(40px)","pointerEvents":"none"}} />
-      {"\n  "}
-      <div style={{"position":"absolute","right":"-12vw","top":"-10vw","width":"48vw","height":"48vw","borderRadius":"50%","background":"radial-gradient(closest-side, rgba(170,180,200,0.16), rgba(170,180,200,0) 100%)","filter":"blur(30px)","pointerEvents":"none"}} />
-      {"\n  "}
-      <canvas ref={v.meshRef} style={{"position":"absolute","left":"0","right":"0","bottom":"0","width":"100%","height":"62vh","pointerEvents":"none","display":"block"}} />
-      {"\n  "}
-      <div data-ml-star="1" style={{"position":"absolute","left":"18%","top":"22%","width":"3px","height":"3px","borderRadius":"50%","background":"#fff","boxShadow":"0 0 10px 3px rgba(255,255,255,0.55)"}} />
-      {"\n  "}
-      <div data-ml-star="1" style={{"position":"absolute","left":"74%","top":"16%","width":"4px","height":"4px","borderRadius":"50%","background":"#fff","boxShadow":"0 0 14px 4px rgba(255,255,255,0.5)"}} />
-      {"\n  "}
-      <div data-ml-star="1" style={{"position":"absolute","left":"60%","top":"44%","width":"2px","height":"2px","borderRadius":"50%","background":"#fff","boxShadow":"0 0 8px 2px rgba(255,255,255,0.5)"}} />
-      {"\n  "}
-      <div data-ml-star="1" style={{"position":"absolute","left":"9%","top":"58%","width":"2px","height":"2px","borderRadius":"50%","background":"#fff","boxShadow":"0 0 8px 2px rgba(255,255,255,0.45)"}} />
-      {"\n  "}
-      <div data-ml-star="1" style={{"position":"absolute","left":"88%","top":"66%","width":"3px","height":"3px","borderRadius":"50%","background":"#fff","boxShadow":"0 0 10px 3px rgba(255,255,255,0.5)"}} />
-      {"\n\n  "}
-      <div data-ml-bar="1" style={{"position":"sticky","top":"0","zIndex":"50","padding":"28px 28px 10px","display":"flex","alignItems":"center","justifyContent":"space-between","gap":"12px"}}>
+      <div data-loop-home-top="" style={{"position":"relative","display":"flex","alignItems":"center","justifyContent":"flex-end","gap":"8px"}}>
         {"\n    "}
-        <a href={v.hubHref} onClick={v.goHub} style={{"display":"inline-flex","alignItems":"center","gap":"8px","height":"40px","padding":"0 20px","border":"1px solid rgba(255,255,255,0.22)","borderRadius":"999px","background":"rgba(0,0,0,0.55)","backdropFilter":"blur(12px)","WebkitBackdropFilter":"blur(12px)","fontSize":"13px","fontWeight":"600","letterSpacing":"0.12em","textTransform":"uppercase","color":"#f3f1ec"}} className={P.scp0}>
-          <span style={{"fontSize":"16px","letterSpacing":"0"}}>
-            ←
-          </span>
-          <span>
-            {tx("Media Lab")}
-          </span>
-        </a>
         {"\n    "}
         {v.editing ? <>
           {"\n      "}
           <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
             {"\n        "}
-            <button onClick={v.resetAll} style={{"height":"40px","padding":"0 16px","border":"0","background":"transparent","color":"#8a867e","font":"inherit","fontSize":"12.5px","fontWeight":"600","cursor":"pointer"}} className={P.scp1}>
+            <button onClick={v.resetAll} style={{"height":"40px","padding":"0 16px","border":"0","background":"transparent","color":"var(--color-text-muted)","font":"inherit","fontSize":"12.5px","fontWeight":"600","cursor":"pointer"}} className={P.scp1}>
               {tx("Tilbakestill")}
             </button>
             {"\n        "}
-            <button onClick={v.toggleEdit} style={{"height":"40px","padding":"0 22px","border":"1px solid #f3f1ec","borderRadius":"999px","background":"#f3f1ec","color":"#000","font":"inherit","fontSize":"12.5px","fontWeight":"700","letterSpacing":"0.14em","textTransform":"uppercase","cursor":"pointer"}}>
+            <button onClick={v.toggleEdit} style={{"height":"40px","padding":"0 22px","border":"1px solid transparent","borderRadius":"var(--radius-pill)","background":"var(--color-accent)","color":"var(--color-on-accent)","font":"inherit","fontSize":"12.5px","fontWeight":"700","letterSpacing":"0","textTransform":"none","cursor":"pointer"}}>
               {tx("Ferdig")}
             </button>
             {"\n      "}
@@ -57,42 +36,32 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
           {"\n    "}
         </> : null}
         {"\n    "}
-        {v.notEditing ? <>
-          {"\n      "}
-          <button onClick={v.toggleEdit} title={tx("Rediger maler")} aria-label={tx("Rediger maler")} style={{"width":"40px","height":"40px","padding":"0","border":"1px solid rgba(255,255,255,0.12)","borderRadius":"999px","background":"transparent","color":"#8a867e","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","opacity":"0.7"}} className={P.scp2}>
-            {"\n        "}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            {"\n      "}
-          </button>
-          {"\n    "}
-        </> : null}
         {"\n  "}
       </div>
       {"\n\n  "}
-      <main style={{"position":"relative","flex":"1","width":"100%","maxWidth":"1040px","margin":"0 auto","padding":"9vh 28px 64px","display":"flex","flexDirection":"column","alignItems":"center","gap":"56px"}}>
+      <main style={{"position":"relative","flex":"1","width":"100%","maxWidth":"1200px","margin":"0 auto","padding":"0 0 24px","display":"flex","flexDirection":"column","alignItems":"stretch","gap":"32px"}}>
         {"\n    "}
         {v.notEditing ? <>
           {"\n      "}
-          <h1 data-ml-title="1" style={{"margin":"0","textAlign":"center","fontSize":"clamp(40px, 8.5vw, 104px)","fontWeight":"600","lineHeight":"1","letterSpacing":"0.08em","textTransform":"uppercase","fontStretch":"125%"}}>
-            {I(v.pageTitle)}
-          </h1>
-          <a href={v.demoHref} onClick={v.openDemo} data-ch-demo-link="1" style={{"display":"inline-flex","alignItems":"center","gap":"8px","height":"36px","padding":"0 16px","border":"1px solid rgba(245,184,44,0.6)","borderRadius":"999px","color":"#f5d38f","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0.06em","textDecoration":"none"}}>{tx("Se demo (lagres ikke)")}</a>
+          <StartHead title={tx(v.pageTitle)} lead={tx('Lysbilder som går i ring før og etter møtet. Velg en mal, bytt innhold, og last ned som video.')}>
+            <button type="button" className={st.quiet} onClick={v.toggleEdit}>{tx("Rediger maler")}</button>
+            <a className={st.button} href={v.demoHref} onClick={v.openDemo} data-ch-demo-link="1">{tx("Se demo (lagres ikke)")}</a>
+            {allTemplates}
+          </StartHead>
           {"\n    "}
         </> : null}
         {"\n    "}
         {v.editing ? <>
           {"\n      "}
-          <input value={val(v.pageTitle)} onChange={v.onPageTitle} aria-label={tx("Sidetittel")} style={{"width":"100%","maxWidth":"860px","margin":"0","padding":"6px 12px","border":"1px dashed rgba(255,255,255,0.28)","borderRadius":"14px","background":"transparent","color":"#f3f1ec","textAlign":"center","fontFamily":"inherit","fontSize":"clamp(34px, 7vw, 88px)","fontWeight":"600","lineHeight":"1.1","letterSpacing":"0.08em","textTransform":"uppercase","fontStretch":"125%","outline":"none"}} />
+          <input value={val(v.pageTitle)} onChange={v.onPageTitle} aria-label={tx("Sidetittel")} style={{"width":"100%","maxWidth":"860px","margin":"0","padding":"6px 12px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-lg)","background":"transparent","color":"var(--color-text-strong)","textAlign":"center","fontFamily":"inherit","fontSize":"clamp(34px, 7vw, 88px)","fontWeight":"600","lineHeight":"1.1","letterSpacing":"0","textTransform":"none","outline":"none"}} />
           {"\n    "}
         </> : null}
         {"\n\n    "}
         {v.notEditing ? <>
           {"\n      "}
-          <div style={{"width":"100%","maxWidth":"860px","display":"flex","alignItems":"stretch","gap":"12px","marginBottom":"-28px"}}>
+          <div style={{"width":"100%","display":"flex","alignItems":"stretch","gap":"8px"}}>
             {"\n        "}
-            <button onClick={v.toggleDisk} aria-expanded={v.diskOpenStr} style={css(`flex:0 0 auto; display:flex; align-items:center; gap:10px; height:48px; padding:0 20px; border:1px solid ${v.diskBorder ?? ""}; border-radius:999px; background:${v.diskBg ?? ""}; color:${v.diskColor ?? ""}; font:inherit; font-size:12.5px; font-weight:700; letter-spacing:0.18em; text-transform:uppercase; cursor:pointer; backdrop-filter:blur(14px);`)} className={P.scp3}>
+            <button onClick={v.toggleDisk} aria-expanded={v.diskOpenStr} style={css(`flex:0 0 auto; display:flex; align-items:center; gap:10px; height:48px; padding:0 20px; border:1px solid ${v.diskBorder ?? ""}; border-radius:var(--radius-pill); background:${v.diskBg ?? ""}; color:${v.diskColor ?? ""}; font:inherit; font-size:12.5px; font-weight:700; letter-spacing:0; text-transform:none; cursor:pointer; backdrop-filter:blur(14px);`)} className={P.scp3}>
               {"\n          "}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
@@ -104,7 +73,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                 {tx("Disk")}
               </span>
               {"\n          "}
-              <span style={css(`min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:${v.diskCountBg ?? ""}; color:${v.diskCountColor ?? ""}; font-size:11px; letter-spacing:0; display:flex; align-items:center; justify-content:center;`)}>
+              <span style={css(`min-width:20px; height:20px; padding:0 6px; border-radius:var(--radius-pill); background:${v.diskCountBg ?? ""}; color:${v.diskCountColor ?? ""}; font-size:11px; letter-spacing:0; display:flex; align-items:center; justify-content:center;`)}>
                 {I(v.diskCount)}
               </span>
               {"\n        "}
@@ -116,7 +85,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                 {"\n            "}
                 {v.diskEmpty ? <>
                   {"\n              "}
-                  <div style={{"flex":"0 0 auto","height":"48px","display":"flex","alignItems":"center","padding":"0 18px","border":"1px dashed rgba(255,255,255,0.18)","borderRadius":"999px","color":"#8a867e","fontSize":"12.5px","whiteSpace":"nowrap"}}>
+                  <div style={{"flex":"0 0 auto","height":"48px","display":"flex","alignItems":"center","padding":"0 18px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-pill)","color":"var(--color-text-muted)","fontSize":"12.5px","whiteSpace":"nowrap"}}>
                     {tx("Ingen lagrede looper ennå. Trykk «Lagre på Disk» i editoren.")}
                   </div>
                   {"\n            "}
@@ -128,13 +97,13 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                     {"\n              "}
                     <div style={{"position":"relative","flex":"0 0 200px","display":"flex"}}>
                       {"\n                "}
-                      <a href={v1.d?.href} onClick={v1.d?.go} style={css(`flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:3px; height:48px; padding:0 64px 0 16px; border:1px solid ${v1.d?.border ?? ""}; border-radius:14px; background:rgba(12,12,12,0.7); backdrop-filter:blur(14px); color:#f3f1ec;`)} className={P.scp0}>
+                      <a href={v1.d?.href} onClick={v1.d?.go} style={css(`flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:3px; height:48px; padding:0 64px 0 16px; border:1px solid ${v1.d?.border ?? ""}; border-radius:var(--radius-lg); background:var(--color-surface); backdrop-filter:blur(14px); color:var(--color-text-strong);`)} className={P.scp0}>
                         {"\n                  "}
-                        <span style={{"fontSize":"13px","fontWeight":"700","letterSpacing":"0.04em","textTransform":"uppercase","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
+                        <span style={{"fontSize":"13px","fontWeight":"700","letterSpacing":"0","textTransform":"none","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
                           {I(v1.d?.name)}
                         </span>
                         {"\n                  "}
-                        <span style={{"fontSize":"11px","color":"#8a867e","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
+                        <span style={{"fontSize":"11px","color":"var(--color-text-muted)","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
                           {I(v1.d?.meta)}
                         </span>
                         {"\n                "}
@@ -148,7 +117,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                         {"\n                "}
                       </button>
                       {"\n                "}
-                      <button onClick={v1.d?.onRemove} title={tx("Slett fra Disk")} aria-label={tx("Slett fra Disk")} style={{"position":"absolute","right":"8px","top":"50%","transform":"translateY(-50%)","width":"24px","height":"24px","padding":"0","border":"0","borderRadius":"999px","background":"transparent","color":"#6f6b64","font":"inherit","fontSize":"16px","lineHeight":"1","cursor":"pointer"}} className={P.scp4}>
+                      <button onClick={v1.d?.onRemove} title={tx("Slett fra Disk")} aria-label={tx("Slett fra Disk")} style={{"position":"absolute","right":"8px","top":"50%","transform":"translateY(-50%)","width":"24px","height":"24px","padding":"0","border":"0","borderRadius":"999px","background":"transparent","color":"var(--color-text-muted)","font":"inherit","fontSize":"16px","lineHeight":"1","cursor":"pointer"}} className={P.scp4}>
                         ×
                       </button>
                       {"\n              "}
@@ -161,7 +130,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
               {"\n          "}
               {v.canLeft ? <>
                 {"\n            "}
-                <button onClick={v.scrollLeftBtn} aria-label={tx("Rull til venstre")} style={{"position":"absolute","left":"0","top":"0","height":"48px","width":"56px","padding":"0 0 0 6px","border":"0","background":"linear-gradient(90deg, #000 35%, rgba(0,0,0,0))","color":"#f3f1ec","font":"inherit","fontSize":"20px","textAlign":"left","cursor":"pointer"}}>
+                <button onClick={v.scrollLeftBtn} aria-label={tx("Rull til venstre")} style={{"position":"absolute","left":"0","top":"0","height":"48px","width":"56px","padding":"0 0 0 6px","border":"0","background":"linear-gradient(90deg, var(--color-bg) 35%, transparent)","color":"var(--color-text-strong)","font":"inherit","fontSize":"20px","textAlign":"left","cursor":"pointer"}}>
                   ‹
                 </button>
                 {"\n          "}
@@ -169,7 +138,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
               {"\n          "}
               {v.canRight ? <>
                 {"\n            "}
-                <button onClick={v.scrollRightBtn} aria-label={tx("Rull til høyre")} style={{"position":"absolute","right":"0","top":"0","height":"48px","width":"56px","padding":"0 6px 0 0","border":"0","background":"linear-gradient(270deg, #000 35%, rgba(0,0,0,0))","color":"#f3f1ec","font":"inherit","fontSize":"20px","textAlign":"right","cursor":"pointer"}}>
+                <button onClick={v.scrollRightBtn} aria-label={tx("Rull til høyre")} style={{"position":"absolute","right":"0","top":"0","height":"48px","width":"56px","padding":"0 6px 0 0","border":"0","background":"linear-gradient(270deg, var(--color-bg) 35%, transparent)","color":"var(--color-text-strong)","font":"inherit","fontSize":"20px","textAlign":"right","cursor":"pointer"}}>
                   ›
                 </button>
                 {"\n          "}
@@ -181,7 +150,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
           {"\n    "}
         </> : null}
         {"\n\n    "}
-        <div data-loop-cards="" style={{"width":"100%","maxWidth":"860px","display":"grid","gridTemplateColumns":"repeat(auto-fit, minmax(280px, 1fr))","gap":"18px"}}>
+        <div data-loop-cards="" style={{"width":"100%","display":"grid","gridTemplateColumns":"repeat(auto-fill, minmax(min(100%, 260px), 1fr))","gap":"24px 16px"}}>
           {"\n      "}
           {list(v.cards).map(($it1, $i1) => {
             const v1 = { ...v, "c": $it1, $index: $i1 };
@@ -189,65 +158,50 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
               {"\n        "}
               {v1.notEditing ? <>
                 {"\n          "}
-                <a href={v1.c?.href} onClick={v1.c?.go} data-loop-card-home="" style={{"display":"flex","flexDirection":"column","gap":"12px","minHeight":"200px","padding":"28px","border":"1px solid rgba(255,255,255,0.16)","borderRadius":"22px","background":"rgba(12,12,12,0.55)","backdropFilter":"blur(14px)","color":"#f3f1ec"}} className={P.scp5}>
-                  {"\n            "}
-                  <div style={{"fontSize":"11.5px","fontWeight":"600","letterSpacing":"0.3em","textTransform":"uppercase","color":"#9d998f"}}>
-                    {I(v1.c?.cat)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"fontSize":"24px","fontWeight":"600","letterSpacing":"0.04em","textTransform":"uppercase","fontStretch":"118%"}}>
-                    {I(v1.c?.title)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"fontSize":"14px","lineHeight":"1.6","color":"#b3afa6","textWrap":"pretty"}}>
-                    {I(v1.c?.desc)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"marginTop":"auto","paddingTop":"12px","display":"flex"}}>
-                    <span className={P.tplBtn} style={{"display":"inline-flex","alignItems":"center","height":"40px","padding":"0 24px","border":"1px solid #f3f1ec","borderRadius":"999px","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0.14em","textTransform":"uppercase","color":"#f3f1ec"}}>
-                      {I(v1.c?.btn)}
-                    </span>
-                  </div>
-                  {"\n          "}
+                <a href={v1.c?.href} onClick={v1.c?.go} data-loop-card-home="" className={st.tile}>
+                  <span className={st.pic}><LoopPreview title={tx(v1.c?.title)} tone={$i1} theme={null} /></span>
+                  <span className={st.name}>{I(v1.c?.title)}</span>
+                  <span className={st.meta}>{I(v1.c?.desc)}</span>
+                  <span className={st.meta} data-loop-card-foot=""><span>{I(v1.c?.cat)}</span><b>{I(v1.c?.btn)}</b></span>
                 </a>
                 {"\n        "}
               </> : null}
               {"\n        "}
               {v1.editing ? <>
                 {"\n          "}
-                <div style={{"position":"relative","display":"flex","flexDirection":"column","gap":"10px","minHeight":"200px","padding":"22px","border":"1px dashed rgba(255,255,255,0.28)","borderRadius":"22px","background":"rgba(12,12,12,0.7)","backdropFilter":"blur(14px)"}}>
+                <div style={{"position":"relative","display":"flex","flexDirection":"column","gap":"10px","minHeight":"200px","padding":"22px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-lg)","background":"var(--color-surface)","backdropFilter":"blur(14px)"}}>
                   {"\n            "}
                   <div style={{"display":"flex","alignItems":"center","justifyContent":"space-between","gap":"8px"}}>
                     {"\n              "}
-                    <input value={val(v1.c?.cat)} onChange={v1.c?.onCat} placeholder={tx("Kategori")} aria-label={tx("Kategori")} style={{"flex":"1","minWidth":"0","height":"34px","padding":"0 10px","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"10px","background":"rgba(0,0,0,0.5)","color":"#9d998f","font":"inherit","fontSize":"12px","fontWeight":"600","letterSpacing":"0.24em","textTransform":"uppercase","outline":"none"}} />
+                    <input value={val(v1.c?.cat)} onChange={v1.c?.onCat} placeholder={tx("Kategori")} aria-label={tx("Kategori")} style={{"flex":"1","minWidth":"0","height":"34px","padding":"0 10px","border":"1px solid transparent","borderRadius":"var(--radius-md)","background":"var(--color-surface-raised)","color":"var(--color-text-muted)","font":"inherit","fontSize":"12px","fontWeight":"600","letterSpacing":"0","textTransform":"none","outline":"none"}} />
                     {"\n              "}
-                    <button onClick={v1.c?.onRemove} title={tx("Fjern mal")} aria-label={tx("Fjern mal")} style={{"flexShrink":"0","width":"34px","height":"34px","padding":"0","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"999px","background":"transparent","color":"#8a867e","font":"inherit","fontSize":"18px","lineHeight":"1","cursor":"pointer"}} className={P.scp6}>
+                    <button onClick={v1.c?.onRemove} title={tx("Fjern mal")} aria-label={tx("Fjern mal")} style={{"flexShrink":"0","width":"34px","height":"34px","padding":"0","border":"1px solid var(--color-border)","borderRadius":"var(--radius-pill)","background":"transparent","color":"var(--color-text-muted)","font":"inherit","fontSize":"18px","lineHeight":"1","cursor":"pointer"}} className={P.scp6}>
                       ×
                     </button>
                     {"\n            "}
                   </div>
                   {"\n            "}
-                  <input value={val(v1.c?.title)} onChange={v1.c?.onTitle} placeholder={tx("Navn på mal")} aria-label={tx("Navn på mal")} style={{"height":"44px","padding":"0 12px","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"10px","background":"rgba(0,0,0,0.5)","color":"#f3f1ec","font":"inherit","fontSize":"20px","fontWeight":"600","letterSpacing":"0.04em","textTransform":"uppercase","fontStretch":"118%","outline":"none"}} />
+                  <input value={val(v1.c?.title)} onChange={v1.c?.onTitle} placeholder={tx("Navn på mal")} aria-label={tx("Navn på mal")} style={{"height":"44px","padding":"0 12px","border":"1px solid transparent","borderRadius":"var(--radius-md)","background":"var(--color-surface-raised)","color":"var(--color-text-strong)","font":"inherit","fontSize":"20px","fontWeight":"600","letterSpacing":"0","textTransform":"none","fontStretch":"118%","outline":"none"}} />
                   {"\n            "}
-                  <textarea value={val(v1.c?.desc)} onChange={v1.c?.onDesc} placeholder={tx("Beskrivelse")} aria-label={tx("Beskrivelse")} rows={3} style={{"padding":"10px 12px","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"10px","background":"rgba(0,0,0,0.5)","color":"#b3afa6","font":"inherit","fontSize":"14px","lineHeight":"1.55","resize":"vertical","outline":"none"}} />
+                  <textarea value={val(v1.c?.desc)} onChange={v1.c?.onDesc} placeholder={tx("Beskrivelse")} aria-label={tx("Beskrivelse")} rows={3} style={{"padding":"10px 12px","border":"1px solid transparent","borderRadius":"var(--radius-md)","background":"var(--color-surface-raised)","color":"var(--color-text)","font":"inherit","fontSize":"14px","lineHeight":"1.55","resize":"vertical","outline":"none"}} />
                   {"\n            "}
                   <div style={{"display":"grid","gridTemplateColumns":"minmax(0,1fr) minmax(0,1fr)","gap":"8px"}}>
                     {"\n              "}
                     <label style={{"display":"flex","flexDirection":"column","gap":"5px"}}>
-                      <span style={{"fontSize":"11px","fontWeight":"600","color":"#8a867e"}}>
+                      <span style={{"fontSize":"11px","fontWeight":"600","color":"var(--color-text-muted)"}}>
                         {tx("Knappetekst")}
                       </span>
                       {"\n                "}
-                      <input value={val(v1.c?.btn)} onChange={v1.c?.onBtn} placeholder={tx("Velg")} style={{"height":"38px","padding":"0 12px","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"999px","background":"rgba(0,0,0,0.5)","color":"#f3f1ec","font":"inherit","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0.14em","textTransform":"uppercase","outline":"none","minWidth":"0"}} />
+                      <input value={val(v1.c?.btn)} onChange={v1.c?.onBtn} placeholder={tx("Velg")} style={{"height":"38px","padding":"0 12px","border":"1px solid transparent","borderRadius":"var(--radius-pill)","background":"var(--color-surface-raised)","color":"var(--color-text-strong)","font":"inherit","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0","textTransform":"none","outline":"none","minWidth":"0"}} />
                       {"\n              "}
                     </label>
                     {"\n              "}
                     <label style={{"display":"flex","flexDirection":"column","gap":"5px"}}>
-                      <span style={{"fontSize":"11px","fontWeight":"600","color":"#8a867e"}}>
+                      <span style={{"fontSize":"11px","fontWeight":"600","color":"var(--color-text-muted)"}}>
                         {tx("Basert på")}
                       </span>
                       {"\n                "}
-                      <select value={val(v1.c?.base)} onChange={v1.c?.onBase} style={{"height":"38px","padding":"0 10px","border":"1px solid rgba(255,255,255,0.14)","borderRadius":"999px","background":"rgba(0,0,0,0.5)","color":"#f3f1ec","font":"inherit","fontSize":"12.5px","outline":"none","minWidth":"0","cursor":"pointer"}}>
+                      <select value={val(v1.c?.base)} onChange={v1.c?.onBase} style={{"height":"38px","padding":"0 10px","border":"1px solid transparent","borderRadius":"var(--radius-pill)","background":"var(--color-surface-raised)","color":"var(--color-text-strong)","font":"inherit","fontSize":"12.5px","outline":"none","minWidth":"0","cursor":"pointer"}}>
                         {"\n                  "}
                         <option value="week">
                           {tx("Ukeprogram")}
@@ -273,15 +227,15 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                   {"\n            "}
                   <div style={{"display":"flex","alignItems":"center","gap":"6px","marginTop":"auto","paddingTop":"6px"}}>
                     {"\n              "}
-                    <button onClick={v1.c?.onUp} disabled={v1.c?.isFirst} title={tx("Flytt til venstre")} aria-label={tx("Flytt til venstre")} style={css(`width:34px; height:34px; padding:0; border:1px solid rgba(255,255,255,0.14); border-radius:999px; background:transparent; color:#b3afa6; font:inherit; font-size:14px; cursor:pointer; opacity:${v1.c?.upOp ?? ""};`)} className={P.scp7}>
+                    <button onClick={v1.c?.onUp} disabled={v1.c?.isFirst} title={tx("Flytt til venstre")} aria-label={tx("Flytt til venstre")} style={css(`width:34px; height:34px; padding:0; border:1px solid var(--color-border); border-radius:var(--radius-pill); background:transparent; color:var(--color-text); font:inherit; font-size:14px; cursor:pointer; opacity:${v1.c?.upOp ?? ""};`)} className={P.scp7}>
                       ‹
                     </button>
                     {"\n              "}
-                    <button onClick={v1.c?.onDown} disabled={v1.c?.isLast} title={tx("Flytt til høyre")} aria-label={tx("Flytt til høyre")} style={css(`width:34px; height:34px; padding:0; border:1px solid rgba(255,255,255,0.14); border-radius:999px; background:transparent; color:#b3afa6; font:inherit; font-size:14px; cursor:pointer; opacity:${v1.c?.downOp ?? ""};`)} className={P.scp7}>
+                    <button onClick={v1.c?.onDown} disabled={v1.c?.isLast} title={tx("Flytt til høyre")} aria-label={tx("Flytt til høyre")} style={css(`width:34px; height:34px; padding:0; border:1px solid var(--color-border); border-radius:var(--radius-pill); background:transparent; color:var(--color-text); font:inherit; font-size:14px; cursor:pointer; opacity:${v1.c?.downOp ?? ""};`)} className={P.scp7}>
                       ›
                     </button>
                     {"\n              "}
-                    <a href={v1.c?.href} onClick={v1.c?.go} style={{"marginLeft":"auto","display":"inline-flex","alignItems":"center","height":"34px","padding":"0 16px","border":"1px solid #f3f1ec","borderRadius":"999px","fontSize":"12px","fontWeight":"700","letterSpacing":"0.12em","textTransform":"uppercase","color":"#f3f1ec"}} className={P.scp8}>
+                    <a href={v1.c?.href} onClick={v1.c?.go} style={{"marginLeft":"auto","display":"inline-flex","alignItems":"center","height":"34px","padding":"0 16px","border":"1px solid transparent","background":"var(--color-chip-on)","borderRadius":"var(--radius-pill)","fontSize":"12px","fontWeight":"700","letterSpacing":"0","textTransform":"none","color":"var(--color-text-strong)"}} className={P.scp8}>
                       {tx("Rediger innhold")}
                     </a>
                     {"\n            "}
@@ -296,7 +250,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
           {"\n      "}
           {v.editing ? <>
             {"\n        "}
-            <button onClick={v.addTpl} style={{"minHeight":"200px","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center","gap":"10px","border":"1px dashed rgba(255,255,255,0.22)","borderRadius":"22px","background":"transparent","color":"#9d998f","font":"inherit","fontSize":"13px","fontWeight":"600","letterSpacing":"0.14em","textTransform":"uppercase","cursor":"pointer"}} className={P.scp9}>
+            <button onClick={v.addTpl} style={{"minHeight":"200px","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center","gap":"10px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-lg)","background":"transparent","color":"var(--color-text-muted)","font":"inherit","fontSize":"13px","fontWeight":"600","letterSpacing":"0","textTransform":"none","cursor":"pointer"}} className={P.scp9}>
               <span style={{"fontSize":"30px","fontWeight":"300","letterSpacing":"0"}}>
                 +
               </span>
@@ -313,13 +267,6 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
         {"\n  "}
       </main>
       {"\n\n  "}
-      <footer style={{"position":"relative","flexShrink":"0","marginTop":"auto","height":"56px","paddingBottom":"env(safe-area-inset-bottom)","display":"flex","alignItems":"center","justifyContent":"center"}}>
-        {"\n    "}
-        <span style={{"fontSize":"11.5px","fontWeight":"600","letterSpacing":"0.32em","textTransform":"uppercase","color":"#b3afa6"}}>
-          {tx("Design by Kristen Utvikling")}
-        </span>
-        {"\n  "}
-      </footer>
     </div>
     </>
   );

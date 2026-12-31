@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
 import { dock } from './dock'
+import { drawnTemplates } from './gamle-maler'
 
 async function errorsOf(page: Page) {
   const errors: string[] = []
@@ -24,13 +25,13 @@ async function size(page: Page, file: string): Promise<{ w: number; h: number; r
   }, { data: b64, mime: kind })
 }
 
-test('startsiden: formater, de 19 malene og sikkerhetskopi', async ({ page }) => {
+test('startsiden: formater, malene og sikkerhetskopi', async ({ page }) => {
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
   await expect(page.getByRole('heading', { level: 1, name: 'Photo design' })).toBeVisible()
-  // «Tomt» + alle ferdige maler samlet (18 egne + 100 fra designsamlingen + 20 fra malbølge 1 + 45 fra malbølge 2)
+  // «Tomt», «Bilde med tittel» og de 200 fotomalene
   await openLib(page)
-  await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(184)
+  await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(202)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /Story 9:16/ }).click()
   await expect(page.getByRole('button', { name: /Story 9:16/ })).toHaveAttribute('aria-pressed', 'true')
@@ -159,6 +160,7 @@ const blueIn = async (page: Page, k: string) => (await see(page, `[data-tpl="${k
 })
 
 test('fargepalett over malene: samme valg som i Thumbnail Studio, oppdaterer forhåndsvisningene og beholdes', async ({ page }) => {
+  await drawnTemplates(page)
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
   await openLib(page)
@@ -180,7 +182,7 @@ test('fargepalett over malene: samme valg som i Thumbnail Studio, oppdaterer for
   await page.locator('[data-tpl-picker] [data-tpl="bold"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   await page.getByRole('button', { name: /Prosjekter/ }).first().click()
-  page.once('dialog', (d) => void d.dismiss())
+  await page.locator('[data-ml-leave-pick="discard"]').click()
   // paletten er beholdt etter bytte av mal og etter ny innlasting
   await openLib(page)
   await expect(page.locator('[data-pd-scheme] [data-theme-btn]')).toContainText('Hvit og blå')
@@ -196,6 +198,7 @@ test('fargepalett over malene: samme valg som i Thumbnail Studio, oppdaterer for
 })
 
 test('nytt bilde fyller malens tomme bildeplass (uten at den er valgt), og teksten ligger fortsatt over', async ({ page }) => {
+  await drawnTemplates(page)
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click() // malene står i den felles malpopupen (som i Thumbnail)
@@ -218,6 +221,7 @@ test('nytt bilde fyller malens tomme bildeplass (uten at den er valgt), og tekst
 })
 
 test('de 10 nye malene åpnes i editoren med lagene sine', async ({ page }) => {
+  await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
   for (const k of ['split', 'verse', 'series', 'countdown', 'news', 'poster', 'thanks', 'facts', 'staff', 'minimal']) {
@@ -232,14 +236,15 @@ test('de 10 nye malene åpnes i editoren med lagene sine', async ({ page }) => {
 })
 
 test('alle malene vises på lerretet, også når de åpnes etter hverandre (skriftene allerede lastet)', async ({ page }) => {
+  await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
   page.on('dialog', (d) => void d.dismiss())
   await page.goto('/app/photo-design')
   await openLib(page)
-  await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(184)
-  // Photos egne maler («Tomt» + 18); designsamlingen (001–100) og malbølgene (P1-01 …) har egne tester
-  const keys = (await page.locator('[data-tpl-picker] [data-tpl]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tpl') as string))).filter((k) => !/^([0-9]+|P[0-9]+-[0-9]+)$/.test(k))
+  await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(219)
+  // Photos egne maler («Tomt» + 18); fotomalene (F-001 …) har egne tester
+  const keys = (await page.locator('[data-tpl-picker] [data-tpl]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tpl') as string))).filter((k) => !/^F-/.test(k))
   expect(keys).toHaveLength(19)
   for (const k of keys) {
     await openLib(page)
@@ -254,6 +259,7 @@ test('alle malene vises på lerretet, også når de åpnes etter hverandre (skri
       return c.width >= r.width * 0.9 && (key === 'blank' || s.size > 3)
     }, k), k).toBe(true)
     await page.getByRole('button', { name: /Prosjekter/ }).first().click()
+    await page.locator('[data-ml-leave-pick="discard"]').click()
     await expect(page.locator('[data-pd-lib-open]')).toBeVisible()
   }
   expect(errors).toEqual([])
@@ -269,6 +275,7 @@ const shareOf = async (page: Page, sel: string, hex: string) => (await see(page,
 }, hex)
 
 test('egne farger: tre fargevelgere, roller, hurtigvalg – forhåndsvisningen oppdateres med en gang', async ({ page }) => {
+  await drawnTemplates(page)
   test.slow(!!process.env.ML_WEBKIT, 'mange omtegninger – WebKit-emuleringen er treg')
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
@@ -318,6 +325,7 @@ test('egne farger: tre fargevelgere, roller, hurtigvalg – forhåndsvisningen o
 })
 
 test('farger i prosjektet: endres i editoren, lagres med prosjektet, huskes for malen – andre maler beholder sine', async ({ page }) => {
+  await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
   page.on('dialog', (d) => void d.dismiss())
@@ -358,6 +366,7 @@ test('farger i prosjektet: endres i editoren, lagres med prosjektet, huskes for 
 })
 
 test('fargevelgeren under dragging: mange endringer raskt, siste farge havner i malen (og feltet følger med)', async ({ page }) => {
+  await drawnTemplates(page)
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
   await openLib(page)

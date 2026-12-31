@@ -1,5 +1,7 @@
 # Fontbibliotek, designmaler og editorutvidelser – implementeringsoversikt
 
+> 2026-12-31: Photo-malene under er erstattet av fotomalene (`web/tools/maler/foto/README.md`, `docs/malbilder.md`).
+
 Levende oversikt for hele oppdraget (felles fontbibliotek, 151 Thumbnail-maler, 100 Photo Design-maler og
 editorfunksjonene de trenger). Oppdateres etter hver fase. Sjekklisten for malene står nederst.
 
