@@ -104,10 +104,10 @@
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 
-/* mørk visning: panelene og menyen er samme glass. Rolig tone fra hjørne til hjørne, med lysskjær i faste mål,
-   så de ser like ut selv om de har ulik form, og uansett hva bildet viser bak */
+/* mørk visning: toppmenyen, begge panelene og «Filer»-listen er samme glass, i toppmenyens farge. Lysskjæret har faste
+   mål, så de ser like ut selv om de har ulik form, og uansett hva bildet viser bak */
 :root:not([data-theme='light']) .hub {
-  --hub-panel: linear-gradient(hsl(0 0% 100% / 0.1), hsl(0 0% 100% / 0) 56px), linear-gradient(to bottom right, hsl(204 13% 41%), hsl(200 6% 40%) 50%, hsl(18 9% 40%));
+  --hub-panel: linear-gradient(hsl(0 0% 100% / 0.07), hsl(0 0% 100% / 0) 48px), linear-gradient(90deg, hsl(201 21% 32%), hsl(201 22% 36%));
 }
 :root:not([data-theme='light']) :is(.recent, .dock) { background: var(--hub-panel); }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
@@ -198,6 +198,9 @@
 }
 @media (min-width: 1281px) {
   .folders { padding-inline: 240px; }
+}
+@media (min-width: 901px) {
+  :root:not([data-theme='light']) .folders { background: var(--hub-panel); }
 }
 /* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
 @media (min-width: 901px) and (max-width: 1280px) {
