@@ -652,6 +652,7 @@
   height: 15px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .autoKnob {
@@ -666,7 +667,7 @@
 }
 
 .auto[aria-checked='true'] .autoTrack {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .auto[aria-checked='true'] .autoKnob {
@@ -1653,6 +1654,7 @@
   border-radius: 999px;
   background: var(--color-chip-on);
   transition: background 0.2s;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .tKnob {
@@ -1667,7 +1669,7 @@
 }
 
 .toggle[aria-checked='true'] .tTrack {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .toggle[aria-checked='true'] .tKnob {
@@ -2603,22 +2605,6 @@
 :root[data-theme='light'] .subText:focus {
   border-color: var(--color-border);
   background: var(--color-surface);
-}
-:root[data-theme='light'] .autoTrack,
-:root[data-theme='light'] .tTrack {
-  background: var(--color-surface-hover);
-}
-:root[data-theme='light'] .autoKnob,
-:root[data-theme='light'] .tKnob {
-  background: var(--color-surface);
-}
-:root[data-theme='light'] .auto[aria-checked='true'] .autoTrack,
-:root[data-theme='light'] .toggle[aria-checked='true'] .tTrack {
-  background: var(--color-on-accent);
-}
-:root[data-theme='light'] .auto[aria-checked='true'] .autoKnob,
-:root[data-theme='light'] .toggle[aria-checked='true'] .tKnob {
-  background: var(--color-on-accent);
 }
 :root[data-theme='light'] .savedWarn,
 :root[data-theme='light'] .icoOn,
