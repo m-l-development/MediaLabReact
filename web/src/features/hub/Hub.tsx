@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from '../../app/Link'
 import { useServices } from '../../app/services'
 import { preloadTool } from '../../app/tool-loader'
@@ -114,20 +114,11 @@ export function Hub({ me }: { me: Me | null }) {
 
       {!folder && (
         <nav className={styles.folders} aria-label={t('hub.foldersHeading')}>
-          <Link to={{ name: 'library' }} className={styles.folderLink}>
-            <Icon name="library" size={20} /> {t('media.title')}
-          </Link>
-          {member && <a className={styles.folderLink} href="/fellesmappe">
-            <Icon name="folder" size={20} /> {t('nav.sharedFolder')}
-          </a>}
+          {/* uten menighet finnes bare «Dine medier», så da trengs ingen meny */}
+          {member ? <FilesMenu collab={collab} /> : <LibraryLink />}
           {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} data-ch-inbox-link="">
             <Icon name="inbox" size={20} /> {me?.parish ? t('inbox.title') : t('send.title')}
           </Link>}
-          {member && collab && (
-            <a className={styles.folderLink} href="/samarbeidsmappe">
-              <Icon name="collab" size={20} /> {t('nav.collabFolder')}
-            </a>
-          )}
         </nav>
       )}
 
@@ -174,6 +165,49 @@ export function Hub({ me }: { me: Me | null }) {
           {tools.map((id) => <ToolLink key={id} id={id} />)}
         </div>
       </section>
+    </div>
+  )
+}
+
+function LibraryLink() {
+  const t = useT()
+  return <Link to={{ name: 'library' }} className={styles.folderLink}><Icon name="library" size={20} /> {t('media.title')}</Link>
+}
+
+/** «Filer» samler mappene i toppmenyen. På mobil står de samme lenkene rett i listen (knappen er skjult der). */
+function FilesMenu({ collab }: { collab: boolean }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      button.current?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  return (
+    <div className={styles.files} ref={root}>
+      <button type="button" ref={button} className={`${styles.folderLink} ${styles.filesButton}`} aria-expanded={open} aria-controls="hub-files" onClick={() => setOpen(!open)} data-hub-files="">
+        {t('hub.files')}
+        <svg className={styles.chevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
+      </button>
+      <div id="hub-files" className={open ? `${styles.filesList} ${styles.filesOpen}` : styles.filesList}>
+        <LibraryLink />
+        <a className={styles.folderLink} href="/fellesmappe"><Icon name="folder" size={20} /> {t('nav.sharedFolder')}</a>
+        {collab && <a className={styles.folderLink} href="/samarbeidsmappe"><Icon name="collab" size={20} /> {t('nav.collabFolder')}</a>}
+      </div>
     </div>
   )
 }

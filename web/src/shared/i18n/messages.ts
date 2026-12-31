@@ -81,6 +81,7 @@ export const no = {
   'hub.do.isolate-subject': 'Fjern bakgrunnen fra et bilde',
   'hub.do.mockups': 'Vis designet på en ekte skjerm',
   'hub.foldersHeading': 'Mapper',
+  'hub.files': 'Filer',
   'hub.folderLabel': 'Mappe',
 
   'lang.label': 'Språk / Language',
@@ -1178,6 +1179,7 @@ export const en: Messages = {
   'hub.do.isolate-subject': 'Remove the background from an image',
   'hub.do.mockups': 'Show your design on a real screen',
   'hub.foldersHeading': 'Folders',
+  'hub.files': 'Files',
   'hub.folderLabel': 'Folder',
 
   'lang.label': 'Språk / Language',

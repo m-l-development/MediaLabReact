@@ -68,6 +68,9 @@
   white-space: nowrap;
 }
 .folderLink:hover { background: var(--hub-hover); }
+.files, .filesList { display: contents; }
+.filesButton { display: none; border: 0; background: transparent; font: inherit; }
+.chevron { transition: transform var(--duration) var(--ease); }
 
 
 .stage { display: flex; flex: 1; align-items: flex-start; justify-content: space-between; gap: 32px; }
@@ -166,15 +169,33 @@
     background: var(--hub-glass);
     box-shadow: var(--hub-edge);
     backdrop-filter: blur(26px) saturate(1.7);
-    overflow: hidden;
   }
   .folderLink { min-height: 36px; font-weight: 500; }
-  .folderLink > svg { display: none; }
+  .folders > a > svg { display: none; }
+  .files { position: relative; display: block; }
+  .filesButton { display: inline-flex; }
+  .filesButton[aria-expanded='true'] { background: var(--hub-hover); }
+  .filesButton[aria-expanded='true'] > .chevron { transform: rotate(180deg); }
+  .filesList {
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 0;
+    display: none;
+    gap: 4px;
+    min-width: 224px;
+    padding: 8px;
+    border-radius: 16px;
+    background: hsl(204 14% 30%);
+    box-shadow: var(--hub-edge);
+  }
+  .filesOpen { display: grid; }
+  .filesList .folderLink { gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: var(--type-body); }
   .stage { margin-inline: 16px; }
 }
 @media (min-width: 1281px) {
   .folders { padding-inline: 240px; }
 }
+:root[data-theme='light'] .filesList { background: hsl(205 22% 95%); }
 /* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
 @media (min-width: 901px) and (max-width: 1280px) {
   .folders { gap: 0; }
