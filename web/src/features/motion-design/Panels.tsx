@@ -7,6 +7,7 @@ import { WHISPER_MODELS } from './engine/transcribe'
 import { logoFields, subStyleFields } from './fields'
 import { Fields } from './Props'
 import { AdvBin } from './Advanced'
+import { LightCopy } from './LightCopy'
 import type { Phrase, Tx } from './texts'
 import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
@@ -124,6 +125,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
               </div>
             )}
             {c.placeholders().length > 0 && <button type="button" className={s.dashed} data-md-fill-ph="" title={tx('Fyller malens plassholdere med de importerte bildene og videoene, i rekkefølge')} onClick={() => c.fillPlaceholders()}>{tx('Fyll plassholderne med mine filer')}</button>}
+            <LightCopy c={c} S={S} p={p} tx={tx} />
             {vis.length > 0 && (
               <div className={s.medGrid}>
                 {vis.map((m) => <MediaTile key={m.id} c={c} m={m} p={p} replace={rep} tx={tx} />)}

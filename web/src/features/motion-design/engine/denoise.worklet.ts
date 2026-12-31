@@ -7,6 +7,9 @@ declare class AudioWorkletProcessor {
   readonly port: MessagePort
 }
 
+/** Siste støyprofil per fil: et opptak som er klippet i mange biter, spilles av mange elementer etter hverandre. */
+const PROFILE = new Map<string, Denoiser>()
+
 class DenoiseProcessor extends AudioWorkletProcessor {
   private readonly d = new Denoiser(sampleRate, 0)
   private live = true
@@ -14,9 +17,16 @@ class DenoiseProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super()
-    this.port.onmessage = (e: MessageEvent<number | null>) => {
+    this.port.onmessage = (e: MessageEvent<number | null | { file: string }>) => {
       if (e.data === null) this.live = false
-      else this.d.strength = e.data
+      else if (typeof e.data === 'number') this.d.strength = e.data
+      else {
+        const o = PROFILE.get(e.data.file)
+        if (o) this.d.adopt(o)
+        PROFILE.delete(e.data.file)
+        PROFILE.set(e.data.file, this.d)
+        if (PROFILE.size > 8) PROFILE.delete(PROFILE.keys().next().value as string)
+      }
     }
   }
 

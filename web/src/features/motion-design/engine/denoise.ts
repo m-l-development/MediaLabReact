@@ -41,6 +41,7 @@ export class Denoiser {
   private readonly prev: Float32Array
   private readonly gain: Float32Array
   private frames = 0
+  private known = false
   private since = 0
   private readonly floorFrames: number
   /** Korte vinduer i starten, så støygulvet er på plass innen et sekund. */
@@ -75,6 +76,16 @@ export class Denoiser {
     this.noise = f(h + 1)
     this.prev = f(h + 1)
     this.gain = f(h + 1).fill(1)
+  }
+
+  /** Tar over støyprofilen fra et tidligere utsnitt av samme fil, så et nytt klipp ikke starter med støy. */
+  adopt(o: Denoiser): void {
+    if (o.n !== this.n || (o.frames < 24 && !o.known)) return
+    this.S.set(o.S)
+    this.lo.set(o.lo)
+    this.loTmp.set(o.loTmp)
+    this.noise.set(o.noise)
+    this.known = true
   }
 
   /** Behandler `len` prøver fra `src` til `dst` (ett eller to lydspor; samme buffer kan brukes til begge). */
@@ -195,7 +206,7 @@ export class Denoiser {
     }
     // det aller første vinduet er bare delvis fylt og ville gitt et altfor lavt gulv
     if (this.frames++ === 0) return
-    const first = this.frames === 2
+    const first = this.frames === 2 && !this.known
     const roll = ++this.since >= this.span
     if (roll) {
       this.since = 0

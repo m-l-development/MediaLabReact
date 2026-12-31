@@ -683,7 +683,7 @@ export function normalize(input: unknown): Project {
     return withLink({ id: sid(x.id, 's'), start: s, end: Math.max(s + 0.2, num(x.end, s + 2, 0, 86400)), text: str(x.text, '', 500) }, lnk(x.link))
   }).sort((a, b) => a.start - b.start)
   const ss = isRec(p.subStyle) ? p.subStyle : {}
-  const musicList: Music[] = recs(p.music, 50).map((m) => {
+  const musicList: Music[] = recs(p.music, 2000).map((m) => {
     const sd = num(m.srcDur, 30, 0.1, 86400)
     const i = num(m.in, 0, 0, sd)
     return withLink({ id: sid(m.id, 'a'), lane: ln(m.lane), media: sid(m.media, 'm'), name: str(m.name, '', 200), start: num(m.start, 0, 0, 86400), in: i, out: Math.max(i + 0.1, num(m.out, sd, 0, sd)), srcDur: sd, vol: num(m.vol, 0.8, 0, 2), fadeIn: num(m.fadeIn, 1, 0, 30), fadeOut: num(m.fadeOut, 2, 0, 30), loop: !!m.loop, ...dnOf(m.dn) }, lnk(m.link))

@@ -10,6 +10,7 @@ import { fmtHMS, fmtTC, parseTime, spanOf, trackName } from './engine/edit'
 import { audioDur, contentDur, exportSize, totalDur, type Media, type Project } from './engine/model'
 import { FX_DEFS, FX_KINDS, type FxDef, type FxKind } from './engine/fx'
 import { EASES, KF_PROPS, keyAt, keysOutside, type Ease, type PropDef } from './engine/kf'
+import { LightCopy } from './LightCopy'
 import type { Phrase, Tx } from './texts'
 import { NumField } from '../../shared/ui/NumField'
 import { MoreButton } from '../../shared/ui/MoreButton'
@@ -54,6 +55,7 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
         </div>
       )}
       {!p.media.length && <span className={s.note}>{tx('Biblioteket er tomt. Importer filer for å legge dem på tidslinjen.')}</span>}
+      <LightCopy c={c} S={S} p={p} tx={tx} />
       <ul className={s.binList} aria-label={tx('Mediebibliotek')}>
         {p.media.map((m) => (
           <li key={m.id} className={s.binItem} data-md-bin-item={m.name} data-kind={m.kind} onContextMenu={(e) => c.binMenu(e, m)} onPointerDown={(e) => c.medDown(e, m)}>
