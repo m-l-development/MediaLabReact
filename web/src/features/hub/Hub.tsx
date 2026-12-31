@@ -145,7 +145,7 @@ export function Hub({ me }: { me: Me | null }) {
           {folder
             ? <Button className={styles.back} onClick={() => openFolder(null)}><Icon name="back" size={20} /> {t('nav.back')}</Button>
             : last
-              ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} data-hub-continue=""><span>{t('hub.continue', { name: last.name })}</span></Link>
+              ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} title={last.name} data-hub-continue=""><span>{t('hub.continue')}</span></Link>
               : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
         </div>
 
@@ -162,7 +162,7 @@ export function Hub({ me }: { me: Me | null }) {
         )}
       </div>
 
-      <div className={styles.dockWrap}>
+      <section className={styles.dock} style={{ '--n': tools.length } as CSSProperties} aria-label={t('hub.tools')}>
         {!folder && (
           <div className={styles.filter}>
             <span className={styles.filterOn}>{t('hub.all')}</span>
@@ -170,10 +170,10 @@ export function Hub({ me }: { me: Me | null }) {
             <button type="button" onClick={() => openFolder('tools')}>Tools</button>
           </div>
         )}
-        <div className={styles.dock} style={{ '--n': tools.length } as CSSProperties}>
+        <div className={styles.tools}>
           {tools.map((id) => <ToolLink key={id} id={id} />)}
         </div>
-      </div>
+      </section>
     </div>
   )
 }
