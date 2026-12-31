@@ -149,19 +149,52 @@ test('hele talen kommer med selv om bildene er kortere; en feil sies fra om og h
   await mode()
   const a = await exportAudio(page)
   expect(Math.abs((a.buf.length - 44) / 4 / SR - 6), '6 s, selv om teksten er kortere').toBeLessThan(0.05)
+
+  // et område i lyden som går lenger enn bildene, står når dialogen åpnes igjen
+  await page.locator('[data-md-exp-range="custom"]').click()
+  const from = dialog(page).getByRole('textbox', { name: 'Fra' })
+  await from.fill('00:00:01')
+  await from.press('Enter')
+  await dialog(page).getByRole('button', { name: 'Lukk' }).click()
+  await openAudio(page)
+  const b = await exportAudio(page)
+  expect(Math.abs((b.buf.length - 44) / 4 / SR - 5), '1–6 s').toBeLessThan(0.05)
 })
 
-test('«Avbryt eksport» svarer med en gang, også mens lyden leses inn', async ({ page }, info) => {
+test('«Avbryt eksport» svarer med en gang, og neste eksport blir riktig selv om den avbrutte fortsatt leser filen', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
   await page.addInitScript(() => {
-    OfflineAudioContext.prototype.decodeAudioData = () => new Promise<AudioBuffer>(() => undefined)
+    const w = window as unknown as { gate?: Promise<void> | undefined; open?: () => void; hold: () => void }
+    w.hold = () => { w.gate = new Promise((r) => { w.open = () => { w.gate = undefined; r() } }) }
+    const org = OfflineAudioContext.prototype.decodeAudioData
+    OfflineAudioContext.prototype.decodeAudioData = async function (this: OfflineAudioContext, b: ArrayBuffer) {
+      await w.gate
+      return org.call(this, b)
+    }
   })
   await start(page)
+  await page.locator('[data-row="music"] [data-block="music"]').click()
+  await insp(page).getByText('Fjern støy', { exact: true }).click()
   await openAudio(page)
+  await page.locator('[data-md-exp-af="wav"]').click()
+  await page.evaluate(() => (window as unknown as { hold: () => void }).hold())
   await dialog(page).getByRole('button', { name: 'Eksporter lydfil' }).click()
   await dialog(page).getByRole('button', { name: 'Avbryt eksport' }).click()
   await expect(dialog(page).getByText('Eksporten ble avbrutt.')).toBeVisible()
-  await expect(dialog(page).getByRole('button', { name: 'Eksporter lydfil' })).toBeVisible()
+  // ny eksport mens den gamle venter på den samme filen
+  const dls: string[] = []
+  page.on('download', (d) => dls.push(d.suggestedFilename()))
+  const next = exportAudio(page)
+  await expect(dialog(page).getByRole('button', { name: 'Avbryt eksport' })).toBeVisible()
+  await page.evaluate(() => (window as unknown as { open: () => void }).open())
+  const a = await next
+  await dialog(page).getByRole('button', { name: 'Lukk' }).click()
+  await saveAndReload(page)
+  await openAudio(page)
+  await page.locator('[data-md-exp-af="wav"]').click()
+  const b = await exportAudio(page)
+  expect(a.buf.equals(b.buf), 'lik en eksport som ikke ble forstyrret').toBe(true)
+  expect(dls.length, 'bare to filer').toBe(2)
 })
 
 test('støyfjerningen høres i avspillingen, og lyden er der når den slås av igjen', async ({ page }, info) => {

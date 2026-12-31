@@ -57,24 +57,19 @@ export async function exportAudio(p: Project, o: AudioExportOpts): Promise<Audio
   let gap: AudioGapError | null = null
   o.onProgress(0, 'Lager lydspor …')
   let ab: AudioBuffer | null
-  let watch: ReturnType<typeof setInterval> | undefined
-  // dekoding og miksing kan ikke stoppes midt i; «Avbryt» svarer likevel med en gang
-  const stopped = new Promise<never>((_, rej) => { watch = setInterval(() => o.aborted() && rej(new Error('abort')), 150) })
   try {
-    ab = await Promise.race([stopped, renderAudio(p, o.getBlob, SR, to, {
+    ab = await renderAudio(p, o.getBlob, SR, to, {
       mono, aborted: o.aborted,
       onClean: (pct) => o.onProgress(Math.round(pct / 2), 'Fjerner støy … {pct} %', { pct }),
       onGap: (id, why) => {
         if (why === 'silent') silent.add(id)
         else gap ??= new AudioGapError(id, why)
       },
-    })])
+    })
   } catch (e) {
     if (e instanceof Error && e.message === 'abort') throw e
     // nettleseren fikk ikke satt av nok minne til så lang lyd
     throw new AudioNote('Lyden er for lang for minnet på denne enheten. Lukk andre faner og velg «Tale», eller del opp opptaket i kortere filer.', { cause: e })
-  } finally {
-    clearInterval(watch)
   }
   if (gap) throw gap as AudioGapError
   if (o.aborted()) throw new Error('abort')

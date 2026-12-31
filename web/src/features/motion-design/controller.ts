@@ -14,7 +14,7 @@ import { idle } from '../../shared/lib/idle'
 import { DN_STD } from './engine/denoise'
 import { LiveDenoise } from './engine/denoise-live'
 import { AudioGapError, AudioNote, exportAudio, type AudioFormat } from './engine/export-audio'
-import { audioStats, beats, clearAudioCache, pcm, toWav, wave } from './engine/audio'
+import { audioStats, beats, clearAudioCache, freeLong, pcm, toWav, wave } from './engine/audio'
 import { canEncode, exportMp4 } from './engine/export'
 import {
   clamp, clipDur, colorClip, coverCrop, create, frameOverlay, exportSize, fixLanes, fmtEta, fmtT, FONTS, FORMATS, fromSrt, layout, mediaClip, mixOf, music, normalize,
@@ -328,7 +328,6 @@ export class MotionController {
   private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[]; stamp: string } | null = null
   private lookClip: { col: AnyRec; aud: AnyRec | null } | null = null
   private exporting = false
-  private abort = false
   private lastAudBlob: { blob: Blob; name: string } | null = null
   private lastExpBlob: { blob: Blob; name: string } | null = null
   private vo: { rec: MediaRecorder; st: MediaStream; t0: number } | null = null
@@ -440,8 +439,6 @@ export class MotionController {
     }
     this.alive = false
     this.aiStop?.abort()
-    // en eksport som pågår, stopper (filene den leser, frigjøres under)
-    this.abort = true
     cancelAnimationFrame(this.raf)
     clearInterval(this.voI)
     clearTimeout(this.toastT)
@@ -666,6 +663,7 @@ export class MotionController {
     // resultater fra et annet prosjekt skal ikke kunne sendes videre herfra
     this.lastExpBlob = null
     this.lastAudBlob = null
+    this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: 0 }
     this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, xform: null, menu: null, rev: this.s.rev + 1 })
     void projFonts(p) // fonter fra biblioteket lastes ved bruk; tegnesløyfen bruker dem når de er klare
     this.location()
@@ -677,6 +675,7 @@ export class MotionController {
   }
 
   closeMedia(): void {
+    this.dropJob()
     for (const v of Object.values(this.M.vids)) {
       this.dnLive.drop(v)
       try {
@@ -2646,6 +2645,7 @@ export class MotionController {
       // filen manglet i nettleseren og er lagt inn på nytt: klippene som bruker den, virker igjen
       if (!this.urls[id]) {
         this.urls[id] = URL.createObjectURL(f)
+        delete this.waves[id]
         if (exists.kind !== 'image') setTimeout(() => void this.makeWave(id, f), 50)
         this.syncMediaEls()
       }
@@ -3516,6 +3516,7 @@ export class MotionController {
       const base = over?.base ?? this.syncSource(p0)
       const bm = base.music.find((x) => x.id === m.id) ?? m
       const a = await pcm(this.getBlob, m.media, 0, null).catch(() => null)
+      freeLong()
       const cur = this.s.proj
       if (!a || !cur || !a.x.length) {
         this.flash('Fant ikke takten i sporet.')
@@ -4178,6 +4179,7 @@ export class MotionController {
     }
     this.flash('Analyserer lyd …')
     for (const it of items) it.s = await audioStats(this.getBlob, it.media, it.a, it.b).catch(() => null)
+    freeLong()
     const ok = items.filter((it) => it.s && it.s.rms > 0.002)
     if (!ok.length) {
       this.flash('Fant ingen lyd å utjevne.')
@@ -4193,6 +4195,7 @@ export class MotionController {
   async beatMarkers(m: Music): Promise<void> {
     this.flash('Analyserer lyd …')
     const r = await beats(this.getBlob, m.media, m.in, m.out).catch(() => null)
+    freeLong()
     const p = this.s.proj
     if (!r || !p) {
       this.flash('Fant ikke takten i sporet.')
@@ -4848,12 +4851,17 @@ export class MotionController {
 
   openExport(): void {
     this.stop()
-    const T = this.s.proj ? totalDur(this.s.proj) : 0
-    // et område som ligger etter slutten av dette prosjektet (valgt i et annet), gjelder ikke her
-    if (this.expAdv.range === 'custom' && this.expAdv.from >= T) this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: T }
-    const a = this.expAdv
     const pr = this.s.proj?.res
-    this.set((s) => ({ exp: { kind: 'video', af: this.expAf, q: s.exp?.q ?? (pr === '4k' ? '4k-30' : '1080-30'), busy: false, pct: 0, phase: null, msg: null, err: false, adv: { ...a, ...(pr ? { res: pr } : {}), to: a.range === 'custom' && a.to > a.from ? Math.min(a.to, T) : T, from: a.range === 'custom' ? Math.min(a.from, T) : 0 } } }))
+    this.set((s) => ({ exp: { kind: 'video', af: this.expAf, q: s.exp?.q ?? (pr === '4k' ? '4k-30' : '1080-30'), busy: false, pct: 0, phase: null, msg: null, err: false, adv: { ...this.expAdv, ...(pr ? { res: pr } : {}), ...this.rangeFor('video') } } }))
+  }
+
+  /** Det valgte området, tilpasset videoen eller lyden (lyden kan være lengre enn bildene). Passer det ikke, gjelder hele prosjektet. */
+  private rangeFor(kind: ExpState['kind']): Pick<ExpAdv, 'range' | 'from' | 'to'> {
+    const p = this.s.proj
+    const T = !p ? 0 : kind === 'audio' ? audioDur(p) : totalDur(p)
+    const a = this.expAdv
+    const to = Math.min(a.to, T)
+    return a.range === 'custom' && a.from < to ? { range: 'custom', from: a.from, to } : { range: 'all', from: 0, to: T }
   }
 
   /** Avanserte eksportinnstillinger (huskes til neste eksport i økten). */
@@ -4861,7 +4869,9 @@ export class MotionController {
     this.set((s) => {
       if (!s.exp?.adv || s.exp.busy) return null
       const adv = { ...s.exp.adv, ...o }
-      this.expAdv = adv
+      // områdets egne verdier huskes bare når de endres, ikke når de er tilpasset videoens lengde
+      const { range, from, to } = 'range' in o || 'from' in o || 'to' in o ? adv : this.expAdv
+      this.expAdv = { ...adv, range, from, to }
       if (o.res) queueMicrotask(() => this.rememberRes(adv.res))
       return { exp: { ...s.exp, adv, msg: null } }
     })
@@ -4871,15 +4881,10 @@ export class MotionController {
   /** Eksporter videoen eller bare lyden, og formatet på lydfilen (huskes i økten). */
   pickExport(o: { kind?: 'video' | 'audio'; af?: AudioFormat }): void {
     if (o.af) this.expAf = o.af
-    const p = this.s.proj
-    if (!p) return
     this.set((s) => {
       if (!s.exp || s.exp.busy) return null
       const n = { ...s.exp, ...o, msg: null, err: false }
-      // lyden kan være lengre enn bildene: et område som ikke finnes i den andre, blir «Hele prosjektet»
-      const T = n.kind === 'audio' ? audioDur(p) : totalDur(p)
-      if (n.adv && (n.adv.range === 'all' || n.adv.to > T + 0.01)) n.adv = { ...n.adv, range: 'all', from: 0, to: T }
-      return { exp: n }
+      return { exp: n.adv ? { ...n, adv: { ...n.adv, ...this.rangeFor(n.kind) } } : n }
     })
   }
 
@@ -4900,7 +4905,24 @@ export class MotionController {
   }
 
   abortExport(): void {
-    this.abort = true
+    if (this.job) this.job.stop = true
+  }
+
+  /** Eksporten som pågår. Hver eksport har sin egen, så en avbrutt jobb aldri våkner igjen når den neste starter. */
+  private job: { stop: boolean } | null = null
+  private startJob(): { stop: boolean } {
+    if (this.job) this.job.stop = true
+    const job = { stop: false }
+    this.job = job
+    this.exporting = true
+    return job
+  }
+  /** Prosjektet lukkes eller byttes: eksporten stopper, og resultatet havner ikke i det neste prosjektet. */
+  private dropJob(): void {
+    if (!this.job) return
+    this.job.stop = true
+    this.job = null
+    this.exporting = false
   }
 
   /** Bare lyden som egen fil, f.eks. talen som podkast. */
@@ -4908,18 +4930,18 @@ export class MotionController {
     const e = this.s.exp
     const p = this.s.proj
     if (!e || e.busy || !p) return
-    this.abort = false
     this.stop()
-    this.exporting = true
+    const job = this.startJob()
     this.set({ exp: { ...e, busy: true, pct: 0, phase: { p: 'Forbereder …' }, msg: null, err: false } })
     const nameOf = (id: string) => p.media.find((m) => m.id === id)?.name ?? ''
     try {
       const A = e.adv
       const res = await exportAudio(p, {
-        format: e.af, getBlob: this.getBlob, aborted: () => this.abort,
+        format: e.af, getBlob: this.getBlob, aborted: () => job.stop,
         ...(A?.range === 'custom' ? { from: A.from, to: A.to } : {}),
-        onProgress: (pct, phase, vars) => this.alive && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
+        onProgress: (pct, phase, vars) => this.alive && this.job === job && !job.stop && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
       })
+      if (job.stop) throw new Error('abort')
       const name = `${fileBase(p)}.${res.ext}`
       this.lastAudBlob = { blob: res.blob, name }
       this.d.download(res.blob, name)
@@ -4928,6 +4950,7 @@ export class MotionController {
       const msg: Msg = v.files ? { p: '{rest} Uten lyd: {files}.', v: { rest: this.d.t(base, v), files: v.files } } : { p: base, v }
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 100, phase: null, msg, err: false }, lastAud: true } : { lastAud: true }))
     } catch (err) {
+      if (this.job !== job) return
       const ab = err instanceof Error && err.message === 'abort'
       const msg: Msg = ab ? { p: 'Eksporten ble avbrutt.' }
         : err instanceof AudioGapError ? { p: err.why === 'unreadable' ? 'Lyden i «{file}» kunne ikke leses. Den kan være for lang for minnet på denne enheten, eller i et format nettleseren ikke støtter.' : err.why === 'size' ? 'Filen «{file}» er for stor til at nettleseren kan lese lyden i den. Del opp filen, eller bruk en mindre utgave.' : 'Filen «{file}» mangler, så lyden i den kan ikke tas med. Legg den inn på nytt og prøv igjen.', v: { file: nameOf(err.media) } }
@@ -4935,7 +4958,10 @@ export class MotionController {
             : { p: 'Noe gikk galt: {err}', v: { err: err instanceof Error ? this.d.t(err.message) : String(err) } }
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 0, phase: null, msg, err: !ab } } : null))
     } finally {
-      this.exporting = false
+      if (this.job === job) {
+        this.job = null
+        this.exporting = false
+      }
     }
   }
 
@@ -4954,9 +4980,8 @@ export class MotionController {
     const f = A ? String(A.fps) : f0
     const sz = exportSize(p, q)
     const pe = A && !A.subs ? { ...p, tracks: { ...p.tracks, subs: { ...p.tracks.subs, hide: true } } } : p
-    this.abort = false
     this.stop()
-    this.exporting = true
+    const job = this.startJob()
     this.set({ exp: { ...e, busy: true, pct: 0, phase: { p: 'Forbereder …' }, msg: null, err: false } })
     try {
       await Promise.all(Object.values(this.M.vids).map((v) => (v.readyState >= 1 ? 0 : new Promise((r) => {
@@ -4972,10 +4997,11 @@ export class MotionController {
       }))))
       const t0 = performance.now()
       const res = await exportMp4(pe, {
-        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => this.abort,
+        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => job.stop,
         ...(A ? { quality: A.quality, audio: A.audio, ...(A.range === 'custom' ? { from: A.from, to: A.to } : {}) } : {}),
-        onProgress: (pct, phase, vars) => this.alive && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
+        onProgress: (pct, phase, vars) => this.alive && this.job === job && !job.stop && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
       })
+      if (job.stop) throw new Error('abort')
       const name = `${fileBase(p)}-${q === '4k' ? '4k' : `${q}p`}${f}.${res.ext ?? 'mp4'}`
       this.lastExpBlob = { blob: res.blob, name }
       this.d.download(res.blob, name)
@@ -4985,11 +5011,15 @@ export class MotionController {
       const msg: Msg = fell ? { p: '4K · 60 fps støttes ikke i denne nettleseren, så videoen er eksportert i 4K · 30 fps. {rest}', v: { rest: this.d.t(msg0.p, msg0.v) } } : msg0
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 100, phase: null, msg, err: false }, lastExp: true } : { lastExp: true }))
     } catch (err) {
+      if (this.job !== job) return
       const ab = err instanceof Error && err.message === 'abort'
       const m = err instanceof Error ? this.d.t(err.message) : String(err)
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 0, phase: null, msg: ab ? { p: 'Eksporten ble avbrutt.' } : { p: 'Noe gikk galt: {err}', v: { err: m } }, err: !ab } } : null))
     } finally {
-      this.exporting = false
+      if (this.job === job) {
+        this.job = null
+        this.exporting = false
+      }
     }
   }
 

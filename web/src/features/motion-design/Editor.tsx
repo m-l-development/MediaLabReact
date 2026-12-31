@@ -212,6 +212,8 @@ function CtxMenu({ c, S, tx }: { c: MotionController; S: MState; tx: Tx }) {
 }
 
 const EXP: [ExpState['q'], Phrase, '1080' | '4k'][] =[['1080-30', '1080p · 30 fps', '1080'], ['1080-60', '1080p · 60 fps', '1080'], ['4k-30', '4K · 30 fps', '4k'], ['4k-60', '4K · 60 fps', '4k']]
+/** Lengden på alt innholdet, uten prosjektvarigheten: for lydfilen teller også lydspor som er lengre enn bildene. */
+const fullLen = (p: Project, kind: ExpState['kind']) => (kind === 'audio' ? audioDur({ ...p, dur: null }) : contentDur(p))
 const AUD: [ExpState['af'], Phrase, Phrase][] = [['speech', 'Tale (M4A)', 'mono, liten fil'], ['music', 'Musikk (M4A)', 'stereo, bedre kvalitet'], ['wav', 'WAV', 'ukomprimert, stor fil']]
 
 export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: { c: MotionController; S: MState; p: Project; tx: Tx; onShared: () => void; onLogoCloud: () => void; folders: boolean ; sendTo?: SendTo }) {
@@ -440,7 +442,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
             </div>
             )}
             {!(E.kind === 'audio' && E.adv?.range === 'custom') && <span className={s.dim} data-md-exp-len="">{tx('Lengde {len}', { len: fmtT(E.kind === 'audio' ? audioDur(p) : T) })}{p.dur ? ` · ${tx('følger prosjektvarigheten')}` : ''}</span>}
-            {!!p.dur && contentDur(p) > p.dur + 0.01 && <span className={s.warn} role="alert" data-md-exp-warn="">{tx('Innhold etter prosjektslutt ({c}) kommer ikke med. Endre prosjektvarigheten under tidslinjen for å ta det med.', { c: fmtT(contentDur(p)) })}</span>}
+            {!!p.dur && fullLen(p, E.kind) > p.dur + 0.01 && <span className={s.warn} role="alert" data-md-exp-warn="">{tx('Innhold etter prosjektslutt ({c}) kommer ikke med. Endre prosjektvarigheten under tidslinjen for å ta det med.', { c: fmtT(fullLen(p, E.kind)) })}</span>}
             {E.kind === 'video' && !!p.dur && contentDur(p) < p.dur - 0.01 && <span className={s.dim} data-md-exp-tail="">{tx('Etter innholdet ({c}) blir resten av videoen svart til prosjektslutt.', { c: fmtT(contentDur(p)) })}</span>}
             {E.busy && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

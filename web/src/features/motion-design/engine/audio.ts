@@ -94,8 +94,11 @@ function decode(ctx: BaseAudioContext, getBlob: GetBlob, id: string, sr: number)
     }
   })()
   DEC.set(key, pr)
-  // en feil huskes ikke: filen kan legges inn på nytt, og minnet kan være ledig neste gang
-  void pr.then((b) => { if (!b && DEC.get(key) === pr) DEC.delete(key) })
+  void pr.then((b) => {
+    if (b && b.duration > LONG_S) LONG.add(key)
+    // en feil huskes ikke: filen kan legges inn på nytt, og minnet kan være ledig neste gang. En stum video er alltid stum.
+    if (!b && WHY.get(id) !== 'silent' && DEC.get(key) === pr) DEC.delete(key)
+  })
   if (DEC.size > 24) DEC.delete(DEC.keys().next().value as string)
   return pr
 }
@@ -105,14 +108,15 @@ export function clearAudioCache(): void {
   CLEAN.clear()
   WHY.clear()
   REV.clear()
+  LONG.clear()
 }
 
 /** Renset lyd (støyfjerning) per fil, styrke og område. Lange opptak beholdes ikke etter bruk: de tar mye minne. */
 const CLEAN = new Map<string, AudioBuffer>()
 const LONG_S = 600
-/** Dekodede originaler over grensen i denne kjøringen; frigjøres når miksen er ferdig, også ved avbrudd. */
+/** Dekodede originaler over grensen; frigjøres når arbeidet som trengte dem er ferdig, også ved avbrudd. */
 const LONG = new Set<string>()
-function freeLong(): void {
+export function freeLong(): void {
   for (const k of LONG) DEC.delete(k)
   LONG.clear()
   for (const M of [CLEAN, REV]) for (const [k, b] of M) if (b.duration > LONG_S) M.delete(k)
@@ -144,7 +148,6 @@ async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: st
   if (!dn) {
     const buf = await decode(oc, getBlob, id, sr)
     if (!buf) o.onGap?.(id, WHY.get(id) ?? 'silent')
-    else if (buf.duration > LONG_S) LONG.add(raw)
     return buf ? { buf, key: raw } : null
   }
   const [a, b] = usedRange(p, id, dn)
@@ -157,7 +160,8 @@ async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: st
     o.onGap?.(id, WHY.get(id) ?? 'silent')
     return null
   }
-  if (org.duration > LONG_S) LONG.add(raw)
+  // avbrutt mens filen ble lest: en ny eksport kan alt være i gang med den samme lyden
+  if (o.aborted?.()) throw new Error('abort')
   // brukes originalen også andre steder i prosjektet, renses en kopi; ellers renses den på stedet (halve minnet)
   const shared = had || [...p.clips, ...p.ov, ...p.music].some((x) => 'media' in x && x.media === id && (x.dn ?? 0) !== dn)
   let buf = org
@@ -345,11 +349,13 @@ export function toWav(buf: AudioBuffer, all = false, from = 0): Blob {
 
 /** Mikser hele lydsporet (videoklipp, overlegg, musikk med demping). `raw` = uten volum/mikser (til tale-til-tekst). */
 export async function renderAudio(p: Project, getBlob: GetBlob, sr: number, total: number, opt: RenderOpts = {}): Promise<AudioBuffer | null> {
-  try {
-    return await mix(p, getBlob, sr, total, opt)
-  } finally {
-    freeLong()
-  }
+  const job = mix(p, getBlob, sr, total, opt).finally(freeLong)
+  const stop = opt.aborted
+  if (!stop) return job
+  // dekoding og miksing kan ikke stoppes midt i; «Avbryt» svarer likevel med en gang, og resten av jobben stopper ved neste steg
+  let watch: ReturnType<typeof setInterval> | undefined
+  const stopped = new Promise<never>((_, rej) => { watch = setInterval(() => stop() && rej(new Error('abort')), 150) })
+  return Promise.race([job, stopped]).finally(() => clearInterval(watch))
 }
 type RenderOpts = { mono?: boolean; raw?: boolean; noMusic?: boolean } & RenderHooks
 
