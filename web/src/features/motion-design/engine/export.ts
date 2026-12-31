@@ -236,7 +236,12 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
     let klar = true
     for (const { id, c, start, end } of film) {
       const v = vids[id]
-      if (!v?.duration || v.error) continue
+      if (v?.error) continue
+      if (!v?.duration) {
+        // ikke lastet ennå (treg maskin)
+        if (t >= start && t < end) klar = false
+        continue
+      }
       const at = (u: number) => Math.min(v.duration - 0.02, srcTime(c, u))
       if (t < start || t >= end) {
         if (!v.paused) v.pause()
@@ -256,9 +261,9 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
       }
       if (v.seeking || v.readyState < 2) klar = false
     }
-    // mens en video spoler, blir forrige bilde stående (høyst ett sekund, så en ødelagt video ikke fryser resten)
+    // mens en video spoler, blir forrige bilde stående (høyst to sekunder, så en ødelagt video ikke fryser resten)
     if (klar) sist = t
-    if (klar || t - sist > 1) drawFrame(ctx, W, H, p, o.M, t, null)
+    if (klar || t - sist > 2) drawFrame(ctx, W, H, p, o.M, t, null)
     o.near?.(t)
     const pct = Math.round(((t - from) / total) * 100)
     o.onProgress(pct, 'Tar opp video i sanntid … {pct} %', { pct })

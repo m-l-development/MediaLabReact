@@ -166,8 +166,7 @@ test('fjern pauser: ett trykk på angre gir alt tilbake, og et lydspor kan kutte
 
 test('lett arbeidskopi: samme bilde og lyd i forhåndsvisningen, originalen i eksport og stillbilde', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
-  // kopien, eksporten og kontrollene tar rundt 40 s lokalt og over 90 s på testmaskinen hos GitHub
-  test.setTimeout(240_000)
+  test.setTimeout(240_000) // GitHub-maskinen kan bruke over 90 s på arbeidskopien og eksporten
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
@@ -249,6 +248,20 @@ test('uten WebCodecs: sanntidsopptaket viser videoen, ikke tomme bilder', async 
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>
     for (const k of ['VideoEncoder', 'VideoFrame', 'AudioEncoder', 'AudioData']) delete w[k]
+    // en treg maskin: videoen er ikke klar før 200 ms etter hver spoling
+    const P = HTMLMediaElement.prototype
+    const ct = Object.getOwnPropertyDescriptor(P, 'currentTime') as Required<PropertyDescriptor>
+    const rs = Object.getOwnPropertyDescriptor(P, 'readyState') as Required<PropertyDescriptor>
+    const until = new WeakMap<HTMLMediaElement, number>()
+    Object.defineProperty(P, 'currentTime', { ...ct, set(this: HTMLMediaElement, t: number) {
+      until.set(this, performance.now() + 200)
+      setTimeout(() => this.dispatchEvent(new Event('canplay')), 210)
+      ct.set.call(this, t)
+    } })
+    Object.defineProperty(P, 'readyState', { ...rs, get(this: HTMLMediaElement) {
+      const n = rs.get.call(this) as number
+      return performance.now() < (until.get(this) ?? 0) ? Math.min(n, 1) : n
+    } })
   })
   await newAdvProject(page)
   await importFiles(page, [{ name: 'mange-pauser.mp4', mimeType: 'video/mp4', buffer: fixture('mange-pauser.mp4') }], 1)
