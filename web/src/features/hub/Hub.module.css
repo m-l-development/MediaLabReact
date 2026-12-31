@@ -124,15 +124,15 @@
   font-size: var(--type-caption);
 }
 .filter > button:hover, .filterOn { background: var(--hub-hover) !important; }
-.dock { display: flex; gap: 4px; width: min(100%, calc(var(--n, 7) * 140px + 28px)); padding: 10px 14px; border-radius: 28px; }
+.dock { display: flex; gap: 4px; width: min(100%, calc(var(--n, 7) * 156px + 20px)); padding: 8px 10px; border-radius: 28px; }
 .tool {
   display: grid;
   flex: 1 1 0;
   justify-items: center;
   align-content: start;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 10px 6px;
+  padding: 8px 8px 10px;
   border-radius: 20px;
   color: var(--hub-text);
   font-size: var(--type-caption);
@@ -141,9 +141,9 @@
   text-align: center;
   text-decoration: none;
 }
-.tool > :first-child { transition: transform var(--duration) var(--ease); }
+.tool > img { width: 100%; height: auto; border-radius: 12px; transition: transform var(--duration) var(--ease); }
 .tool:hover { background: var(--hub-hover); }
-.tool:hover > :first-child { transform: translateY(-3px); }
+.tool:hover > img { transform: translateY(-3px); }
 
 /* PC: snarveiene står i glasslinjen øverst, ved siden av navnet */
 @media (min-width: 901px) {

@@ -495,6 +495,57 @@
   .shell:has([data-ml-hub]) .lang button[aria-pressed='true'] { background: hsl(0 0% 100% / 0.22); }
 }
 
+/* Startsidene: forsidens bilde ligger bak, roligere, og flisene og feltene er glass over det */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  --color-surface: hsl(0 0% 100% / 0.1);
+  --color-surface-raised: hsl(0 0% 100% / 0.16);
+  --color-surface-hover: hsl(0 0% 100% / 0.2);
+  --color-chip-on: hsl(0 0% 100% / 0.26);
+  --color-border: hsl(0 0% 100% / 0.16);
+  --color-text: hsl(0 0% 91%);
+  --color-text-muted: hsl(0 0% 80%);
+  --color-text-dim: hsl(0 0% 76%);
+  > [data-ml-backdrop] {
+    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), url('/images/hub/fjord.webp') center 62% / cover;
+  }
+}
+:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  --color-surface: hsl(0 0% 100% / 0.5);
+  --color-surface-raised: hsl(0 0% 100% / 0.72);
+  --color-surface-hover: hsl(0 0% 100% / 0.8);
+  --color-chip-on: hsl(0 0% 100% / 0.95);
+  --color-border: hsl(215 15% 30% / 0.2);
+  --color-text: hsl(220 10% 16%);
+  --color-text-muted: hsl(220 9% 24%);
+  --color-text-dim: hsl(220 9% 26%);
+  > [data-ml-backdrop] { background: linear-gradient(hsl(210 30% 96% / 0.74), hsl(210 25% 94% / 0.82)), url('/images/hub/fjord.webp') center 62% / cover; }
+}
+
+/* bildet erstatter den jevne flaten */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) > [data-ml-backdrop] > * { display: none; }
+
+/* dialoger og menyer på startsidene har tette flater, så teksten ikke blander seg med siden bak */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup]) {
+  --color-surface: #212121;
+  --color-surface-raised: #303030;
+  --color-surface-hover: #3a3a3a;
+  --color-chip-on: #444444;
+  --color-border: #343434;
+  --color-text: #c8c8c8;
+  --color-text-muted: #a0a0a0;
+  --color-text-dim: #949494;
+}
+:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup]) {
+  --color-surface: #f8f8f9;
+  --color-surface-raised: #ffffff;
+  --color-surface-hover: #e2e2e6;
+  --color-chip-on: #d6d6db;
+  --color-border: #c6c6cc;
+  --color-text: #35353b;
+  --color-text-muted: #54545c;
+  --color-text-dim: #5c5c65;
+}
+
 /* Startsidene: samme flytende linje øverst som på forsiden. Tilbake til venstre, rapport, konto, taster og tema til høyre.
    Gjelder ikke når en editor er åpen (den har sin egen linje). */
 .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {

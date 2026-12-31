@@ -12,7 +12,6 @@ import { activeChurch } from '../../services/shared-setup'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
 import { useRecent } from '../../shared/recent/recent'
-import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
 
 type Folder = 'some' | 'tools' | null
@@ -201,7 +200,7 @@ function ToolLink({ id }: { id: ToolId }) {
       onPointerDown={() => preloadTool(tool)}
       onFocus={() => preloadTool(tool)}
     >
-      <ToolGlyph id={id} />
+      <img src={`/images/hub/${id}.webp`} alt="" width={320} height={200} />
       <span>{t(toolTitleKey(id))}</span>
       {!tool.load && <small>{t('tool.notBuilt.badge')}</small>}
     </Link>

@@ -62,7 +62,7 @@ export function Backdrop({ variant }: { variant: BackdropVariant }) {
   }, [variant, light])
 
   return (
-    <div className={styles.root} data-variant={variant} aria-hidden="true">
+    <div className={styles.root} data-ml-backdrop="" data-variant={variant} aria-hidden="true">
       <div className={styles.anim}>
         {variant !== 'static' && <canvas ref={canvas} className={variant === 'mesh' ? styles.meshCanvas : styles.linesCanvas} />}
       </div>
