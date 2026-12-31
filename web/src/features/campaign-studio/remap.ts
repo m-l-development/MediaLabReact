@@ -639,7 +639,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const ks = Math.min(w / old.w, h / old.h)
   const bottomTexts: TextLayer[] = []
   const parkedTexts = extraTexts.map(({ L: O, role, n, sample }) => {
-    let T: TextLayer = { ...O, rot: 0, ...(ks !== 1 ? { size: Math.max(8, O.size * ks), ls: (O.ls ?? 0) * ks } : {}) }
+    let T: TextLayer = { ...O, rot: 0, ...(ks !== 1 ? { size: Math.max(8, O.size * ks), ls: (O.ls ?? 0) * ks, ...(O.bw ? { bw: O.bw * ks } : {}) } : {}) }
     // lesbar på den nye bakgrunnen (teksten kan ha stått på et bilde før): samme farge som layoutens overskrift.
     // En farge brukeren har valgt selv, beholdes.
     const ob = info.base[O.id]
@@ -653,7 +653,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // opprinnelig størrelse: krympes bare til den sikre bredden (og høyden, så teksten ligger på lerretet)
     const tb0 = textBox(T)
     const kf = Math.min(1, (w - 2 * m) / tb0.w, (h - 2 * m) / tb0.h)
-    if (kf < 1) T = { ...T, size: Math.max(8, Math.floor(T.size * kf * 0.98)), ls: (T.ls ?? 0) * kf }
+    if (kf < 1) T = { ...T, size: Math.max(8, Math.floor(T.size * kf * 0.98)), ls: (T.ls ?? 0) * kf, ...(T.bw ? { bw: T.bw * kf } : {}) }
     T = { ...T, align: 'center' }
     return { O, role, n, T, ob, recolor, ownColor, sample }
   })

@@ -781,7 +781,7 @@ function drawPdText(g: G, L: TextLayer, M: Media) {
   const tsx = L.tsx || 1
   const tsy = L.tsy || 1
   const b0 = textBox(L)
-  const b = { w: b0.w / tsx, h: b0.h / tsy, lines: b0.lines }
+  const b = { w: b0.w / tsx, h: b0.h / tsy, lines: b0.lines, ends: b0.ends }
   g.scale(tsx, tsy)
   const lh = L.size * (L.lh || 1.1)
   const ax = L.align === 'left' ? -b.w / 2 : L.align === 'right' ? b.w / 2 : 0
@@ -803,7 +803,7 @@ function drawPdText(g: G, L: TextLayer, M: Media) {
   const each = (gg: G, op: 'fill' | 'stroke') => {
     b.lines.forEach((line, i) => {
       // blokkjustering: ordene fordeles over hele bredden (ikke siste linje, som i CSS)
-      const words = L.justify && !arc && i < b.lines.length - 1 ? line.trim().split(/\s+/) : null
+      const words = L.justify && !arc && !(b.ends ? b.ends[i] : i === b.lines.length - 1) ? line.trim().split(/\s+/) : null
       if (words && words.length > 1) {
         const tw = b.w - (L.strokeW || 0)
         const ws = words.map((w) => gg.measureText(w).width)
@@ -984,7 +984,7 @@ export const pdStyled = new StyledLayers()
 function pdSpec(L: TextLayer, M: Media, preview: FontEntry | null) {
   const b = textBox(L)
   return styledSpec({
-    text: L.text, font: L.font, stretch: L.stretch, size: L.size, color: L.color, textStyle: L.textStyle,
+    text: b.ends ? b.lines.join('\n') : L.text, font: L.font, stretch: L.stretch, size: L.size, color: L.color, textStyle: L.textStyle,
     width: b.w / (L.tsx || 1), height: b.h / (L.tsy || 1), upper: L.upper, palette: DEFAULT_PALETTE, preview,
     resolveImage: (r) => M.media.get(r)?.url || null,
   })
