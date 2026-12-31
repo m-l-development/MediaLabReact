@@ -1,5 +1,5 @@
 import React from 'react';
-import { auth, safeNext, passwordProblem, passwordChecks } from '../../services/auth.js';
+import { auth, clearCloudImages, safeNext, passwordProblem, passwordChecks } from '../../services/auth.js';
 import { whoami, isStaff, parishSelf } from '../../services/data/me.js';
 import { writeMe } from '../../services/me-cache.js';
 import { acceptInvitation } from '../../services/admin.js';
@@ -181,7 +181,8 @@ export default function LoginPage() {
       await proceed(); return;
     }
     if (q.get('invite')) cleanUrl(q);
-    const s = await auth.session().catch(() => null);
+    const s = await auth.session().catch(() => undefined);
+    if (s === null) clearCloudImages();   // ingen innlogget (men ikke ved nettfeil, og ikke når økten bare fornyes)
     if (s && q.get('reason') !== 'notlinked') { await proceed(); return; }
     if (!s && readInvite()) setInfo(T('Logg inn med e-postadressen invitasjonen ble sendt til, så godtas den.'));
     if (s && q.get('reason') === 'notlinked') { setMode('notlinked'); return; }
