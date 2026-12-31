@@ -444,6 +444,43 @@ function useCodec(w: number, h: number, fps: number): string | null {
  * Eksport i Avansert: oppløsning, bildefrekvens, kvalitet, lyd, undertekster i bildet og område. Formatet er MP4 med
  * H.264 og AAC der nettleseren kan kode det; ellers sier panelet hva som blir laget.
  */
+/** Området som eksporteres: hele prosjektet eller fra–til (både for video og for bare lyd). */
+export function ExpRange({ c, S, p, tx }: { c: MotionController; S: MState; p: Project; tx: Tx }) {
+  const A = S.exp?.adv
+  const T = totalDur(p)
+  if (!A) return null
+  const busy = !!S.exp?.busy
+  return (
+    <>
+      <div className={s.expRow}>
+        <span>{tx('Område')}</span>
+        <div className={s.segRow}>
+          <button type="button" className={s.mini} aria-pressed={A.range === 'all'} disabled={busy} data-md-exp-range="all" onClick={() => c.setExpAdv({ range: 'all', from: 0, to: T })}>{tx('Hele prosjektet')} · 0–{fmtHMS(T)}</button>
+          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.to > A.from ? A.to : T })}>{tx('Egendefinert')}</button>
+        </div>
+      </div>
+      {A.range === 'custom' && (
+        <div className={s.expRow}>
+          <TimeField k="exp-from" label="Fra" title="Start på eksporten (TT:MM:SS)" tx={tx} value={fmtHMS(A.from)} commit={(raw) => {
+            const t = parseTime(raw)
+            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
+            if (t >= Math.min(T, A.to)) return 'Starten må være før slutten.'
+            c.setExpAdv({ from: t })
+            return null
+          }} />
+          <TimeField k="exp-to" label="Til" title="Slutt på eksporten (TT:MM:SS), høyst prosjektslutt" tx={tx} value={fmtHMS(A.to)} commit={(raw) => {
+            const t = parseTime(raw)
+            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
+            if (t <= A.from) return 'Slutten må være etter starten.'
+            c.setExpAdv({ to: Math.min(T, t) })
+            return t > T ? 'Etter prosjektslutt: eksporten stopper ved prosjektslutt.' : null
+          }} />
+        </div>
+      )}
+    </>
+  )
+}
+
 export function AdvExport({ c, S, p, tx }: { c: MotionController; S: MState; p: Project; tx: Tx }) {
   const A = S.exp?.adv
   const T = totalDur(p)
@@ -480,31 +517,7 @@ export function AdvExport({ c, S, p, tx }: { c: MotionController; S: MState; p: 
       <label className={s.expChk}><input type="checkbox" checked={A.audio} disabled={busy} data-md-exp-audio="" onChange={() => c.setExpAdv({ audio: !A.audio })} /> {tx('Med lyd (alle lydspor som ikke er dempet)')}</label>
       <label className={s.expChk}><input type="checkbox" checked={A.subs} disabled={busy} data-md-exp-subs="" onChange={() => c.setExpAdv({ subs: !A.subs })} /> {tx('Undertekster brent inn i bildet')}</label>
       {!A.subs && p.subs.length > 0 && <span className={s.hint}>{tx('Undertekstene kommer ikke med i videoen. Som egen fil: «Last ned .srt» under Undertekst.')}</span>}
-      <div className={s.expRow}>
-        <span>{tx('Område')}</span>
-        <div className={s.segRow}>
-          <button type="button" className={s.mini} aria-pressed={A.range === 'all'} disabled={busy} data-md-exp-range="all" onClick={() => c.setExpAdv({ range: 'all', from: 0, to: T })}>{tx('Hele prosjektet')} · 0–{fmtHMS(T)}</button>
-          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.to > A.from ? A.to : T })}>{tx('Egendefinert')}</button>
-        </div>
-      </div>
-      {A.range === 'custom' && (
-        <div className={s.expRow}>
-          <TimeField k="exp-from" label="Fra" title="Start på eksporten (TT:MM:SS)" tx={tx} value={fmtHMS(A.from)} commit={(raw) => {
-            const t = parseTime(raw)
-            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
-            if (t >= Math.min(T, A.to)) return 'Starten må være før slutten.'
-            c.setExpAdv({ from: t })
-            return null
-          }} />
-          <TimeField k="exp-to" label="Til" title="Slutt på eksporten (TT:MM:SS), høyst prosjektslutt" tx={tx} value={fmtHMS(A.to)} commit={(raw) => {
-            const t = parseTime(raw)
-            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
-            if (t <= A.from) return 'Slutten må være etter starten.'
-            c.setExpAdv({ to: Math.min(T, t) })
-            return t > T ? 'Etter prosjektslutt: eksporten stopper ved prosjektslutt.' : null
-          }} />
-        </div>
-      )}
+      <ExpRange c={c} S={S} p={p} tx={tx} />
       <span className={s.dim} data-md-exp-sum="">{tx('Eksporterer {len} · {w}×{h} · {fps} fps', { len: fmtHMS(len), w: sz.w, h: sz.h, fps: A.fps })}</span>
     </div>
   )

@@ -44,8 +44,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
   const tApp = useT()
   // «Bruk i …» (SHR-02) for stillbildet og den siste eksporterte videoen
-  const targetsFor = (kind: 'image' | 'video', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
-  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)') }
+  const targetsFor = (kind: 'image' | 'video' | 'audio', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
+  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)'), audio: targetsFor('audio', '') }
   const lang = useLang()
   const { router } = useServices()
   const { assets, projects, folders, userId } = useWorkspace()
