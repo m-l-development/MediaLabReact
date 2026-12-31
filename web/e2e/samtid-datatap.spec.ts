@@ -39,7 +39,7 @@ async function newPhoto(page: Page, text: string) {
 
 async function openFirstPhoto(page: Page) {
   await page.goto('/app/photo-design')
-  await page.locator('[data-pd-projects] button[class*="projThumb"]').first().click()
+  await page.locator('[data-pd-projects] [data-pd-open-project]').first().click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
 }
 
@@ -86,8 +86,8 @@ test.describe('Photo i to faner (S-P-03)', () => {
       const want = choice === 'both' ? { 'Instagram 1:1': ['Fra fane 1'], 'Instagram 1:1 (min versjon)': ['Fra fane 2'] } : choice === 'mine' ? { 'Instagram 1:1': ['Fra fane 2'] } : { 'Instagram 1:1': ['Fra fane 1'] }
       await expect.poll(() => photoProjects(p1)).toEqual(want)
       // editoren i fane 2 viser riktig innhold etterpå
-      const shown = await p2.evaluate(`(() => { const c = ${CTL}; return c.s.doc.layers.filter((l) => l.type === 'text').map((l) => l.text) })()`)
-      expect(shown).toEqual([choice === 'theirs' ? 'Fra fane 1' : 'Fra fane 2'])
+      const shown = () => p2.evaluate(`(() => { const c = ${CTL}; return c.s.doc.layers.filter((l) => l.type === 'text').map((l) => l.text) })()`)
+      await expect.poll(shown).toEqual([choice === 'theirs' ? 'Fra fane 1' : 'Fra fane 2'])
     })
   }
 
@@ -158,7 +158,7 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
 
   test('Campaign: lagringen feiler → varsel og nødlager → tilbys ved neste åpning', async ({ page }) => {
     test.setTimeout(120_000)
-    page.on('dialog', (d) => void d.accept('Reddet side'))
+    page.on('dialog', (d) => void d.accept())
     await page.goto('/app/campaign-studio')
     await page.locator('[data-cs-new]').click()
     const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
@@ -171,6 +171,8 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
     const card = page.locator('[data-cs-page]').first()
     await card.locator('[data-cs-more]').click()
     await card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+    await page.locator('[data-cs-ask-input]').fill('Reddet side')
+    await page.locator('[data-cs-ask-ok]').click()
     await expect(page.locator('[data-cs-toast]')).toContainText('tatt vare på i nettleseren')
     await page.reload()
     await page.locator('[data-cs-campaign="Feiltest"] button').first().click()

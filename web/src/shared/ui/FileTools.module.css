@@ -2,15 +2,11 @@
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   margin: auto;
-  padding: 22px;
+  padding: 24px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: #0c0c0c;
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
-}
-
-:root[data-theme='light'] .dialog {
-  background: #f5f3ee;
 }
 
 .dialog::backdrop {
@@ -19,7 +15,7 @@
 
 .form {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .title {
@@ -57,7 +53,7 @@
 .preview[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 14px;
+  gap: 16px;
 }
 
 .previewHead {
@@ -135,14 +131,9 @@
   padding: 10px 14px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: #141414;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
   pointer-events: auto;
-}
-
-:root[data-theme='light'] .bar {
-  background: #fbfaf7;
 }
 
 .text {

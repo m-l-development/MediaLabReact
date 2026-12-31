@@ -24,6 +24,8 @@ import { FloatingArea, MoveBar, NameDialog, Notice, PreviewDialog, SelectionBar,
 import { Icon } from '../../shared/ui/Icon'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './MediaLibrary.module.css'
 
 type Filter = 'all' | AssetKind
@@ -335,11 +337,13 @@ export function MediaLibrary() {
   const targets = (a: Asset) => TOOLS.filter((tool) => tool.load && tool.accepts.includes(a.kind))
 
   return (
-    <div className={styles.page}>
-    <h1 className={styles.pageTitle}>{t('media.title')}</h1>
+    <div className={st.page}>
+    <StartHead title={t('media.title')} lead={t('media.lead')}>
+      {!inDbx && <button type="button" className={st.primary} onClick={() => fileInput.current?.click()} disabled={busy}>{t('media.upload')}</button>}
+    </StartHead>
     <section
       className={styles.library}
-      aria-labelledby="media-title"
+      aria-label={t('media.title')}
       data-dragging={dragging}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
@@ -349,9 +353,6 @@ export function MediaLibrary() {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
-      <header className={styles.head}>
-        <p id="media-title" className={styles.lead}>{t('media.lead')}</p>
-        {!inDbx && <Button onClick={() => fileInput.current?.click()} disabled={busy}>{t('media.upload')}</Button>}
         <input
           ref={fileInput}
           type="file"
@@ -364,12 +365,11 @@ export function MediaLibrary() {
             void upload(files)
           }}
         />
-      </header>
 
       {hasDbx && (
-        <div className={styles.filters} role="group" aria-label={t('media.place')}>
-          <button type="button" className={styles.chip} aria-pressed={!inDbx} onClick={() => { setNote(null); go({ at: 'local', folder: null }) }}>{t('media.place.local')}</button>
-          <button type="button" className={styles.chip} aria-pressed={inDbx} data-media-dropbox="" onClick={() => { setNote(null); setMoving([]); setPicked(null); go({ at: 'dropbox', path: '' }) }}>{t('dbx.name')}</button>
+        <div className={st.filter} role="group" aria-label={t('media.place')}>
+          <button type="button" aria-pressed={!inDbx} onClick={() => { setNote(null); go({ at: 'local', folder: null }) }}>{t('media.place.local')}</button>
+          <button type="button" aria-pressed={inDbx} data-media-dropbox="" onClick={() => { setNote(null); setMoving([]); setPicked(null); go({ at: 'dropbox', path: '' }) }}>{t('dbx.name')}</button>
         </div>
       )}
 
@@ -395,9 +395,9 @@ export function MediaLibrary() {
       {summary && summary.count > 0 && <p className={styles.usage} data-media-usage="">{t('media.usage', { count: summary.count, size: formatBytes(summary.bytes) })}</p>}
 
       <div className={styles.toolbar}>
-        <div className={styles.filters} role="group" aria-label={t('media.filter')}>
+        <div className={st.filter} role="group" aria-label={t('media.filter')}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" className={styles.chip} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {t(KIND_KEY[f])}
             </button>
           ))}
@@ -437,7 +437,7 @@ export function MediaLibrary() {
       )}
 
       {shown.length === 0 ? (
-        (folder !== null || searching || filter !== 'all' || !folders.length) && <p className={styles.empty}>{t(searching || (filter !== 'all' && all.length > 0) ? 'media.noHits' : folder !== null ? 'folder.empty' : 'media.empty')}</p>
+        (folder !== null || searching || filter !== 'all' || !folders.length) && <div className={st.empty}><Icon name="library" size={48} /><p>{t(searching || (filter !== 'all' && all.length > 0) ? 'media.noHits' : folder !== null ? 'folder.empty' : 'media.empty')}</p></div>
       ) : (
         <ul className={styles.grid}>
           {shown.map((a) => (

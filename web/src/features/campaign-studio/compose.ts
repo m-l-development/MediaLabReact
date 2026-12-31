@@ -43,7 +43,7 @@ export function choiceFor(p: TplPick, layoutId: string): Choice {
 export function groupFor(p: TplPick | null, name: string, format?: string | null): Group {
   return {
     id: uid('g'), name: name.slice(0, 80), themeId: p?.theme.id ?? null, ...(format ? { format } : {}),
-    ...(p ? { tpl: p.ref, ...(p.ref.kind === 'builtin' ? {} : { theme: p.theme }), ...(p.doc ? { tplDoc: p.doc } : {}) } : {}),
+    ...(p ? { tpl: p.ref, ...(p.ref.kind === 'builtin' && p.theme.id === p.ref.id ? {} : { theme: p.theme }), ...(p.doc ? { tplDoc: p.doc } : {}) } : {}),
   }
 }
 

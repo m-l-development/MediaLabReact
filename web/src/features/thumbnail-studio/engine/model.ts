@@ -57,6 +57,8 @@ interface LayerBase {
   name: string
   /** Koblet til et annet lag (flytter seg sammen med det). */
   link?: string | null
+  /** Gruppe (Ctrl/⌘+G): lag med samme verdi velges og flyttes sammen. Mangler/null = ikke gruppert. */
+  grp?: string | null
   /** Blandemodus (canvas globalCompositeOperation, f.eks. 'multiply', 'overlay'); mangler = vanlig. */
   blend?: string | null
   /** Uskarphet i dokumentpiksler; mangler = ingen. */
@@ -112,6 +114,8 @@ export interface TextLayer extends LayerBase {
   sy?: number
   /** Bredde i prosent (fonter med bredde-akse, f.eks. Archivo 62–125 %); mangler = 100. */
   stretch?: number
+  /** brukeren satte bredden selv (følger med ved fontbytte) */
+  stretchSrc?: 'user' | null
   /** Kontur rundt bokstavene (dokumentpiksler) og farge; fyllfargen kan da være gjennomsiktig. */
   stroke?: number
   strokeColor?: string
@@ -275,17 +279,21 @@ export function emptyDoc(): Doc {
   }
 }
 
+/** Bildekildene i ett lag. */
+export function layerSrcs(l: Layer): string[] {
+  const s: string[] = []
+  if (l.type === 'image' && l.src) s.push(l.src)
+  if (l.type === 'text' && l.fillSrc) s.push(l.fillSrc)
+  if (l.type === 'text') {
+    const r = imageRefOf(l.textStyle)
+    if (r) s.push(r)
+  }
+  return s
+}
+
 /** Alle bildekilder i dokumentet (lag og bakgrunn). */
 export function srcsOf(doc: Doc): string[] {
-  const s: string[] = []
-  for (const l of doc.layers) {
-    if (l.type === 'image' && l.src) s.push(l.src)
-    if (l.type === 'text' && l.fillSrc) s.push(l.fillSrc)
-    if (l.type === 'text') {
-      const r = imageRefOf(l.textStyle)
-      if (r) s.push(r)
-    }
-  }
+  const s = doc.layers.flatMap(layerSrcs)
   if (doc.bg.src) s.push(doc.bg.src)
   return s
 }

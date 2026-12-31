@@ -14,11 +14,11 @@
   max-height: calc(100vh - 8px);
   max-height: calc(100dvh - 8px);
   overflow-y: auto;
-  border: 1px solid #3a3a3a;
-  border-radius: 10px;
-  background: #161616;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.4);
-  color: var(--color-text-strong, #f3f1ec);
+  color: var(--color-text-strong, var(--color-text-strong));
   font-size: 13px;
 }
 
@@ -29,7 +29,7 @@
 .sep {
   height: 1px;
   margin: 5px 4px;
-  background: var(--color-border, #2b2b2b);
+  background: var(--color-border, var(--color-chip-on));
 }
 
 .item {
@@ -40,7 +40,7 @@
   width: 100%;
   padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -51,7 +51,7 @@
 .item:hover:not([aria-disabled='true']),
 .item:focus-visible {
   outline: none;
-  background: #2c2c2c;
+  background: var(--color-chip-on);
 }
 
 .item[aria-disabled='true'] {
@@ -65,29 +65,29 @@
 }
 
 .keys {
-  color: var(--color-text-muted, #9d998f);
+  color: var(--color-text-muted, var(--color-text-muted));
   font: inherit;
   font-size: 12px;
 }
 
 :root[data-theme='light'] .menu {
-  border-color: #cfcac0;
-  background: #ffffff;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
-  color: #1d1b18;
+  color: var(--color-text-strong);
 }
 
 :root[data-theme='light'] .item:hover:not([aria-disabled='true']),
 :root[data-theme='light'] .item:focus-visible {
-  background: #ece8e1;
+  background: var(--color-surface-raised);
 }
 
 :root[data-theme='light'] .keys {
-  color: #6b665d;
+  color: var(--color-text-muted);
 }
 
 :root[data-theme='light'] .sep {
-  background: #e2ddd4;
+  background: var(--color-chip-on);
 }
 
 /* Berøringsskjerm: store nok mål for fingre (PC med mus er uendret). */

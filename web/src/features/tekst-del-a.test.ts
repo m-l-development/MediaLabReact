@@ -5,7 +5,7 @@ import { normalizeStyle, type TextStyle } from '../components/fontpicker/TextSty
 import { legacyPatch, nearestWeight, styleDiff, styleWeight } from '../components/text/legacy-style'
 import { PhotoController, type PDeps } from './photo-design/controller'
 import type { PdDoc, TextLayer } from './photo-design/engine/model'
-import LIB_PHOTO from './photo-design/engine/templates/photos.json'
+import LIB_PHOTO from '../test/gamle-maler/photos.json'
 import type { LibPhoto } from './photo-design/engine/templates'
 import { pdLossy } from './photo-design/engine/text-convert'
 import { PdRepo } from './photo-design/repo'

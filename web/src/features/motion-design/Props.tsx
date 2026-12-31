@@ -264,6 +264,14 @@ export function FieldView({ f, c, tx }: { f: Field & { open?: boolean }; c: Moti
           <input type="range" className={s.range} min={f.min} max={f.max} step={f.step} value={f.val} aria-label={tx(f.label)} onChange={(e) => f.on(Number(e.target.value))} />
         </div>
       )
+    case 'marker':
+      return (
+        <div className={s.markRow}>
+          <button type="button" className={s.seg} title={tx('Gå til markøren')} onClick={f.go}>{f.time}</button>
+          <input key={f.focus ? 'f' : ''} type="text" className={s.markName} data-md-marker-name="" autoFocus={f.focus} maxLength={80} value={f.val} placeholder={tx(f.beat ? 'Takt' : 'Navn på markøren')} aria-label={`${tx('Navn på markøren')} ${f.time}`} onChange={(e) => f.on(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }} onBlur={() => c.set({ markFocus: null })} />
+          <button type="button" className={`${s.seg} ${s.danger}`} title={tx('Fjern markør')} aria-label={`${tx('Fjern markør')} ${f.time}`} onClick={f.del}>×</button>
+        </div>
+      )
     case 'num':
       return <Num f={f} tx={tx} />
     case 'color':

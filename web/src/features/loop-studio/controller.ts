@@ -1,3 +1,4 @@
+import { stallGuard } from '../isolate-subject/engine/segmenter'
 import { typoOf } from '../../components/text/typo'
 import { appStyled, bakeStyled, loopStyled, setLoopPreview } from './engine/styled'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
@@ -15,6 +16,9 @@ import type { Me } from '../../domain/account'
 import { wheelAction } from '../../shared/lib/workspace-nav'
 import type { SharedSetup } from '../../services/shared-setup'
 import { ServiceError } from '../../services/errors'
+import { isQuotaError } from '../../infrastructure/idb/idb'
+import { freeCanvas } from '../../shared/lib/free-canvas'
+import type { ToolId } from '../../domain/tool'
 import { forSharedDisk, type LoopDiskData, type LoopDiskService } from '../../services/loop-disk'
 import { entryOf, type BaseEntry, type CentralBases, type KV, type PersonalBases, type PrepareForChurch } from './bases'
 import { __ukeloopAudioCtl, __ukeloopRendererFactory } from './engine/player.js'
@@ -38,6 +42,10 @@ import type { DiskEntry, LoopMediaStore, LoopRepo, WorkData } from './store'
 import { loadMuxer, loadQr, loadTesseract, type QrFactory } from './engine/vendor'
 import { buildQrUrl } from '../../shared/qr/qr'
 import { popupOpen } from '../../shared/lib/popup'
+import { claimClipboard, newStamp, readPaste } from '../../shared/lib/app-clipboard'
+import { formatKeys } from '../../shared/ui/shortcuts'
+import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
+import { freeSpot, loopClip, setLoopClip, type LoopItem } from './clip'
 
 /** Synlig høyde på mobil (iPhone: 100vh er høyere enn det som synes når Safaris linjer vises): dvh der det støttes. */
 const VH = typeof CSS !== "undefined" && CSS.supports?.("height", "100dvh") ? "dvh" : "vh"
@@ -147,6 +155,8 @@ export interface State {
   slideStyleOpen: boolean
   fast: { pct: number; phase: string } | null
   fastMsg: string
+  /** Navnet på den siste ferdige videoen (selve filen: `lastVideo`). */
+  lastVid: string | null
 }
 type Upd = Partial<State> | null | ((s: State) => Partial<State> | null)
 
@@ -168,6 +178,8 @@ export interface LoopDeps {
   media: LoopMediaStore
   kv: KV
   me: Me | null
+  /** Hvem det kopierte tilhører (innlogget bruker). */
+  owner?: string
   bases: { personal: PersonalBases; central: CentralBases | null; prepare?: PrepareForChurch | null; by?: string }
   /** Menighetens delte disk (TB-BB67CB): alle medlemmer leser og lagrer, bare Admin sletter. null uten menighet. */
   sharedDisk: { svc: LoopDiskService; churchId: () => string | null; isAdmin: () => boolean } | null
@@ -187,6 +199,10 @@ export interface LoopDeps {
   alert(msg: string): void
   confirm(msg: string): boolean
   download(blob: Blob, name: string): void
+  /** Lagrer et bilde eller en video i Dine medier. → ID i Dine medier. */
+  toMedia(blob: Blob, name: string): Promise<string>
+  /** «Bruk i …» (SHR-02): åpner et annet verktøy med filen fra Dine medier. */
+  openIn(tool: ToolId, id: string): void
 }
 
 /** Bare én lydmotor per side (gamle kontekster lukkes når editoren åpnes på nytt). */
@@ -300,6 +316,8 @@ export class LoopController {
   private sv: ReturnType<typeof setTimeout> | undefined
   private listeners: (() => void)[] = []
   private exporting = false
+  /** Den siste ferdige videoen, til «Bruk i …» (bare i minnet). */
+  private lastVideo: { blob: Blob; name: string; sig: string } | null = null
   private fastAbort = false
   private recObj: MediaRecorder | null = null
   private recCancel = false
@@ -370,7 +388,7 @@ export class LoopController {
       vigEd: null, ovEd: null, crop: null, panOpen: false, sharedReady: false, sharedExists: false, sharedErr: false, sharedState: '', audioLib: [], audioDur: 0, hist: '', scrubT: null,
       adv: (() => { try { return localStorage.getItem('ukeloop.advanced') === '1' } catch { return false } })(),
       tst: null, soundOn: true, fs: false, zoom: null, inlineEd: null, numEd: null, slideMenu: null, pvMenu: null, playFlash: null, saveOpen: false, saveMsg: '', saveName: null, saveTarget: 'p', autoAt: '', addMenu: false, addForm: null,
-      rulesOpen: false, rulesDraft: null, galleryFor: null, stdOpen: false, stdDraft: null, rulePickOpen: false, fillOpen: false, panelEditFor: null, slideStyleOpen: false, fast: null, fastMsg: '',
+      rulesOpen: false, rulesDraft: null, galleryFor: null, stdOpen: false, stdDraft: null, rulePickOpen: false, fillOpen: false, panelEditFor: null, slideStyleOpen: false, fast: null, fastMsg: '', lastVid: null,
     }
   }
 
@@ -491,8 +509,13 @@ export class LoopController {
     }
     this.on(document, 'visibilitychange', () => {
       if (document.hidden) this.hardStopAudio()
+      else void this.checkRemote()
     })
+    this.on(window, 'focus', () => void this.checkRemote())
     const leave = () => {
+      // endringene siste sekund: nødlageret er det eneste nettleseren garantert rekker, deretter lagres det vanlig
+      this.rescueNow()
+      void this.saveNow()
       this.hardStopAudio()
       void this.actx?.suspend().catch(() => undefined)
     }
@@ -517,6 +540,7 @@ export class LoopController {
     this.mq.addEventListener('change', onMq)
     this.listeners.push(() => this.mq?.removeEventListener('change', onMq))
     this.on(window, 'keydown', this.onKey)
+    this.on(window, 'paste', this.onPaste)
     this.on(window, 'resize', () => { this.cboxCache = null })
     // feiler innlastingen, vises redigeringen likevel (som før) i stedet for å bli stående på «Laster …»
     void this.init().catch(() => { if (this.alive && !this.state.ready) this.setState({ ready: true }) })
@@ -539,10 +563,12 @@ export class LoopController {
       soundOwner.video.remove()
       soundOwner = null
     }
+    this.rescueNow()
+    this.lastVideo = null
     this.alive = false
     cancelAnimationFrame(this.raf)
     if (this.recObj) this.stopRec(true)
-    this.saveNow()
+    void this.saveNow()
     this.shared?.stop()
     this.release()
   }
@@ -1221,8 +1247,8 @@ export class LoopController {
     let id: string
     try {
       id = await this.deps.media.put(f, 'img', f instanceof File ? f.name : name)
-    } catch {
-      this.deps.alert(this.t('Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.'))
+    } catch (e) {
+      this.deps.alert(this.t(isQuotaError(e) ? 'Kunne ikke lagre bildet i nettleseren. Det kan være for lite lagringsplass.' : 'Klarte ikke å lese bildet. Lagre det som JPG eller PNG og prøv igjen.'))
       return null
     }
     const url = this.blobUrl(f), im = new Image()
@@ -1279,16 +1305,85 @@ export class LoopController {
       }
     }
     if (saved) saved = { ...saved, cfg: cleanLegacyCfg(saved.cfg ?? {}), slides: (saved.slides ?? []).filter(isSlide) }
-    return saved?.slides.length ? saved : null
+    if (!saved || saved.slides.length) return saved
+    /* Ingen slides ennå (eller alle slettet): tekst, bakgrunnsvideo, lyd og innstillinger er likevel brukerens arbeid.
+       Åpnes en loop fra Disk eller et grunnoppsett, brukes innholdet derfra, med mindre teksten er skrevet her. */
+    const from = this.diskData ?? this.fromBase?.data
+    const typed = !!saved.programText.trim() && saved.programText !== from?.programText
+    if (typed || (!from && (saved.video || saved.audio || Object.keys(saved.cfg).length))) return saved
+    return null
   }
   workData(): WorkData {
     const s = this.state
     return { programText: s.programText, slides: s.slides, cfg: s.cfg, videoName: s.videoName, audioName: s.audioName, video: this.videoRef, audio: this.audioRef }
   }
-  saveNow() {
+  /** Signaturen av det som sist ble lagret (eller åpnet). Null til redigeringen er klar. */
+  private savedSig: string | null = null
+  /** En annen fanes versjon åpnes nå: denne kontrolleren skal ikke skrive mer. */
+  private replaced = false
+  private saveWarned = false
+
+  /** Finnes det endringer som ikke er lagret? */
+  get unsaved(): boolean {
+    return !this.demo && !this.replaced && this.state.ready && this.savedSig !== null && sigOf(this.workData()) !== this.savedSig
+  }
+
+  async saveNow(): Promise<void> {
     clearTimeout(this.sv)
-    if (this.demo || !this.state.ready) return
-    void this.deps.repo.saveWork(this.slot(), this.workData(), this.customName || TPL_NAMES[this.state.tpl]).catch(() => undefined)
+    if (this.demo || this.replaced || !this.state.ready) return
+    const slot = this.slot(), data = this.workData(), sig = sigOf(data)
+    try {
+      await this.deps.repo.saveWork(slot, data, this.customName || TPL_NAMES[this.state.tpl] || '')
+      this.savedSig = sig
+      this.saveWarned = false
+      rescueClearIf(rescueKey(this.rescueBase(slot)), sig)
+      if (this.deps.repo.takeKept()) this.deps.toast(this.t('Serien ble også endret i en annen fane. Den andre versjonen ligger på Disk, så ingenting er overskrevet.'))
+    } catch {
+      const kept = this.rescueNow()
+      if (this.saveWarned || !this.alive) return
+      this.saveWarned = true
+      this.deps.toast(this.t(kept ? 'Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner loopen.' : 'Kunne ikke lagre. Nettleseren kan være full.'))
+    }
+  }
+
+  /* ---------- nødlagring: lukking, omlasting og lagringsfeil ---------- */
+  private rescueBase(slot: string): string {
+    return `lp.${this.deps.owner || 'lokal'}.${slot}`
+  }
+  /** Ulagrede endringer skrives synkront til nettleserens nødlager. → false = ingenting å ta vare på, eller ikke plass. */
+  rescueNow(): boolean {
+    if (!this.unsaved) return false
+    const slot = this.slot(), data = this.workData()
+    return rescuePut(rescueKey(this.rescueBase(slot)), { data, rev: this.deps.repo.workRev(slot) }, sigOf(data))
+  }
+  /** Tilbyr ulagrede endringer fra forrige økt. → innholdet som skal åpnes, ellers null. */
+  private offerRescue(saved: WorkData | null): WorkData | null {
+    const slot = this.slot(), base = this.rescueBase(slot)
+    for (const { key, r } of rescueEntries<{ data: WorkData; rev: number | null }>(base)) {
+      const d = r.data.data
+      if (!d || !Array.isArray(d.slides)) continue
+      if (saved && r.sig === sigOf(saved)) { rescueClear(key); continue }
+      // Loop Studio lagrer alltid av seg selv: har ingen andre lagret imens, er dette bare det siste sekundet, og det hentes uten spørsmål
+      const last = r.data.rev === this.deps.repo.workRev(slot)
+      if (!last && !this.deps.confirm(this.t('Det finnes endringer som ikke ble lagret') + ' (' + new Date(r.at).toLocaleString() + '). ' + this.t('Vil du hente dem tilbake?'))) { rescueClear(key); continue }
+      rescueAdopt(key, base)
+      // noen har lagret serien i mellomtiden: den versjonen legges på Disk før endringene tas i bruk
+      if (r.data.rev !== this.deps.repo.workRev(slot)) void this.deps.repo.keepWork(slot).catch(() => undefined)
+      return { ...d, slides: d.slides.filter(isSlide) }
+    }
+    return null
+  }
+  /** Fanen er synlig igjen: er serien lagret i en annen fane og ikke endret her, åpnes det nyeste. */
+  async checkRemote() {
+    if (this.demo || !this.alive || !this.state.ready || this.isBusy() || this.sharedEntry || this.unsaved) return
+    const slot = this.slot()
+    const adopt = await this.deps.repo.peekWork(slot).catch(() => null)
+    if (!adopt || !this.alive || this.replaced || this.unsaved || this.isBusy() || slot !== this.slot()) return
+    if (!adopt()) return
+    this.replaced = true
+    clearTimeout(this.sv)
+    this.deps.open({ ...this.deps.query })
+    this.deps.toast(this.t('Serien er oppdatert med endringer fra en annen fane.'))
   }
   /** Nye brukere starter med en tom serie (ingen eksempeltekst, ingen bilder). Eksempelet brukes bare i demoen. */
   defaults(tpl: string): SavedData {
@@ -1340,7 +1435,10 @@ export class LoopController {
     const fb = this.fromBase ? { ...this.fromBase.data, slides: okSlides(this.fromBase.data.slides) } : null
     // en loop fra menighetens disk åpnes alltid med det som er lagret der (ikke en eldre lokal arbeidskopi)
     const sd = this.sharedData ? { programText: this.sharedData.programText || '', slides: okSlides(this.sharedData.slides), cfg: (this.sharedData.cfg ?? {}) as Cfg } : null
-    const saved = this.demo || sd ? null : this.loadSaved(tpl)
+    let saved = this.demo || sd ? null : this.loadSaved(tpl)
+    const opened = sigOf(saved)
+    if (!this.demo) saved = this.offerRescue(saved) ?? saved
+    const rescued = sigOf(saved) !== opened
     const base: SavedData & Partial<WorkData> = this.demo ? await this.demoData(tpl) : (saved ?? dd ?? sd ?? fb ?? this.defaults(tpl))
     if (stale()) return
     /* arbeidskopien husker video og lyd; en ny serie fra Disk eller grunnoppsett starter uten */
@@ -1350,6 +1448,8 @@ export class LoopController {
     this.initAt = performance.now()
     const th = themeSeries({ ...this.state.cfg, ...(base.cfg ?? {}) }, base.slides, q.tema)
     this.setState({ ready: true, tpl, programText: base.programText || '', slides: th.slides, cfg: th.cfg, videoName: (this.videoRef && base.videoName) || '', audioName: (this.audioRef && base.audioName) || '', selected: base.slides[0]?.id ?? null })
+    // det som ble åpnet, er grunnlaget: bare endringer etter dette er ulagret (gjenopprettede endringer er alt ulagret)
+    this.savedSig = rescued ? '' : sigOf(this.workData())
     /* bare én lydmotor per side: lukk tidligere kontekster (ny åpning, oppdatering av koden) */
     contexts.splice(0).forEach((x) => void x.close().catch(() => undefined))
     if (soundOwner) {
@@ -1415,13 +1515,19 @@ export class LoopController {
     void this.loadVideo()
     void this.initShared(tpl)
     void this.waitQR()
-    if (q.asset) void this.receiveAsset(q.asset)
+    if (q.asset) {
+      void this.receiveAsset(q.asset)
+      // bildet er tatt imot: adressen skal ikke legge det inn en gang til ved omlasting
+      const { asset: _a, ...rest } = q
+      this.deps.setQuery(rest)
+    }
   }
   /** «Åpne i Loop Studio» fra «Dine medier»: bildet blir bakgrunn på valgt slide. */
+  private waitAsset: string | null = null
   async receiveAsset(ref: string) {
     const b = await this.deps.media.get('img-' + ref)
-    if (!b) return
-    if (!this.state.selected) { this.deps.toast(this.t('Velg en slide først, så legges bildet inn som bakgrunn.')); return }
+    if (!b) { this.deps.toast(this.t('Bildet kunne ikke åpnes.')); return }
+    if (!this.state.selected) { this.waitAsset = ref; this.deps.toast(this.t('Velg en slide først, så legges bildet inn som bakgrunn.')); return }
     void this.onImgFile({ target: { files: [new File([b], 'bilde.' + (b.type.split('/')[1] || 'png'), { type: b.type })], value: '' } })
   }
 
@@ -1452,6 +1558,8 @@ export class LoopController {
   undo = () => this.restore(this.past, this.future)
   redo = () => this.restore(this.future, this.past)
   onKey = (e: KeyboardEvent) => {
+    // alt brukt (Delete på et valgt element): samme trykk skal ikke også fjerne sliden
+    if (e.defaultPrevented) return
     const tg0 = (e.target as HTMLElement | null)?.tagName
     if ((e.code === 'Space' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (tg0 === 'INPUT' || tg0 === 'TEXTAREA' || tg0 === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return
@@ -1461,15 +1569,123 @@ export class LoopController {
       return
     }
     const k = String(e.key).toLowerCase()
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && ['c', 'x', 'd', 's'].includes(k)) { this.clipKey(e, k); return }
+    // Delete på et slidekort som har fokus: samme som «Fjern slide» (kan angres)
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !this.state.selEl && !this.dialogOpen() && this.state.selected && tg0 !== 'INPUT' && tg0 !== 'TEXTAREA' && (e.target as HTMLElement | null)?.closest?.('[data-loop-card]')) {
+      e.preventDefault()
+      this.del(this.state.selected)
+      return
+    }
     if (!(e.metaKey || e.ctrlKey) || (k !== 'z' && k !== 'y')) return
     if (tg0 === 'INPUT' || tg0 === 'TEXTAREA') return
     e.preventDefault()
     if (e.shiftKey || k === 'y') this.redo()
     else this.undo()
   }
+  /* ---------- kopier, klipp ut, lim inn, dupliser og lagre (Ctrl/⌘ + C, X, V, D, S) ---------- */
+  dialogOpen() {
+    return popupOpen() || !!document.querySelector('[role="dialog"], [data-ctx-menu]')
+  }
+  clipKey(e: KeyboardEvent, k: string) {
+    if (this.dialogOpen()) return
+    if (k === 's') {
+      e.preventDefault()
+      this.quickSave()
+      return
+    }
+    const tg = e.target as HTMLElement | null
+    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
+    if (k !== 'd' && String(window.getSelection?.() ?? '')) return
+    if (k === 'd') {
+      e.preventDefault()
+      if (this.state.selEl) { const it = this.clipItem(); if (it && it.kind !== 'slide') this.insert(it) }
+      else if (this.state.selected) this.duplicate(this.state.selected)
+      return
+    }
+    if (this.copy(k === 'x')) e.preventDefault()
+  }
+  /** Lagrer der loopen ligger; en loop som ikke er lagret på Disk ennå, får navn i dialogen først. */
+  quickSave() {
+    const S = this.state, shared = !!this.sharedEntry && !this.diskId
+    if (this.demo || S.saveOpen) return
+    const name = this.customName || TPL_NAMES[S.tpl] || ''
+    if (this.diskId) this.setState({ saveName: name, saveTarget: 'p' }, () => this.saveToDisk(false))
+    else this.setState({ saveOpen: true, saveMsg: '', saveName: name, saveTarget: shared ? 'f' : S.saveTarget })
+  }
+  /** Det valgte elementet på sliden, ellers den valgte sliden. */
+  clipItem(id?: string): LoopItem | null {
+    const S = this.state, el = id ? null : S.selEl
+    const s = S.slides.find((x) => x.id === (id ?? el?.id ?? S.selected))
+    if (!s) return null
+    if (el?.kind === 'pip') { const q = s.pips?.[el.i ?? 0]; return q ? { kind: 'pip', el: structuredClone(q) } : null }
+    if (el?.kind === 'ftext') { const q = s.ftexts?.[el.i ?? 0]; return q ? { kind: 'ftext', el: structuredClone(q) } : null }
+    if (el?.kind === 'fqr') return s.fqr ? { kind: 'fqr', el: structuredClone(s.fqr) } : null
+    // overskrift, logo o.l. hører til malen og kan ikke kopieres for seg
+    return el ? null : { kind: 'slide', slide: structuredClone(s) }
+  }
+  copy(cut: boolean, id?: string): boolean {
+    const it = this.clipItem(id)
+    if (!it) {
+      if (!id && this.state.selEl) this.deps.toast(this.t('Dette hører til malen og kan ikke kopieres for seg.'))
+      return false
+    }
+    const stamp = newStamp('loop'), el = this.state.selEl
+    setLoopClip({ ...it, owner: this.deps.owner ?? '', stamp })
+    claimClipboard(stamp, it.kind === 'ftext' ? (it.el.text ?? '') : '')
+    if (cut) {
+      if (it.kind === 'slide') this.del(it.slide.id)
+      else if (el?.id && it.kind === 'pip') this.removePip(el.id, el.i ?? 0)
+      else if (el?.id && it.kind === 'ftext') this.removeFtext(el.id, el.i ?? 0)
+      else if (el?.id) this.removeFqr(el.id)
+    }
+    const what = it.kind === 'slide' ? (cut ? 'Sliden er klippet ut. Lim inn med' : 'Sliden er kopiert. Lim inn med') : cut ? 'Elementet er klippet ut. Lim inn med' : 'Elementet er kopiert. Lim inn med'
+    this.deps.toast(this.t(what) + ' ' + formatKeys('Mod+V') + '.')
+    return true
+  }
+  hasClip() {
+    return !!loopClip(this.deps.owner ?? '')
+  }
+  /** Limer inn sliden etter `after` (ellers den valgte), eller elementet på den valgte sliden. */
+  pasteClip(after?: string) {
+    const c = loopClip(this.deps.owner ?? '')
+    if (c) this.insert(c, after)
+  }
+  insert(c: LoopItem, after?: string) {
+    if (c.kind === 'slide') {
+      this.setState((st) => {
+        const a = [...st.slides], i = a.findIndex((x) => x.id === (after ?? st.selected))
+        const n: Slide = { ...structuredClone(c.slide), id: c.slide.id.replace(/-k[a-z0-9]+$/, '') + '-k' + Date.now().toString(36) }
+        a.splice(i < 0 ? a.length : i + 1, 0, n)
+        return { slides: a, selected: n.id, selEl: null, ...(n.type === 'day' ? { programText: serialize(a.filter((x) => x.type === 'day')) } : {}) }
+      })
+      return
+    }
+    const id = this.addTarget(), s = this.state.slides.find((x) => x.id === id)
+    if (!id || !s) return
+    const list = (c.kind === 'pip' ? s.pips : c.kind === 'ftext' ? s.ftexts : null) ?? []
+    if (c.kind === 'pip' ? list.length >= 8 : c.kind === 'ftext' && list.length >= 12) { this.deps.toast(this.t('Sliden har ikke plass til flere slike elementer.')); return }
+    if (c.kind === 'fqr' && s.fqr) { this.deps.toast(this.t('Sliden har allerede en QR-kode.')); return }
+    this.hardStopAudio()
+    const put = (x: Slide): Slide => c.kind === 'pip' ? { ...x, pips: [...(x.pips ?? []), freeSpot(c.el, x.pips ?? [])] }
+      : c.kind === 'ftext' ? { ...x, ftexts: [...(x.ftexts ?? []), freeSpot(c.el, x.ftexts ?? [])] } : { ...x, fqr: structuredClone(c.el) }
+    this.setState((st) => ({ playing: false, scrubT: null, slides: st.slides.map((x) => (x.id === id ? put(x) : x)), selEl: { kind: c.kind, id, i: list.length } }))
+  }
+  onPaste = (e: ClipboardEvent) => {
+    if (this.dialogOpen()) return
+    const got = readPaste(e, loopClip(this.deps.owner ?? '')?.stamp ?? null)
+    if (!got) return
+    e.preventDefault()
+    if (got === 'own') { this.pasteClip(); return }
+    // et bilde utenfra legges oppå den valgte sliden (bakgrunnen byttes aldri av seg selv)
+    if (!this.addTarget()) return
+    this.pipTarget = { id: this.state.selected, i: null }
+    void this.onPipFile({ target: { files: [got], value: '' } })
+  }
   syncState() {
     const S = this.state
     if (!S.ready) return
+    // «Åpne i Loop Studio» ventet på at en slide ble valgt
+    if (this.waitAsset && S.selected) { const a = this.waitAsset; this.waitAsset = null; void this.receiveAsset(a) }
     this.trackHistory()
     const L = this.last
     // Valgt slide skal alltid finnes. Angre/gjør om, nytt program og felles oppsett bytter ut slidene; uten dette la
@@ -1487,7 +1703,7 @@ export class LoopController {
       clearTimeout(this.sv)
       this.sv = setTimeout(() => {
         if (this.demo) return
-        this.saveNow()
+        void this.saveNow()
         if (performance.now() - this.initAt > 1500) this.autoDisk()
       }, 700)
     }
@@ -1816,6 +2032,8 @@ export class LoopController {
     if (!key?.startsWith('vid-')) return
     setTimeout(() => {
       if (this.state.slides.some((x) => x.vid === key)) return
+      const k = loopClip(this.deps.owner ?? '')
+      if (k?.kind === 'slide' && k.slide.vid === key) return // klippet ut: skal kunne limes inn igjen
       try { if (JSON.stringify(this.past.slice(-30)).includes(key)) return } catch { /* ingenting */ }
       this.dropVid(key)
     }, 1500)
@@ -2208,7 +2426,7 @@ export class LoopController {
   }
   select(id: string) {
     this.hardStopAudio()
-    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null }))
+    this.setState((st) => ({ selected: id, playing: false, scrubT: null, tab: 'slides', tst: st.tst === id ? st.tst : null, selEl: st.selEl?.id === id ? st.selEl : null }))
   }
   togglePlay = () => {
     if (this.state.rec) return
@@ -2280,13 +2498,14 @@ export class LoopController {
   }
   autoDisk() {
     if (this.demo || !this.diskId || this.state.cfg.autoSave !== true) return
-    const S = this.state, list = this.diskList(), i = list.findIndex((d) => d.id === this.diskId), cur = list[i]
+    const S = this.state, cur = this.diskList().find((d) => d.id === this.diskId)
     if (!cur) return
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    list[i] = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
-    void this.deps.repo.setDisk(list)
-    const t = new Date()
-    this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    const entry: DiskEntry = { ...cur, base: S.tpl || cur.base, savedAt: Date.now(), count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
+    this.deps.repo.putDisk(entry).then(() => {
+      const t = new Date()
+      if (this.alive) this.setState({ autoAt: String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') })
+    }, () => undefined) // arbeidskopien (saveNow) sier fra når lagringen er full
   }
   /** Lagre på menighetens disk (ny, eller endring av versjonen som er åpnet). Video og lyd følger aldri med. */
   async saveToShared(asNew: boolean) {
@@ -2335,7 +2554,7 @@ export class LoopController {
     const list = this.diskList()
     const id = !asNew && this.diskId ? this.diskId : 'd-' + Math.random().toString(36).slice(2, 10)
     const slides = S.slides.map((x) => { const { qr: _qr, ...rest } = x; return rest as Slide })
-    let i = list.findIndex((d) => d.id === id)
+    const i = list.findIndex((d) => d.id === id), drop: string[] = []
     const entry: DiskEntry = { id, name, base: S.tpl || 'blank', savedAt: Date.now(), fav: i >= 0 ? !!list[i]?.fav : false, count: slides.filter((x) => !x.hidden).length, data: { programText: S.programText || '', slides, cfg: S.cfg } }
     if (i < 0 && list.length >= 10) {
       const old = list.filter((d) => !d.fav && d.id !== this.diskId).sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0))[0]
@@ -2346,18 +2565,15 @@ export class LoopController {
         this.setState({ saveMsg: 'Ikke lagret. Disken er full.' })
         return
       }
-      list.splice(list.indexOf(old), 1)
+      drop.push(old.id)
       void this.deps.repo.removeWork(slotOf('', old.id))
-      i = -1
     }
-    if (i >= 0) list[i] = entry
-    else list.unshift(entry)
-    void this.deps.repo.setDisk(list).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
+    void this.deps.repo.putDisk(entry, drop).catch(() => this.setState({ saveMsg: 'Fikk ikke plass på Disk. Slett noen gamle looper og prøv igjen.' }))
     const was = this.customId
     this.diskId = id
     this.customId = id
     this.customName = name
-    if (was !== id) this.saveNow()
+    if (was !== id) void this.saveNow()
     const q: Record<string, string> = { ...this.deps.query, mal: entry.base, disk: id }
     delete q.id
     delete q.grunn
@@ -2520,13 +2736,16 @@ export class LoopController {
     if (!s) return []
     const t = (x: string) => this.t(x)
     return [
-      { label: t('Dupliser'), onSelect: () => this.duplicate(id) },
+      { label: t('Kopier'), keys: formatKeys('Mod+C'), onSelect: () => this.copy(false, id) },
+      { label: t('Klipp ut'), keys: formatKeys('Mod+X'), onSelect: () => this.copy(true, id) },
+      { label: t('Lim inn etter'), keys: formatKeys('Mod+V'), disabled: loopClip(this.deps.owner ?? '')?.kind !== 'slide', onSelect: () => this.pasteClip(id) },
+      { label: t('Dupliser'), keys: formatKeys('Mod+D'), onSelect: () => this.duplicate(id) },
       { label: s.hidden ? t('Vis i loopen') : t('Skjul i loopen'), onSelect: () => this.setF(id, 'hidden', !s.hidden) },
       { label: t('Flytt til venstre'), keys: 'Alt+←', separator: true, disabled: i <= 0, onSelect: () => this.reorder(id, i - 1) },
       { label: t('Flytt til høyre'), keys: 'Alt+→', disabled: i >= all.length - 1, onSelect: () => this.reorder(id, i + 1) },
       { label: t('Flytt først'), keys: 'Alt+Home', disabled: i <= 0, onSelect: () => this.reorder(id, 0) },
       { label: t('Flytt sist'), keys: 'Alt+End', disabled: i >= all.length - 1, onSelect: () => this.reorder(id, all.length - 1) },
-      { label: t('Fjern slide'), separator: true, onSelect: () => this.del(id) },
+      { label: t('Fjern slide'), keys: 'Delete', separator: true, onSelect: () => this.del(id) },
     ]
   }
   del(id: string) {
@@ -3097,7 +3316,7 @@ export class LoopController {
       inp.setAttribute('aria-label', span.getAttribute('aria-label')?.split(':')[0] || this.t('Skriv inn verdi'))
       inp.dataset.numInput = ''
       const left = Math.max(4, Math.min(innerWidth - 80, r.right - 72))
-      inp.style.cssText = 'position:fixed;z-index:9999;left:' + left + 'px;top:' + (r.top + r.height / 2 - 15) + 'px;width:72px;height:30px;padding:0 8px;border:1.5px solid #e9e7e2;border-radius:8px;background:#000;color:#fff;font:600 13px Archivo,Helvetica,Arial,sans-serif;text-align:right;outline:2px solid #f3f1ec;outline-offset:1px;box-shadow:0 6px 20px rgba(0,0,0,.6)'
+      inp.style.cssText = 'position:fixed;z-index:9999;left:' + left + 'px;top:' + (r.top + r.height / 2 - 15) + 'px;width:72px;height:30px;padding:0 8px;border:1.5px solid var(--color-accent);border-radius:8px;background:#000;color:#fff;font:600 13px Archivo,Helvetica,Arial,sans-serif;text-align:right;outline:2px solid #f3f1ec;outline-offset:1px;box-shadow:0 6px 20px rgba(0,0,0,.6)'
       msg.id = 'ml-num-msg'
       msg.setAttribute('role', 'alert')
       msg.style.cssText = 'position:fixed;z-index:9999;left:' + Math.max(4, left - 168) + 'px;top:' + (r.top + r.height / 2 + 19) + 'px;width:240px;padding:4px 8px;border-radius:6px;background:#2a1414;color:#ff8a8a;font:500 12px Archivo,Helvetica,Arial,sans-serif'
@@ -3352,6 +3571,9 @@ export class LoopController {
     return true
   }
   onCanvasDown = (e: PEv) => {
+    // fokus blir ellers stående på slidekortet, og Delete ville fjernet sliden i stedet for det man arbeider med her
+    const f = document.activeElement
+    if (f instanceof HTMLElement && f.closest('[data-loop-card]')) f.blur()
     if (e.shiftKey && !this.state.rec && this.startFillDrag(e)) return
     if (this.eyedropOn) { e.preventDefault(); e.stopPropagation(); this.finishEyedrop(e); return }
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
@@ -3546,10 +3768,11 @@ export class LoopController {
       await this.tp
       const T = (window as unknown as { Tesseract: import('./engine/vendor').TesseractLib }).Tesseract
       const c = await this.prepImage(f), o = location.origin
-      const r = await T.recognize(c, 'nor', {
+      // uten livstegn på 4 minutter (språkfilen på 2,5 MB lastes uten fremdrift) regnes lesingen som låst (feilen vises, og knappen virker igjen)
+      const r = await stallGuard((activity) => T.recognize(c, 'nor', {
         workerPath: o + '/vendor/tesseract-5.1.1/worker.min.js', corePath: o + '/vendor/tesseract-core-5.1.1/', langPath: o + '/vendor/tessdata',
-        logger: (m) => { if (m.status === 'recognizing text' && this.alive) this.setState({ parseMsg: 'Leser bildet … ' + Math.round(m.progress * 100) + ' %' }) },
-      })
+        logger: (m) => { activity(); if (m.status === 'recognizing text' && this.alive) this.setState({ parseMsg: 'Leser bildet … ' + Math.round(m.progress * 100) + ' %' }) },
+      }), 240_000)
       const text = String(r.data.text || '').split('\n').map((l) => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join('\n')
       this.setState({ programText: text, busy: '' }, () => {
         this.applyProgram()
@@ -3569,6 +3792,71 @@ export class LoopController {
   /* ---------- eksport ---------- */
   download(blob: Blob, name: string) {
     this.deps.download(blob, name)
+  }
+  /** En ferdig video: lastes ned som før, og kan sendes videre til et annet studio. */
+  private gotVideo(blob: Blob, name: string, sig: string) {
+    this.download(blob, name)
+    // Dine medier tar ikke imot Matroska
+    if (!this.alive || name.endsWith('.mkv')) return
+    this.lastVideo = { blob, name, sig }
+    this.setState({ lastVid: name })
+  }
+  /** En ny video lages: den forrige slippes (minne). Gir merket for innholdet den nye lages av. */
+  private newVideo(): string {
+    this.lastVideo = null
+    this.setState({ lastVid: null })
+    return sigOf(this.workData())
+  }
+  /** Den siste videoen til Dine medier, og eventuelt rett inn i et annet studio (blir i nettleseren; lastes aldri opp). */
+  sendVideo = async (to?: ToolId) => {
+    const v = this.lastVideo
+    if (v) await this.send(async () => v, to, 'Videoen er lagret i Dine medier.')
+  }
+  /** Bildet forhåndsvisningen viser, i full størrelse og uten hjelpelinjer. */
+  sendStill = async (to?: ToolId) => {
+    await this.send(async () => {
+      const blob = await this.stillBlob()
+      return blob ? { blob, name: this.fileName() + '-stillbilde.png' } : null
+    }, to, 'Stillbildet er lagret i Dine medier.')
+  }
+  private async send(make: () => Promise<{ blob: Blob; name: string } | null>, to: ToolId | undefined, saved: string) {
+    if (this.isBusy()) return
+    this.setState({ busy: 'send' })
+    let id: string | null = null
+    try {
+      const f = await make()
+      if (f) id = await this.deps.toMedia(f.blob, f.name)
+    } catch { /* meldingen under */ }
+    if (!this.alive) return
+    this.setState({ busy: '' })
+    if (!id) this.deps.toast(this.t('Kunne ikke lagre i Dine medier.'))
+    else if (to) this.deps.openIn(to, id)
+    else this.deps.toast(this.t(saved))
+  }
+  private async stillBlob(): Promise<Blob | null> {
+    const Rz = this.resolved(), { W, H } = this.dims(), base = this.payload()
+    let data = base, t = 0
+    if (this.state.playing) t = (performance.now() - this.t0) / 1000
+    else {
+      if (data.cfg.beat) data = { ...data, cfg: { ...data.cfg, beat: null } }
+      const i = Rz.active.findIndex((s) => s.id === this.state.selected), cur = Rz.active[i]
+      if (this.state.scrubT != null && Rz.active.length) t = this.state.scrubT
+      else if (cur) t = this.startOf(Rz.active, i) + this.hold(cur)
+      else { const sel = Rz.all.find((s) => s.id === this.state.selected); if (sel) data = { ...data, slides: [this.sd(sel)] } }
+    }
+    const c = document.createElement('canvas')
+    c.width = W
+    c.height = H
+    const ctx = c.getContext('2d')
+    if (!ctx) return null
+    const media: LoopMedia = { images: this.media.images, video: this.media.video, vids: this.media.vids, ...(this.media.adj ? { adj: this.media.adj } : {}) }
+    R.drawFrame(ctx, W, H, data, media, t)
+    // overskrift/kicker med fontpopupens stil: bilder som manglet lages, og bildet tegnes på nytt
+    // (høyst noen runder: et tekstbilde som ikke kan lages, meldes som manglende hver gang)
+    for (let i = 0; i < 5 && this.alive && (await loopStyled.flush()); i++) R.drawFrame(ctx, W, H, data, media, t)
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+    freeCanvas(c)
+    return blob
   }
   testPlayable(blob: Blob): Promise<boolean | null> {
     return new Promise((res) => {
@@ -3707,7 +3995,7 @@ export class LoopController {
   }
   /** Rask MP4-eksport: én hel runde så fort maskinen klarer (WebCodecs), med lyd. */
   fastExport = async (q4k: boolean) => {
-    if (this.exporting || this.state.rec) return
+    if (this.exporting || this.state.rec || this.state.busy === 'send') return
     if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
       if (this.recMime() && this.deps.confirm(this.t('Rask eksport støttes ikke i denne nettleseren.') + '\n\n' + this.t('Vil du ta opp videoen i sanntid i stedet?'))) this.startRec()
       else if (!this.recMime()) this.deps.alert(this.t('Nettleseren kan ikke eksportere video. Bruk Chrome, Edge, Firefox eller Safari.'))
@@ -3719,6 +4007,7 @@ export class LoopController {
     const nF = Math.round(total * fps), t0 = performance.now()
     this.exporting = true
     this.fastAbort = false
+    const sig = this.newVideo()
     this.hardStopAudio()
     const wasPlaying = this.state.playing, v = this.media.video, vWas = !!v && !v.paused
     this.setState({ playing: false, fast: { pct: 0, phase: 'Forbereder …' }, fastMsg: '' })
@@ -3815,7 +4104,7 @@ export class LoopController {
       this.setState({ fast: { pct: 100, phase: 'Sjekker at filen kan spilles …' } })
       const ok = await this.testPlayable(blob)
       if (ok === false) throw new Error('Filen kunne ikke spilles av i nettleseren. Prøv 1080p eller opptak i sanntid.')
-      this.download(blob, this.fileName() + (q4k ? '-4k' : '-1080p') + '.mp4')
+      this.gotVideo(blob, this.fileName() + (q4k ? '-4k' : '-1080p') + '.mp4', sig)
       const secs = Math.round((performance.now() - t0) / 1000)
       this.setState({ fastMsg: this.t('Ferdig på') + ' ' + secs + ' s · ' + (blob.size / 1048576).toFixed(1) + ' MB · ' + (vcodec === 'avc' ? 'H.264' : vcodec.toUpperCase()) + (acfg ? this.t(acodec === 'aac' ? ' + AAC-lyd' : ' + Opus-lyd (spill av i VLC hvis lyden mangler)') : wantAudio ? this.t(' · uten lyd (nettleseren kan ikke lage lyd i MP4)') : '') })
     } catch (e) {
@@ -3842,6 +4131,7 @@ export class LoopController {
   }
   /** Opptak i sanntid: én hel runde; slutten går sømløst over i starten. */
   startRec = () => {
+    if (this.state.busy === 'send') return
     const c = this.canvasRef.current
     const vidAud = this.payload().slides.some((x) => x.vid && x.vidSound !== false)
     const withAudio = !!(this.state.cfg.exportAudio !== false && ((this.state.audioName && this.actl?.duration()) || vidAud))
@@ -3865,8 +4155,9 @@ export class LoopController {
       const type = rec.mimeType || mime || 'video/webm'
       if (!chunks.length) { this.deps.alert(this.t('Opptaket ble tomt. Prøv igjen, og hold fanen synlig mens det tar opp.')); return }
       const ext = /mp4/.test(type) ? '.mp4' : /matroska/.test(type) ? '.mkv' : '.webm'
-      this.download(new Blob(chunks, { type: type.split(';')[0] ?? 'video/webm' }), this.fileName() + ext)
+      this.gotVideo(new Blob(chunks, { type: type.split(';')[0] ?? 'video/webm' }), this.fileName() + ext, sig)
     }
+    const sig = this.newVideo()
     this.recObj = rec
     this.recTotal = total
     this.t0 = performance.now()
@@ -3921,7 +4212,7 @@ export class LoopController {
     ].filter((x): x is string[] => !!x)
     const tabs = TABS.map(([k = '', l = '', tip = '', icon = '']) => {
       const on = curTab === k
-      return { label: l, tip, icon, current: on ? ('page' as const) : ('false' as const), bg: on ? '#f3f1ec' : 'transparent', color: on ? '#111' : '#9d998f', border: on ? '#f3f1ec' : 'transparent', onClick: () => this.setState({ tab: k }) }
+      return { label: l, tip, icon, current: on ? ('page' as const) : ('false' as const), bg: on ? 'var(--color-chip-on)' : 'transparent', color: on ? 'var(--color-text-strong)' : 'var(--color-text-muted)', border: on ? 'var(--color-text-strong)' : 'transparent', onClick: () => this.setState({ tab: k }) }
     })
     const kick = (s: Slide) => (s.type === 'day' ? [s.day, s.time].filter(Boolean).join(' · ') : s.type === 'outro' ? s.sub || '' : s.kicker || '')
     const head = (s: Slide) => (s.type === 'day' ? s.title : s.type === 'text' ? s.body : s.type === 'contact' ? s.headline : s.title)
@@ -3929,7 +4220,7 @@ export class LoopController {
       num: String(i + 1).padStart(2, '0'), label: TYPE[s.type] ?? '', kicker: kick(s), title: head(s) || '(uten tekst)',
       meta: s.hidden ? 'Skjult' : Math.round(s.dur * 10) / 10 + ' s',
       thumbBg: (() => { const b = this.bgOf(s); return b ? cssUrl(S.urls[b] ?? b) : 'none' })(),
-      border: s.id === id ? '#e9e7e2' : '#2b2b2b', shadow: s.id === id ? '0 0 0 1px #e9e7e2' : 'none',
+      border: s.id === id ? 'var(--color-text-strong)' : 'var(--color-border)', shadow: s.id === id ? '0 0 0 1px #e9e7e2' : 'none',
       opacity: s.hidden ? 0.45 : 1, playing: s.id === playingId, onClick: () => this.select(s.id),
       dropBefore: S.dropAt === i, dropAfter: S.dropAt === all.length && i === all.length - 1,
       onDragStart: (e: DragEv) => { this.dragId = s.id; e.dataTransfer?.setData('text/plain', s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move' },
@@ -4001,7 +4292,7 @@ export class LoopController {
           cropL: pct(b.x), cropT: pct(b.y), cropW: pct(b.w), cropH: pct(b.h),
           cropSize: Math.round(b.w * C.w) + ' × ' + Math.round(b.h * C.h) + ' px',
           cropHS: HS + 'px', cropHO: -(HS / 2) + 'px',
-          cropAspects: opts.map(([v = '', l = '']) => ({ label: l, bg: C.aspect === v ? '#f3f1ec' : 'transparent', fg: C.aspect === v ? '#000000' : '#c9c5bc', onClick: () => this.setState((st) => (st.crop ? { crop: { ...st.crop, aspect: v, box: this.cropFit(v, st.crop.w, st.crop.h) } } : null)) })),
+          cropAspects: opts.map(([v = '', l = '']) => ({ label: l, bg: C.aspect === v ? 'var(--color-chip-on)' : 'transparent', fg: C.aspect === v ? 'var(--color-text-strong)' : 'var(--color-text)', onClick: () => this.setState((st) => (st.crop ? { crop: { ...st.crop, aspect: v, box: this.cropFit(v, st.crop.w, st.crop.h) } } : null)) })),
           cropMove: (e: PEv) => this.onCropDown(e, 'move'), cropNW: (e: PEv) => this.onCropDown(e, 'nw'), cropNE: (e: PEv) => this.onCropDown(e, 'ne'), cropSW: (e: PEv) => this.onCropDown(e, 'sw'), cropSE: (e: PEv) => this.onCropDown(e, 'se'),
           cropN: (e: PEv) => this.onCropDown(e, 'n'), cropS: (e: PEv) => this.onCropDown(e, 's'), cropE: (e: PEv) => this.onCropDown(e, 'e'), cropW2: (e: PEv) => this.onCropDown(e, 'w'),
           cropEL: (MB ? 36 : 26) + 'px', cropET: (MB ? 12 : 9) + 'px', cropELo: 'calc(50% - ' + (MB ? 36 : 26) / 2 + 'px)', cropETo: -((MB ? 12 : 9) / 2) + 'px',
@@ -4049,14 +4340,14 @@ export class LoopController {
         })()
         const NAMES: Record<string, string> = { conicRep: 'Vinkel gjentatt', conicMirror: 'Vinkel speilet', conicCorner: 'Vinkel fra hjørne', rays: 'Stråler', solid: 'Farge', linear: 'Lineær', mirror: 'Speilet', radial: 'Rund', ellipse: 'Oval', conic: 'Vinkel', mesh: 'Myk blanding', stripes: 'Striper', wave: 'Bølger', corner: 'Fra hjørne', spot: 'Spotlys', glow: 'Glød' }
         return {
-          fillModes: [['none', 'Ingen'], ['solid', 'Farge'], ['linear', 'Lineær'], ['mirror', 'Speilet'], ['radial', 'Rund'], ['ellipse', 'Oval'], ['conic', 'Vinkel'], ['conicRep', 'Vinkel gjentatt'], ['conicMirror', 'Vinkel speilet'], ['conicCorner', 'Vinkel fra hjørne'], ['rays', 'Stråler'], ['mesh', 'Myk blanding'], ['stripes', 'Striper'], ['wave', 'Bølger'], ['corner', 'Fra hjørne'], ['spot', 'Spotlys'], ['glow', 'Glød']].map(([v = '', l = '']) => ({ label: l, bg: mode === v ? '#f3f1ec' : 'transparent', fg: mode === v ? '#000000' : '#c9c5bc', onClick: () => put({ mode: v }) })),
+          fillModes: [['none', 'Ingen'], ['solid', 'Farge'], ['linear', 'Lineær'], ['mirror', 'Speilet'], ['radial', 'Rund'], ['ellipse', 'Oval'], ['conic', 'Vinkel'], ['conicRep', 'Vinkel gjentatt'], ['conicMirror', 'Vinkel speilet'], ['conicCorner', 'Vinkel fra hjørne'], ['rays', 'Stråler'], ['mesh', 'Myk blanding'], ['stripes', 'Striper'], ['wave', 'Bølger'], ['corner', 'Fra hjørne'], ['spot', 'Spotlys'], ['glow', 'Glød']].map(([v = '', l = '']) => ({ label: l, bg: mode === v ? 'var(--color-chip-on)' : 'transparent', fg: mode === v ? 'var(--color-text-strong)' : 'var(--color-text)', onClick: () => put({ mode: v }) })),
           fillOn: mode !== 'none', fillMulti: mode !== 'none' && mode !== 'solid', fillAngled: ['linear', 'mirror', 'conic', 'stripes', 'wave', 'corner', 'glow', 'conicRep', 'conicMirror', 'rays', 'conicCorner'].includes(mode), fillPosOn: !['mesh', 'stripes', 'glow', 'rays'].includes(mode),
           fillSolidC: stops[0]?.c ?? '#000000', onFillSolid: (ev: InputEv) => { const v = ev.target.value; if (hexOk(v)) setStop(0, { c: v }) }, fillSolidOnly: mode === 'solid',
           fillStopsList: (() => {
             const ord = stops.map((q, i) => ({ q, i })).sort((a, b) => a.q.p - b.q.p)
             const swap = (a: number, b: number) => { const l = stops.slice(), A = l[a], B = l[b]; if (!A || !B) return; l[a] = { ...A, c: B.c }; l[b] = { ...B, c: A.c }; put({ stops: l }) }
             return ord.map(({ q, i }, k) => ({
-              c: q.c, pct: Math.round(q.p * 100), wPct: Math.round((q.w || 0) * 100), onW: (ev: InputEv) => setStop(i, { w: Number(ev.target.value) / 100 }), hardBg: q.hard ? '#f3f1ec' : 'transparent', hardFg: q.hard ? '#000000' : '#9d998f',
+              c: q.c, pct: Math.round(q.p * 100), wPct: Math.round((q.w || 0) * 100), onW: (ev: InputEv) => setStop(i, { w: Number(ev.target.value) / 100 }), hardBg: q.hard ? 'var(--color-chip-on)' : 'transparent', hardFg: q.hard ? 'var(--color-text-strong)' : 'var(--color-text-muted)',
               toggleHard: () => setStop(i, { hard: !q.hard }), notLast: k < ord.length - 1, num: String(k + 1), onColor: (ev: InputEv) => { const v = ev.target.value; if (hexOk(v)) setStop(i, { c: v }) },
               onPos: (ev: InputEv) => setStop(i, { p: Number(ev.target.value) / 100 }), canDel: stops.length > 2, del: () => put({ stops: stops.filter((_, j) => j !== i) }),
               upOp: k > 0 ? 1 : 0.25, downOp: k < ord.length - 1 ? 1 : 0.25, up: () => { const pv = ord[k - 1]; if (pv) swap(i, pv.i) }, down: () => { const nx = ord[k + 1]; if (nx) swap(i, nx.i) },
@@ -4090,8 +4381,8 @@ export class LoopController {
         const ar = DM.W / DM.H, maxW = Math.min(MB ? vw0 - 56 : 620, vw0 - 60), maxH = MB ? vh0 * 0.3 : vh0 * 0.52
         let pw = maxW, ph = pw / ar
         if (ph > maxH) { ph = maxH; pw = ph * ar }
-        const sw = (v: boolean) => ({ track: v ? '#f3f1ec' : '#2b2b2b', knob: v ? '#000000' : '#8a867e', x: v ? '16px' : '2px' })
-        const TY: Record<string, string> = { day: 'Møte', text: 'Tekst', contact: 'Kontakt', outro: 'Avslutning' }, tab = (o: boolean) => ({ bg: o ? '#f3f1ec' : 'transparent', fg: o ? '#000000' : '#c9c5bc' })
+        const sw = (v: boolean) => ({ track: v ? 'var(--color-accent)' : 'var(--color-chip-on)', knob: v ? '#ffffff' : 'var(--color-text-muted)', x: v ? '16px' : '2px' })
+        const TY: Record<string, string> = { day: 'Møte', text: 'Tekst', contact: 'Kontakt', outro: 'Avslutning' }, tab = (o: boolean) => ({ bg: o ? 'var(--color-chip-on)' : 'transparent', fg: o ? 'var(--color-text-strong)' : 'var(--color-text)' })
         const SW = [S.cfg.accent || '#f5b82c', '#ffffff', '#ffd27a', '#ff9fbf', '#9fd8ff', '#8fe3cf', '#b18cff']
         const effOf = (x: Slide) => x.ov?.overlayFx || gFx
         return {
@@ -4106,7 +4397,7 @@ export class LoopController {
           },
           oeSw: sw(O.on), oeOnLabel: allS ? 'Overlegg på alle slides' : 'Overlegg på denne sliden',
           oeToggle: () => { const lastFx = (allS ? S.cfg.ovLast : sel.ovLast) || S.cfg.ovLast || 'bokeh'; this.setOv({ fx: O.on ? 'none' : lastFx }) },
-          oeTypes: OVT.map(([v, tt]) => ({ label: tt, bg: O.fx === v ? '#f3f1ec' : '#121212', fg: O.fx === v ? '#000000' : '#f3f1ec', bd: O.fx === v ? '#f3f1ec' : '#2b2b2b', onClick: () => this.setOv({ fx: v }) })),
+          oeTypes: OVT.map(([v, tt]) => ({ label: tt, bg: O.fx === v ? 'var(--color-chip-on)' : 'var(--color-surface-raised)', fg: O.fx === v ? 'var(--color-text-strong)' : 'var(--color-text-strong)', bd: O.fx === v ? 'var(--color-text-strong)' : 'var(--color-border)', onClick: () => this.setOv({ fx: v }) })),
           oeAmt: Math.round(O.amt * 100), onOeAmt: (ev: InputEv) => this.setOv({ amt: Number(ev.target.value) / 100 }), oeAmt60: () => this.setOv({ amt: 0.6 }),
           oeSpeed: Math.round(O.speed * 100), onOeSpeed: (ev: InputEv) => this.setOv({ speed: Number(ev.target.value) / 100 }), oeSpeed100: () => this.setOv({ speed: 1 }),
           oeTransp: Math.round((1 - O.alpha) * 100), onOeTransp: (ev: InputEv) => this.setOv({ alpha: 1 - Number(ev.target.value) / 100 }), oeTransp0: () => this.setOv({ alpha: 1 }),
@@ -4117,8 +4408,8 @@ export class LoopController {
             const fx = effOf(x), v = fx !== 'none', cur = !allS && x.id === id, o2 = sw(v), t2 = OVT.find((q) => q[0] === fx)
             return {
               num: String(i + 1).padStart(2, '0'), kind: TY[x.type] ?? '', title: (x.type === 'day' ? x.title : x.type === 'text' ? x.body : x.type === 'contact' ? x.headline : x.title) || TY[x.type] || '',
-              status: !v ? 'Av' : (t2 ? t2[1] : '') + (ovOwn(x) ? ' · egne' : ' · følger alle'), statusColor: !v ? '#6f6b64' : ovOwn(x) ? '#e9e7e2' : '#9d998f',
-              border: cur ? '#f3f1ec' : '#2b2b2b', bg: cur ? '#1a1a1a' : '#101010', op: v ? 1 : 0.55, track: o2.track, knob: o2.knob, kx: o2.x,
+              status: !v ? 'Av' : (t2 ? t2[1] : '') + (ovOwn(x) ? ' · egne' : ' · følger alle'), statusColor: !v ? '#6f6b64' : ovOwn(x) ? 'var(--color-text-strong)' : 'var(--color-text-muted)',
+              border: cur ? 'var(--color-text-strong)' : 'var(--color-border)', bg: cur ? 'var(--color-surface-raised)' : 'var(--color-surface)', op: v ? 1 : 0.55, track: o2.track, knob: o2.knob, kx: o2.x,
               onPick: () => { this.select(x.id); this.setState({ ovEd: { scope: 'slide' }, playing: false }); this.pk = null },
               onToggle: (ev?: { stopPropagation(): void }) => {
                 ev?.stopPropagation()
@@ -4151,7 +4442,7 @@ export class LoopController {
           else this.setState((st) => ({ slides: st.slides.map((x) => (x.id === id ? { ...x, vigs: fn(x.vigs ?? []) } : x)) }))
           this.pk = null
         }
-        const tabBtn = (o: boolean) => ({ bg: o ? '#f3f1ec' : 'transparent', fg: o ? '#000000' : '#c9c5bc' })
+        const tabBtn = (o: boolean) => ({ bg: o ? 'var(--color-chip-on)' : 'transparent', fg: o ? 'var(--color-text-strong)' : 'var(--color-text)' })
         const Lsize = L.size == null ? 1 : L.size, Lopen = L.open == null ? 0.5 : L.open
         return {
           vigEdOpen: true, vigEdWrap: this.vigEdWrap, vigEdCanvas: this.vigEdCanvas, onVigEdDown: this.onVigEdDown,
@@ -4166,11 +4457,11 @@ export class LoopController {
           veSoft: Math.round((L.soft == null ? 0.5 : L.soft) * 100), onVeSoft: (ev: InputEv) => this.setVigLayer({ soft: Number(ev.target.value) / 100 }), veSoft50: () => this.setVigLayer({ soft: 0.5 }),
           veSize: Math.round(Lsize * (0.6 + 0.8 * Lopen) * 100), onVeSize: (ev: InputEv) => this.setVigLayer({ size: (Number(ev.target.value) / 100) * (0.6 + 0.8 * Lopen), open: 0.5 }), veSize100: () => this.setVigLayer({ size: 1, open: 0.5 }),
           veIsExtra: E.layer > 0, veColor: L.color,
-          veLayers: [0, ...extras.map((_, i) => i + 1)].map((i) => ({ label: i === 0 ? 'Hovedvignett' : 'Vignett ' + (i + 1), bg: E.layer === i ? '#f3f1ec' : 'transparent', fg: E.layer === i ? '#000000' : '#c9c5bc', onClick: () => this.setState({ vigEd: { ...E, layer: i } }) })),
+          veLayers: [0, ...extras.map((_, i) => i + 1)].map((i) => ({ label: i === 0 ? 'Hovedvignett' : 'Vignett ' + (i + 1), bg: E.layer === i ? 'var(--color-chip-on)' : 'transparent', fg: E.layer === i ? 'var(--color-text-strong)' : 'var(--color-text)', onClick: () => this.setState({ vigEd: { ...E, layer: i } }) })),
           veCanAdd: n < 4,
           veAdd: () => { setExtras((l) => [...l, { type: 'round', x: 0.5, y: 0.5, rot: 0, open: 0.5, amt: 0.8, alpha: 1, size: 1, soft: 0.5, color: '#080808' }]); this.setState({ vigEd: { ...E, layer: n + 1 } }) },
           veRemove: () => { const i = E.layer; if (!i) return; setExtras((l) => l.filter((_, j) => j !== i - 1)); this.setState({ vigEd: { ...E, layer: Math.max(0, i - 1) } }) },
-          veTypes: VIG_TYPE_OPTS.map(([v, tt]) => ({ label: tt.replace(/ \(.*\)/, ''), bg: L.type === v ? '#f3f1ec' : '#121212', fg: L.type === v ? '#000000' : '#f3f1ec', bd: L.type === v ? '#f3f1ec' : '#2b2b2b', onClick: () => this.setVigLayer({ type: v }) })),
+          veTypes: VIG_TYPE_OPTS.map(([v, tt]) => ({ label: tt.replace(/ \(.*\)/, ''), bg: L.type === v ? 'var(--color-chip-on)' : 'var(--color-surface-raised)', fg: L.type === v ? 'var(--color-text-strong)' : 'var(--color-text-strong)', bd: L.type === v ? 'var(--color-text-strong)' : 'var(--color-border)', onClick: () => this.setVigLayer({ type: v }) })),
           onVeRot: (ev: InputEv) => this.setVigLayer({ rot: Number(ev.target.value) }),
           veRotL: () => { let v = Math.round(L.rot) - 15; if (v < -180) v += 360; this.setVigLayer({ rot: v }) }, veRotR: () => { let v = Math.round(L.rot) + 15; if (v > 180) v -= 360; this.setVigLayer({ rot: v }) }, veRot0: () => this.setVigLayer({ rot: 0 }),
           onVeOpen: (ev: InputEv) => this.setVigLayer({ open: Number(ev.target.value) / 100 }),
@@ -4179,7 +4470,7 @@ export class LoopController {
           veCenter: () => this.setVigLayer({ x: 0.5, y: 0.5 }),
           ...(() => {
             const gOn = S.cfg.vigOn !== false, onV = allS ? gOn : gOn && !sel.vigOff
-            const sw = (v: boolean) => ({ track: v ? '#f3f1ec' : '#2b2b2b', knob: v ? '#000000' : '#8a867e', x: v ? '16px' : '2px' })
+            const sw = (v: boolean) => ({ track: v ? 'var(--color-accent)' : 'var(--color-chip-on)', knob: v ? '#ffffff' : 'var(--color-text-muted)', x: v ? '16px' : '2px' })
             const TY: Record<string, string> = { day: 'Møte', text: 'Tekst', contact: 'Kontakt', outro: 'Avslutning' }
             const ownOf = (x: Slide) => ownKeys.some((k) => asRec(x)[k] != null) || !!x.vigs?.length
             return {
@@ -4189,8 +4480,8 @@ export class LoopController {
                 const v = gOn && !x.vigOff, cur = !allS && x.id === id, o = sw(v)
                 return {
                   num: String(i + 1).padStart(2, '0'), title: (x.type === 'day' ? x.title : x.type === 'text' ? x.body : x.type === 'contact' ? x.headline : x.title) || TY[x.type] || '', kind: TY[x.type] ?? '',
-                  status: !v ? 'Av' : ownOf(x) ? 'Egne innstillinger' : 'Følger alle slides', statusColor: !v ? '#6f6b64' : ownOf(x) ? '#e9e7e2' : '#9d998f',
-                  border: cur ? '#f3f1ec' : '#2b2b2b', bg: cur ? '#1a1a1a' : '#101010', op: v ? 1 : 0.55, track: o.track, knob: o.knob, kx: o.x,
+                  status: !v ? 'Av' : ownOf(x) ? 'Egne innstillinger' : 'Følger alle slides', statusColor: !v ? '#6f6b64' : ownOf(x) ? 'var(--color-text-strong)' : 'var(--color-text-muted)',
+                  border: cur ? 'var(--color-text-strong)' : 'var(--color-border)', bg: cur ? 'var(--color-surface-raised)' : 'var(--color-surface)', op: v ? 1 : 0.55, track: o.track, knob: o.knob, kx: o.x,
                   onPick: () => { this.select(x.id); this.setState({ vigEd: { layer: 0, scope: 'slide' }, playing: false }); this.pk = null },
                   onToggle: (ev?: { stopPropagation(): void }) => {
                     ev?.stopPropagation()
@@ -4213,7 +4504,7 @@ export class LoopController {
       pickHX: S.hexPop ? (((S.hexPop.hh || 0) / 360) * 100).toFixed(1) + '%' : '0%',
       onPickSV: (e: PEv) => this.dragPick(e, 'sv'), onPickHue: (e: PEv) => this.dragPick(e, 'hue'), startEyedrop: this.startEyedrop, hexX: S.hexPop ? S.hexPop.x + 'px' : '0px', hexY: S.hexPop ? S.hexPop.y + 'px' : '0px',
       hexDraft: S.hexPop ? S.hexPop.draft : '', hexSwatch: S.hexPop ? (normHex(S.hexPop.draft) ?? S.hexPop.val) : '#000000',
-      hexBorder: S.hexPop && !normHex(S.hexPop.draft) ? '#ff8f7d' : '#2b2b2b',
+      hexBorder: S.hexPop && !normHex(S.hexPop.draft) ? '#ff8f7d' : 'var(--color-border)',
       onHexInput: (ev: InputEv) => {
         const d = String(ev.target.value || '').slice(0, 7).toUpperCase(), n = normHex(d)
         if (n && d.replace('#', '').length === 6) this.applyHex(n)
@@ -4229,8 +4520,8 @@ export class LoopController {
       hexAdjReset: () => { const P = this.state.hexPop; if (!P) return; this.applyHex(P.base); this.setState({ hexPop: { ...P, tone: 0, warm: 0, val: P.base, draft: P.base.toUpperCase() } }) },
       onHexKey: (ev: KeyEv) => {
         if (ev.key === 'Enter') { ev.preventDefault(); const n = normHex(this.state.hexPop?.draft); if (n) this.applyHex(n); this.setState({ hexPop: null }) }
-        else if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ hexPop: null }) }
       },
+      onHexEsc: (ev: KeyEv) => { if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ hexPop: null }) } },
       hexWheel: () => {
         const t = this.hexTarget as (HTMLInputElement & { nativeOk?: boolean }) | null
         this.setState({ hexPop: null })
@@ -4242,7 +4533,7 @@ export class LoopController {
       editImg: this.editImg, cropIsEdit: !!S.crop?.edit,
       edTabCrop: () => { if (S.crop) return; this.closePan('done'); void this.recropBg() },
       edTabPan: () => { if (!S.crop) return; if (!this.canPanSel()) return; this.finishCrop('cancel'); this.openPan() },
-      edPanFg: this.canPanSel() ? '#c9c5bc' : '#5f5b55', edPanTitle: this.canPanSel() ? 'Velg hvilken del av bildet som vises' : 'Bildet passer formatet, så det er ingenting å flytte',
+      edPanFg: this.canPanSel() ? 'var(--color-text)' : 'var(--color-text-muted)', edPanTitle: this.canPanSel() ? 'Velg hvilken del av bildet som vises' : 'Bildet passer formatet, så det er ingenting å flytte',
       ...(() => {
         const b = this.bgOf(sel), im = b ? this.media.images[b] : null, ia = im?.naturalWidth ? im.naturalWidth / im.naturalHeight : null, fa = DM.W / DM.H
         const pX = sel && sel.panX != null ? sel.panX : PT ? (sel && sel.fx != null ? sel.fx : 0.66) : 0.5, pY = sel && sel.panY != null ? sel.panY : 0.5
@@ -4270,13 +4561,13 @@ export class LoopController {
       })(),
       mobile: MB, asideBackDisp: MB ? 'none' : 'flex', asideHeadPad: MB ? '14px 16px 10px' : '20px 20px 14px', mainExportDisp: MB ? 'none' : 'block',
       rootDir: MB ? 'column' : 'row', rootWrap: MB ? 'nowrap' : 'wrap',
-      asideFlex: MB ? 'none' : '1 1 360px', mainFlex: MB ? 'none' : '999 1 560px', paneW: MB ? '100%' : 'auto', rootPadB: MB ? 'calc(106px + env(safe-area-inset-bottom))' : '36px',
-      paneH: MB ? 'auto' : `calc(100${VH} - 36px)`, asideMaxW: MB ? 'none' : '440px', asideBorder: MB ? '0' : '1px solid #262626',
+      asideFlex: MB ? 'none' : '1 1 360px', mainFlex: MB ? 'none' : '999 1 560px', paneW: MB ? '100%' : 'auto', rootPadB: MB ? 'calc(106px + env(safe-area-inset-bottom))' : 'var(--loop-foot, 36px)',
+      paneH: MB ? 'auto' : `calc(var(--loop-h, 100${VH}) - var(--loop-foot, 36px))`, asideMaxW: MB ? 'none' : '440px', asideBorder: MB ? '0' : '1px solid #262626',
       asideDisplay: MB && pane !== 'edit' ? 'none' : 'flex', mainDisplay: MB && pane !== 'preview' ? 'none' : 'flex',
-      mainPad: MB ? '16px 14px' : '24px 28px', canvasMaxH: S.fs ? '100' + VH : MB ? '62' + VH : `calc(100${VH} - 336px)`,
+      mainPad: MB ? '16px 14px' : '24px 28px', canvasMaxH: S.fs ? '100' + VH : MB ? '62' + VH : `calc(var(--loop-h, 100${VH}) - 300px - var(--loop-foot, 36px))`,
       mobileTabs: [['preview', 'Forhåndsvis'], ['edit', 'Rediger']].map(([k = '', l = '']) => {
         const o = pane === k
-        return { label: l, bg: o ? '#e9e7e2' : 'transparent', color: o ? '#000' : '#e9e7e2', border: o ? '#e9e7e2' : '#3a3a3a', onClick: () => { this.setState({ mPane: k }); try { window.scrollTo(0, 0) } catch { /* ingenting */ } } }
+        return { label: l, bg: o ? 'var(--color-chip-on)' : 'transparent', color: o ? 'var(--color-text-strong)' : 'var(--color-text-strong)', border: o ? 'var(--color-text-strong)' : 'var(--color-border)', onClick: () => { this.setState({ mPane: k }); try { window.scrollTo(0, 0) } catch { /* ingenting */ } } }
       }),
       saveOpen: S.saveOpen, saveClosed: !S.saveOpen, saveMsg: S.saveMsg || '',
       hasSaveErr: S.saveOpen && /full|plass|endret av en annen|Kunne ikke|ikke tilgjengelig/i.test(S.saveMsg || ''),
@@ -4290,8 +4581,8 @@ export class LoopController {
       ...(() => {
         const o = !!this.diskId && S.cfg.autoSave === true
         return {
-          autoAria: o ? ('true' as const) : ('false' as const), autoTrack: o ? '#e9e7e2' : '#2b2b2b', autoKnob: o ? '#000' : '#8a867e', autoKnobX: o ? '16px' : '2px',
-          autoTextColor: o ? '#f3f1ec' : '#9d998f', hasAutoAt: o && !!S.autoAt, autoAtLabel: S.autoAt ? 'lagret ' + S.autoAt : '',
+          autoAria: o ? ('true' as const) : ('false' as const), autoTrack: o ? 'var(--color-accent)' : 'var(--color-chip-on)', autoKnob: o ? '#ffffff' : 'var(--color-text-muted)', autoKnobX: o ? '16px' : '2px',
+          autoTextColor: o ? 'var(--color-text-strong)' : 'var(--color-text-muted)', hasAutoAt: o && !!S.autoAt, autoAtLabel: S.autoAt ? 'lagret ' + S.autoAt : '',
           toggleAuto: () => {
             if (!this.diskId) { this.setState({ saveOpen: true, saveMsg: '', saveName: this.customName || TPL_NAMES[S.tpl] || '', cfg: { ...S.cfg, autoSave: true } }); return }
             this.setCfg('autoSave', !o)
@@ -4299,7 +4590,7 @@ export class LoopController {
         }
       })(),
       // Avansert modus: bryter ved Autolagring og avanserte justeringer for slidens bakgrunnsbilde
-      advAria: S.adv ? ('true' as const) : ('false' as const), advTrack: S.adv ? '#e9e7e2' : '#2b2b2b', advKnob: S.adv ? '#000' : '#8a867e', advKnobX: S.adv ? '16px' : '2px', advTextColor: S.adv ? '#f3f1ec' : '#9d998f',
+      advAria: S.adv ? ('true' as const) : ('false' as const), advTrack: S.adv ? 'var(--color-accent)' : 'var(--color-chip-on)', advKnob: S.adv ? '#ffffff' : 'var(--color-text-muted)', advKnobX: S.adv ? '16px' : '2px', advTextColor: S.adv ? 'var(--color-text-strong)' : 'var(--color-text-muted)',
       toggleAdv: () => { const on = !this.state.adv; try { localStorage.setItem('ukeloop.advanced', on ? '1' : '0') } catch { /* privat modus */ } this.setState({ adv: on }) },
       advImg: !!(S.adv && sel && this.bgOf(sel) && !sel.vid), advAdj: sel?.adj ?? null,
       onAdvAdj: (p: AdvAdj) => { const id0 = sel?.id; if (!id0) return; this.setState((st) => ({ slides: st.slides.map((x) => (x.id === id0 ? { ...x, adj: { ...(x.adj ?? {}), ...p } } : x)) })); this.pk = null },
@@ -4368,7 +4659,7 @@ export class LoopController {
         const F = PT ? 'bgPort' : 'bg', b = r[F]
         return {
           kw: r.kw ?? '', thumb: b && (S.urls[b] || !isStored(b)) ? cssUrl(S.urls[b] ?? b) : 'none',
-          noImg: !b, hasImg: !!b, clearImg: () => this.draftRules((ds) => ds.map((x) => (x.id === r.id ? { ...x, [F]: null } : x))), galleryOpen: S.galleryFor === r.id, thumbBorder: S.galleryFor === r.id ? '#e9e7e2' : '#2b2b2b',
+          noImg: !b, hasImg: !!b, clearImg: () => this.draftRules((ds) => ds.map((x) => (x.id === r.id ? { ...x, [F]: null } : x))), galleryOpen: S.galleryFor === r.id, thumbBorder: S.galleryFor === r.id ? 'var(--color-text-strong)' : 'var(--color-border)',
           galleryLabel: S.galleryFor === r.id ? 'Lukk bildevalg' : b ? (PT ? 'Bytt stående bilde' : 'Bytt bilde') : PT ? 'Velg stående bilde' : 'Velg bilde',
           toggleGallery: () => { if (this.canEditRules()) this.setState((s) => ({ galleryFor: s.galleryFor === r.id ? null : r.id })) },
           upload: () => { this.ruleTarget = r.id; this.fileRule.current?.click() },
@@ -4376,7 +4667,7 @@ export class LoopController {
             const seen = new Set<string>(), list: string[] = []
             const add = (x: string | null | undefined) => { if (!x || seen.has(x)) return; if (isStored(x) && !S.urls[x]) return; seen.add(x); list.push(x) }
             S.slides.forEach((x) => add(x[F])); (S.cfg.imgRules ?? []).forEach((x) => add(x[F])); (S.rulesDraft ?? []).forEach((x) => add(x[F]))
-            return list.map((x) => ({ thumb: cssUrl(S.urls[x] ?? x), border: x === r[F] ? '#e9e7e2' : 'transparent', pick: () => { this.setState({ galleryFor: null }); this.draftRules((ds) => ds.map((y) => (y.id === r.id ? { ...y, [F]: x } : y))) } }))
+            return list.map((x) => ({ thumb: cssUrl(S.urls[x] ?? x), border: x === r[F] ? 'var(--color-text-strong)' : 'transparent', pick: () => { this.setState({ galleryFor: null }); this.draftRules((ds) => ds.map((y) => (y.id === r.id ? { ...y, [F]: x } : y))) } }))
           })(),
           hits: (() => { const kw = (r.kw ?? '').trim().toLowerCase(); const n = S.slides.filter((x) => x.ruleId === r.id || (!x.ruleId && x.type === 'day' && kw && String(x.title || '').toLowerCase().includes(kw))).length; return n ? n + (n === 1 ? ' slide' : ' slides') : '' })(),
           onKw: (e: InputEv) => {
@@ -4452,14 +4743,14 @@ export class LoopController {
       ...(() => {
         const rs = (S.cfg.imgRules ?? []).filter((r) => r.bg || r.bgPort), lr = sel?.ruleId ? (S.cfg.imgRules ?? []).find((r) => r.id === sel.ruleId) : null
         return {
-          hasRuleOpts: !!sel && rs.length > 0, rulePickOpen: !!sel && S.rulePickOpen, rulePickBorder: S.rulePickOpen ? '#e9e7e2' : '#2b2b2b',
+          hasRuleOpts: !!sel && rs.length > 0, rulePickOpen: !!sel && S.rulePickOpen, rulePickBorder: S.rulePickOpen ? 'var(--color-text-strong)' : 'var(--color-border)',
           rulePickLabel: S.rulePickOpen ? 'Lukk faste bilder' : lr ? 'Bytt fast bilde' : 'Velg fra faste bilder',
           toggleRulePick: () => this.setState((s) => ({ rulePickOpen: !s.rulePickOpen })),
           ruleLinked: !!lr, ruleLinkedName: lr ? lr.kw || 'Uten navn' : '',
           unlinkRule: () => this.setState((s) => ({ slides: s.slides.map((x) => (x.id === id ? { ...x, ruleId: null } : x)) })),
           rulePickList: !S.rulePickOpen || !sel ? [] : rs.map((r) => {
             const b = (PT ? r.bgPort : r.bg) || r.bg || r.bgPort || ''
-            return { name: r.kw || 'Uten navn', thumb: cssUrl(S.urls[b] ?? b), border: sel.ruleId === r.id ? '#e9e7e2' : 'transparent', pick: () => this.setState((s) => ({ rulePickOpen: false, slides: s.slides.map((x) => (x.id === id ? { ...x, ruleId: r.id, bg: r.bg || x.bg, bgPort: r.bgPort || x.bgPort || null } : x)) })) }
+            return { name: r.kw || 'Uten navn', thumb: cssUrl(S.urls[b] ?? b), border: sel.ruleId === r.id ? 'var(--color-text-strong)' : 'transparent', pick: () => this.setState((s) => ({ rulePickOpen: false, slides: s.slides.map((x) => (x.id === id ? { ...x, ruleId: r.id, bg: r.bg || x.bg, bgPort: r.bgPort || x.bgPort || null } : x)) })) }
           }),
         }
       })(),
@@ -4494,11 +4785,11 @@ export class LoopController {
       defDur: S.cfg.defDur ?? 5, onDefDur: (e: InputEv) => this.setCfg('defDur', Number(e.target.value)),
       rail: S.cfg.rail !== false, onRail: (e: CheckEv) => this.setCfg('rail', e.target.checked),
       canvasAspect: PT ? '9 / 16' : '16 / 9', dimLabel: DM.W + '×' + DM.H,
-      orientOptions: [['land', 'Liggende', '16px', '10px'], ['port', 'Stående', '10px', '16px']].map(([k = '', l = '', iw = '', ih = '']) => { const o = (S.cfg.orient || 'land') === k; return { label: l, iw, ih, bg: o ? '#f3f1ec' : 'transparent', color: o ? '#111' : '#9d998f', onClick: () => this.setOrient(k) } }),
-      resOptions: [['1080', '1080p'], ['4k', '4K']].map(([k = '', l = '']) => ({ label: l, bg: S.cfg.res === k ? '#f3f1ec' : 'transparent', color: S.cfg.res === k ? '#111' : '#9d998f', onClick: () => this.setCfg('res', k) })),
+      orientOptions: [['land', 'Liggende', '16px', '10px'], ['port', 'Stående', '10px', '16px']].map(([k = '', l = '', iw = '', ih = '']) => { const o = (S.cfg.orient || 'land') === k; return { label: l, iw, ih, bg: o ? 'var(--color-chip-on)' : 'transparent', color: o ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setOrient(k) } }),
+      resOptions: [['1080', '1080p'], ['4k', '4K']].map(([k = '', l = '']) => ({ label: l, bg: S.cfg.res === k ? 'var(--color-chip-on)' : 'transparent', color: S.cfg.res === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg('res', k) })),
       kickerLineOpts: ([[false, 'Ingen'], [true, 'Foran'], ['mid', 'Foran og mellom'], ['both', 'Foran, mellom og etter']] as [boolean | string, string][]).map(([k, l]) => {
         const cur = S.cfg.kickerLine === false ? false : S.cfg.kickerLine === 'both' || S.cfg.kickerLine === 'mid' ? S.cfg.kickerLine : true, o = cur === k
-        return { label: l, bg: o ? '#f3f1ec' : 'transparent', color: o ? '#111' : '#9d998f', onClick: () => this.setCfg('kickerLine', k) }
+        return { label: l, bg: o ? 'var(--color-chip-on)' : 'transparent', color: o ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg('kickerLine', k) }
       }),
       exportAudio: S.cfg.exportAudio !== false, onExportAudio: (e: CheckEv) => this.setCfg('exportAudio', e.target.checked),
       exportAudioNote: S.cfg.exportAudio !== false ? 'Lydsporet blir med i både HTML-spilleren og videofilen.' : 'Eksporteres uten lyd. Effektene følger fortsatt takten i sangen.',
@@ -4595,7 +4886,7 @@ export class LoopController {
       ...this.freeVals(),
       hasFlash: !!S.playFlash, flashPlayIcon: S.playFlash === 'play', flashPauseIcon: S.playFlash === 'pause',
       volOn: S.soundOn && !!S.audioName, volOff: !(S.soundOn && !!S.audioName),
-      volIconColor: S.audioName ? (!S.soundOn ? '#8a867e' : '#f3f1ec') : '#5f5b55',
+      volIconColor: S.audioName ? (!S.soundOn ? 'var(--color-text-muted)' : 'var(--color-text-strong)') : '#5f5b55',
       volTitle: !S.audioName ? 'Ingen musikk ennå – trykk for å legge til under Stil' : !S.soundOn ? 'Slå på lyd i forhåndsvisningen' : 'Demp lyd i forhåndsvisningen',
       volBtn: () => { if (!this.state.audioName) { this.setState({ tab: 'style', mPane: 'edit' }); return } this.toggleSound() },
       toggleSound: this.toggleSound,
@@ -4612,14 +4903,15 @@ export class LoopController {
       ...this.selVals(),
       fastIdle: !S.fast, fastBusy: !!S.fast, fastWidth: (S.fast ? S.fast.pct : 0) + '%', fastLabel: S.fast ? S.fast.phase : '',
       fast4k: () => void this.fastExport(true), fast1080: () => void this.fastExport(false), fastCancel: () => { this.fastAbort = true },
+      send: { video: S.lastVid, stale: curTab === 'export' && !!this.lastVideo && this.lastVideo.sig !== sigOf(this.workData()), hasSlides: S.slides.length > 0, disabled: this.isBusy(), sendVideo: (to?: ToolId) => void this.sendVideo(to), sendStill: (to?: ToolId) => void this.sendStill(to) },
       fastUnsupported: !fastOk, fastBtnOp: fastOk ? 1 : 0.4,
-      hasFastNote: !fastOk || !!S.fastMsg, fastNote: !fastOk ? 'Krever Chrome, Edge eller Safari 17+.' : S.fastMsg, fastNoteColor: /galt|wrong/.test(S.fastMsg || '') ? '#ff8f7d' : '#9d998f',
+      hasFastNote: !fastOk || !!S.fastMsg, fastNote: !fastOk ? 'Krever Chrome, Edge eller Safari 17+.' : S.fastMsg, fastNoteColor: /galt|wrong/.test(S.fastMsg || '') ? '#ff8f7d' : 'var(--color-text-muted)',
     }
   }
 
   buildVals() {
     const S = this.state, c = S.cfg, cx = asRec(c)
-    const chip = (o: boolean) => ({ bg: o ? '#f3f1ec' : 'transparent', color: o ? '#000' : '#9d998f', border: o ? '#f3f1ec' : '#2b2b2b' })
+    const chip = (o: boolean) => ({ bg: o ? 'var(--color-chip-on)' : 'transparent', color: o ? 'var(--color-text-strong)' : 'var(--color-text-muted)', border: o ? 'var(--color-text-strong)' : 'var(--color-border)' })
     const toggles: [string, string, boolean][] = [['kenBurns', 'Ken Burns-zoom', true], ['sweep', 'Lysstripe', true], ['duotone', 'Duotone', false], ['kickerBox', 'Boks-etikett', false], ['promoBg', 'Fargepaneler bak', false], ['rail', 'Tidslinje nederst', true], ['logoOn', 'Logo', true]]
     const isOn = (k: string) => (k === 'kickerBox' ? c.kickerStyle === 'box' : k === 'promoBg' ? c.style === 'promo' : cx[k] == null ? !!toggles.find((t) => t[0] === k)?.[2] : !!cx[k])
     const flip = (k: string) => (k === 'kickerBox' ? this.setCfg('kickerStyle', c.kickerStyle === 'box' ? null : 'box') : k === 'promoBg' ? this.setCfg('style', c.style === 'promo' ? null : 'promo') : this.setCfg(k as 'rail', !isOn(k)))
@@ -4638,7 +4930,7 @@ export class LoopController {
   /** Fargefilter, fargepaneler, tekstfarger og stil per slide. */
   styleVals(sel: (Slide & { dur: number }) | null, orig: Slide | null, id: string | null) {
     const S = this.state, c = S.cfg, onT = !!c.duotone
-    const seg = (list: [string, string][], cur: string, fn: (k: string) => void) => list.map(([k, l]) => ({ label: l, bg: cur === k ? '#f3f1ec' : 'transparent', color: cur === k ? '#111' : '#9d998f', onClick: () => fn(k) }))
+    const seg = (list: [string, string][], cur: string, fn: (k: string) => void) => list.map(([k, l]) => ({ label: l, bg: cur === k ? 'var(--color-chip-on)' : 'transparent', color: cur === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => fn(k) }))
     const single = !!c.tintColor, tm = sel?.tintMode || 'auto'
     const SWS = ['#1f6f86', '#b4553a', '#1e3566', '#8fe3cf', '#b89cff', '#ff6b8b', '#f5b82c', '#000000']
     const ov: SlideOv = orig?.ov ?? {}
@@ -4668,7 +4960,7 @@ export class LoopController {
       const setP = (i: number, k: 'color' | 'alpha', v: string | number) => { if (id) this.setState((st) => ({ slides: st.slides.map((x) => { if (x.id !== id) return x; const base = Array.isArray(x.panels) && x.panels.length === 5 ? x.panels : g; return { ...x, panels: base.map((p, j) => (j === i ? { ...p, [k]: v } : p)) } }) })) }
       const bg = orig?.panelBg || c.panelBg || '#070b14'
       return {
-        selPanelsActive: activeP, panelEditOpen: open, panelEditArrow: open ? '▲' : '▼', panelEditBorder: open ? '#8a867e' : '#2b2b2b',
+        selPanelsActive: activeP, panelEditOpen: open, panelEditArrow: open ? '▲' : '▼', panelEditBorder: open ? 'var(--color-border-strong)' : 'var(--color-border)',
         togglePanelEdit: () => this.setState((st) => ({ panelEditFor: st.panelEditFor === id ? null : id })),
         selPanelDots: [{ color: bg, op: 1 }, ...cur.map((p) => ({ color: p.color, op: Math.max(0.25, p.alpha == null ? 1 : p.alpha) }))],
         selPanelBg: bg, onSelPanelBg: (e: InputEv) => { const v = e.target.value; if (id && hexOk(v)) this.setF(id, 'panelBg', v) },
@@ -4695,12 +4987,12 @@ export class LoopController {
         if (id) this.setState((st) => ({ slides: st.slides.map((x) => { if (x.id !== id) return x; const lk = x.dateLink === false; const o = { ...(x.tcol ?? {}) }; if (lk) delete o.date; else if (o.day) o.date = o.day; return { ...x, dateLink: lk, tcol: o } }) }))
       }
       return {
-        tc, tcOn, tcSet, tcReset, dateLinked: dLink, dateLinkTitle: dLink ? 'Farge koblet til ukedag – trykk for å gi datoen egen farge' : 'Egen farge for dato – trykk for å koble til ukedag', dateLinkColor: dLink ? '#f3f1ec' : '#6f6b64', dateLinkBg: dLink ? '#262626' : 'transparent', toggleDateLink,
+        tc, tcOn, tcSet, tcReset, dateLinked: dLink, dateLinkTitle: dLink ? 'Farge koblet til ukedag – trykk for å gi datoen egen farge' : 'Egen farge for dato – trykk for å koble til ukedag', dateLinkColor: dLink ? 'var(--color-text-strong)' : 'var(--color-text-muted)', dateLinkBg: dLink ? 'var(--color-chip-on)' : 'transparent', toggleDateLink,
         selPanelRandom: () => { if (!id) return; const r = randPanels(); this.setState((st) => ({ slides: st.slides.map((x) => (x.id === id ? { ...x, panels: r.panels, panelBg: r.bg } : x)) })) },
       }
     })()
     return {
-      tintOn: onT, tintAria: onT ? ('true' as const) : ('false' as const), tintTrack: onT ? '#e9e7e2' : '#2b2b2b', tintKnob: onT ? '#000' : '#8a867e', tintKnobX: onT ? '19px' : '3px',
+      tintOn: onT, tintAria: onT ? ('true' as const) : ('false' as const), tintTrack: onT ? 'var(--color-accent)' : 'var(--color-chip-on)', tintKnob: onT ? '#ffffff' : 'var(--color-text-muted)', tintKnobX: onT ? '19px' : '3px',
       tintToggle: () => this.setCfg('duotone', !onT),
       tintSingle: single, tintColor: c.tintColor || '#1f6f86',
       tintSrcOpts: seg([['rot', 'Fra fargepanelene'], ['one', 'Én farge']], single ? 'one' : 'rot', (k) => this.setCfg('tintColor', k === 'one' ? c.tintColor || '#1f6f86' : null)),
@@ -4716,7 +5008,7 @@ export class LoopController {
       selTintNote: tm === 'auto' ? (onT ? 'Følger fargefilteret under Effekter.' : 'Fargefilteret er av under Effekter.') : tm === 'off' ? 'Ingen fargefilter på denne sliden.' : 'Egen farge bare på denne sliden.',
       ...panelVals,
       ...textColors,
-      selPanelOpts: [['', 'Standard'], ['promo', 'På'], ['plain', 'Av']].map(([k = '', l = '']) => { const cur = ov.style || ''; return { label: l, bg: cur === k ? '#f3f1ec' : 'transparent', color: cur === k ? '#111' : '#9d998f', onClick: () => setOvK('style', k || null) } }),
+      selPanelOpts: [['', 'Standard'], ['promo', 'På'], ['plain', 'Av']].map(([k = '', l = '']) => { const cur = ov.style || ''; return { label: l, bg: cur === k ? 'var(--color-chip-on)' : 'transparent', color: cur === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => setOvK('style', k || null) } }),
       selOvAny: Object.keys(ov).length > 0,
       slideStyleOpen: S.slideStyleOpen, slideStyleAria: S.slideStyleOpen ? ('true' as const) : ('false' as const), slideStyleArrow: S.slideStyleOpen ? '▲' : '▼',
       slideStyleSummary: (() => { const n = Object.keys(ov).length + (orig && (orig.panels || orig.panelBg) ? 1 : 0); return n ? n + (n === 1 ? ' egen innstilling' : ' egne innstillinger') : 'Følger standard' })(),
@@ -4724,7 +5016,7 @@ export class LoopController {
       selOvReset: () => { if (id) this.setF(id, 'ov', null) },
       selOvRows: rows.map(([k, l, opts]) => {
         const val = toVal(k, ov[k])
-        return { label: l, value: val, labelColor: val ? '#f3f1ec' : '#9d998f', border: val ? '#8a867e' : '#2b2b2b', options: [{ v: '', l: D }, ...opts.map(([v, tt]) => ({ v, l: tt }))], onChange: (e: InputEv) => setOvK(k, toStore(k, e.target.value)) }
+        return { label: l, value: val, labelColor: val ? 'var(--color-text-strong)' : 'var(--color-text-muted)', border: val ? 'var(--color-border-strong)' : 'var(--color-border)', options: [{ v: '', l: D }, ...opts.map(([v, tt]) => ({ v, l: tt }))], onChange: (e: InputEv) => setOvK(k, toStore(k, e.target.value)) }
       }),
     }
   }
@@ -4740,7 +5032,7 @@ export class LoopController {
     }
     const sum = active.reduce((a, s) => a + s.dur, 0)
     const c = S.cfg, cx = asRec(c), bt = this.beat(), isBeat = c.audioMode === 'beat' && !!S.audioName, bText = isBeat && c.beatText !== false
-    const seg = (key: keyof Cfg, def: string, list: [string, string][]) => list.map(([k, l]) => { const on = (c[key] || def) === k; return { label: l, bg: on ? '#f3f1ec' : 'transparent', color: on ? '#111' : '#9d998f', onClick: () => this.setCfg(key, k as never) } })
+    const seg = (key: keyof Cfg, def: string, list: [string, string][]) => list.map(([k, l]) => { const on = (c[key] || def) === k; return { label: l, bg: on ? 'var(--color-chip-on)' : 'transparent', color: on ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg(key, k as never) } })
     const SW = ['#f5b82c', '#ff7a45', '#5cc8ff', '#8fdc6a', '#ffffff'], setBpm = (v: number) => this.setCfg('bpm', Math.max(40, Math.min(240, Math.round(v * 100) / 100)))
     const FX = [['step', 'Trinnvis zoom', 'bildet glir et lite hakk nærmere'], ['vig', 'Vignett-puls', 'kantene av bildet mørkner litt']]
     const curFx = (Array.isArray(c.beatExtras) ? c.beatExtras : []).filter((k) => FX.some((fx) => fx[0] === k))
@@ -4753,7 +5045,7 @@ export class LoopController {
       onAudioFile: this.onAudioFile, removeAudio: this.removeAudio,
       fileLib: this.fileLib, onLibFiles: this.onLibFiles, pickLib: () => this.fileLib.current?.click(),
       hasLib: !!S.audioLib.length, noLib: !S.audioLib.length,
-      audioLib: S.audioLib.map((t) => { const on = t.name === S.audioName, d = t.dur > 0 ? Math.floor(t.dur / 60) + ':' + String(Math.floor(t.dur % 60)).padStart(2, '0') : ''; return { name: t.name, dur: d, bg: on ? '#161616' : 'transparent', bd: on ? '#e9e7e2' : '#2b2b2b', dot: on ? '#e9e7e2' : '#3a3a3a', use: () => void this.libUse(t.id), del: () => this.libDel(t.id) } }),
+      audioLib: S.audioLib.map((t) => { const on = t.name === S.audioName, d = t.dur > 0 ? Math.floor(t.dur / 60) + ':' + String(Math.floor(t.dur % 60)).padStart(2, '0') : ''; return { name: t.name, dur: d, bg: on ? 'var(--color-surface-raised)' : 'transparent', bd: on ? 'var(--color-text-strong)' : 'var(--color-border)', dot: on ? 'var(--color-text-strong)' : 'var(--color-border-strong)', use: () => void this.libUse(t.id), del: () => this.libDel(t.id) } }),
       audioVolPct: Math.round((c.audioVol == null ? 0.8 : c.audioVol) * 100),
       onAudioVol: (e: { target: HTMLInputElement }) => {
         const v = Math.max(0, Math.min(1, Number(e.target.value) / 100))
@@ -4763,7 +5055,7 @@ export class LoopController {
         clearTimeout(this.volT)
         this.volT = setTimeout(() => { this.setCfg('audioVol', v); this.volLive = null }, 300)
       },
-      audioModes: modes.map(([k = '', l = '']) => ({ label: l, bg: o.mode === k ? '#f3f1ec' : 'transparent', color: o.mode === k ? '#111' : '#9d998f', onClick: () => this.setAudioMode(k) })),
+      audioModes: modes.map(([k = '', l = '']) => ({ label: l, bg: o.mode === k ? 'var(--color-chip-on)' : 'transparent', color: o.mode === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setAudioMode(k) })),
       audioModeDesc: desc[o.mode] ?? '',
       audioIsFit: o.mode === 'fit', audioNotFree: o.mode !== 'free',
       audioDurLabel: dur ? 'Sangen er ' + fmt(dur) + ((o.mode === 'cut' || o.mode === 'beat') && sum ? ' · loopen er ' + fmt(sum) + (dur - o.offset < sum ? ' – musikken slutter før loopen' : '') : '') : '',
@@ -4787,7 +5079,7 @@ export class LoopController {
       disableBeat: () => this.setAudioMode('cut'),
       enableBeatLabel: S.audioName ? 'Slå på takt-synk' : 'Gå til lydspor',
       beatPulsePct: Math.round((c.beatPulse == null ? 0.6 : c.beatPulse) * 100), onBeatPulse: (e: InputEv) => this.setCfg('beatPulse', Number(e.target.value) / 100),
-      beatFxOpts: FX.map(([k = '', l = '', d = '']) => { const on = curFx.includes(k); return { label: l, hint: d, bg: on ? '#f5b82c' : 'transparent', color: on ? '#171206' : '#b3afa6', border: on ? '#f5b82c' : '#2b2b2b', onClick: () => tog(k) } }),
+      beatFxOpts: FX.map(([k = '', l = '', d = '']) => { const on = curFx.includes(k); return { label: l, hint: d, bg: on ? '#f5b82c' : 'transparent', color: on ? '#171206' : 'var(--color-text)', border: on ? '#f5b82c' : 'var(--color-border)', onClick: () => tog(k) } }),
       beatFxHint: curFx.length ? (({ 4: 'På hver takt', 8: 'Annenhver takt', 16: 'Hver 4. takt' } as Record<number, string>)[ev] ?? 'Annenhver takt') + ', på første slag: ' + FX.filter((fx) => curFx.includes(fx[0] ?? '')).map((fx) => fx[2]).join(' og ') + '.' : 'Ingen ekstra effekter valgt. Loopen følger fortsatt takten gjennom skifter, utsnitt og tekst.',
       hasExtras: curFx.length > 0,
       genreOpts: Object.entries(GENRES).map(([k, g]) => ({ value: k, label: g.label })),
@@ -4804,10 +5096,10 @@ export class LoopController {
       })(),
       genreReapply: (c.genre || 'auto') === 'auto' && !!(bi && 'genre' in bi && bi.genre), onGenreReapply: () => this.applyGenre('auto'),
       beatPolish: c.beatPolish !== false, onBeatPolish: (e: CheckEv) => this.setCfg('beatPolish', e.target.checked),
-      beatLevelOpts: ([[0.6, 'Rolig'], [1, 'Middels'], [1.6, 'Tydelig']] as [number, string][]).map(([k, l]) => { const on = (c.beatLevel || 1) === k; return { label: l, bg: on ? '#f3f1ec' : 'transparent', color: on ? '#111' : '#9d998f', onClick: () => this.setCfg('beatLevel', k) } }),
+      beatLevelOpts: ([[0.6, 'Rolig'], [1, 'Middels'], [1.6, 'Tydelig']] as [number, string][]).map(([k, l]) => { const on = (c.beatLevel || 1) === k; return { label: l, bg: on ? 'var(--color-chip-on)' : 'transparent', color: on ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg('beatLevel', k) } }),
       beatReframe: c.beatReframe !== false, onBeatReframe: (e: CheckEv) => this.setCfg('beatReframe', e.target.checked),
-      beatBarsOpts: ([[0, 'Som satt'], [2, '2 takter'], [4, '4 takter'], [8, '8 takter']] as [number, string][]).map(([k, l]) => { const on = (c.beatBars || 0) === k; return { label: l, bg: on ? '#f3f1ec' : 'transparent', color: on ? '#111' : '#9d998f', onClick: () => this.setCfg('beatBars', k) } }),
-      beatEveryOpts: ([[4, 'Hver takt'], [8, 'Annenhver takt'], [16, 'Hver 4. takt']] as [number, string][]).map(([k, l]) => ({ label: l, bg: ev === k ? '#f3f1ec' : 'transparent', color: ev === k ? '#111' : '#9d998f', onClick: () => this.setCfg('beatEvery', k) })),
+      beatBarsOpts: ([[0, 'Som satt'], [2, '2 takter'], [4, '4 takter'], [8, '8 takter']] as [number, string][]).map(([k, l]) => { const on = (c.beatBars || 0) === k; return { label: l, bg: on ? 'var(--color-chip-on)' : 'transparent', color: on ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg('beatBars', k) } }),
+      beatEveryOpts: ([[4, 'Hver takt'], [8, 'Annenhver takt'], [16, 'Hver 4. takt']] as [number, string][]).map(([k, l]) => ({ label: l, bg: ev === k ? 'var(--color-chip-on)' : 'transparent', color: ev === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => this.setCfg('beatEvery', k) })),
       beatText: c.beatText !== false, onBeatText: (e: CheckEv) => this.setCfg('beatText', e.target.checked),
       audioIsBeat: c.audioMode === 'beat',
       bpmLabel: bt ? String(Math.round(bt.bpm * 10) / 10).replace('.', this.deps.lang() === 'en' ? '.' : ',') + ' BPM' : 'Analyserer takten …',
@@ -4832,7 +5124,7 @@ export class LoopController {
     return {
       zoomTf: S.zoom && !S.fs ? 'translate(' + S.zoom.x.toFixed(1) + 'px, ' + S.zoom.y.toFixed(1) + 'px) scale(' + S.zoom.z + ')' : 'none',
       zoomed: !!S.zoom && !S.fs,
-      zoomFitBgV: S.zoom ? '#f3f1ec' : '#121212', zoomLabelShort: Math.round((S.zoom?.z || 1) * 100) + '%', zoomFitFg: S.zoom ? '#000000' : '#f3f1ec',
+      zoomFitBgV: S.zoom ? 'var(--color-chip-on)' : 'var(--color-surface-raised)', zoomLabelShort: Math.round((S.zoom?.z || 1) * 100) + '%', zoomFitFg: S.zoom ? 'var(--color-text-strong)' : 'var(--color-text-strong)',
       zoomIn: () => this.setZoom((S.zoom?.z || 1) * 1.25), zoomOut: () => this.setZoom((S.zoom?.z || 1) / 1.25), zoomFit: () => { this.cboxCache = null; this.setState({ zoom: null }) },
       isFs: S.fs, enterFs: this.enterFs, exitFs: this.exitFs,
       guideMode: mode, gThirds: mode === 'thirds', gGolden: mode === 'golden', gFib: mode === 'fib', gCanFlip: mode === 'golden' || mode === 'fib',
@@ -4883,7 +5175,7 @@ export class LoopController {
       { label: 'Bilde', hint: 'Fra filer eller galleri', onClick: () => { const sid = this.addTarget(); if (sid) this.addPipFor(sid, null) } },
     ]
     const sl = S.slides.find((x) => x.id === S.selected)
-    const chip = (o: boolean) => ({ bg: o ? '#f3f1ec' : 'transparent', color: o ? '#000' : '#b3afa6', border: o ? '#f3f1ec' : '#2b2b2b' })
+    const chip = (o: boolean) => ({ bg: o ? 'var(--color-chip-on)' : 'transparent', color: o ? 'var(--color-text-strong)' : 'var(--color-text)', border: o ? 'var(--color-text-strong)' : 'var(--color-border)' })
     if (!sl) return { freeAdd, noFree: true, ftextRows: [] as never[], hasFqr: false, pipRows: [] as never[], ...this.fqrVals(null, () => undefined) }
     const updT = (i: number, patch: Partial<FText>) => this.setState((st) => ({ slides: st.slides.map((x) => (x.id === sl.id ? { ...x, ftexts: (x.ftexts ?? []).map((t, j) => (j === i ? { ...t, ...patch } : t)) } : x)) }))
     const updQ = (patch: Partial<FQr>) => this.setState((st) => ({ slides: st.slides.map((x) => (x.id === sl.id ? { ...x, fqr: { ...(x.fqr ?? {}), ...patch } } : x)) }))
@@ -4916,7 +5208,7 @@ export class LoopController {
       pipRows: (sl.pips ?? []).map((p, i) => {
         const url = isStored(p.src) ? S.urls[p.src] : p.src, on = S.selEl?.kind === 'pip' && S.selEl.id === sl.id && S.selEl.i === i
         return {
-          thumb: url ? cssUrl(url) : 'none', border: on ? '#8a867e' : '#2b2b2b',
+          thumb: url ? cssUrl(url) : 'none', border: on ? 'var(--color-border-strong)' : 'var(--color-border)',
           sizePct: Math.round((p.w || 0.3) * 100), radius: Math.round(p.r == null ? 18 : p.r), opPct: Math.round((p.op == null ? 1 : p.op) * 100),
           onSize: (e: InputEv) => updP(i, { w: Math.max(0.03, Number(e.target.value) / 100) }),
           onRadius: (e: InputEv) => updP(i, { r: Number(e.target.value) }),
@@ -4950,7 +5242,7 @@ export class LoopController {
     const ex = q ? q.extra || '' : ''
     const KK = K[kind] ?? K.url ?? ['', '', '', '', '']
     return {
-      fqrKinds: Object.entries(K).map(([k, d]) => ({ label: d[0], bg: kind === k ? '#f3f1ec' : 'transparent', color: kind === k ? '#111' : '#9d998f', onClick: () => setK(k, val, ex) })),
+      fqrKinds: Object.entries(K).map(([k, d]) => ({ label: d[0], bg: kind === k ? 'var(--color-chip-on)' : 'transparent', color: kind === k ? 'var(--color-text-strong)' : 'var(--color-text-muted)', onClick: () => setK(k, val, ex) })),
       fqrValLabel: KK[1], fqrValPh: KK[2], fqrValMode: KK[3] as 'url' | 'email' | 'tel' | 'text', fqrHint: KK[4], fqrVal: val,
       onFqrVal: (e: InputEv) => setK(kind, e.target.value.slice(0, 400), ex),
       fqrHasExtra: kind === 'email' || kind === 'sms', fqrExtraLabel: kind === 'email' ? 'Emne (valgfritt)' : 'Ferdig melding (valgfritt)', fqrExtraPh: kind === 'email' ? 'F.eks. Påmelding' : 'F.eks. Jeg vil være med', fqrExtra: ex,

@@ -679,6 +679,9 @@ function buildOnTemplate(t: Theme | null, layout: LayoutVariant, f: Pick<Format,
   return { ...b, doc: page, info: { ...b.info, slots, base, under: 'own' } }
 }
 
+/** Omtrent fargen toningen gir nederst på et bilde. */
+const ON_SCRIM = '#404040'
+
 /** Lesbare farger for tekst og streker som står rett på malens grafikk (tekst på ugjennomsiktige flater er alt valgt mot flaten). */
 function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r: RoleStyles | null | undefined, range: [string, string], most = 4.5): void {
   const hex = /^#[0-9a-f]{6}$/i
@@ -686,10 +689,14 @@ function readableOn(d: PdDoc, slots: Record<string, string>, t: Theme | null, r:
   const best = (min: number) => pool.find((c) => worstContrast(c, range) >= min) ?? (worstContrast('#ffffff', range) > worstContrast('#111111', range) ? '#ffffff' : '#111111')
   const solid = d.layers.filter((L) => L.type === 'shape' && roleOf(slots[L.id]) === 'panel' && (L.op ?? 1) > 0.5)
   const onPanel = (L: PdLayer) => solid.some((P) => P.type === 'shape' && Math.abs(L.x - P.x) < P.w / 2 && Math.abs(L.y - P.y) < P.h / 2)
+  // tekst på layoutens bilde står på den mørke toningen, ikke på malens bakgrunn: den skal være lys
+  const onImage = (L: PdLayer) => d.layers.slice(0, d.layers.indexOf(L)).some((P) => roleOf(slots[P.id]) === 'scrim' && 'w' in P && Math.abs(L.x - P.x) < P.w / 2 && Math.abs(L.y - P.y) < P.h / 2)
+  const light = [...pool].sort((x, y) => Number(contrast(y, ON_SCRIM) >= 7) - Number(contrast(x, ON_SCRIM) >= 7))[0] ?? '#ffffff'
   // malens tonede flate beholdes når området har omtrent temaets bakgrunn; ellers en svak tone av tekstfargen
   const sameBg = !!t && hex.test(t.colors[0]) && Math.max(contrast(t.colors[0], range[0]), contrast(t.colors[0], range[1])) < 1.35
   d.layers = d.layers.map((L) => {
     if (onPanel(L)) return L
+    if (L.type === 'text' && hex.test(L.color) && onImage(L)) return contrast(L.color, ON_SCRIM) >= 4.5 ? L : { ...L, color: light, op: 1 }
     if (L.type === 'text' && hex.test(L.color)) {
       const min = Math.min(most, L.size >= Math.min(d.w, d.h) * 0.06 ? 3.5 : 4.5)
       return worstContrast(L.color, range) >= min ? L : { ...L, color: best(Math.max(min, 3.5)), op: 1 }

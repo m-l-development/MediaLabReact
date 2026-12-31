@@ -1,5 +1,6 @@
 import { inpaint } from './inpaint'
 import type { Mask } from './mask'
+import { CancelledError } from './segment-client'
 
 /**
  * «Fyll med omgivelser» fra kontrolleren: kjøres i egen tråd (fill.worker.ts) med LaMa (AI) og innholdsbevisst
@@ -19,7 +20,7 @@ export type FillReply =
   | { id: number; type: 'error'; message: string }
 
 /** `why`: hvorfor AI ikke ble brukt ('device' = nettleseren/enheten tåler den ikke, 'failed' = lasting/kjøring feilet). */
-export interface FillResult { rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' }
+export interface FillResult { rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' | 'quick' }
 export type FillProgress = (phase: 'model' | 'run', pct: number) => void
 
 /** Så lenge uten svar fra tråden (nedlasting gir jevnlig fremdrift; selve kjøringen tar opptil et par minutter). */
@@ -38,6 +39,10 @@ export class FillRunner {
   /** AI feilet eller svarte ikke i denne økten: ikke prøv igjen (reserven brukes straks). */
   private aiBroken = false
   private seq = 0
+  /** AI-utfyllingen pågår (nedlasting eller kjøring): da kan den byttes med rask utfylling. */
+  waitingForAi = false
+  /** Avslutter kallet som venter: 'stalled'/'quick' = fortsett med den innholdsbevisste utfyllingen, ellers avvist. */
+  private stop: ((r: 'stalled' | 'quick' | 'cancel') => void) | null = null
 
   private spawn(): Worker {
     this.worker ??= new Worker(new URL('./fill.worker.ts', import.meta.url), { type: 'module' })
@@ -58,13 +63,13 @@ export class FillRunner {
       return { rgba: out, method: 'patch', ...(why ? { why } : {}) }
     }
     const r = await this.send(rgba, W, H, mask, opt, opt.ai && !why ? 'wasm' : null, onProgress)
-    if (r === 'stalled') {
-      // AI svarte ikke: ny tråd med innholdsbevisst utfylling
+    if (r === 'stalled' || r === 'quick') {
+      // AI svarte ikke, eller brukeren ville ikke vente: ny tråd med innholdsbevisst utfylling
       this.kill()
-      this.aiBroken = true
+      if (r === 'stalled') this.aiBroken = true
       const again = await this.send(rgba, W, H, mask, opt, null, onProgress)
-      if (again === 'stalled') throw new Error('Utfyllingen svarte ikke')
-      return { ...again, why: 'failed' }
+      if (typeof again === 'string') throw new Error('Utfyllingen svarte ikke')
+      return { ...again, why: r === 'quick' ? 'quick' : 'failed' }
     }
     if (opt.ai && r.method === 'patch') {
       if (!why) this.aiBroken = true
@@ -73,7 +78,18 @@ export class FillRunner {
     return r
   }
 
-  private send(rgba: Uint8ClampedArray, W: number, H: number, mask: Mask, opt: { grow: number; seed: number }, device: Device | null, onProgress: FillProgress): Promise<FillResult | 'stalled'> {
+  /** Avbryter utfyllingen (fill avvises med CancelledError) og frigjør minnet. */
+  cancel(): void {
+    this.stop?.('cancel')
+    this.kill()
+  }
+
+  /** «Bruk rask utfylling»: slutter å vente på AI-en og fyller fra bildet rundt i stedet. */
+  quick(): void {
+    if (this.waitingForAi) this.stop?.('quick')
+  }
+
+  private send(rgba: Uint8ClampedArray, W: number, H: number, mask: Mask, opt: { grow: number; seed: number }, device: Device | null, onProgress: FillProgress): Promise<FillResult | 'stalled' | 'quick'> {
     const w = this.spawn()
     const id = ++this.seq
     return new Promise((resolve, reject) => {
@@ -85,6 +101,8 @@ export class FillRunner {
       }
       const end = () => {
         clearTimeout(timer)
+        this.waitingForAi = false
+        this.stop = null
         w.removeEventListener('message', onMsg)
         w.removeEventListener('error', onErr)
       }
@@ -112,6 +130,12 @@ export class FillRunner {
       }
       w.addEventListener('message', onMsg)
       w.addEventListener('error', onErr)
+      this.waitingForAi = !!device
+      this.stop = (r) => {
+        end()
+        if (r === 'cancel') reject(new CancelledError())
+        else resolve(r)
+      }
       arm()
       // kopi (bildet beholdes til et nytt forsøk); masken klones av postMessage
       const copy = new Uint8ClampedArray(rgba)
@@ -121,6 +145,6 @@ export class FillRunner {
   }
 
   dispose(): void {
-    this.kill()
+    this.cancel()
   }
 }

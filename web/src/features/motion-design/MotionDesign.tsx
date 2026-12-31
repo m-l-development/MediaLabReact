@@ -13,6 +13,8 @@ import { userStore } from '../../infrastructure/local-user'
 import { useStore } from '../../shared/lib/store'
 import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
+import { readPaste } from '../../shared/lib/app-clipboard'
+import { askLeave } from '../../shared/ui/ask-leave'
 import { MotionController, type FileMode, type Loc } from './controller'
 import { Editor } from './Editor'
 import { FONTS } from './engine/model'
@@ -42,8 +44,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
   const tApp = useT()
   // «Bruk i …» (SHR-02) for stillbildet og den siste eksporterte videoen
-  const targetsFor = (kind: 'image' | 'video', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
-  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)') }
+  const targetsFor = (kind: 'image' | 'video' | 'audio', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
+  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)'), audio: targetsFor('audio', '') }
   const lang = useLang()
   const { router } = useServices()
   const { assets, projects, folders, userId } = useWorkspace()
@@ -74,6 +76,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
       confirm: (p, v) => window.confirm(say(p, v)),
+      askLeave: () => askLeave(langRef.current),
+      owner: userId ?? '',
       t: say,
       pickFile(mode, accept) {
         modeRef.current = mode
@@ -136,6 +140,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     registerLifecycle({
       save: async () => {
         if (c.s.view === 'edit' && c.s.proj && c.dirty) await c.saveNow()
+        if (c.s.view === 'edit' && c.s.proj && c.dirty) throw new Error('unsaved')
       },
       isBusy: () => c.isBusy,
       dispose: () => c.dispose(),
@@ -162,11 +167,25 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     // ikke mens «Isoler motiv»-popupen er åpen over editoren (Delete skulle ellers slette klippet bak)
     const key = (e: KeyboardEvent) => { if (!popupOpen()) c.onKey(e) }
     const poke = () => c.poke()
+    const paste = (e: ClipboardEvent) => {
+      if (popupOpen() || !c.canPaste) return
+      const got = readPaste(e, c.clipStamp())
+      if (!got) return
+      e.preventDefault()
+      if (got === 'own') c.paste()
+      else void c.addFiles([got], 'drop')
+    }
     const hide = () => {
+      // det eneste nettleseren garantert rekker når siden lukkes, er nødlageret; deretter lagres det vanlig
+      c.rescueNow()
       if (c.dirty && c.s.autosave) void c.saveNow()
     }
+    const seen = () => {
+      if (!document.hidden) void c.checkRemote()
+    }
     const before = (e: BeforeUnloadEvent) => {
-      if (c.dirty && c.s.view === 'edit') {
+      // autolagring: endringen siste sekund ligger i nødlageret, så spørsmålet trengs bare når den ikke får plass
+      if (c.dirty && c.s.view === 'edit' && !(c.s.autosave && c.rescueNow())) {
         e.preventDefault()
         e.returnValue = ''
       }
@@ -175,13 +194,19 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
     const full = () => c.fullChanged()
     document.addEventListener('fullscreenchange', full)
     window.addEventListener('keydown', key)
+    window.addEventListener('paste', paste)
     window.addEventListener('pagehide', hide)
+    window.addEventListener('focus', seen)
+    document.addEventListener('visibilitychange', seen)
     window.addEventListener('beforeunload', before)
     for (const ev of evs) window.addEventListener(ev, poke, { capture: true, passive: true })
     return () => {
       document.removeEventListener('fullscreenchange', full)
       window.removeEventListener('keydown', key)
+      window.removeEventListener('paste', paste)
       window.removeEventListener('pagehide', hide)
+      window.removeEventListener('focus', seen)
+      document.removeEventListener('visibilitychange', seen)
       window.removeEventListener('beforeunload', before)
       for (const ev of evs) window.removeEventListener(ev, poke, { capture: true })
     }
@@ -189,7 +214,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
 
   const picker = S.picker
   return (
-    <div className={s.tool} data-md-view={S.ready ? S.view : 'loading'}>
+    <div className={`${s.tool} ${S.view === 'edit' ? s.pro : ''}`} data-md-view={S.ready ? S.view : 'loading'}>
       {!S.ready && <div className={s.loading}>{tx('LASTER …')}</div>}
       {iso.popup}
       {S.ready && S.view !== 'edit' && (

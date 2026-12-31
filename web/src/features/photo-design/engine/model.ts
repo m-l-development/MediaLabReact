@@ -142,6 +142,10 @@ export interface ImageLayer extends Base {
    * med til et felt med en annen form. Brukes bare så lenge det stemmer med cx/cy (ellers vinner utsnittet). Tegnes ikke.
    */
   focus?: { x: number | null; y: number | null } | null
+  /** «Tekst bak motivet»: laget er motivet (utklippet) fra bildelaget med denne ID-en, og følger det. Se engine/front.ts. */
+  cutOf?: string
+  /** Bildet (`src`) motivet ble klippet fra; er bildet under byttet, brukes utklippet ikke. */
+  cutSrc?: string | null
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */
@@ -157,6 +161,8 @@ export interface PanoRecipe {
 
 export interface TextLayer extends Base {
   type: 'text'
+  /** Fargen malen har satt etter bildet bak; lik `color` til brukeren velger en annen. Se engine/readable.ts. */
+  autoC?: string
   text: string
   font: string
   weight: number
@@ -180,6 +186,8 @@ export interface TextLayer extends Base {
   italic?: boolean
   /** Fontbredde i prosent (fonter med bredde-akse); mangler = 100. */
   stretch?: number
+  /** brukeren satte bredden selv (følger med ved fontbytte) */
+  stretchSrc?: 'user' | null
   /** Gradient/tekstur i bokstavene (maling, engine/paint.ts i Thumbnail Studio). */
   paint?: Paint[] | null
   /** Bilde i bokstavene (Dine medier); null = plass for et bilde. */
@@ -204,6 +212,10 @@ export interface TextLayer extends Base {
 
 export interface ShapeLayer extends Base {
   type: 'shape'
+  /** Toning mellom bildet og teksten i malene; regnes ut på nytt når bildet byttes. Se engine/readable.ts. */
+  tone?: 'full' | 'top' | 'low'
+  /** Som i tekstlag: linjer og streker som følger tekstfargen. */
+  autoC?: string
   kind: string
   w: number
   h: number
@@ -755,7 +767,9 @@ export function fromCMYK(c: readonly number[]): string {
 
 /** Malens første tomme bildeplass (synlig og ulåst, nederst først), eller null. */
 export function emptySlot(d: Pick<PdDoc, 'layers'>): ImageLayer | null {
-  return (d.layers.find((L) => L.type === 'image' && !L.src && !L.hidden && !L.locked) as ImageLayer | undefined) ?? null
+  const ims = d.layers.filter((L): L is ImageLayer => L.type === 'image' && !L.hidden && !L.locked && !L.cutOf)
+  // eksempelbildet i en mal («t:…») er også en plass brukerens bilde skal fylle
+  return ims.find((L) => !L.src) ?? ims.find((L) => /^t:/.test(L.src ?? '')) ?? null
 }
 
 /**

@@ -93,6 +93,7 @@ export function cleanDoc(doc: unknown, local: LocalMap): Doc | null {
     const n = cleanObj(L(l.type as LayerType), l) as Layer
     n.id = typeof l.id === 'string' && /^[a-z0-9]{1,40}$/i.test(l.id) ? l.id : uid()
     if (typeof l.link === 'string' && /^[a-z0-9]{1,40}$/i.test(l.link)) n.link = l.link
+    if (typeof l.grp === 'string' && /^[a-z0-9]{1,40}$/i.test(l.grp)) n.grp = l.grp
     cleanExtra(n, l, local)
     if (n.type === 'text') {
       if (typeof l.barW === 'number' && Number.isFinite(l.barW)) n.barW = l.barW
@@ -155,7 +156,10 @@ function cleanExtra(n: Layer, l: Record<string, unknown>, local: LocalMap) {
     const sy = NUM(l.sy, 0.1, 10)
     if (sy && sy !== 1) n.sy = sy
     const st = NUM(l.stretch, 25, 200)
-    if (st && st !== 100) n.stretch = st
+    if (st && st !== 100) {
+      n.stretch = st
+      if (l.stretchSrc === 'user') n.stretchSrc = 'user'
+    }
     const sw = NUM(l.stroke, 0, 200)
     if (sw) n.stroke = sw
     if (typeof l.strokeColor === 'string' && COLOR.test(l.strokeColor)) n.strokeColor = l.strokeColor
@@ -313,6 +317,8 @@ export async function restore(file: File, putImage: (blob: Blob, key: string) =>
   }
   const local: LocalMap = (s) => map.get(s) ?? (s.startsWith('m:') ? s : null)
   const cats = (j.cats as unknown[]).map((c) => cleanCategory(c, local)).filter((c): c is Category => !!c).slice(0, 30)
+  // en fil uten en eneste brukbar kategori skal aldri erstatte (tømme) det brukeren har
+  if (!cats.length) throw new Error('format')
   const per = new Map<string, number>()
   const tpls: Template[] = []
   for (const t of j.tpls as unknown[]) {

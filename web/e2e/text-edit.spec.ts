@@ -84,6 +84,8 @@ const EDS: Ed[] = [
       await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()
       await page.reload()
       if (!(await page.locator('[data-pd-view="edit"]').count())) await page.locator('[data-project]').first().click()
+      // editoren må være åpen før ikonlinjen brukes (ellers finnes ingen panel å åpne)
+      await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
       await dock(page, 'layers')
       await page.locator('[data-layer]').first().click()
       await dock(page, 'edit')

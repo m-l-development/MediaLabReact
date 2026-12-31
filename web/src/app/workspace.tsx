@@ -27,7 +27,9 @@ export function WorkspaceProvider({ me, children }: { me: Me | null; children: R
     )
     return () => {
       live = false
-      close?.()
+      // verktøyet som lukkes samtidig (utlogging), får skrevet ferdig de siste endringene
+      const c = close
+      if (c) setTimeout(c, 2000)
     }
   }, [userId])
 

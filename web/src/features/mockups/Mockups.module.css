@@ -15,13 +15,13 @@
 .title {
   margin: 0;
   color: var(--color-text-strong);
-  font-size: clamp(40px, 8vw, 96px);
+  font-size: var(--text-title);
   font-weight: 600;
-  font-stretch: var(--stretch-title);
+  font-stretch: normal;
   line-height: 1;
-  letter-spacing: var(--tracking-title);
+  letter-spacing: 0;
   text-align: center;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .lead {
@@ -101,9 +101,9 @@
   gap: 8px;
   height: 34px;
   padding: 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: rgba(12, 12, 12, 0.6);
+  background: var(--color-surface);
   color: var(--color-text-strong);
   font-size: 12.5px;
   font-weight: 600;
@@ -120,9 +120,9 @@
 }
 
 .cats button[aria-pressed='true'] {
-  border-color: #e9e7e2;
-  background: #e9e7e2;
-  color: #000;
+  border-color: var(--color-border-strong);
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .cats .addOwn {
@@ -142,30 +142,6 @@
 
 .cardItem {
   position: relative;
-}
-
-.card {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  backdrop-filter: blur(14px);
-  color: var(--color-text-strong);
-  text-align: left;
-}
-
-.card:hover {
-  border-color: var(--color-border-strong);
-}
-
-.cardCanvas {
-  width: 100%;
-  height: auto;
-  border-radius: var(--radius-md);
-  background: #111;
 }
 
 .cardName {
@@ -189,8 +165,8 @@
   height: 28px;
   border: 0;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.7);
-  color: #f3f1ec;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   font-size: 16px;
 }
 
@@ -279,7 +255,7 @@
   height: 22px;
   margin: -11px 0 0 -11px;
   padding: 0;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
   border-radius: 50%;
   background: #f5b82c;
   cursor: grab;
@@ -291,10 +267,10 @@
   inset: 0;
   display: grid;
   place-items: center;
-  border: 2px dashed #f3f1ec;
+  border: 2px dashed var(--color-border-strong);
   border-radius: var(--radius-lg);
-  background: rgba(0, 0, 0, 0.6);
-  color: #f3f1ec;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   font-weight: 600;
 }
 
@@ -319,8 +295,8 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .designName {
@@ -345,14 +321,14 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 600;
 }
 
 .segmented button[aria-pressed='true'] {
-  background: #e9e7e2;
-  color: #000;
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .range {
@@ -408,7 +384,8 @@
   width: 38px;
   height: 22px;
   border-radius: 999px;
-  background: #333;
+  background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .switch i::after {
@@ -419,17 +396,17 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #9d998f;
+  background: var(--color-text-muted);
   transition: left 0.15s ease;
 }
 
 .switch[aria-checked='true'] i {
-  background: #e9e7e2;
+  background: var(--color-accent);
 }
 
 .switch[aria-checked='true'] i::after {
   left: 18px;
-  background: #000;
+  background: var(--color-on-accent);
 }
 
 .toast {
@@ -439,8 +416,8 @@
   z-index: 40;
   padding: 10px 18px;
   border-radius: var(--radius-pill);
-  background: #f3f1ec;
-  color: #111;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
   font-size: 13px;
   box-shadow: var(--shadow-md);
   transform: translateX(-50%);
@@ -491,7 +468,7 @@
   width: 14px;
   height: 14px;
   margin: -7px 0 0 -7px;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
   border-radius: 50%;
   background: #f5b82c;
   touch-action: none;
@@ -569,7 +546,7 @@
 
 /* objektets synlige flate (der designet vises i mockupen) */
 .designFrame .objectEdge {
-  stroke: #fff;
+  stroke: var(--color-text-strong);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
@@ -580,7 +557,7 @@
   width: 16px;
   height: 16px;
   margin: -8px 0 0 -8px;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
   border-radius: 50%;
   background: #f5b82c;
   cursor: nwse-resize;
@@ -607,7 +584,7 @@
 }
 
 .designFrame .midLine {
-  stroke: rgba(255, 255, 255, 0.55);
+  stroke: var(--color-text-strong);
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }
@@ -714,6 +691,7 @@
   .editor[data-ml-workspace] .editorBody {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 8px;
     min-height: 0;
   }
@@ -728,5 +706,77 @@
     flex: 0 1 44%;
     max-height: 44%;
     padding: 14px;
+  }
+}
+
+/* PC med mus: panelet og linjen ligger oppå en uskarp kopi av bildet (WorkspaceBackdrop), som i Motion Design. */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  .editor[data-ml-workspace] {
+    position: relative;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+    overflow: hidden;
+    background: var(--color-bg-sunken);
+  }
+
+  .editor[data-ml-workspace] .editorBar,
+  .editor[data-ml-workspace] .editorBody {
+    position: relative;
+    z-index: 1;
+  }
+
+  .editor[data-ml-workspace] .editorBar {
+    padding: 4px 8px;
+    background: var(--color-glass);
+  }
+
+  .editor[data-ml-workspace] .editorBody {
+    gap: 10px;
+    padding: 0 10px 10px;
+  }
+
+  .editor[data-ml-workspace] .stage {
+    height: 100%;
+    border: 0;
+    background: transparent;
+  }
+
+  .editor[data-ml-workspace] .panel {
+    max-height: 100%;
+    border: 0;
+    background: var(--color-glass);
+    backdrop-filter: none;
+  }
+}
+
+/* popupen på mobil: knappene (også «Lukk») skal synes uten å sveipe */
+@media (max-width: 760px) {
+  .editor[data-ml-workspace] .editorBar[data-embed] {
+    flex-wrap: wrap;
+  }
+
+  .editorBar[data-embed] .selName {
+    display: none;
+  }
+}
+
+/* Telefon: navnet og «Last ned» på første linje, knappene på den andre (før lå pilene oppå navnet på små skjermer) */
+@media (max-width: 480px) {
+  .editor[data-ml-workspace] .editorBar:not([data-embed]) {
+    flex-wrap: wrap;
+    gap: 8px 0;
+  }
+
+  .editorBar:not([data-embed]) > .selName {
+    flex: 1 1 60%;
+    order: -2;
+  }
+
+  .editorBar:not([data-embed]) > :last-child {
+    order: -1;
+  }
+
+  .editorBar:not([data-embed]) > :first-child {
+    margin-right: auto;
   }
 }

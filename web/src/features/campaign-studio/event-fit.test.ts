@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import lib from '../photo-design/engine/templates/photos.json'
+import lib from '../../test/gamle-maler/photos.json'
 import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, textBox, type PdDoc, type TextLayer } from '../photo-design/engine/model'
 import { applyEventUpdate, EMPTY_EVENT, fillPage, fitInserted, newPage, type EventInfo } from './model'

@@ -7,6 +7,16 @@ import { format, useLang, type Lang } from '../../shared/i18n/i18n'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  'Eget bilde og en tittel i valgt format': 'Your own picture and a title in the chosen format',
+  'Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.': 'Everything is ordinary layers. Swap in your own picture and the text goes behind the subject where there is room, and the colours adapt so the text stays easy to read.',
+  // tekst bak motivet
+  'Tekst bak motivet': 'Text behind subject',
+  'Legger tittelen bak motivet i bildet': 'Places the title behind the subject in the picture',
+  'Motiv foran teksten': 'Subject in front of text',
+  'Legg til en tekst over bildet først.': 'Add text on top of the picture first.',
+  'Fant ikke noe tydelig motiv i bildet. Teksten står foran.': 'No clear subject was found in the picture. The text stays in front.',
+  'Motivet dekker for mye av ordet, så teksten står foran bildet.': 'The subject would cover too much of the word, so the text stays in front of the picture.',
+  'Motivet kunne ikke klippes ut nå. Teksten står foran bildet.': 'The subject could not be cut out right now. The text stays in front of the picture.',
   // malens egenskaper kan redigeres (F-05)
   'Vanlig': 'Regular',
   'Forløpsfarger': 'Gradient colours',
@@ -92,6 +102,10 @@ export const EN = {
   'Panoramaet er lagt inn.': 'The panorama has been added.',
   // bildeserie (batchredigering)
   'Bildeserie': 'Image series',
+  'Alle formater': 'All formats',
+  'Vis færre': 'Show fewer',
+  'Start uten mal': 'Start without a template',
+  'Mange bilder med egne justeringer, samlet i én fil': 'Many images with their own adjustments, in one file',
   'Mange bilder': 'Many images',
   'Rediger mange separate bilder i én serie: hvert bilde får egne justeringer, og alle kan eksporteres samlet som ZIP.': 'Edit many separate images in one series: each image gets its own adjustments, and all can be exported together as a ZIP.',
   'Ny bildeserie': 'New image series',
@@ -329,7 +343,8 @@ export const EN = {
   'Drømmeslør': 'Dream veil',
   'Du er frakoblet. Første gang må AI-modellen lastes ned.': 'You\'re offline. The AI model has to be downloaded the first time.',
   'Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?': 'You have unsaved changes. Save them before going back?',
-  'Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text comes from a template and has properties (for example position, worn texture, gradient, shadows or background box) that change or cannot be kept with this change. Continue? You can undo afterwards.',
+  'Vis i mockup …': 'Show in a mockup …',
+  'Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text comes from a template and has properties (for example worn texture, gradient, shadows or background box) that change or cannot be kept with this change. Continue? You can undo afterwards.',
   'Du har ingen egne forhåndsvalg ennå.': 'You have no custom presets yet.',
   'Dupliser': 'Duplicate',
   'Effekter': 'Effects',
@@ -530,6 +545,7 @@ export const EN = {
   'Klikk for å legge til punkt. Dra for å flytte. Dobbeltklikk på et punkt fjerner det.': 'Click to add a point. Drag to move. Double-click a point to remove it.',
   'Klikk på et lag i bildet for å redigere det. Dra bilder inn i vinduet, eller lim inn med Ctrl/Cmd + V. Dra et bilde oppå en bildeplass for å bytte det.': 'Click a layer in the image to edit it. Drag images into the window or paste with Ctrl/Cmd + V. Drop an image on an image placeholder to replace it.',
   'Klipp ut motiv med AI': 'Cut out subject with AI',
+  'AI-en stoppet opp. Prøv igjen.': 'The AI stalled. Please try again.',
   'Klipper ut motivet …': 'Cutting out the subject …',
   'Koblede farger': 'Linked colours',
   'Kontakt': 'Contact',
@@ -717,6 +733,7 @@ export const EN = {
   'Posisjon X': 'Position X',
   'Posisjon Y': 'Position Y',
   'Prosjekter': 'Projects',
+  'Alle sider': 'All pages',
   'Prosjektet er lagret.': 'Project saved.',
   'Prosjektet kunne ikke åpnes.': 'The project could not be opened.',
   'Prosjektnavn': 'Project name',
@@ -774,7 +791,9 @@ export const EN = {
   'Klikk: velg et lag': 'Click: select a layer',
   'Dobbeltklikk på et bilde: beskjær': 'Double-click an image: crop',
   'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen': 'Shift-click: select several layers, and move or scale them together',
-  'Dra: flytt (hold Alt for å slå av hjelpelinjer)': 'Drag: move (hold Alt to turn off guides)',
+  'Dra: flytt (Alt + dra: lag en kopi)': 'Drag: move (Alt + drag: make a copy)',
+  'Teksten er limt inn som et tekstlag.': 'The text was pasted as a text layer.',
+  'Teksten var lang, så bare de første 2000 tegnene er limt inn.': 'The text was long, so only the first 2000 characters were pasted.',
   'Hjørner: endre størrelse (Shift endrer forholdet)': 'Corners: resize (Shift changes the ratio)',
   'Piltaster: finjuster (Shift = 10 px)': 'Arrow keys: nudge (Shift = 10 px)',
   'Delete: slett · ⌘D: dupliser · ⌘Z: angre': 'Delete: delete · ⌘D: duplicate · ⌘Z: undo',
@@ -1063,6 +1082,10 @@ export const EN = {
   'Nettleseren tillot ikke kopiering til utklippstavlen. Gi siden tilgang, eller bruk «Last ned som PNG».': 'The browser did not allow copying to the clipboard. Grant the page access, or use “Download as PNG”.',
   'Laget har ingen synlige piksler å eksportere.': 'The layer has no visible pixels to export.',
   'Laget kunne ikke gjøres om til bilde. Det kan være for stort for denne enheten.': 'The layer could not be turned into an image. It may be too large for this device.',
+  'Avstand i mønsteret': 'Pattern spacing',
+  'Lengde på strekene': 'Dash length',
+  'Mellomrom mellom strekene': 'Gap between dashes',
+  'Strekene vises når konturen er bredere enn 0.': 'The dashes show when the outline is wider than 0.',
 } as const satisfies Record<string, string>
 
 export type Phrase = keyof typeof EN

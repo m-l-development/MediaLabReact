@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { oldTemplates } from './gamle-maler'
 
 /**
  * Malprofil og «Bruk malens originale design» (2026-12): malene vises og brukes med sitt originale design som standard.
@@ -36,6 +37,7 @@ async function exportPng(page: Page, file: string) {
 }
 
 test('Photo: et lagret mørkt fargevalg nullstilles; «Bruk malens originale design» er standard og virker; eksport, lagring og gjenåpning beholder originalen', async ({ page }, info) => {
+  await oldTemplates(page)
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(180_000)
   // en bruker som tidligere har valgt et mørkt fellesfargevalg (før 2026-12)

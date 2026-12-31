@@ -1,6 +1,8 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
-import { Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
+import { shrink } from './raster'
+import { isIos } from '../../../services/ai/transformers'
+import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
  * AI-segmenteringen (Segmenter) i egen tråd, med samme grensesnitt som Segmenter. Brukes av Isolate Subject, Photo
@@ -13,6 +15,18 @@ import { Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from
  * Uten Worker (enhetstester) brukes Segmenter direkte.
  */
 export const IDLE_MS = 120_000
+/** Så lenge uten lyd fra tråden før den regnes som låst. Lengre enn tidsgrensene inne i tråden (STALL_MS, GPU_RUN_TIMEOUT_MS). */
+export const SILENT_MS = 120_000
+/** En nedlasting med fremdrift siste 10 sekunder går ferdig i bakgrunnen når brukeren avbryter; ellers har den stoppet opp. */
+const FRESH_MS = 10_000
+
+/** Brukeren avbrøt. Skal ikke vises som en feil. */
+export class CancelledError extends Error {
+  constructor() {
+    super('cancelled')
+    this.name = 'CancelledError'
+  }
+}
 
 export class AiSegmenter {
   private w: Worker | null = null
@@ -23,7 +37,12 @@ export class AiSegmenter {
   private img: { src: HTMLCanvasElement; id: number } | null = null
   private imgSeq = 0
   private idle: ReturnType<typeof setTimeout> | undefined
-  private running = 0
+  private watch: ReturnType<typeof setTimeout> | undefined
+  private pending = new Map<number, (e: Error) => void>()
+  /** Øker ved avbrudd: et kall som fortsatt klargjør bildet, skal ikke starte etterpå. */
+  private gen = 0
+  private heard = 0
+  private downloading = false
 
   private get direct(): Segmenter | null {
     if (typeof Worker !== 'undefined') return null
@@ -31,51 +50,103 @@ export class AiSegmenter {
   }
 
   private worker(): Worker {
-    this.w ??= new Worker(new URL('./segment.worker.ts', import.meta.url), { type: 'module' })
-    return this.w
+    if (this.w) return this.w
+    const w = (this.w = new Worker(new URL('./segment.worker.ts', import.meta.url), { type: 'module' }))
+    // en avbrutt nedlasting som fortsatt har fremdrift, får gå ferdig før tråden avsluttes
+    w.addEventListener('message', () => { if (this.w === w && !this.pending.size) this.rest() })
+    return w
   }
 
-  /** Avslutter tråden: alt minnet (modeller, analyse) frigjøres. */
-  private kill() {
+  /** Avslutter tråden: alt minnet (modeller, analyse) frigjøres. Kall som venter, avvises med `why`. */
+  private kill(why: Error = new CancelledError()) {
     clearTimeout(this.idle)
+    clearTimeout(this.watch)
     this.w?.terminate()
     this.w = null
     this.loaded.clear()
     this.img = null
+    this.downloading = false
+    for (const p of [...this.pending.values()]) p(why)
+  }
+
+  /** Ingen AI-bruk på en stund: tråden avsluttes og minnet frigjøres. */
+  private rest() {
+    clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.kill(), IDLE_MS)
+  }
+
+  /** Tråden ga lyd fra seg. Blir det helt stille mens noen venter, er den låst: den avsluttes, så neste forsøk starter friskt. */
+  private alive() {
+    this.heard = Date.now()
+    clearTimeout(this.watch)
+    if (this.pending.size) this.watch = setTimeout(() => {
+      // maskinen eller telefonen sov: tråden sto også stille, og får ny tid i stedet for en falsk feil
+      if (Date.now() - this.heard > SILENT_MS + 5000) this.alive()
+      else this.kill(new StallError())
+    }, SILENT_MS)
+  }
+
+  /**
+   * Avbryter det som pågår; ventende kall avvises med CancelledError. En nedlasting i fremgang får gå ferdig i bakgrunnen
+   * (ellers måtte hele modellen lastes ned på nytt neste gang). Alt annet stoppes ved å avslutte tråden.
+   */
+  cancel(): void {
+    this.gen++
+    if (!this.pending.size) return
+    if (this.w && this.downloading && Date.now() - this.heard < FRESH_MS) {
+      const w = this.w
+      for (const [id, reject] of [...this.pending]) {
+        w.postMessage({ id, op: 'drop' } satisfies SegRequest)
+        reject(new CancelledError())
+      }
+      this.img = null
+    } else this.kill()
   }
 
   private call(q: SegRequest, transfer: Transferable[], onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask | null> {
     clearTimeout(this.idle)
-    this.running++
     const w = this.worker()
     return new Promise<Mask | null>((resolve, reject) => {
       const end = () => {
         w.removeEventListener('message', onMsg)
         w.removeEventListener('error', onErr)
-        this.running--
-        // ingen AI-bruk på en stund: tråden avsluttes og minnet frigjøres
-        if (!this.running) this.idle = setTimeout(() => this.kill(), IDLE_MS)
+        this.pending.delete(q.id)
+        if (this.pending.size) return
+        clearTimeout(this.watch)
+        if (this.w === w) this.rest()
       }
       const onMsg = (ev: MessageEvent<SegReply>) => {
         const m = ev.data
+        this.alive()
         if (m.id !== q.id) return
-        if (m.type === 'phase') onPhase(m.phase)
-        else if (m.type === 'pct') onPct(m.pct)
+        if (m.type === 'phase') {
+          this.downloading = false
+          onPhase(m.phase)
+        } else if (m.type === 'pct') {
+          this.downloading = m.pct < 100
+          onPct(m.pct)
+        }
         else if (m.type === 'done') { end(); resolve(m.mask) }
         else {
+          const e = m.name === 'StallError' ? new StallError() : m.name === 'GpuError' ? new GpuError(m.message) : Object.assign(new Error(m.message), { name: m.name })
           end()
-          reject(m.name === 'StallError' ? new StallError() : Object.assign(new Error(m.message), { name: m.name }))
+          reject(e)
+          // etter en feil (f.eks. tomt for minne) svarer ONNX Runtime ikke lenger i samme tråd: ny tråd neste gang
+          if (this.w === w) this.kill(e)
         }
       }
       // tråden krasjet (f.eks. tom for minne): ny tråd neste gang
-      const onErr = (e: ErrorEvent) => {
+      const onErr = (ev: ErrorEvent) => {
+        const e = new Error(ev.message || 'AI-tråden stoppet')
         end()
-        this.kill()
-        reject(new Error(e.message || 'AI-tråden stoppet'))
+        reject(e)
+        if (this.w === w) this.kill(e)
       }
+      this.pending.set(q.id, (e) => { end(); reject(e) })
       w.addEventListener('message', onMsg)
       w.addEventListener('error', onErr)
-      w.postMessage(q, transfer)
+      this.alive()
+      w.postMessage({ ...q, ios: isIos() }, transfer)
     })
   }
 
@@ -83,10 +154,29 @@ export class AiSegmenter {
     return this.direct ? this.direct.isModelLoaded(key) : this.loaded.has(key)
   }
 
+  /**
+   * Feiler WebGPU, huskes det (her, for AI-tråden har ikke localStorage), og kjøringen gjentas på WASM i en ny tråd.
+   */
   async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
-    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct)
-    const bmp = await createImageBitmap(src)
-    const a = await this.call({ id: ++this.seq, op: 'bg', key, bmp }, [bmp], onPhase, onPct)
+    const gen = this.gen
+    try {
+      return await this.cutout(key, src, onPhase, onPct, gpuFailed(key))
+    } catch (e) {
+      if (!(e instanceof GpuError)) throw e
+      markGpuFailed(key)
+      this.core = null
+      if (gen !== this.gen) throw new CancelledError()
+      return this.cutout(key, src, onPhase, onPct, true)
+    }
+  }
+
+  private async cutout(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
+    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
+    const gen = this.gen
+    // bare så stort som modellen ser: full oppløsning ga flere hundre MB ekstra i tråden og flere sekunder ventetid
+    const bmp = await createImageBitmap(shrink(src, bgScale(key, src.width, src.height)))
+    if (gen !== this.gen) throw new CancelledError()
+    const a = await this.call({ id: ++this.seq, op: 'bg', key, bmp, size: { width: src.width, height: src.height }, wasmOnly }, [bmp], onPhase, onPct)
     if (!a) throw new Error('Tomt svar fra modellen')
     this.loaded.add(key)
     return a
@@ -97,8 +187,13 @@ export class AiSegmenter {
     const fresh = !this.w || this.img?.src !== src
     if (fresh) this.img = { src, id: ++this.imgSeq }
     const img = this.img as { src: HTMLCanvasElement; id: number }
-    const bmp = fresh ? await createImageBitmap(src) : null
-    return this.call({ id: ++this.seq, op: 'sam', imgId: img.id, bmp, prompt, negatives, whole }, bmp ? [bmp] : [], onPhase, onPct)
+    const gen = this.gen
+    const bmp = fresh ? await createImageBitmap(shrink(src, samScale(src.width, src.height))) : null
+    if (gen !== this.gen) {
+      if (fresh) this.img = null
+      throw new CancelledError()
+    }
+    return this.call({ id: ++this.seq, op: 'sam', imgId: img.id, bmp, prompt, negatives, whole, size: { width: src.width, height: src.height } }, bmp ? [bmp] : [], onPhase, onPct)
   }
 
   forgetImage(): void {
@@ -111,6 +206,7 @@ export class AiSegmenter {
   dispose(): void {
     this.direct?.dispose()
     this.core = null
+    this.gen++
     this.kill()
   }
 }

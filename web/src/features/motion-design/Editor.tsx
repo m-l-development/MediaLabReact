@@ -2,20 +2,22 @@
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { TRSTD, type ExpState, type Insp, type MotionController, type MState, realFullscreen } from './controller'
-import { contentDur, exportSize, fmtT, layout, totalDur, type Project } from './engine/model'
+import { TRSTD, type ExpState, type Insp, type MotionController, type MState, type PauseState, realFullscreen } from './controller'
+import { audioDur, contentDur, exportSize, fmtT, layout, totalDur, type Project } from './engine/model'
+import { pauseSum } from './engine/pauses'
 import { FullBar } from './FullBar'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { clipFields, collapse, musicFields, ovFields, projectFields, subFields, textFields, type Field } from './fields'
-import { AdvEffects, AdvExport, AdvKeys, AdvNote, AdvSpeed, AdvText, AdvTiming } from './Advanced'
+import { AdvEffects, AdvExport, AdvKeys, AdvNote, AdvSpeed, AdvText, AdvTiming, ExpRange } from './Advanced'
 import { LeftPanel } from './Panels'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Fields } from './Props'
 import type { Phrase, Tx } from './texts'
 import type { ToolId } from '../../domain/tool'
 
-export type SendTo = { image: { id: ToolId; label: string }[]; video: { id: ToolId; label: string }[] }
+export type SendTo = { image: { id: ToolId; label: string }[]; video: { id: ToolId; label: string }[]; audio: { id: ToolId; label: string }[] }
 import { Timeline } from './Timeline'
+import { Icon, type IconName } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 interface Act { l: Phrase; click: () => void; danger?: boolean }
@@ -72,6 +74,15 @@ function propsOf(c: MotionController, S: MState, p: Project): { title: Phrase; t
   if (sl.length > 1) r.actions.splice(1, 0, { l: 'Koble sammen', click: () => c.linkSel() })
   if (linked) r.actions.splice(Math.max(0, r.actions.length - 1), 0, { l: 'Koble fra', click: () => c.unlinkSel() })
   return r
+}
+
+/** Handlinger med pil i teksten: pilen er ikonet, og teksten sier hva som skjer. */
+const ACT_TEXT: Record<string, Phrase | undefined> = { '← Flytt': 'Tidligere', 'Flytt →': 'Senere' }
+
+/** Ikon foran handlingene i inspektøren (samme strekfamilie som resten av appen). */
+const ACT_ICON: Record<string, IconName | undefined> = {
+  'Del ved spillehodet': 'cut', Slett: 'trash', Dupliser: 'duplicate', 'Bytt media': 'swap', 'Isoler motiv …': 'subject', 'Kopier farge og lyd': 'copy',
+  '← Flytt': 'left', 'Flytt →': 'right', 'Legg til markør': 'marker', 'Koble sammen': 'link', 'Koble fra': 'unlink', 'Flytt til spillehodet': 'playhead', 'Markører på takten': 'marker',
 }
 
 /* ---------- Avansert: kategorier i inspektøren ---------- */
@@ -195,13 +206,16 @@ function CtxMenu({ c, S, tx }: { c: MotionController; S: MState; tx: Tx }) {
         }}>
         {m.items.map((it, i) => (it === 'sep'
           ? <div key={i} className={s.menuSep} role="separator" />
-          : <button key={i} type="button" role="menuitem" className={s.menuItem} style={{ color: it.danger ? '#ff8f7d' : undefined }} onClick={it.click}><span>{tx(it.l)}</span><span className={s.menuKey}>{it.k}</span></button>))}
+          : <button key={i} type="button" role="menuitem" className={s.menuItem} style={{ color: it.danger ? 'var(--color-danger)' : undefined }} onClick={it.click}><span>{tx(it.l)}</span><span className={s.menuKey}>{it.k}</span></button>))}
       </div>
     </>
   )
 }
 
 const EXP: [ExpState['q'], Phrase, '1080' | '4k'][] =[['1080-30', '1080p · 30 fps', '1080'], ['1080-60', '1080p · 60 fps', '1080'], ['4k-30', '4K · 30 fps', '4k'], ['4k-60', '4K · 60 fps', '4k']]
+/** Lengden på alt innholdet, uten prosjektvarigheten: for lydfilen teller også lydspor som er lengre enn bildene. */
+const fullLen = (p: Project, kind: ExpState['kind']) => (kind === 'audio' ? audioDur({ ...p, dur: null }) : contentDur(p))
+const AUD: [ExpState['af'], Phrase, Phrase][] = [['speech', 'Tale (M4A)', 'mono, liten fil'], ['music', 'Musikk (M4A)', 'stereo, bedre kvalitet'], ['wav', 'WAV', 'ukomprimert, stor fil']]
 
 export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: { c: MotionController; S: MState; p: Project; tx: Tx; onShared: () => void; onLogoCloud: () => void; folders: boolean ; sendTo?: SendTo }) {
   const T = totalDur(p)
@@ -231,7 +245,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-md-insp-tab="${k}"]`)?.focus())
   }
   return (
-    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace=""
+    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace="pro"
       onDragOver={(e) => {
         if (![...(e.dataTransfer.types || [])].includes('Files')) return
         e.preventDefault()
@@ -247,8 +261,9 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         const fs = [...(e.dataTransfer.files || [])]
         if (fs.length) void c.addFiles(fs, 'drop')
       }}>
+      <canvas ref={c.bind('backdrop')} className={s.backdrop} width={64} height={36} aria-hidden="true" />
       <header className={s.bar}>
-        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><span>←</span><span>{tx('Prosjekter')}</span></button>
+        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><Icon name="back" size={16} /><span>{tx('Prosjekter')}</span></button>
         <input className={s.name} value={p.name} aria-label={tx('Prosjektnavn')} onChange={(e) => {
           const v = e.target.value.slice(0, 120)
           c.setProj((q) => ({ ...q, name: v }), true, 'name')
@@ -267,13 +282,13 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         </span>
         <span style={{ display: 'flex', gap: 4 }}>
           <button type="button" className={s.barRound} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} disabled={!c.canUndo} onClick={() => c.undo()}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
           </button>
           <button type="button" className={s.barRound} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} disabled={!c.canRedo} onClick={() => c.redo()}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
           </button>
         </span>
-        <button type="button" className={`${s.barBtn} ${s.folderBtn}`} title={tx('Prosjektmappe på PC-en: videoer og filer lagres der, ikke i nettleseren')} onClick={() => c.openFolderDlg()}>{F?.folder ? `📁 ${F.folder}` : tx('Prosjektmappe')}</button>
+        <button type="button" className={`${s.barBtn} ${s.folderBtn}`} title={tx('Prosjektmappe på PC-en: videoer og filer lagres der, ikke i nettleseren')} onClick={() => c.openFolderDlg()}>{F?.folder && <Icon name="folder" size={16} />}{F?.folder || tx('Prosjektmappe')}</button>
         <button type="button" className={s.barBtn} title={tx('Last ned hele prosjektet med filer (Ctrl+Shift+S)')} disabled={S.packing} onClick={() => void c.saveFile()}>{tx(S.packing ? 'Lager fil …' : 'Lagre prosjektfil')}</button>
         <button type="button" className={s.exportBtn} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
       </header>
@@ -304,7 +319,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
             {/* berøringsskjerm: handlingene for valgt klipp (eller tidslinjen), samme meny som høyreklikk i tidslinjen */}
             <MoreButton label={tx('Handlinger for tidslinjen')} onOpen={() => c.touchMenu('timeline')} />
             <button type="button" className={s.barRound} data-md-fullscreen="" title={tx(realFullscreen() ? 'Fullskjerm (F) – Escape avslutter' : 'Fyll skjermen (Safari på iPhone har ikke ekte fullskjerm for nettsider)')} aria-label={tx(realFullscreen() ? 'Fullskjerm' : 'Fyll skjermen')} onClick={() => c.toggleFull()}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
             </button>
             {narrow && (
               <>
@@ -313,11 +328,11 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
               </>
             )}
             <button type="button" className={`${s.barBtn} ${s.tBtn}`} title={tx('Del ved spillehodet (S)')} aria-label={tx('Del ved spillehodet')} onClick={() => c.split()}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               {wide && <span>{tx('Del')}</span>}
             </button>
             <button type="button" className={`${s.barBtn} ${s.tBtn}`} title={tx('Markør ved spillehodet (M). Dobbeltklikk på en markør for å fjerne den.')} aria-label={tx(c.markerAt(S.t) ? 'Fjern markør' : 'Markør')} onClick={() => c.toggleMarker()}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#ff5a36"><path d="M12 2l10 10-10 10L2 12z" /></svg>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M12 2l10 10-10 10L2 12z" /></svg>
               {wide && <span>{tx(c.markerAt(S.t) ? 'Fjern markør' : 'Markør')}</span>}
             </button>
             <span className={s.flex} />
@@ -345,7 +360,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
                 <AdvNote S={S} p={p} tx={tx} />
                 {actions.length > 0 && (
                   <div className={s.acts}>
-                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} onClick={a.click}>{tx(a.l)}</button>)}
+                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} aria-label={ACT_TEXT[a.l] ? tx(a.l) : undefined} onClick={a.click}>{ACT_ICON[a.l] && <Icon name={ACT_ICON[a.l] as IconName} size={16} />}{tx(ACT_TEXT[a.l] ?? a.l)}</button>)}
                   </div>
                 )}
                 {pr.note && <span className={s.note} style={{ fontSize: 12, lineHeight: 1.55 }}>{pr.raw ? pr.note : tx(pr.note)}</span>}
@@ -381,7 +396,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
           window.addEventListener('pointermove', mv)
           window.addEventListener('pointerup', up, { once: true })
         }} />}
-      <Timeline c={c} S={S} p={p} tx={tx} maxH={S.tlH ? `${S.tlH}px` : narrow ? '28dvh' : 'min(34dvh, 280px)'} fixH={S.tlH ?? undefined} />
+      <Timeline c={c} S={S} p={p} tx={tx} maxH={S.tlH ? `${S.tlH}px` : narrow ? '28dvh' : 'min(38dvh, 320px)'} fixH={S.tlH ?? undefined} />
 
       {S.menu && <CtxMenu c={c} S={S} tx={tx} />}
       {ghost && (
@@ -394,10 +409,26 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
       {E && (
         <Modal label={tx('Eksporter video')} data="export" onEsc={() => !c.s.exp?.busy && c.closeExport()}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <h2 className={s.modalTitle}>{tx('Eksporter video')}</h2>
-              <p className={s.modalLead}>{tx('MP4 med H.264 og lyd. Hold fanen åpen mens videoen lages. Lange videoer og 4K tar lengre tid.')}</p>
+              <h2 className={s.modalTitle}>{tx(E.kind === 'audio' ? 'Eksporter lyd' : 'Eksporter video')}</h2>
+              <p className={s.modalLead}>{tx(E.kind === 'audio' ? 'Lyden i prosjektet som egen fil, for eksempel talen som podkast. Volum, toning og støyfjerning følger med.' : 'MP4 med H.264 og lyd. Hold fanen åpen mens videoen lages. Lange videoer og 4K tar lengre tid.')}</p>
             </div>
-            {S.adv && E.adv ? <AdvExport c={c} S={S} p={p} tx={tx} /> : (
+            <div className={s.segRow} role="group" aria-label={tx('Hva vil du eksportere?')}>
+              {([['video', 'Video'], ['audio', 'Bare lyden']] as const).map(([k, l]) => <button key={k} type="button" className={s.mini} aria-pressed={E.kind === k} disabled={E.busy} data-md-exp-kind={k} onClick={() => c.pickExport({ kind: k })}>{tx(l)}</button>)}
+            </div>
+            {E.kind === 'audio' ? (
+              <>
+                <div className={s.opts}>
+                  {AUD.map(([k, l, d]) => (
+                    <button key={k} type="button" className={s.opt} aria-pressed={E.af === k} disabled={E.busy} data-md-exp-af={k} onClick={() => c.pickExport({ af: k })}>
+                      <span className={s.radio} />
+                      <span className={s.optL}>{tx(l)}</span>
+                      <span className={s.dim}>{tx(d)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className={s.expAdv}><ExpRange c={c} S={S} p={p} tx={tx} /></div>
+              </>
+            ) : S.adv && E.adv ? <AdvExport c={c} S={S} p={p} tx={tx} /> : (
             <div className={s.opts}>
               {EXP.map(([k, l, q]) => {
                 const z = exportSize(p, q)
@@ -411,15 +442,23 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
               })}
             </div>
             )}
-            <span className={s.dim} data-md-exp-len="">{tx('Lengde {len}', { len: fmtT(T) })}{p.dur ? ` · ${tx('følger prosjektvarigheten')}` : ''}</span>
-            {!!p.dur && contentDur(p) > p.dur + 0.01 && <span className={s.warn} role="alert" data-md-exp-warn="">{tx('Innhold etter prosjektslutt ({c}) kommer ikke med. Endre prosjektvarigheten under tidslinjen for å ta det med.', { c: fmtT(contentDur(p)) })}</span>}
-            {!!p.dur && contentDur(p) < p.dur - 0.01 && <span className={s.dim} data-md-exp-tail="">{tx('Etter innholdet ({c}) blir resten av videoen svart til prosjektslutt.', { c: fmtT(contentDur(p)) })}</span>}
+            {!(E.kind === 'audio' && E.adv?.range === 'custom') && <span className={s.dim} data-md-exp-len="">{tx('Lengde {len}', { len: fmtT(E.kind === 'audio' ? audioDur(p) : T) })}{p.dur ? ` · ${tx('følger prosjektvarigheten')}` : ''}</span>}
+            {!!p.dur && fullLen(p, E.kind) > p.dur + 0.01 && <span className={s.warn} role="alert" data-md-exp-warn="">{tx('Innhold etter prosjektslutt ({c}) kommer ikke med. Endre prosjektvarigheten under tidslinjen for å ta det med.', { c: fmtT(fullLen(p, E.kind)) })}</span>}
+            {E.kind === 'video' && !!p.dur && contentDur(p) < p.dur - 0.01 && <span className={s.dim} data-md-exp-tail="">{tx('Etter innholdet ({c}) blir resten av videoen svart til prosjektslutt.', { c: fmtT(contentDur(p)) })}</span>}
             {E.busy && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div className={s.bar6}><div style={{ width: `${E.pct}%` }} /></div>
                 <span className={s.dim} style={{ color: '#c9c5bc' }} role="status">{E.phase ? tx(E.phase.p, E.phase.v) : ''}</span>
               </div>
             )}
+            {E.kind === 'audio' && S.lastAud && (
+              <div className={s.row}>
+                <button type="button" className={`${s.barBtn} ${s.small}`} data-md-exp-aud-save="" onClick={() => void c.sendAudio()}>{tx('Lydfilen til Dine medier')}</button>
+                {sendTo?.audio.map((x) => <button key={`a-${x.id}`} type="button" className={`${s.barBtn} ${s.small}`} onClick={() => void c.sendAudio(x.id)}>{x.label}</button>)}
+              </div>
+            )}
+            {E.kind === 'video' && (
+              <>
             <div className={s.row}>
               <button type="button" className={`${s.barBtn} ${s.small}`} onClick={() => void c.sendFrame()}>{tx('Stillbilde til Dine medier')}</button>
               {S.lastExp && <button type="button" className={`${s.barBtn} ${s.small}`} onClick={() => void c.sendVideo()}>{tx('Videoen til Dine medier')}</button>}
@@ -431,18 +470,21 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
                 {S.lastExp && sendTo.video.map((x) => <button key={`v-${x.id}`} type="button" className={`${s.barBtn} ${s.small}`} onClick={() => void c.sendVideo(x.id)}>{x.label}</button>)}
               </div>
             )}
+              </>
+            )}
             {E.msg && <span className={E.err ? s.err : s.ok} role="status">{tx(E.msg.p, E.msg.v)}</span>}
             <div className={s.modalBtns}>
               {!E.busy && (
                 <>
                   <button type="button" className={s.mBtn} onClick={() => c.closeExport()}>{tx('Lukk')}</button>
-                  <button type="button" className={s.mBtnLight} onClick={() => void c.doExport()}>{tx('Eksporter MP4')}</button>
+                  <button type="button" className={s.mBtnLight} onClick={() => void (E.kind === 'audio' ? c.doExportAudio() : c.doExport())}>{tx(E.kind === 'audio' ? 'Eksporter lydfil' : 'Eksporter MP4')}</button>
                 </>
               )}
               {E.busy && <button type="button" className={`${s.mBtn} ${s.mBtnAbort}`} onClick={() => c.abortExport()}>{tx('Avbryt eksport')}</button>}
             </div>
         </Modal>
       )}
+      {S.pause && <PauseDialog c={c} st={S.pause} p={p} tx={tx} />}
       {/* prosjektmappe: bare informasjon og valg – klikk utenfor, «Lukk» og Escape lukker */}
       {S.folderDlg && (
         <Modal label={tx('Prosjektmappe')} data="folder" wide z={200} onEsc={() => c.set({ folderDlg: false })} onBack={() => c.set({ folderDlg: false })}>
@@ -466,6 +508,49 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         </Modal>
       )}
     </div>
+  )
+}
+
+/** «Fjern pauser»: viser hva som blir borte før noe endres. */
+function PauseDialog({ c, st, p, tx }: { c: MotionController; st: PauseState; p: Project; tx: Tx }) {
+  const close = () => c.set({ pause: null })
+  const sp = st.kind === 'clip' ? p.clips.find((x) => x.id === st.id) : null
+  const speed = sp?.kind === 'video' ? sp.speed || 1 : 1
+  const n = st.list?.length ?? 0
+  const linked = sp?.kind === 'video' && !!sp.link && p.music.some((m) => m.link === sp.link)
+  return (
+    <Modal label={tx('Fjern pauser')} data="pauses" onEsc={close}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h2 className={s.modalTitle}>{tx('Fjern pauser')}</h2>
+        <p className={s.modalLead}>{tx(st.kind === 'clip' ? 'Finner stille partier i talen og klipper dem bort. Tekster, undertekster, overlegg og markører flytter seg med. Egne lydspor klippes ikke.' : 'Finner stille partier i lydsporet og klipper dem bort. Andre lydspor klippes ikke.')}</p>
+      </div>
+      {st.busy ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className={s.bar6}><div style={{ width: `${st.pct}%` }} /></div>
+          <span className={s.dim} role="status">{tx('Lytter gjennom opptaket …')}</span>
+        </div>
+      ) : st.msg ? <span className={s.err} role="alert">{tx(st.msg)}</span> : (
+        <>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <span>{tx('Fjern pauser lengre enn {n} s', { n: st.opts.min.toFixed(1) })}</span>
+            <input type="range" className={s.range} min={0.5} max={4} step={0.1} value={st.opts.min} aria-label={tx('Korteste pause som fjernes')} data-md-pause="min" onChange={(e) => c.setPause({ min: Number(e.target.value) })} />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <span>{tx('Hvor stille det må være')}</span>
+            <input type="range" className={s.range} min={0} max={1} step={0.05} value={1 - st.opts.sens} aria-label={tx('Hvor stille det må være')} data-md-pause="sens" onChange={(e) => c.setPause({ sens: 1 - Number(e.target.value) })} />
+          </label>
+          <span className={n ? s.ok : s.dim} role="status" data-md-pause-sum="">{st.list === null
+            ? tx('Fant ingen tydelig forskjell på tale og stillhet i opptaket.')
+            : n ? tx(n === 1 ? '1 pause blir borte, {len} til sammen.' : '{n} pauser blir borte, {len} til sammen.', { n, len: fmtT(pauseSum(st.list) / speed) }) : tx('Fant ingen pauser med disse innstillingene.')}</span>
+          {st.subs > 0 && <span className={s.warn} data-md-pause-subs="">{tx(st.subs === 1 ? '1 undertekst ligger i en pause og blir borte.' : '{n} undertekster ligger i pausene og blir borte.', { n: st.subs })}</span>}
+          {linked && <span className={s.warn}>{tx('Lydsporet som er koblet til klippet, klippes ikke og kommer ut av takt.')}</span>}
+        </>
+      )}
+      <div className={s.modalBtns}>
+        <button type="button" className={s.mBtn} onClick={close}>{tx('Avbryt')}</button>
+        <button type="button" className={s.mBtnLight} disabled={st.busy || !n} onClick={() => c.applyPauses()}>{tx('Fjern pausene')}</button>
+      </div>
+    </Modal>
   )
 }
 

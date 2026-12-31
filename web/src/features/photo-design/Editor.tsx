@@ -5,13 +5,15 @@ import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { NumField } from '../../shared/ui/NumField'
 import { ColorSpectrum } from '../../shared/ui/ColorSpectrum'
-import { formatKeys } from '../../shared/ui/shortcuts'
+import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import { useStore } from '../../shared/lib/store'
+import { MissingMedia } from '../missing-media/MissingMedia'
+import { pdUses } from './engine/missing'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
@@ -34,14 +36,20 @@ import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon } from '../../shared/ui/Icon'
 import s from './PhotoDesign.module.css'
 
 interface EditorProps {
+  /** Hvor tilbakeknappen går, når det ikke er «Prosjekter» (Campaign: «Alle sider»). */
+  home?: Phrase
   c: PhotoController
   S: PState
   tx: Tx
   pickFile: (replace?: string) => void
   onExport: (kind: 'download' | 'copy' | 'media', to?: ToolId) => void
+  /** «Vis i mockup …» (Mockups i en popup). */
+  onMockup?: () => void
   /** «Bruk i …» (SHR-02): verktøy som kan ta imot bildet. */
   sendTo?: { id: ToolId; label: string }[]
   /** Bildeserie: ZIP-filen er klar til nedlasting. */
@@ -126,6 +134,7 @@ function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: (
 }
 
 export function Editor(p: EditorProps) {
+  const root = useRef<HTMLDivElement>(null)
   const { c, S, tx, onExport } = p
   const snapOn = useStore(snapPref)
   // mobil: hvilket panel som er åpent over ikonlinjen (null = bare arbeidsflaten)
@@ -186,6 +195,7 @@ export function Editor(p: EditorProps) {
           <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
         </div>
       )}
+      {p.onMockup && !d.batch && <button type="button" className={s.pillDark} disabled={!!S.busy} onClick={p.onMockup} data-pd-mockup="">{tx('Vis i mockup …')}</button>}
       {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
         <div className={s.row2}>
           {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
@@ -194,14 +204,14 @@ export function Editor(p: EditorProps) {
     </div>
   )
   return (
-    <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
-        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
+        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><Icon name="back" size={16} /> {tx(p.home ?? 'Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
         <div className={s.barGroup}>
-          <button type="button" className={s.barRound} disabled={!c.canUndo} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.barRound} disabled={!c.canRedo} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.barRound} disabled={!c.canUndo} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
+          <button type="button" className={s.barRound} disabled={!c.canRedo} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
           <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
@@ -235,6 +245,7 @@ export function Editor(p: EditorProps) {
       </header>
       {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
       {S.narrow && expMenu && <div className={s.expHost}>{expMenu}</div>}
+      {S.doc && <MissingMedia uses={pdUses(S.doc, tx('Bilde'))} onFound={() => void c.retryMedia()} />}
       {mobile ? (
         // Mobil: arbeidsflaten øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.work} data-narrow="1" data-mobile="1">
@@ -309,6 +320,7 @@ export function Editor(p: EditorProps) {
       )}
       {d.batch && S.narrow && <ExportQueuePanel flow />}
       {d.batch && !S.narrow && <BatchStrip {...p} />}
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }
@@ -607,7 +619,7 @@ function MaskDialog({ c, S, tx }: EditorProps) {
       </div>
       {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
       <div className={s.row2}>
-        <button type="button" className={s.smallBtn} disabled={!!fb} onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
+        <button type="button" className={s.smallBtn} data-pd-mask-cancel="" onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
         {e.purpose === 'remove'
           ? (
             <>
@@ -919,7 +931,7 @@ function LayerList({ c, S, tx }: EditorProps) {
                 lagDrag = null
                 if (from) c.reorder(from, q.id)
               }}>
-              <span className={s.layerIcon}>{q.type === 'image' ? 'B' : q.type === 'text' ? 'T' : q.type === 'fx' ? '✦' : q.type === 'glow' ? '☼' : '◼'}</span>
+              <span className={s.layerIcon}><Icon name={q.type === 'image' ? 'photo-design' : q.type === 'text' ? 'text' : q.type === 'fx' ? 'star' : q.type === 'glow' ? 'sun' : 'shapes'} size={16} /></span>
               {q.grp && <span className={s.grpDot} title={tx('Gruppe')} aria-label={tx('Gruppe')} style={{ background: grpC }} />}
               <LayerName value={q.name} display={label} tx={tx} onRename={(v) => v && c.patchL(q.id, { name: v })} />
               <button type="button" className={s.layerBtn} style={{ color: q.hidden ? '#555555' : '#c9c5bc' }} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
@@ -1139,7 +1151,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       paste,
       { label: tx('Dupliser'), keys: K('Mod+D'), onSelect: () => c.dup() },
       ...asImage,
-      ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+G'), separator: true, onSelect: () => c.ungroup() }] : []),
+      ...(many ? [{ label: tx('Grupper'), keys: K('Mod+G'), separator: true, onSelect: () => c.group() }] : Lm?.grp ? [{ label: tx('Del opp gruppen'), keys: K('Mod+Shift+G'), separator: true, onSelect: () => c.ungroup() }] : []),
       { label: tx('Flytt fram'), separator: !many && !Lm?.grp, onSelect: () => c.move(id, 1) },
       { label: tx('Flytt bak'), onSelect: () => c.move(id, -1) },
       ...(!many ? [{ label: tx('Til fremst'), onSelect: () => c.moveToEnd(id, 'front') }, { label: tx('Til bakerst'), onSelect: () => c.moveToEnd(id, 'back') }] : []),
@@ -1213,7 +1225,8 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
           const sel0 = e.nativeEvent.isTrusted ? null : c.selL()
           const fromKey = sel0 && hit({ layers: [sel0] }, p[0], p[1]) ? sel0 : null
           const hitL = fromSel ? c.selL() : fromKey ?? (c.s.doc && !c.s.doc.batch ? hit(c.s.doc, p[0], p[1]) : null)
-          if (hitL) c.ui({ sel: hitL.id, multi: [] })
+          // høyreklikk på ett av flere valgte lag: menyen gjelder alle (Kopier, Grupper, Slett …)
+          if (hitL && !(c.s.multi.length > 1 && c.s.multi.includes(hitL.id))) c.ui({ sel: hitL.id, multi: [] })
           setMenu({ x: e.clientX, y: e.clientY, id: hitL?.id ?? null })
         }}
         onPointerDown={(e) => {
@@ -1234,7 +1247,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
             if (wr) setInline({ id: hitL.id, left: wr.left, top: wr.top })
           } else if (hitL.type === 'image') c.ui({ sel: hitL.id, multi: [], tool: S.tool === 'crop' ? 'move' : 'crop', tab: 'layer' })
         }}>
-        <canvas ref={canvas} width={10} height={10} className={s.canvas} />
+        <canvas ref={canvas} width={10} height={10} className={s.canvas} data-ml-artboard="" />
         {inlineEd}
         {d.bleed && <div className={s.safe} style={{ inset: BLEED * sc }} />}
         {S.guides?.lines.map(([x1, y1, x2, y2], i) => (
@@ -1330,7 +1343,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div ref={tips} className={s.tips} data-pd-tips="">
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{tx(x)}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (Alt + dra: lag en kopi)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til', '◎: dra for å flytte bakgrunnsgradienten'] as const).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.dragOver && <div className={s.dropOv}>{tx('Slipp bildet her')}</div>}
@@ -1338,6 +1351,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
         <div className={s.busy} role="status">
           <span>{tx(S.busy === 'model' ? 'Laster ned AI-modell …' : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
           {S.busy === 'model' && S.pct > 0 && <span className={s.dimSm}>{S.pct} %</span>}
+          {(S.busy === 'model' || S.busy === 'run') && <button type="button" className={s.smallBtn} data-pd-ai-cancel="" onClick={() => c.cancelAi()}>{tx('Avbryt')}</button>}
         </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={tx('Lagmeny')} onClose={() => setMenu(null)} items={menuItems(menu.id)} />}

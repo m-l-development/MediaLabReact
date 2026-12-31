@@ -1,0 +1,60 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/** Små telefoner og telefon på siden: ikonlinjen er hel, delene i editoren ligger ikke oppå hverandre, og siden kan rulles. */
+const box = async (page: Page, sel: string) => {
+  const b = await page.locator(sel).first().boundingBox()
+  if (!b) throw new Error(`${sel} vises ikke`)
+  return b
+}
+
+test.skip(({ isMobile }) => !isMobile, 'mobil')
+
+test('Photo på siden: hele ikonlinjen ligger inne i editoren', async ({ page }) => {
+  for (const width of [734, 852]) {
+    await page.setViewportSize({ width, height: 343 })
+    await page.goto('/app/photo-design')
+    await page.locator('[data-tpl="blank"]').first().click()
+    const tab = page.locator('[data-dock-tab="add"]')
+    if (!(await tab.count())) continue // bred nok til PC-oppsettet
+    await expect(tab).toBeVisible()
+    const editor = await box(page, '[data-ml-workspace]')
+    const t = await box(page, '[data-dock-tab="add"]')
+    expect(t.y + t.height).toBeLessThanOrEqual(editor.y + editor.height)
+    await tab.scrollIntoViewIfNeeded()
+    await expect(tab).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('Motion: avspillingsknappene og tidslinjen ligger ikke oppå hverandre på lave skjermer', async ({ page }) => {
+  for (const [width, height] of [[320, 568], [734, 343]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/app/motion-design')
+    await page.locator('[data-md-new]').click()
+    await page.locator('[data-format]').first().click()
+    await page.locator('[data-tpl="blank"]').first().click()
+    await expect(page.locator('[data-md-canvas]')).toBeVisible()
+    const last = await page.getByRole('button', { name: 'Markør', exact: true }).first().boundingBox()
+    const zoom = await page.getByRole('button', { name: 'Zoom inn', exact: true }).first().boundingBox()
+    expect(last && zoom && last.y + last.height <= zoom.y).toBe(true)
+    const upload = page.getByRole('button', { name: /Last opp video/ }).first()
+    await upload.scrollIntoViewIfNeeded()
+    await expect(upload).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+})
+
+test('Mockups på liten telefon: navnet dekkes ikke av pilene, og skrivefelt er minst 16 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/app/mockups?mockup=tv-wall')
+  const name = await box(page, '[data-ml-workspace] header > span')
+  for (const n of ['Forrige (←)', 'Neste (→)']) {
+    const b = await page.getByRole('button', { name: n }).boundingBox()
+    if (!b) throw new Error(n)
+    expect(b.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+  }
+  // under 16 px zoomer Safari på iPhone inn når feltet får fokus
+  await page.goto('/app/medier')
+  const field = page.locator('input[type="search"], input[type="text"], input:not([type])').first()
+  await expect(field).toBeVisible()
+  expect(await field.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16)
+})

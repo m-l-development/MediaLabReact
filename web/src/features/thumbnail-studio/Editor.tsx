@@ -6,18 +6,23 @@ import { useStageNav } from '../../shared/lib/useStageNav'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
+import { osKeys } from '../../shared/ui/shortcuts'
 import { useStore } from '../../shared/lib/store'
 import { useT } from '../../shared/i18n/i18n'
+import { useServices } from '../../app/services'
+import { MissingMedia, type MediaUse } from '../missing-media/MissingMedia'
 import { ColorRow, Controls } from './Controls'
 import { autoName, ctrlsBar, ctrlsFor, ctrlsGroup, ctrlsMal, linkNote, lname } from './ctrl-defs'
 import { gbox, PRESETS, rowOrder, type AddTarget, type PanelKey, type State, type ThumbController } from './controller'
 import type { ImageCache } from './engine/images'
-import { H, W, isLine, isLogoAsset, type Layer } from './engine/model'
+import { H, W, isLine, isLogoAsset, layerSrcs, type Doc, type Layer } from './engine/model'
 import { ensureFonts, hit, type Renderer } from './engine/render'
 import { bakeList } from './engine/text-list'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import type { Phrase, Tx } from './texts'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon, type IconName } from '../../shared/ui/Icon'
 import s from './ThumbnailStudio.module.css'
 
 interface EditorProps {
@@ -43,7 +48,14 @@ const VIEW_OPTS: [string, Phrase, Phrase][] = [
 ]
 
 /** Redigering av en mal eller et grunnoppsett. */
+/** Bildene malen viser, med navnet på laget (ST-03). */
+const thumbUses = (d: Doc, tx: Tx): MediaUse[] => [
+  ...d.layers.flatMap((l) => layerSrcs(l).map((ref) => ({ ref, where: l.name || tx(l.type === 'text' ? 'Tekst' : l.role === 'person' ? 'Person' : 'Bilde') }))),
+  ...(d.bg.type === 'image' && d.bg.src ? [{ ref: d.bg.src, where: tx('Bakgrunn') }] : []),
+]
+
 export function Editor(p: EditorProps) {
+  const { files } = useServices()
   const { c, S, tx } = p
   const t = useT()
   const snapOn = useStore(snapPref)
@@ -55,8 +67,9 @@ export function Editor(p: EditorProps) {
   // mobil: hvilket panel som er åpent over ikonlinjen
   const [mtab, setMtab] = useState<string | null>(null)
   const sel = S.sel ? c.layer(S.sel) : null
+  const root = useRef<HTMLDivElement>(null)
   return (
-    <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
       <div className={s.editBar}>
         <div className={s.editBarLeft}>
           <button type="button" className={s.pill} onClick={() => void c.leaveEdit()}>
@@ -77,8 +90,8 @@ export function Editor(p: EditorProps) {
           </button>
         </div>
         <div className={s.editBarRight}>
-          <button type="button" className={s.round} disabled={!S.hist.length} title={tx('Angre (⌘Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.round} disabled={!S.fut.length} title={tx('Gjør om (⇧⌘Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.round} disabled={!S.hist.length} title={osKeys(tx('Angre (⌘Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
+          <button type="button" className={s.round} disabled={!S.fut.length} title={osKeys(tx('Gjør om (⇧⌘Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
           <button type="button" className={s.round} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4" /></svg></button>
@@ -113,6 +126,7 @@ export function Editor(p: EditorProps) {
           <button type="button" className={s.pillPrimary} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
         </div>
       </div>
+      {S.doc && <MissingMedia uses={thumbUses(S.doc, tx)} church={(id) => files.blob(id).then((b) => !!b, () => false)} onFound={(refs) => refs.forEach((r) => p.images.retry(r))} />}
       {S.narrow ? (
         // Mobil: lerretet øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.mobileWork}>
@@ -164,6 +178,7 @@ export function Editor(p: EditorProps) {
         })}
       </div>
       )}
+      {!S.narrow && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }
@@ -182,6 +197,7 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
     { k: 'logo', label: 'Logo', on: () => c.ui({ logoOpen: !S.logoOpen, shapeOpen: false, libOpen: false }) },
     { k: 'lib', label: 'Flere elementer', on: () => c.ui({ libOpen: !S.libOpen, logoOpen: false, shapeOpen: false }) },
   ]
+  const ICON: Record<string, IconName> = { text: 'text', image: 'photo-design', felles: 'folder', shared: 'library', shape: 'shapes', line: 'minus', glow: 'sun', qr: 'qr', logo: 'star', lib: 'plus' }
   const colorPick = (label: Phrase) => (
     <ColorRow label={tx(label)} val={ac} set={(v) => c.setAddColor(v)} profile={[]} tx={tx} small />
   )
@@ -211,7 +227,7 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
             onDragEnd={() => {
               dndPayload = null
               if (S.dropOn) c.ui({ dropOn: null })
-            }}>{tx(b.label)}</button>
+            }}>{ICON[b.k] && <Icon name={ICON[b.k] as IconName} size={16} />}{tx(b.label)}</button>
         ))}
       </div>
       {S.logoOpen && (
@@ -253,6 +269,9 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
 /** Hva som dras i laglisten (et lag, eller en knapp fra «Legg til»). Bare under selve draget. */
 let dndPayload: { id?: string; add?: string } | null = null
 
+/** Farge på gruppemerket i laglisten: samme farge for lag i samme gruppe. */
+const grpColor = (g: string) => `hsl(${[...g].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7)},70%,60%)`
+
 function LayersPanel({ c, S, tx }: EditorProps) {
   const d = S.doc
   if (!d) return null
@@ -278,7 +297,7 @@ function LayersPanel({ c, S, tx }: EditorProps) {
                 onContextMenu={(e) => {
                   // samme lagmeny som på lerretet, for laget i raden
                   e.preventDefault()
-                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l)
+                  c.openContext(e.clientX, e.clientY, { x: l.x + l.w / 2, y: l.y + l.h / 2 }, l, true)
                 }}
                 onDragStart={(e) => {
                   dndPayload = { id: l.id }
@@ -314,6 +333,7 @@ function LayersPanel({ c, S, tx }: EditorProps) {
                   else if (g.id) c.linkTo(g.id, l.id)
                 }}>
                 <span className={s.layerTag}>{tx(tag)}</span>
+                {l.grp && <span className={s.grpDot} title={tx('Gruppe')} role="img" aria-label={tx('Gruppe')} data-ts-grp="" style={{ background: grpColor(l.grp) }} />}
                 <LayerName value={l.name || autoName(l, tx)} display={lname(c, l, tx)} tx={tx} onRename={(v) => c.setL(l.id, { name: v === autoName(l, tx) ? '' : v })} />
                 {isKid && (
                   <button type="button" className={s.linked} title={tx('Koble fra laget')} aria-label={tx('Koble fra laget')} onClick={(e) => {
@@ -541,7 +561,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   }
   const onDown = (e: ReactPointerEvent) => {
     if (e.button) return
-    if (c.pointerDown(pt(e), e.shiftKey)) {
+    if (c.pointerDown(pt(e), e.shiftKey, e.altKey)) {
       e.preventDefault()
       track()
     } else if (e.shiftKey) e.preventDefault()
@@ -596,11 +616,14 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
               const l = c.layer(S.sel)
               void c.addFile(f, l?.type === 'image' ? { mode: 'replace', id: l.id } : { mode: 'add' })
             }}>
-            <canvas ref={canvas} width={W} height={H} className={s.canvas} aria-label={tx('Lerret')} data-ts-canvas="" />
+            <canvas ref={canvas} width={W} height={H} className={s.canvas} aria-label={tx('Lerret')} data-ts-canvas="" data-ml-artboard="" />
             {dropHint && <div className={s.dropHint} data-ts-drop={dropHint} aria-live="polite">{tx(dropHint === 'replace' ? 'Slipp for å bytte bildet i det valgte laget' : 'Slipp for å legge til bildet')}</div>}
             <div ref={overlay} className={s.overlay} data-ts-overlay="1" onPointerDown={onDown} style={nav.panning || nav.space ? { cursor: 'inherit' } : undefined}
-              onDoubleClick={() => {
-                const l = c.layer(S.sel)
+              onDoubleClick={(e) => {
+                // i en gruppe eller blant flere valgte: laget under pekeren velges alene
+                const one = c.s.multi.length > 1 ? c.pointerHit(pt(e)) : null
+                if (one) c.select(one.id)
+                const l = one ?? c.layer(c.s.sel)
                 if (l?.type === 'image' && l.src) c.openCrop(l.id)
                 // tekst: redigeres direkte der den står (panelet er fortsatt et alternativ)
                 else if (l?.type === 'text' && !l.lock && canvas.current) {
@@ -651,7 +674,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
       </div>
       {!S.narrow && (
         <div className={s.tips}>
-          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (hold Alt for å slå av hjelpelinjer)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{tx(x)}</span>)}
+          {(['Klikk: velg et lag', 'Dobbeltklikk på et bilde: beskjær', 'Shift-klikk: velg flere lag, og flytt eller skaler dem sammen', 'Dra: flytt (Alt + dra: lag en kopi)', 'Hjørner: endre størrelse (Shift endrer forholdet)', 'Piltaster: finjuster (Shift = 10 px)', 'Delete: slett · ⌘D: dupliser · ⌘Z: angre', 'Slipp et bilde her for å legge det til'] as Phrase[]).map((x) => <span key={x}>{osKeys(tx(x))}</span>)}
         </div>
       )}
       {S.narrow && (

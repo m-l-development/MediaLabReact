@@ -22,6 +22,19 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Status
+- **Det som manglet fra planene (web/, 2026-12-31, på egen gren `claude/project-thread-oc4uep`, ikke publisert):**
+  - Bilder som mangler på enheten: `features/missing-media/` (liste og «Velg bilde» i Campaign, Photo og Thumbnail). Bildet legges inn igjen under samme ID (`assets.adopt`), så prosjektet ikke endres. En annen fil enn den som mangler, krever et ja.
+  - Prosjektfil (`.mlproj`) for Campaign: `CAMPAIGN_SCHEMA.forPackage` henter versjonene fra versjonslageret, `reidentify` gir kopien ny ID. Grensen for `manifest.json` er 256 MB både ved eksport og import.
+  - Eldre tekst som får ny stil, flyttes så grunnlinjen står stille: `components/text/baseline.ts`, `convertShift` (Photo), `convertPlace` (Thumbnail). Bredden brukeren selv har satt, tåler fontbytte (`stretchSrc`, `components/text/font-width.ts`).
+  - Forløp, mønster, stipling, skygge, uskarphet og bokstavhøyde kan redigeres (`shared/paint/`, `ctrl-defs.ts`, `Props.tsx`). `features/editor-skapbar.test.ts` feiler når en ny mal bruker noe editoren ikke kan lage.
+  - Mockups som popup (`features/mockups/MockupPopup.tsx`) fra Photo og Campaign. Designforslag og menighetens farger og fonter i Campaign (`brand-pick.ts`; ID-en får `BRAND_MARK` og en kort sum av profilen). Favoritter i malbiblioteket (`shared/templates/favorites.ts`, localStorage).
+  - Regresjonsporten har fasit for Linux (`chromium-linux`): `cd web && ML_CHROMIUM=/opt/pw-browsers/chromium LC_ALL=C.UTF-8 REG_BASE=origin/connecthub npx playwright test -c e2e-regresjon/regresjon.config.ts --project=chromium` (ca. 3 min). Fasiten gjelder maskiner med samme rasterisering (proben i filen sier fra), så den kjøres ikke i CI. Ny fasit lages fra umodifisert `connecthub`, aldri fra egen gren.
+- **Krasj og tap av arbeid (web/, på egen gren, ikke publisert):** bygger på kopier/lim inn-rettelsene.
+  - Lagring: `written()` venter til skrivingen er fullført (full lagring), `liveDatabase`/`onLive` åpner databasen på nytt når nettleseren har brutt forbindelsen (`infrastructure/idb/idb.ts`).
+  - Video og Loop: nødlager i localStorage (`features/cloud-projects/rescue.ts`, merket med bruker), revisjonskontroll mellom faner (andres versjon overskrives aldri: «… (min versjon)» / «… (fra en annen fane)» på Disk), oppdatering ved fokus. Editoren bruker `LoopRepo.putDisk`, ikke `setDisk` med en gammel liste.
+  - Skallet: feilet lagring stopper utgang, utlogging og «Oppdater nå» til brukeren har svart. `lifecycle.save` skal kaste når arbeidet fortsatt er ulagret.
+  - `app/heal.ts`: en del som ikke lar seg hente, laster aldri siden på nytt over åpent arbeid; det innebygde skriptet slås av når appen har startet.
+  - Tester: `e2e/krasj.spec.ts`, `samtid.test.ts`, `controller-samtid.test.ts`, `idb.test.ts`, `heal.test.ts`. Safari/iPhone ikke verifisert.
 - **Dropbox og mapper (web/, på egen gren, ikke publisert):** «Dine medier» har mapper (`Asset.folder`, navnelisten i `settings`-nøkkelen `media.folders`; bare i nettleseren, ingen ny databaseversjon) og visningen «Dropbox». Filer har `#/filer/dropbox`. Begge bruker `features/dropbox/DropboxPanel.tsx`. Serveren har fått `dropbox.createFolder`, `dropbox.move` og `dropbox.remove`: overskriver aldri, og appen spør før sletting. Testet med falske svar, ikke mot ekte Dropbox.
 **Ferdig (i produksjon via PR #35, b43d1de):** miniatyr av siden (TB-53E3CF), global markering, delte maler i Photo Design.
 **I produksjon via PR #36 (merge de4eeba, 2026-11-08; Release verify grønn, version.json = de4eeba):**
@@ -79,4 +92,5 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 ## Siste commit / neste steg
 - `main` og `connecthub` = de4eeba (merge av PR #36), pluss denne statuscommiten på `connecthub`.
 - Neste: kjør `item_shares` på dev når Supabase godtar CLI-innlogging igjen (`npx supabase@latest db push --project-ref uatpdmhnwwjgzlxaucsx --dry-run`, så uten --dry-run). Ikke tilbakestill databasepassordet uten godkjenning.
+- 2026-12-31, `claude/project-thread-wayl16` (ikke slått sammen, ikke publisert): 200 fotomaler (`F-001` …) erstatter de 165 Photo-malene i Photo og Campaign. Eksempelbilder i `web/public/maler/` (`t:<navn>`, slettes aldri når de er tatt i bruk, kilder i `docs/malbilder.md`), verktøy i `web/tools/maler/foto/`. Eget bilde: motivet klippes ut og tittelen legger seg bak (`engine/front.ts`, `engine/readable.ts`). De gamle malene ligger i `web/src/test/gamle-maler/` for testene av lagrede prosjekter.
 - 2026-12-30, `feat/malidentitet` (ikke slått sammen, ikke publisert): malgrafikken i Campaign Studio tar vare på brukerens endringer (grafikk, kort, bakgrunn, etiketter, egne lag) gjennom bytte av layout, mal og rød tråd. `CAMPAIGN_SCHEMA.version` er 2 med tom migrering, så eldre faner ikke lagrer bort nye felt. Tester: `malgrafikk-endringer.test.ts`, `e2e/campaign-malgrafikk.spec.ts`.

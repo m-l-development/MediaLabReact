@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { FORMATS, imageLayer, textLayer, type Format, type PdDoc, type PdLayer } from '../photo-design/engine/model'
-import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
+import { type LibPhoto } from '../photo-design/engine/templates'
 import { choiceFor, groupFor, makePage, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'
 import { identityOpts, pageIdentity } from './identity'

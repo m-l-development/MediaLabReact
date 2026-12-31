@@ -1,5 +1,7 @@
 import { localStore } from '../shared/lib/storage'
+import { closeLiveDatabases } from './idb/idb'
 import { mediaDbName } from './idb/media-db'
+import { proxyDbName } from './idb/proxy-db'
 import { legacyName, LOCAL_OWNER_KEY } from './legacy-import/local-user'
 
 /**
@@ -24,6 +26,23 @@ let current: string | null = null
 /** Settes når brukerens arbeidsområde åpnes, før noe verktøy leser lagringen. */
 export function setLocalUser(uid: string | null): void {
   current = uid
+  wiped = false
+}
+export const localUser = (): string | null => current
+/** Brukerens lokale data er nettopp slettet: verktøyet som fortsatt er åpent, skal ikke skrive noe tilbake. */
+let wiped = false
+export const localDataWiped = (): boolean => wiped
+/** Nødlagrede endringer (features/cloud-projects/rescue.ts) er merket med brukeren (`o`). */
+export const RESCUE_PREFIX = 'medialab.rescue.'
+function rescueOf(uid: string): string[] {
+  return allKeys().filter((k) => {
+    if (!k.startsWith(RESCUE_PREFIX)) return false
+    try {
+      return (JSON.parse(localStore.get(k) ?? 'null') as { o?: string } | null)?.o === uid
+    } catch {
+      return false
+    }
+  })
 }
 /** Nøkkelen for innlogget bruker (uendret for innstillinger som gjelder enheten, f.eks. tema og språk). */
 export const userKey = (key: string): string => (isUserKey(key) ? legacyName(key, current) : key)
@@ -96,7 +115,13 @@ const deleteDb = (idb: IDBFactory, name: string) =>
  */
 export async function clearMyLocalData(uid: string, idb: IDBFactory = indexedDB): Promise<{ keys: number }> {
   const owner = localStore.get(LOCAL_OWNER_KEY)
+  if (current === uid) {
+    wiped = true
+    closeLiveDatabases()
+  }
+  for (const k of rescueOf(uid)) localStore.remove(k)
   await deleteDb(idb, mediaDbName(uid))
+  await deleteDb(idb, proxyDbName(uid))
   for (const n of DBS) await deleteDb(idb, legacyName(n, uid, owner))
   const mine = allKeys().filter((k) => {
     if (k.startsWith(LOOP_PREFIX(uid))) return true

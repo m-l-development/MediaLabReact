@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS } from '../photo-design/engine/model'
 import { pickFonts, pickKey, type TplPick } from './compose'
+import { useBranded } from './BrandCheck'
 import type { CampaignController, ThemeScope } from './controller'
 import { groupOf, themeIn, themeOfPage, type Group } from './model'
 import { applyTheme, overridesOf } from './remap'
@@ -26,7 +27,8 @@ export function ThemeDialog({ c, tx, media, pageIds, groupId }: { c: CampaignCon
   const gid = groupId ?? (first && cur ? groupOf(cur, first).id : null)
   const g = c.group(gid)
   const [scope, setScope] = useState<ThemeScope['kind'] | 'page'>(pageIds.length === 1 ? 'page' : pageIds.length > 1 ? 'pages' : 'group')
-  const [pick, setPick] = useState<TplPick | null>(null)
+  const [picked, setPick] = useState<TplPick | null>(null)
+  const { pick, box: brandBox } = useBranded(tx, picked)
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!pick) return
@@ -63,6 +65,7 @@ export function ThemeDialog({ c, tx, media, pageIds, groupId }: { c: CampaignCon
         ))}
       </div>
       <p className={s.note}>{tx('Temaet endres på {n} sider. Andre sider er urørt. Farger, fonter og størrelser du har endret selv på sidene, beholdes ({k}).', { n: ids.length, k: kept })}</p>
+      {brandBox}
       <div className={s.pickBody}>
         <TemplateGallery tx={tx} selected={pickKey(pick)} onPick={setPick} />
         <aside className={s.pickSide} data-cs-detail="">
@@ -121,7 +124,8 @@ export function MoveGroupDialog({ c, tx, pageIds }: { c: CampaignController; tx:
 /** Ny gruppe: navn, mal (identitet – eller uten) og format for nye sider. */
 export function GroupDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
   const [name, setName] = useState('')
-  const [pick, setPick] = useState<TplPick | null>(null)
+  const [picked, setPick] = useState<TplPick | null>(null)
+  const { pick, box: brandBox } = useBranded(tx, picked)
   const [fmt, setFmt] = useState<string>('')
   return (
     <Modal label={tx('Ny gruppe')} onClose={() => c.set({ dialog: null })} xl>
@@ -135,6 +139,7 @@ export function GroupDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
         </label>
       </div>
       <p className={s.note}>{tx('Malen gir gruppen utseendet. Uten mal får sidene ingen felles identitet.')}</p>
+      {brandBox}
       <TemplateGallery tx={tx} selected={pickKey(pick)} onPick={setPick} />
       <div className={s.modalFoot}>
         {pick && <button type="button" className={s.ghost} onClick={() => setPick(null)}>{tx('Uten mal')}</button>}

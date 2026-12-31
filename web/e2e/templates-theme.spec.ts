@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { drawnTemplates, oldTemplates } from './gamle-maler'
 
 /**
  * Det felles malbiblioteket og fargesystemet (shared/templates) i Thumbnail, Photo, Motion og Loop: «Alle maler»,
@@ -78,17 +79,14 @@ test('Photo: popup med alle maler (grunnmaler + designsamlingen), søk, sorterin
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
-  // alle ferdige maler samlet: 18 egne + 100 fra designsamlingen + 20 i malbølge 1 + 45 i malbølge 2 («Tomt» står for seg)
-  await expect(lib.locator('[data-tpl-item]')).toHaveCount(183)
-  const total = 183
+  // de 200 fotomalene («Tomt» og «Bilde med tittel» står for seg)
+  const total = 200
+  await expect(lib.locator('[data-tpl-item]')).toHaveCount(total)
   await libraryWorks(lib, '001', total)
   await page.locator('[data-pd-scheme] [data-theme-btn]').first().click()
   await page.locator('[data-theme-opt="wbl"]').click()
-  await lib.locator('[data-tpl-cat="Hverdag, kafé, info og sosiale medier"]').click()
-  await lib.locator('[data-tpl-item="bold"]').click()
-  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
-  await expect.poll(() => share(page.locator('[data-pd-wrap] canvas').first(), '#0b4fd6'), { timeout: 15_000 }).toBeGreaterThan(0.2)
-  // en ferdig mal fra designsamlingen får også temaet
+  // en tegnet mal (eldre) får temaet
+  await oldTemplates(page)
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click()
   await lib.locator('[data-tpl-search]').fill('001')
@@ -145,6 +143,7 @@ test('Loop: alle maler i popup, fargetema følger med til den nye serien', async
 })
 
 test('Photo: egne farger i den felles fargevelgeren tegnes straks, lagres, og Standard gir malens farger tilbake', async ({ page }) => {
+  await drawnTemplates(page)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/app/photo-design')

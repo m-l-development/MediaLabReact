@@ -1,4 +1,5 @@
 import { bounds } from '../photo-design/engine/layout'
+import { reid } from '../photo-design/engine/front'
 import { applyScheme } from '../photo-design/engine/palette'
 import { shapeLayer, textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
@@ -8,7 +9,7 @@ import { baseOf, buildPageFull, CONTENT_ROLES, decoChanged, decoFmt, decoPart, d
 import { contrast, worstContrast } from './free-area'
 import { identityOpts, ownUnder, pageIdentity, underlayEnabled, withKept } from './identity'
 import type { Campaign, EventKey, PageLayout, SlotBase } from './model'
-import { schemeOf, themeBg2, themeById, type Theme } from './themes'
+import { BRAND_MARK, schemeOf, themeBg2, themeById, type Theme } from './themes'
 
 /**
  * Innholdet flyttes mellom layouter (remapLayout) og temaer (applyTheme) uten at noe går tapt:
@@ -100,7 +101,7 @@ export function layoutOf(doc: PdDoc, layout: PageLayout | null | undefined): Pag
 export function templateBuilt(src: PdDoc, f: Pick<Format, 'w' | 'h'>, key: string, name?: string): Built {
   const same = src.w === f.w && src.h === f.h
   const d0 = same ? structuredClone(src) : adaptFormat(structuredClone(src), f)
-  const doc: PdDoc = { ...d0, id: uid('p'), name: name ?? d0.name, layers: d0.layers.map((L) => ({ ...L, id: uid(L.type[0]) })), back: d0.back ? { ...d0.back, layers: d0.back.layers.map((L) => ({ ...L, id: uid(L.type[0]) })) } : (d0.back ?? null) }
+  const doc: PdDoc = { ...d0, id: uid('p'), name: name ?? d0.name, layers: reid(d0.layers), back: d0.back ? { ...d0.back, layers: reid(d0.back.layers) } : (d0.back ?? null) }
   const info = { ...deriveLayout(doc, 'template'), layoutId: key }
   const m = marginOf(f, null)
   const boxes: Built['boxes'] = {}
@@ -313,8 +314,9 @@ export interface RemapOpts {
   same?: boolean
 }
 
-/** Malen et tema hører til (uten den røde tråden). */
-const tplId = (id: string | null | undefined): string | null => id?.split('~')[0] ?? null
+/** Identiteten et tema hører til (uten den røde tråden), og malen (også uten menighetens farger, se brand-pick.ts). */
+const identId = (id: string | null | undefined): string | null => id?.split('~')[0] ?? null
+const tplId = (id: string | null | undefined): string | null => identId(id)?.split(BRAND_MARK)[0] ?? null
 
 /** Dekkevnen til et bilde som ligger bak layoutens tekst (andel av bildets egen). */
 const DIM = 0.35
@@ -338,6 +340,8 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // F-04: grafikk fra samme mal som brukeren har endret, blir stående på sin egen plass i lagrekkefølgen
   const inPlace = new Map<string, PdLayer>()
   const sameTpl = info.under === 'own' && built.info.under === 'own' && !!info.themeId && tplId(info.themeId) === tplId(built.info.themeId)
+  // samme mal i andre farger (F-12): bare grafikk brukeren har endret, blir stående; resten får de nye fargene
+  const sameIdent = identId(info.themeId) === identId(built.info.themeId)
   const newKeys = new Set(Object.values(built.info.slots))
   let card: { L: PdLayer; b: SlotBase | undefined; placed: boolean } | null = null
   // Eksempeltekster som kom med forrige layoutbytte, ryddes bort hvis brukeren ikke har tatt noen av dem i bruk. Har
@@ -385,7 +389,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
         const home = b?.home && PARK_TEXT.has(roleOf(b.home) as string) ? b.home : key
         texts.push({ L, role: roleOf(home) as Role, n: keyNo(home), parked: false, sample: sampleOf(L) })
       }
-    } else if (key.startsWith('deco:mal:') && sameTpl && newKeys.has(key)) {
+    } else if (key.startsWith('deco:mal:') && sameTpl && newKeys.has(key) && (sameIdent || decoChanged(L, info.base[L.id]))) {
       // samme mal: grafikken blir stående slik den er på siden, med alt brukeren har endret
       inPlace.set(key, L)
     } else if (key === 'deco:kort' && newKeys.has(key) && decoChanged(L, info.base[L.id])) {
@@ -1001,7 +1005,7 @@ function applyIdentity(doc: PdDoc, info: PageLayout, lay: LayoutVariant, theme: 
       const own = b?.fmt != null && b.fmt !== textFmt(O)
       // kontur, versaler og skygger kommer bare fra malen i overskriften; ellers er de brukerens
       const style = roleOf(key) === 'heading' ? !own : false
-      for (const k of ['font', 'weight', 'size', 'color', 'ls', 'x', 'y', 'align', 'tc', 'italic', 'stretch', 'grunge', 'textStyle', 'paint', 'fillSrc', ...(style ? ['upper', 'strokeW', 'strokeC', 'shadows'] : [])]) {
+      for (const k of ['font', 'weight', 'size', 'color', 'ls', 'x', 'y', 'align', 'tc', 'italic', 'stretch', 'stretchSrc', 'grunge', 'textStyle', 'paint', 'fillSrc', ...(style ? ['upper', 'strokeW', 'strokeC', 'shadows'] : [])]) {
         if (k in from) to[k] = from[k]
         else delete to[k]
       }

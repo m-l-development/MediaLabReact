@@ -8,9 +8,11 @@
  * grunge-maskene). Tomme bildefelt tegnes uten plassholder (som eksporten), og malbildene (logoene) lastes før tegning.
  */
 import { docFonts, loadImg, pdStyledReady, render as pdRender, type Media } from '../../features/photo-design/engine/render'
-import { imageLayer, newDoc, TEMPLATES, textLayer, type PdDoc, type PdLayer, type TextLayer as PdText } from '../../features/photo-design/engine/model'
-import { loadLibrary as loadPhotoLib } from '../../features/photo-design/engine/templates'
-import { ensureFonts, Renderer } from '../../features/thumbnail-studio/engine/render'
+import { convertShift as photoConvertShift } from '../../features/photo-design/engine/text-convert'
+import { legacyTextStyle } from '../../components/fontpicker/styled-layer'
+import { imageLayer, newDoc, pdFace, TEMPLATES, textBox, textLayer, type PdDoc, type PdLayer, type TextLayer as PdText } from '../../features/photo-design/engine/model'
+import { loadLibrary as loadPhotoLib } from '../gamle-maler'
+import { convertPlace, ensureFonts, Renderer } from '../../features/thumbnail-studio/engine/render'
 import { ImageCache } from '../../features/thumbnail-studio/engine/images'
 import { H as TH, L as thumbL, W as TW, type Doc as ThumbDoc, type TextLayer as ThumbText } from '../../features/thumbnail-studio/engine/model'
 import { loadLibrary as loadThumbLib } from '../../features/thumbnail-studio/engine/templates'
@@ -440,7 +442,8 @@ export async function thumbShift(from = 0, to = Infinity): Promise<{ total: numb
   const list = lib.flatMap((t) => t.doc.layers.map((l, i) => ({ t, l, i }))).filter((x) => x.l.type === 'text' && !(x.l as ThumbText).textStyle && String((x.l as ThumbText).text || '').trim())
   for (const { t, l, i } of list.slice(from, to)) {
     const L = l as ThumbText
-    const conv: ThumbText = { ...L, ...legacyClear(L), textStyle: thumbTextStyle(L) }
+    await thumbDraw({ ...t.doc, layers: [L] }, 1, true).then(free) // fontene lastes før målingen
+    const conv: ThumbText = { ...L, ...legacyClear(L), textStyle: thumbTextStyle(L), ...convertPlace(L) }
     const a = await thumbDraw({ ...t.doc, layers: [L] }, 1, true)
     const b = await thumbDraw({ ...t.doc, layers: [conv] }, 1, true)
     // lagets boks med en margin på boksens største side (tekst kan gå utenfor boksen, og laget kan være rotert)
@@ -453,6 +456,27 @@ export async function thumbShift(from = 0, to = Infinity): Promise<{ total: numb
     items.push(A && B
       ? { key: 'thumb:' + t.id, i, name: L.name || String(L.text).slice(0, 24), dx: B.cx - A.cx, dy: B.cy - A.cy, dTop: B.y0 - A.y0, dBottom: B.y1 - A.y1, dh: (B.y1 - B.y0) - (A.y1 - A.y0), empty: false }
       : { key: 'thumb:' + t.id, i, name: L.name || '', dx: 0, dy: 0, dTop: 0, dBottom: 0, dh: 0, empty: true })
+  }
+  return { total: list.length, items }
+}
+
+/** Som `thumbShift`, for Photo-malenes tekst (controller.setTextStyle: egne felt tømmes, stilen har lagets verdier). */
+export async function photoShift(from = 0, to = Infinity): Promise<{ total: number; items: Shift[] }> {
+  const items: Shift[] = []
+  const list = (await loadPhotoLib()).flatMap((t) => t.doc.layers.map((l, i) => ({ t, l, i }))).filter((x) => x.l.type === 'text' && x.l.bl != null && !x.l.textStyle && !x.l.paint?.length && !x.l.shadows?.length && !x.l.grunge && !x.l.arc && String(x.l.text || '').trim())
+  for (const { t, l, i } of list.slice(from, to)) {
+    const L = l as PdText
+    const a = await photoDraw({ ...t.doc, layers: [L] }, 1, true)
+    const ts = legacyTextStyle({ align: L.align, valign: 'middle', lh: L.lh, ls: (L.ls || 0) / Math.max(1, L.size), ...pdFace(L), effect: null })
+    const by = photoConvertShift(L, ts)
+    const b = await photoDraw({ ...t.doc, layers: [{ ...L, textStyle: ts, strokeW: 0, x: L.x + by.x, y: L.y + by.y }] }, 1, true)
+    const m = Math.max(textBox(L).w, textBox(L).h)
+    const r = { x: L.x - m, y: L.y - m, w: 2 * m, h: 2 * m }
+    const A = inkBox(a, r)
+    const B = inkBox(b, r)
+    free(a)
+    free(b)
+    items.push({ key: 'photo:' + t.id, i, name: L.name || '', dx: A && B ? B.cx - A.cx : 0, dy: A && B ? B.cy - A.cy : 0, dTop: A && B ? B.y0 - A.y0 : 0, dBottom: A && B ? B.y1 - A.y1 : 0, dh: 0, empty: !A || !B })
   }
   return { total: list.length, items }
 }

@@ -180,6 +180,8 @@ test('Loop Studio: effektbryterne i «Bygg» (Ken Burns, lysstripe, duotone, bok
     const s0 = await bg(name)
     await page.getByRole('button', { name, exact: true }).first().click()
     await page.waitForTimeout(500)
+    // også mens pekeren fortsatt står over knappen
+    await page.getByRole('button', { name, exact: true }).first().hover()
     expect(await bg(name), name + ': tilstanden skifter').not.toBe(s0)
     if (visual) expect(await print(page, C), name + ': bildet endres').not.toBe(a)
   }

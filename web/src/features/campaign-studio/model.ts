@@ -7,6 +7,7 @@ import { FORMATS, textBox, uid, type Format, type PdDoc, type ShapeLayer, type T
 import type { RoleStyles } from './identity'
 import { fitText, marginOf } from './layouts'
 import { PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
+import { inlineAll } from './version-chunks'
 import { THEMES, type Deco, type Theme, type TplDeco, type TplRef } from './themes'
 
 /**
@@ -566,6 +567,9 @@ export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
     for (const v of c.versions) for (const a of v.assets ?? []) out.add(a)
     return [...out] as AssetId[]
   },
+  // samme pakke importert to ganger gir to uavhengige kampanjer; en uløst konflikt gjelder bare originalen
+  reidentify: (c) => ({ ...c, id: uid('c'), rev: 0, versions: c.versions.map(({ draft, ...v }) => (draft ? { ...v, keep: true } : v)) }),
+  forPackage: (c, chunks) => inlineAll(c, chunks),
 }
 
 /**
