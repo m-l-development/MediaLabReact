@@ -22,13 +22,13 @@ interface MuxerLib {
     target: { buffer: ArrayBuffer }
     fastStart: 'in-memory'
     firstTimestampBehavior: 'offset'
-    video: { codec: string; width: number; height: number; frameRate: number }
+    video?: { codec: string; width: number; height: number; frameRate: number }
     audio?: { codec: string; numberOfChannels: number; sampleRate: number }
   }) => Muxer
 }
 
 let MUX: Promise<MuxerLib> | null = null
-function loadMuxer(): Promise<MuxerLib> {
+export function loadMuxer(): Promise<MuxerLib> {
   const w = window as unknown as { Mp4Muxer?: MuxerLib }
   if (w.Mp4Muxer) return Promise.resolve(w.Mp4Muxer)
   MUX ??= new Promise<MuxerLib>((res, rej) => {
@@ -79,12 +79,14 @@ export interface ExportOpts {
 export interface ExportResult { blob: Blob; audio: string | null; ext?: string; video?: string; dur?: number }
 
 /** Eksportområdet: [fra, til] innenfor 0 og prosjektets slutt. */
-export function rangeOf(p: Project, o: Pick<ExportOpts, 'from' | 'to'>): [number, number] {
-  const T = totalDur(p)
+export function rangeOf(p: Project, o: Pick<ExportOpts, 'from' | 'to'>, T = totalDur(p)): [number, number] {
   const a = Math.max(0, Math.min(T, o.from ?? 0))
   const b = Math.max(a, Math.min(T, o.to ?? T))
   return [a, b > a + 0.05 ? b : Math.min(T, a + 0.05)]
 }
+
+/** Støyfjerningen skjer før lyden mikses: vis fremdrift, og la «Avbryt» virke. */
+const cleanHooks = (o: ExportOpts) => ({ aborted: o.aborted, onClean: (pct: number) => o.onProgress(0, 'Fjerner støy … {pct} %', { pct }) })
 
 const QF = { low: 0.55, mid: 1, high: 1.7 } as const
 
@@ -109,7 +111,7 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
   let src: AudioBufferSourceNode | null = null
   o.onProgress(0, 'Lager lydspor …')
   try {
-    const ab = o.audio === false ? null : await renderAudio(p, o.getBlob, 48000, to)
+    const ab = o.audio === false ? null : await renderAudio(p, o.getBlob, 48000, to, cleanHooks(o))
     if (ab) {
       ac = new AudioContext({ sampleRate: 48000 })
       const dst = ac.createMediaStreamDestination()
@@ -118,7 +120,8 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
       src.connect(dst)
       for (const t of dst.stream.getAudioTracks()) stream.addTrack(t)
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === 'abort') throw e
     ac = null
   }
   const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
@@ -269,7 +272,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
   }
   o.onProgress(0, 'Lager lydspor …')
   // lyden mikses fra 0 til slutten av området, og delen fra «fra» kodes (samme miks som i hele prosjektet)
-  const ab = acfg ? await renderAudio(p, o.getBlob, 48000, to) : null
+  const ab = acfg ? await renderAudio(p, o.getBlob, 48000, to, cleanHooks(o)) : null
   const s0 = Math.round(from * 48000)
   if (!ab) acfg = null
   const target = new Mx.ArrayBufferTarget()

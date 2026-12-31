@@ -229,6 +229,8 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
             alert: (m) => window.alert(m),
             confirm: (m) => window.confirm(m),
             download,
+            toMedia: async (blob, name) => (await assets.register(blob, { name, origin: { type: 'generated', tool: 'loop-studio' } })).id,
+            openIn: (tool, id) => void router.navigate({ name: 'tool', tool, query: { asset: id } }),
           }}
           tx={tx}
           homeHref={hrefFor({ name: 'tool', tool: 'loop-studio', query: {} })}

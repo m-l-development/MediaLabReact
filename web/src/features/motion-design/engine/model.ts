@@ -10,6 +10,7 @@ import type { Palette } from '../../../shared/templates/theme'
  */
 
 import { fontByName } from '../../../shared/fonts/catalog'
+import { cleanDn } from './denoise'
 import { cleanEffects, type Effect } from './fx'
 import { cleanKeys, type Keys } from './kf'
 import { cleanQr, type QrSpec } from '../../../shared/qr/qr'
@@ -75,6 +76,8 @@ export interface MediaClip extends ClipCommon {
   dur: number
   vol: number
   muted: boolean
+  /** Styrken på støyfjerningen (0–1); mangler = av. Originalfilen endres aldri. */
+  dn?: number | undefined
   fit: 'cover' | 'contain'
   zoom: number
   fx: number
@@ -135,6 +138,8 @@ export interface Overlay extends Grade {
   rev: boolean
   vol: number
   muted: boolean
+  /** Styrken på støyfjerningen (0–1); mangler = av. Originalfilen endres aldri. */
+  dn?: number | undefined
   x: number
   y: number
   scale: number
@@ -252,6 +257,8 @@ export interface Music {
   out: number
   srcDur: number
   vol: number
+  /** Styrken på støyfjerningen (0–1); mangler = av. */
+  dn?: number | undefined
   fadeIn: number
   fadeOut: number
   loop: boolean
@@ -386,17 +393,26 @@ export function layout(p: Pick<Project, 'clips'>): Placed[] {
 }
 
 /** Sekvensens lengde: prosjektvarigheten når den er satt, ellers slutten på innholdet (avspilling og eksport). */
-export function totalDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> & { dur?: number | null }): number {
+export function totalDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> & { dur?: number | null; music?: Music[] }): number {
   return p.dur && p.dur > 0 ? p.dur : contentDur(p)
 }
 
+/** Lengden når bare lyden eksporteres: lydspor som varer lenger enn bildene, kommer med til slutten (gjentatte og dempede teller ikke). */
+export function audioDur(p: Project): number {
+  let e = totalDur(p)
+  if (!(p.dur && p.dur > 0) && !hidden(p, 'music')) for (const m of p.music) if (!m.loop && !p.muteA?.includes(m.lane || 0)) e = Math.max(e, m.start + m.out - m.in)
+  return e
+}
+
 /** Hvor langt innholdet på sporene strekker seg (uavhengig av prosjektvarigheten). */
-export function contentDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'>): number {
+export function contentDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> & { music?: Music[] }): number {
   const L = layout(p)
   let e = L.length ? (L[L.length - 1]?.end ?? 0) : 0
   for (const x of p.texts) e = Math.max(e, x.start + x.dur)
   for (const x of p.subs) e = Math.max(e, x.end)
   for (const o of p.ov) e = Math.max(e, o.start + ovDur(o))
+  // bare lyd i prosjektet (f.eks. en tale som skal bli podkast): da er det lyden som bestemmer lengden
+  if (!e) for (const m of p.music ?? []) e = Math.max(e, m.start + m.out - m.in)
   return Math.max(0.5, e)
 }
 
@@ -606,6 +622,11 @@ function textExtra(x: Record<string, unknown>): Partial<TextItem> {
   return o
 }
 
+const dnOf = (v: unknown): { dn?: number } => {
+  const dn = cleanDn(v)
+  return dn ? { dn } : {}
+}
+
 export function normalize(input: unknown): Project {
   if (!isRec(input)) throw new Error('bad')
   const p = input
@@ -623,7 +644,7 @@ export function normalize(input: unknown): Project {
     if (k === 'color') {
       return withLink({ ...base, ...(typeof c.ph === 'string' && c.ph ? { ph: c.ph.slice(0, 40) } : {}), kind: 'color' as const, dur: num(c.dur, 5, 0.2, 3600), c1: col(c.c1, '#111111'), c2: col(c.c2, '#2a2a2a'), grad: oneOf(c.grad, ['none', 'linear', 'radial'] as const, 'linear'), ang: num(c.ang, 135, -3600, 3600), spin: num(c.spin, 0, -90, 90) }, lnk(c.link))
     }
-    const r: MediaClip = { ...base, kind: k, media: sid(c.media, 'm'), name: str(c.name, '', 200), in: num(c.in, 0, 0, 86400), out: num(c.out, 5, 0, 86400), dur: num(c.dur, 4, 0, 3600), vol: num(c.vol, 1, 0, 2), muted: !!c.muted, fit: oneOf(c.fit, ['cover', 'contain'] as const, 'cover'), zoom: num(c.zoom, 1, 1, 4), fx: num(c.fx, 0.5, 0, 1), fy: num(c.fy, 0.5, 0, 1), kb: !!c.kb, speed: num(c.speed, 1, 0.1, 8), rev: !!c.rev, afi: num(c.afi, 0, 0, 30), afo: num(c.afo, 0, 0, 30), x: num(c.x, 0, -2, 2), y: num(c.y, 0, -2, 2), scale: num(c.scale, 1, 0.1, 5), rot: num(c.rot, 0, -3600, 3600), flipH: !!c.flipH, flipV: !!c.flipV, crop: crop(c.crop), ...anchor(c) }
+    const r: MediaClip = { ...base, kind: k, media: sid(c.media, 'm'), name: str(c.name, '', 200), in: num(c.in, 0, 0, 86400), out: num(c.out, 5, 0, 86400), dur: num(c.dur, 4, 0, 3600), vol: num(c.vol, 1, 0, 2), muted: !!c.muted, fit: oneOf(c.fit, ['cover', 'contain'] as const, 'cover'), zoom: num(c.zoom, 1, 1, 4), fx: num(c.fx, 0.5, 0, 1), fy: num(c.fy, 0.5, 0, 1), kb: !!c.kb, speed: num(c.speed, 1, 0.1, 8), rev: !!c.rev, afi: num(c.afi, 0, 0, 30), afo: num(c.afo, 0, 0, 30), x: num(c.x, 0, -2, 2), y: num(c.y, 0, -2, 2), scale: num(c.scale, 1, 0.1, 5), rot: num(c.rot, 0, -3600, 3600), flipH: !!c.flipH, flipV: !!c.flipV, crop: crop(c.crop), ...anchor(c), ...dnOf(c.dn) }
     if (r.kind === 'video' && r.out <= r.in + 0.05) r.out = r.in + 0.1
     return withLink(r, lnk(c.link))
   })
@@ -636,7 +657,7 @@ export function normalize(input: unknown): Project {
     const mt = isRec(x.matte) && typeof x.matte.text === 'string' ? x.matte : null
     const mb = mt && isRec(mt.brush) ? mt.brush : null
     const omatte = mt ? { text: String(mt.text).slice(0, 80), brush: mb ? { t0: num(mb.t0, 0, 0, 3600), dur: num(mb.dur, 1.5, 0.1, 60), x: num(mb.x, 0.1, -1, 2), y: num(mb.y, 0.2, -1, 2), w: num(mb.w, 0.8, 0, 3), h: num(mb.h, 0.5, 0, 3) } : null } : null
-    const r: Overlay = { id: sid(x.id, 'o'), ...(x.fix === true ? { fix: true } : {}), ...(oqr ? { qr: oqr } : {}), ...(oshape ? { shape: oshape } : {}), ...(omatte ? { matte: omatte } : {}), ...(typeof x.ph === 'string' && x.ph ? { ph: x.ph.slice(0, 40) } : {}), ...(x.fill ? { fill: true } : {}), ...(oefx ? { effects: oefx } : {}), ...(okf ? { kf: okf } : {}), lane: ln(x.lane), kind: oneOf(x.kind, ['video', 'image'] as const, 'image'), media: sid(x.media, 'm'), name: str(x.name, '', 200), start: num(x.start, 0, 0, 86400), in: num(x.in, 0, 0, 86400), out: num(x.out, 5, 0, 86400), dur: num(x.dur, 4, 0.2, 86400), speed: num(x.speed, 1, 0.1, 8), rev: !!x.rev, vol: num(x.vol, 1, 0, 2), muted: !!x.muted,
+    const r: Overlay = { id: sid(x.id, 'o'), ...dnOf(x.dn), ...(x.fix === true ? { fix: true } : {}), ...(oqr ? { qr: oqr } : {}), ...(oshape ? { shape: oshape } : {}), ...(omatte ? { matte: omatte } : {}), ...(typeof x.ph === 'string' && x.ph ? { ph: x.ph.slice(0, 40) } : {}), ...(x.fill ? { fill: true } : {}), ...(oefx ? { effects: oefx } : {}), ...(okf ? { kf: okf } : {}), lane: ln(x.lane), kind: oneOf(x.kind, ['video', 'image'] as const, 'image'), media: sid(x.media, 'm'), name: str(x.name, '', 200), start: num(x.start, 0, 0, 86400), in: num(x.in, 0, 0, 86400), out: num(x.out, 5, 0, 86400), dur: num(x.dur, 4, 0.2, 86400), speed: num(x.speed, 1, 0.1, 8), rev: !!x.rev, vol: num(x.vol, 1, 0, 2), muted: !!x.muted,
       x: num(x.x, 0.5, -1, 2), y: num(x.y, 0.5, -1, 2), scale: num(x.scale, 0.4, 0.02, 4), rot: num(x.rot, 0, -3600, 3600), opacity: num(x.opacity, 1, 0, 1), fadeIn: num(x.fadeIn, 0, 0, 30), fadeOut: num(x.fadeOut, 0, 0, 30), anim: oneOf(x.anim, OAK, 'none'), blend: oneOf(x.blend, BK, 'source-over'),
       radius: num(x.radius, 0, 0, 1), border: num(x.border, 0, 0, 5), borderColor: col(x.borderColor, '#ffffff'), shadow: !!x.shadow, flipH: !!x.flipH, flipV: !!x.flipV, crop: crop(x.crop), ar: num(x.ar, 0.5625, 0.05, 20), keyOn: !!x.keyOn, keyColor: col(x.keyColor, '#00ff00'), keySim: num(x.keySim, 0.35, 0.01, 1), keySmooth: num(x.keySmooth, 0.1, 0.005, 1), keySpill: num(x.keySpill, 0.5, 0, 1), ...grade(x), ...anchor(x) }
     if (r.kind === 'video' && r.out <= r.in + 0.05) r.out = r.in + 0.1
@@ -665,7 +686,7 @@ export function normalize(input: unknown): Project {
   const musicList: Music[] = recs(p.music, 50).map((m) => {
     const sd = num(m.srcDur, 30, 0.1, 86400)
     const i = num(m.in, 0, 0, sd)
-    return withLink({ id: sid(m.id, 'a'), lane: ln(m.lane), media: sid(m.media, 'm'), name: str(m.name, '', 200), start: num(m.start, 0, 0, 86400), in: i, out: Math.max(i + 0.1, num(m.out, sd, 0, sd)), srcDur: sd, vol: num(m.vol, 0.8, 0, 2), fadeIn: num(m.fadeIn, 1, 0, 30), fadeOut: num(m.fadeOut, 2, 0, 30), loop: !!m.loop }, lnk(m.link))
+    return withLink({ id: sid(m.id, 'a'), lane: ln(m.lane), media: sid(m.media, 'm'), name: str(m.name, '', 200), start: num(m.start, 0, 0, 86400), in: i, out: Math.max(i + 0.1, num(m.out, sd, 0, sd)), srcDur: sd, vol: num(m.vol, 0.8, 0, 2), fadeIn: num(m.fadeIn, 1, 0, 30), fadeOut: num(m.fadeOut, 2, 0, 30), loop: !!m.loop, ...dnOf(m.dn) }, lnk(m.link))
   })
   const lg = isRec(p.logo) ? p.logo : {}
   const proj: Project = {

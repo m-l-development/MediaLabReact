@@ -44,7 +44,7 @@ export type Dialog =
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
   /** Sidene som ikke kunne eksporteres, og hvorfor. */
-  | { kind: 'exportFailed'; ids: string[]; pages: { name: string; why: Phrase }[]; done: number }
+  | { kind: 'exportFailed'; ids: string[]; pages: { name: string; why: Phrase }[]; done: number; /** til Dine medier, ikke lastet ned */ to?: boolean }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
   | { kind: 'picker'; mode: 'add'; groupId: string; /** plass i kampanjen (indeks); mangler = sist */ at?: number }
   | { kind: 'thread' }

@@ -17,6 +17,8 @@ import { wheelAction } from '../../shared/lib/workspace-nav'
 import type { SharedSetup } from '../../services/shared-setup'
 import { ServiceError } from '../../services/errors'
 import { isQuotaError } from '../../infrastructure/idb/idb'
+import { freeCanvas } from '../../shared/lib/free-canvas'
+import type { ToolId } from '../../domain/tool'
 import { forSharedDisk, type LoopDiskData, type LoopDiskService } from '../../services/loop-disk'
 import { entryOf, type BaseEntry, type CentralBases, type KV, type PersonalBases, type PrepareForChurch } from './bases'
 import { __ukeloopAudioCtl, __ukeloopRendererFactory } from './engine/player.js'
@@ -153,6 +155,8 @@ export interface State {
   slideStyleOpen: boolean
   fast: { pct: number; phase: string } | null
   fastMsg: string
+  /** Navnet på den siste ferdige videoen (selve filen: `lastVideo`). */
+  lastVid: string | null
 }
 type Upd = Partial<State> | null | ((s: State) => Partial<State> | null)
 
@@ -195,6 +199,10 @@ export interface LoopDeps {
   alert(msg: string): void
   confirm(msg: string): boolean
   download(blob: Blob, name: string): void
+  /** Lagrer et bilde eller en video i Dine medier. → ID i Dine medier. */
+  toMedia(blob: Blob, name: string): Promise<string>
+  /** «Bruk i …» (SHR-02): åpner et annet verktøy med filen fra Dine medier. */
+  openIn(tool: ToolId, id: string): void
 }
 
 /** Bare én lydmotor per side (gamle kontekster lukkes når editoren åpnes på nytt). */
@@ -308,6 +316,8 @@ export class LoopController {
   private sv: ReturnType<typeof setTimeout> | undefined
   private listeners: (() => void)[] = []
   private exporting = false
+  /** Den siste ferdige videoen, til «Bruk i …» (bare i minnet). */
+  private lastVideo: { blob: Blob; name: string; sig: string } | null = null
   private fastAbort = false
   private recObj: MediaRecorder | null = null
   private recCancel = false
@@ -378,7 +388,7 @@ export class LoopController {
       vigEd: null, ovEd: null, crop: null, panOpen: false, sharedReady: false, sharedExists: false, sharedErr: false, sharedState: '', audioLib: [], audioDur: 0, hist: '', scrubT: null,
       adv: (() => { try { return localStorage.getItem('ukeloop.advanced') === '1' } catch { return false } })(),
       tst: null, soundOn: true, fs: false, zoom: null, inlineEd: null, numEd: null, slideMenu: null, pvMenu: null, playFlash: null, saveOpen: false, saveMsg: '', saveName: null, saveTarget: 'p', autoAt: '', addMenu: false, addForm: null,
-      rulesOpen: false, rulesDraft: null, galleryFor: null, stdOpen: false, stdDraft: null, rulePickOpen: false, fillOpen: false, panelEditFor: null, slideStyleOpen: false, fast: null, fastMsg: '',
+      rulesOpen: false, rulesDraft: null, galleryFor: null, stdOpen: false, stdDraft: null, rulePickOpen: false, fillOpen: false, panelEditFor: null, slideStyleOpen: false, fast: null, fastMsg: '', lastVid: null,
     }
   }
 
@@ -554,6 +564,7 @@ export class LoopController {
       soundOwner = null
     }
     this.rescueNow()
+    this.lastVideo = null
     this.alive = false
     cancelAnimationFrame(this.raf)
     if (this.recObj) this.stopRec(true)
@@ -3782,6 +3793,71 @@ export class LoopController {
   download(blob: Blob, name: string) {
     this.deps.download(blob, name)
   }
+  /** En ferdig video: lastes ned som før, og kan sendes videre til et annet studio. */
+  private gotVideo(blob: Blob, name: string, sig: string) {
+    this.download(blob, name)
+    // Dine medier tar ikke imot Matroska
+    if (!this.alive || name.endsWith('.mkv')) return
+    this.lastVideo = { blob, name, sig }
+    this.setState({ lastVid: name })
+  }
+  /** En ny video lages: den forrige slippes (minne). Gir merket for innholdet den nye lages av. */
+  private newVideo(): string {
+    this.lastVideo = null
+    this.setState({ lastVid: null })
+    return sigOf(this.workData())
+  }
+  /** Den siste videoen til Dine medier, og eventuelt rett inn i et annet studio (blir i nettleseren; lastes aldri opp). */
+  sendVideo = async (to?: ToolId) => {
+    const v = this.lastVideo
+    if (v) await this.send(async () => v, to, 'Videoen er lagret i Dine medier.')
+  }
+  /** Bildet forhåndsvisningen viser, i full størrelse og uten hjelpelinjer. */
+  sendStill = async (to?: ToolId) => {
+    await this.send(async () => {
+      const blob = await this.stillBlob()
+      return blob ? { blob, name: this.fileName() + '-stillbilde.png' } : null
+    }, to, 'Stillbildet er lagret i Dine medier.')
+  }
+  private async send(make: () => Promise<{ blob: Blob; name: string } | null>, to: ToolId | undefined, saved: string) {
+    if (this.isBusy()) return
+    this.setState({ busy: 'send' })
+    let id: string | null = null
+    try {
+      const f = await make()
+      if (f) id = await this.deps.toMedia(f.blob, f.name)
+    } catch { /* meldingen under */ }
+    if (!this.alive) return
+    this.setState({ busy: '' })
+    if (!id) this.deps.toast(this.t('Kunne ikke lagre i Dine medier.'))
+    else if (to) this.deps.openIn(to, id)
+    else this.deps.toast(this.t(saved))
+  }
+  private async stillBlob(): Promise<Blob | null> {
+    const Rz = this.resolved(), { W, H } = this.dims(), base = this.payload()
+    let data = base, t = 0
+    if (this.state.playing) t = (performance.now() - this.t0) / 1000
+    else {
+      if (data.cfg.beat) data = { ...data, cfg: { ...data.cfg, beat: null } }
+      const i = Rz.active.findIndex((s) => s.id === this.state.selected), cur = Rz.active[i]
+      if (this.state.scrubT != null && Rz.active.length) t = this.state.scrubT
+      else if (cur) t = this.startOf(Rz.active, i) + this.hold(cur)
+      else { const sel = Rz.all.find((s) => s.id === this.state.selected); if (sel) data = { ...data, slides: [this.sd(sel)] } }
+    }
+    const c = document.createElement('canvas')
+    c.width = W
+    c.height = H
+    const ctx = c.getContext('2d')
+    if (!ctx) return null
+    const media: LoopMedia = { images: this.media.images, video: this.media.video, vids: this.media.vids, ...(this.media.adj ? { adj: this.media.adj } : {}) }
+    R.drawFrame(ctx, W, H, data, media, t)
+    // overskrift/kicker med fontpopupens stil: bilder som manglet lages, og bildet tegnes på nytt
+    // (høyst noen runder: et tekstbilde som ikke kan lages, meldes som manglende hver gang)
+    for (let i = 0; i < 5 && this.alive && (await loopStyled.flush()); i++) R.drawFrame(ctx, W, H, data, media, t)
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+    freeCanvas(c)
+    return blob
+  }
   testPlayable(blob: Blob): Promise<boolean | null> {
     return new Promise((res) => {
       const v = document.createElement('video'), u = URL.createObjectURL(blob)
@@ -3919,7 +3995,7 @@ export class LoopController {
   }
   /** Rask MP4-eksport: én hel runde så fort maskinen klarer (WebCodecs), med lyd. */
   fastExport = async (q4k: boolean) => {
-    if (this.exporting || this.state.rec) return
+    if (this.exporting || this.state.rec || this.state.busy === 'send') return
     if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
       if (this.recMime() && this.deps.confirm(this.t('Rask eksport støttes ikke i denne nettleseren.') + '\n\n' + this.t('Vil du ta opp videoen i sanntid i stedet?'))) this.startRec()
       else if (!this.recMime()) this.deps.alert(this.t('Nettleseren kan ikke eksportere video. Bruk Chrome, Edge, Firefox eller Safari.'))
@@ -3931,6 +4007,7 @@ export class LoopController {
     const nF = Math.round(total * fps), t0 = performance.now()
     this.exporting = true
     this.fastAbort = false
+    const sig = this.newVideo()
     this.hardStopAudio()
     const wasPlaying = this.state.playing, v = this.media.video, vWas = !!v && !v.paused
     this.setState({ playing: false, fast: { pct: 0, phase: 'Forbereder …' }, fastMsg: '' })
@@ -4027,7 +4104,7 @@ export class LoopController {
       this.setState({ fast: { pct: 100, phase: 'Sjekker at filen kan spilles …' } })
       const ok = await this.testPlayable(blob)
       if (ok === false) throw new Error('Filen kunne ikke spilles av i nettleseren. Prøv 1080p eller opptak i sanntid.')
-      this.download(blob, this.fileName() + (q4k ? '-4k' : '-1080p') + '.mp4')
+      this.gotVideo(blob, this.fileName() + (q4k ? '-4k' : '-1080p') + '.mp4', sig)
       const secs = Math.round((performance.now() - t0) / 1000)
       this.setState({ fastMsg: this.t('Ferdig på') + ' ' + secs + ' s · ' + (blob.size / 1048576).toFixed(1) + ' MB · ' + (vcodec === 'avc' ? 'H.264' : vcodec.toUpperCase()) + (acfg ? this.t(acodec === 'aac' ? ' + AAC-lyd' : ' + Opus-lyd (spill av i VLC hvis lyden mangler)') : wantAudio ? this.t(' · uten lyd (nettleseren kan ikke lage lyd i MP4)') : '') })
     } catch (e) {
@@ -4054,6 +4131,7 @@ export class LoopController {
   }
   /** Opptak i sanntid: én hel runde; slutten går sømløst over i starten. */
   startRec = () => {
+    if (this.state.busy === 'send') return
     const c = this.canvasRef.current
     const vidAud = this.payload().slides.some((x) => x.vid && x.vidSound !== false)
     const withAudio = !!(this.state.cfg.exportAudio !== false && ((this.state.audioName && this.actl?.duration()) || vidAud))
@@ -4077,8 +4155,9 @@ export class LoopController {
       const type = rec.mimeType || mime || 'video/webm'
       if (!chunks.length) { this.deps.alert(this.t('Opptaket ble tomt. Prøv igjen, og hold fanen synlig mens det tar opp.')); return }
       const ext = /mp4/.test(type) ? '.mp4' : /matroska/.test(type) ? '.mkv' : '.webm'
-      this.download(new Blob(chunks, { type: type.split(';')[0] ?? 'video/webm' }), this.fileName() + ext)
+      this.gotVideo(new Blob(chunks, { type: type.split(';')[0] ?? 'video/webm' }), this.fileName() + ext, sig)
     }
+    const sig = this.newVideo()
     this.recObj = rec
     this.recTotal = total
     this.t0 = performance.now()
@@ -4824,6 +4903,7 @@ export class LoopController {
       ...this.selVals(),
       fastIdle: !S.fast, fastBusy: !!S.fast, fastWidth: (S.fast ? S.fast.pct : 0) + '%', fastLabel: S.fast ? S.fast.phase : '',
       fast4k: () => void this.fastExport(true), fast1080: () => void this.fastExport(false), fastCancel: () => { this.fastAbort = true },
+      send: { video: S.lastVid, stale: curTab === 'export' && !!this.lastVideo && this.lastVideo.sig !== sigOf(this.workData()), hasSlides: S.slides.length > 0, disabled: this.isBusy(), sendVideo: (to?: ToolId) => void this.sendVideo(to), sendStill: (to?: ToolId) => void this.sendStill(to) },
       fastUnsupported: !fastOk, fastBtnOp: fastOk ? 1 : 0.4,
       hasFastNote: !fastOk || !!S.fastMsg, fastNote: !fastOk ? 'Krever Chrome, Edge eller Safari 17+.' : S.fastMsg, fastNoteColor: /galt|wrong/.test(S.fastMsg || '') ? '#ff8f7d' : 'var(--color-text-muted)',
     }

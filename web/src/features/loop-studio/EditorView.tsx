@@ -11,6 +11,7 @@ import P from './LoopStudio.module.css'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { AdvAdjust } from '../../shared/image/AdvAdjust'
 import { LoopFontPicker } from './LoopFontPicker'
+import { SendCard } from './SendCard'
 import TextLiveField from '../../components/text/TextLiveField'
 import { useT } from '../../shared/i18n/i18n'
 
@@ -3963,6 +3964,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n          "}
               </div>
               {"\n          "}
+              <SendCard s={v.send} tx={tx} />
               <div style={{"display":"flex","flexDirection":"column","gap":"10px","padding":"16px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-md)","background":"var(--color-surface)"}}>
                 {"\n            "}
                 <div style={{"fontSize":"15px","fontWeight":"700"}}>
