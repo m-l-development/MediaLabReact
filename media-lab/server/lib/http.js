@@ -62,6 +62,7 @@ export function dbError(e) {
   if (code === 'CH057') return { status: 413, error: 'cloud_quota_owner' };          // eierens skykvote er full (en annen enn eieren lagrer)
   if (code === 'CH058') return { status: 409, error: 'parts_missing' };              // skyprosjektet mangler deler (send dem og prøv igjen)
   if (code === 'CH059') return { status: 409, error: 'keep_limit' };                 // høyst 30 beskyttede versjoner per prosjekt
+  if (/^(53300|57014|55P03|PGRST00[0-3])$/.test(String(code))) return { status: 503, error: 'overloaded' };   // databasen har for mye å gjøre akkurat nå
   if (code === '22023' || code === '23514' || code === '22P02') return { status: 400, error: 'invalid' };
   return { status: 502, error: 'backend_error' };
 }

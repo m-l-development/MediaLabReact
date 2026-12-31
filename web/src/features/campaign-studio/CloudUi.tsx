@@ -13,7 +13,7 @@ import { Icon } from '../../shared/ui/Icon'
 import s from './CampaignStudio.module.css'
 
 const LABEL: Record<CloudStatus, Phrase> = {
-  none: 'Lagre i skyen …', waiting: 'Venter på opplasting', saving: 'Laster opp …', synced: 'Lagret i skyen', offline: 'Uten nett – lagret her',
+  none: 'Lagre i skyen …', waiting: 'Venter på opplasting', saving: 'Laster opp …', synced: 'Lagret i skyen', offline: 'Uten nett – lagret her', busy: 'Skyen er opptatt – lagret her',
   error: 'Skylagringen feilet', conflict: 'Må velges: endret to steder', deleted: 'Slettet i skyen', lost: 'Ikke lenger delt med deg', newer: 'Krever nyere versjon',
 }
 const GROUPS: [CloudPrincipal, Phrase][] = [['role:church_admin', 'Alle Admin'], ['perm:brand_profile_edit', 'Alle Designere']]
@@ -70,7 +70,7 @@ export function CloudNotices({ c, cloud, tx, readOnly }: { c: CampaignController
       {C.status === 'newer' && <div className={s.bulk} role="status"><span>{tx('Kampanjen er lagret med en nyere versjon av MediaLab. Last siden på nytt for å hente den. Endringene dine er trygge på denne enheten.')}</span></div>}
       {C.status === 'error' && (
         <div className={s.bulk} role="alert" data-cs-cloud-error="">
-          <span className={s.fill}>{C.error}</span>
+          <span className={s.fill}>{tx(C.error as Phrase)}</span>
           <button type="button" className={s.ghost} onClick={() => void cloud.run()}>{tx('Prøv igjen')}</button>
         </div>
       )}
@@ -111,7 +111,7 @@ export function CloudDialog({ c, cloud, tx }: { c: CampaignController; cloud: Ca
       <Modal label={tx('Lagre i skyen')} onClose={close}>
         <p className={s.note}>{tx('Kampanjen lagres i skyen, så du kan åpne den på en annen PC og dele den med andre i menigheten. Den lagres fortsatt på denne enheten også.')}</p>
         <p className={s.note}>{church ? `${tx('Hører til {church}.', { church: church.name })} ` : ''}{tx('Bare du ser den til du deler den.')}</p>
-        {C.listError && <p role="alert">{C.listError}</p>}
+        {C.listError && <p role="alert">{tx(C.listError as Phrase)}</p>}
         <div className={s.modalFoot}>
           <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
           <button type="button" className={s.primary} autoFocus disabled={C.busy} onClick={() => void cloud.save(church?.id ?? null)} data-cs-cloud-save="">{tx(C.busy ? 'Laster opp …' : 'Lagre i skyen')}</button>
@@ -160,7 +160,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
   return (
     <Modal label={tx('Kampanjen i skyen')} onClose={onClose} wide>
       <p className={s.note} data-cs-cloud-status={C.status}><Icon name="cloud" size={16} className={s.inlineIcon ?? ''} /> {tx(LABEL[C.status])}{meta ? ` · ${tx('Eier: {name}', { name: meta.owner_name })}` : ''}</p>
-      {C.listError && <p role="alert" data-cs-cloud-msg="">{C.listError}</p>}
+      {C.listError && <p role="alert" data-cs-cloud-msg="">{tx(C.listError as Phrase)}</p>}
 
       <h3>{tx('Deling')}</h3>
       {meta && !meta.church_id && <p className={s.note}>{tx('Kampanjen hører ikke til en menighet og kan ikke deles.')}</p>}
@@ -293,7 +293,7 @@ export function CloudListDialog({ c, cloud, tx }: { c: CampaignController; cloud
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={s.tab} onClick={() => setTab(k)} data-cs-cloud-tab={k}>{tx(l)}</button>
         ))}
       </div>
-      {C.listError && <p role="alert" data-cs-cloud-msg="">{C.listError}</p>}
+      {C.listError && <p role="alert" data-cs-cloud-msg="">{tx(C.listError as Phrase)}</p>}
       {!rows && !C.listError && <p className={s.note}>{tx('Laster …')}</p>}
       <ul className={s.verList} data-cs-cloud-list={tab}>
         {rows?.map((p) => (

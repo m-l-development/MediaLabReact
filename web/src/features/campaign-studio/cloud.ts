@@ -12,7 +12,7 @@ import type { Campaign } from './model'
  * Skyprosjekter i Campaign: når den åpne kampanjen synkroniseres, og det skjermene viser. Selve synkroniseringen ligger i
  * services/projects/cloud-sync.ts. Kampanjen lagres alltid lokalt først; skyen lastes opp litt etter.
  */
-export type CloudStatus = 'none' | 'waiting' | 'saving' | 'synced' | 'offline' | 'error' | 'conflict' | 'deleted' | 'lost' | 'newer'
+export type CloudStatus = 'none' | 'waiting' | 'saving' | 'synced' | 'offline' | 'busy' | 'error' | 'conflict' | 'deleted' | 'lost' | 'newer'
 
 export interface CloudState {
   /** Vises skyfunksjonene? (Migreringen er kjørt, brukeren er innlogget, og de er slått på.) */
@@ -126,7 +126,7 @@ export class CampaignCloud {
         if (!this.alive || id === this.id) continue
         const r = await this.sync.sync(id)
         if (r.changed) await this.c.cloudChanged(id, r.by ?? null)
-        if (r.state === 'offline') return
+        if (r.state === 'offline' || r.state === 'busy') return
       }
     } catch {
       // prøves igjen neste gang fanen får fokus

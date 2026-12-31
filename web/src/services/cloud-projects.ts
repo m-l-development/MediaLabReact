@@ -1,5 +1,6 @@
 import type { DataAdapter } from './auth/types'
 import { ServiceError } from './errors'
+import { isPassing } from './retry'
 
 /**
  * Skyprosjekter, deling og versjonshistorikk (supabase/migrations/20261203100000_cloud_projects.sql, endret i bølge 2 S5).
@@ -184,7 +185,8 @@ export function missingParts(e: unknown): string[] {
   return Array.from(new Set(e.message.match(/\b[0-9a-f]{64}\b/g) ?? []))
 }
 
-const MESSAGES: Record<string, string> = {
+export const CLOUD_FAILED = 'Kunne ikke lagre i skyen. Prøv igjen.'
+export const CLOUD_MESSAGES: Record<string, string> = {
   project_conflict: 'Prosjektet er endret på en annen enhet eller av en annen i menigheten. Åpne det på nytt for å se endringene.',
   project_too_large: 'Prosjektet er for stort til å lagres i skyen (over 16 MB, eller én side over 1 MB). Lagre det lokalt i stedet.',
   project_limit: 'Du har nådd grensen på 200 skyprosjekter. Slett noen før du lagrer flere.',
@@ -201,6 +203,7 @@ const MESSAGES: Record<string, string> = {
   invalid_project: 'Innholdet i skyen kunne ikke leses. Ingenting er endret på denne enheten.',
   unavailable: 'Skylagring er ikke tilgjengelig.',
   timeout: 'Skylagringen svarer ikke. Prøv igjen.',
+  overloaded: 'Mange bruker MediaLab akkurat nå. Prøv igjen om litt.',
   network: 'Ingen forbindelse. Endringene er lagret på denne enheten.',
 }
 
@@ -208,11 +211,11 @@ const MESSAGES: Record<string, string> = {
 export function cloudErrorMessage(e: unknown, ctx?: { ownerName?: string | null }): string {
   const code = e instanceof ServiceError ? e.code : ''
   if (code === 'cloud_quota_owner' && ctx?.ownerName) return `Eierens skykvote (${ctx.ownerName}) er full. Be eieren rydde, eller lagre en kopi.`
-  return MESSAGES[code] ?? 'Kunne ikke lagre i skyen. Prøv igjen.'
+  return CLOUD_MESSAGES[code] ?? CLOUD_FAILED
 }
 
 const absent = (e: unknown) => e instanceof ServiceError && (e.code === 'forbidden' || e.code === 'not_found')
-const transient = (e: unknown) => e instanceof ServiceError && (e.code === 'network' || e.code === 'timeout')
+const transient = (e: unknown) => e instanceof ServiceError && (e.code === 'timeout' || isPassing(e))
 
 export function createCloudProjectsService(data: DataAdapter | null): CloudProjectsService {
   const db = () => {

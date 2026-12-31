@@ -521,6 +521,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Lagres på menighetens disk. Alle i menigheten kan åpne og endre loopen; bare Admin kan slette den. Bilder lastes opp til menighetens Fellesmappe. Video og musikk deles ikke.': 'Saved to the church disk. Everyone in the church can open and edit the loop; only an Admin can delete it. Images are uploaded to the church shared folder. Video and music are not shared.',
   'Menighetens disk er ikke tilgjengelig.': 'The church disk is not available.',
   'Loopen er endret av en annen i menigheten. Åpne den på nytt fra Loop Studio for å se endringene. Dine endringer er ikke lagret der.': 'The loop was changed by someone else in the church. Open it again from Loop Studio to see the changes. Your changes were not saved there.',
+  'Loopen er slettet av en annen i menigheten. Trykk Lagre igjen før du går ut, så legges den tilbake som en ny loop.': 'Someone else in the church deleted this loop. Press Save again before you leave to put it back as a new loop.',
   'Menighetens disk er full (30). Be Admin slette en loop.': 'The church disk is full (30). Ask an Admin to delete a loop.',
   'Kunne ikke lagre på menighetens disk. Prøv igjen.': 'Could not save to the church disk. Try again.',
   'Loopen finnes ikke lenger på menighetens disk.': 'The loop no longer exists on the church disk.',

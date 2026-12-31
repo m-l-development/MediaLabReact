@@ -5,6 +5,7 @@ import { sha256 } from '../assets/hash'
 import { same } from '../../shared/lib/merge3'
 import { missingParts, type CloudProject, type CloudProjectsService, type CloudRole, type CloudTool } from '../cloud-projects'
 import { ServiceError } from '../errors'
+import { isPassing } from '../retry'
 import { localRefsOf } from './package'
 import { isProjectConflict, type ProjectSchema, type ProjectService } from './project-service'
 
@@ -44,7 +45,7 @@ export interface CloudAdapter<TDoc, TConflict> {
 }
 export type MergeChoice = 'both' | 'theirs' | 'mine'
 
-export type SyncState = 'synced' | 'conflict' | 'deleted' | 'lost' | 'offline' | 'newer' | 'error' | 'unlinked'
+export type SyncState = 'synced' | 'conflict' | 'deleted' | 'lost' | 'offline' | 'busy' | 'newer' | 'error' | 'unlinked'
 export interface SyncResult<TConflict> {
   state: SyncState
   /** Det lokale prosjektet er endret (les det på nytt). */
@@ -275,7 +276,7 @@ export class CloudSync<TDoc, TConflict> {
         return { ...st, ...r }
       } catch (e) {
         const code = e instanceof ServiceError ? e.code : ''
-        return { ...st, state: code === 'network' || code === 'timeout' ? 'offline' : code === 'newer' ? 'newer' : 'error', error: e }
+        return { ...st, state: code === 'network' || code === 'timeout' ? 'offline' : isPassing(e) ? 'busy' : code === 'newer' ? 'newer' : 'error', error: e }
       }
     })
   }

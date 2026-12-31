@@ -29,6 +29,7 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tester: `src/services/projects/cloud-sync.test.ts` (ekte SQL i PGlite) og `npx playwright test -c e2e-sky/playwright.config.ts` (to brukere, flere «PC-er», uten ekte database).
 
 ## Status
+- **Mange samtidige brukere (på egen gren, ikke publisert):** bilder fra skyen huskes i nettleseren (`services/file-cache.ts`, tømmes ved utlogging), bildevelgeren henter miniatyrer etter hvert og originalen først ved valg, grunnoppsett og delte looper hentes bare på nytt når versjonen er ny, lesende kall prøves på nytt ved forbigående feil (`services/retry.ts`), lange lister hentes i sider på 1000. Migrering `20261230190000_many_users.sql` (raskere tilgangsregler, to indekser i loggen, `church_settings_head`, bilder i bruk låses ved lagring) er **ikke kjørt** i noen Supabase-database; klienten virker også uten den. Tilbakeføring: `supabase/checks/rollback_20261230190000.sql`.
 - **Krasj og tap av arbeid (web/, på egen gren, ikke publisert):** bygger på kopier/lim inn-rettelsene.
   - Lagring: `written()` venter til skrivingen er fullført (full lagring), `liveDatabase`/`onLive` åpner databasen på nytt når nettleseren har brutt forbindelsen (`infrastructure/idb/idb.ts`).
   - Video og Loop: nødlager i localStorage (`features/cloud-projects/rescue.ts`, merket med bruker), revisjonskontroll mellom faner (andres versjon overskrives aldri: «… (min versjon)» / «… (fra en annen fane)» på Disk), oppdatering ved fokus. Editoren bruker `LoopRepo.putDisk`, ikke `setDisk` med en gammel liste.

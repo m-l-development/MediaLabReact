@@ -38,15 +38,32 @@ export async function verifyJwt(token, { jwks, issuer, audience = 'authenticated
   } catch (e) { return null; }
 }
 
-/* Henter og hurtigbufrer JWKS (10 min). Ved ukjent nøkkel-ID hentes listen på nytt én gang (nøkkelrotasjon). */
+/* Henter og hurtigbufrer JWKS (10 min). Ved ukjent nøkkel-ID hentes listen på nytt (nøkkelrotasjon), men høyst hvert
+   30. sekund når forrige henting er ferdig, så tokener med oppdiktet nøkkel-ID ikke gir et kall til leverandøren hver gang. Mens én forespørsel fornyer
+   listen, bruker de andre den forrige (ingen venter på en annen forespørsels nettkall). Svarer ikke leverandøren, brukes
+   forrige liste i inntil 2 timer, så et kort utfall ikke stenger ute alle som er innlogget. En ukjent nøkkel-ID under et
+   utfall gir feil («utilgjengelig»), ikke «ugyldig». Uten noen liste avvises forespørselen som før. */
 const cache = new Map();
+const FRESH = 600000, FORCE_EVERY = 30000, STALE = 7200000, RETRY_AFTER = 15000;
 export async function getJwks(issuer, fetchFn = fetch, { force = false, now = Date.now() } = {}) {
-  const hit = cache.get(issuer);
-  if (hit && !force && now - hit.at < 600000) return hit.jwks;
-  const r = await fetchFn(issuer + '/.well-known/jwks.json', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });   /* sperren skal aldri henge */
-  if (!r.ok) throw new Error('JWKS ' + r.status);
-  const jwks = await r.json();
-  cache.set(issuer, { jwks, at: now });
-  return jwks;
+  const hit = cache.get(issuer), age = hit ? now - hit.at : Infinity;
+  if (age < (force ? FORCE_EVERY : FRESH)) return hit.jwks;
+  const usable = !force && age < STALE;
+  if (hit && hit.triedAt && now - hit.triedAt < RETRY_AFTER) {      // en annen forespørsel fornyer nå, eller det feilet nettopp
+    if (usable) return hit.jwks;
+    if (force && hit.failed) throw new Error('JWKS utilgjengelig');
+  }
+  if (hit) { hit.triedAt = now; hit.failed = false; }
+  try {
+    const r = await fetchFn(issuer + '/.well-known/jwks.json', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });   /* sperren skal aldri henge */
+    if (!r.ok) throw new Error('JWKS ' + r.status);
+    const jwks = await r.json();
+    cache.set(issuer, { jwks, at: now });
+    return jwks;
+  } catch (e) {
+    if (hit) hit.failed = true;
+    if (usable) return hit.jwks;
+    throw e;
+  }
 }
 export function kidOf(token) { try { return json(String(token).split('.')[0]).kid || null; } catch (e) { return null; } }

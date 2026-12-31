@@ -22,13 +22,32 @@ export interface LoopDiskService {
 const COLS = 'id, church_id, name, base, data, version, updated_at'
 
 export function createLoopDiskService(data: DataAdapter | null): LoopDiskService {
+  /** Sist hentede looper. Listen hentes jevnlig av hver åpen fane; innholdet (opptil 512 kB per loop) bare når det er endret. */
+  const churches = new Map<string, Map<string, LoopDiskRow>>()
   const db = () => {
     if (!data) throw new ServiceError('unavailable')
     return data
   }
   return {
     available: () => !!data,
-    list: async (churchId) => db().select<LoopDiskRow>('loop_disk', { columns: COLS, eq: { church_id: churchId }, order: 'updated_at', desc: true, limit: 30 }),
+    async list(churchId) {
+      const q = { eq: { church_id: churchId }, order: 'updated_at', desc: true, limit: 30 }
+      const known = churches.get(churchId) ?? new Map<string, LoopDiskRow>()
+      churches.set(churchId, known)
+      if (!known.size) {
+        const rows = await db().select<LoopDiskRow>('loop_disk', { columns: COLS, ...q })
+        for (const r of rows) known.set(r.id, r)
+        return rows
+      }
+      const heads = await db().select<Pick<LoopDiskRow, 'id' | 'version' | 'updated_at'>>('loop_disk', { columns: 'id, version, updated_at', ...q })
+      const same = (h: (typeof heads)[number]) => known.get(h.id)?.version === h.version && known.get(h.id)?.updated_at === h.updated_at
+      const changed = heads.filter((h) => !same(h)).map((h) => h.id)
+      const fresh = changed.length ? await db().select<LoopDiskRow>('loop_disk', { columns: COLS, inList: { id: changed } }) : []
+      for (const r of fresh) known.set(r.id, r)
+      const ids = new Set(heads.map((h) => h.id))
+      for (const id of known.keys()) if (!ids.has(id)) known.delete(id)
+      return heads.map((h) => known.get(h.id)).filter((r): r is LoopDiskRow => !!r)
+    },
     get: async (id) => (await db().select<LoopDiskRow>('loop_disk', { columns: COLS, eq: { id }, limit: 1 }))[0] ?? null,
     save: async (churchId, e) =>
       db().rpc<{ id: string; version: number }>('loop_disk_save', { p_church: churchId, p_id: e.id, p_name: e.name, p_base: e.base, p_data: e.data, p_version: e.version }),

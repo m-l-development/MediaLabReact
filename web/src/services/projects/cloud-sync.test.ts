@@ -289,6 +289,18 @@ describe('skysynkronisering mellom to PC-er', () => {
     expect((await read(a, id)).cloud?.version).toBe(3)
   })
 
+  it('databasen har for mye å gjøre: endringene venter her, og lastes opp ved neste forsøk', async () => {
+    const { a, b, id, bid } = await shared()
+    await edit(a, id, setText('A', 'travel'))
+    const save = a.cloud.save
+    a.cloud.save = (async () => { throw new ServiceError(fromSqlState('53300')) }) as typeof save
+    expect((await a.sync.sync(id)).state).toBe('busy')
+    expect(await a.sync.pending()).toContain(id)
+    a.cloud.save = save
+    expect((await a.sync.sync(id)).state).toBe('synced')
+    expect(await b.sync.sync(bid)).toMatchObject({ state: 'synced', changed: true })
+  })
+
   it('én kopi, også når lagringen må prøves flere ganger', async () => {
     const { a, b, cid, bid } = await shared()
     await a.cloud.setMember(cid, { userId: USERS.bo.id }, 'viewer')

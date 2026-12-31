@@ -1,6 +1,7 @@
+import { EN } from '../features/campaign-studio/texts'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  CLOUD_DOC_MAX, CLOUD_HEAD_MAX, CLOUD_PART_MAX, CLOUD_PARTS_GET_MAX, cloudErrorMessage, createCloudProjectsService, makePart, missingParts, sha256Hex,
+  CLOUD_DOC_MAX, CLOUD_HEAD_MAX, CLOUD_PART_MAX, CLOUD_PARTS_GET_MAX, CLOUD_FAILED, CLOUD_MESSAGES, cloudErrorMessage, createCloudProjectsService, makePart, missingParts, sha256Hex,
   type CloudProject, type CloudVersion, type CloudVersionMeta,
 } from './cloud-projects'
 import { fromSqlState, ServiceError } from './errors'
@@ -188,6 +189,8 @@ describe('Skyprosjekter (cloud_projects)', () => {
 
   it('databasens koder (CH050–CH053, CH058, CH059) blir nøytrale koder med norske meldinger', () => {
     expect(['CH050', 'CH051', 'CH052', 'CH053', 'CH058', 'CH059'].map(fromSqlState)).toEqual(['project_conflict', 'project_too_large', 'project_limit', 'version_limit', 'parts_missing', 'keep_limit'])
+    // alt brukeren ser, finnes på engelsk
+    for (const m of [CLOUD_FAILED, ...Object.values(CLOUD_MESSAGES)]) expect(EN).toHaveProperty([m])
     expect(cloudErrorMessage(new ServiceError('project_conflict'))).toMatch(/endret på en annen enhet/)
     expect(cloudErrorMessage(new ServiceError('project_too_large'))).toMatch(/16 MB/)
     expect(cloudErrorMessage(new ServiceError('project_limit'))).toMatch(/200/)
