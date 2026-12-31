@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frontOf, reid, syncFront } from './front'
+import { frontOf, reid, syncFront, solidAlpha } from './front'
 import { imageLayer, shapeLayer, textLayer, type ImageLayer, type PdDoc, type TextLayer } from './model'
 import { areaContrast, covered, DARK, LIGHT, refit, titleOver, type Ink, type Probe } from './readable'
 import { loadLibrary } from './templates'
@@ -90,5 +90,28 @@ describe('lesbar tekst når bildet byttes', () => {
       expect(b && titleOver(t.doc, b.id), t.id).toBeTruthy()
     }
     expect(covered(probe(0, null), () => 0, ink())).toEqual({ all: 0, worst: 0 })
+  })
+})
+
+describe('tittelen er aldri dekket av toningen, og tekst som står sammen får samme farge', () => {
+  const low = () => {
+    const d = doc()
+    return { ...d, layers: d.layers.map((L) => (L.type === 'text' ? { ...L, y: d.h * (L.id === 't' ? 0.72 : 0.9) } : L)) } as ReturnType<typeof doc>
+  }
+  it('ingen toning ligger mellom motivet og toppen av laglisten når den når tittelen', () => {
+    for (const v of [20, 90, 130, 180, 245]) {
+      const base = low()
+      const T = titleOver(base, 'b')!
+      const r = refit(base, 'b', probe(v, [0.45, 0.25, 0.6, 0.95], 60), { ...ink(), pts: ink().pts.map(([x, y]) => [x, y + T.y - (titleOver(doc(), 'b')?.y ?? 0)]) }, { crop: true })
+      const ti = r.doc.layers.findIndex((L) => L.id === T.id)
+      for (const [i, L] of r.doc.layers.entries()) if (L.type === 'shape' && L.tone && i > ti) expect(L.y - L.h / 2).toBeGreaterThanOrEqual(T.y)
+      const cs = new Set(r.doc.layers.flatMap((L) => (L.type === 'text' && L.autoC ? [L.color] : [])))
+      if (r.doc.layers.some((L) => L.type === 'shape' && L.tone)) expect(cs.size).toBe(1)
+    }
+  })
+})
+describe('rydding av masken', () => {
+  it('usikre deler forsvinner, sikre deler blir hele', () => {
+    expect([0, 80, 100, 200, 255].map(solidAlpha)).toEqual([0, 0, 0, 255, 255])
   })
 })

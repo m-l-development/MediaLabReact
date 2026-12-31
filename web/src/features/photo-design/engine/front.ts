@@ -51,3 +51,17 @@ export function reid<T extends PdLayer>(layers: readonly T[]): T[] {
   const m = new Map(layers.map((L) => [L.id, uid(L.type[0])]))
   return layers.map((L) => ({ ...L, id: m.get(L.id) as string, ...(L.type === 'image' && L.cutOf ? { cutOf: m.get(L.cutOf) ?? L.cutOf } : {}) }))
 }
+
+/** Rydder masken før motivet legges foran teksten: det AI-en er usikker på, ville blitt et gjennomsiktig slør over bokstavene. */
+export function solidAlpha(v: number): number {
+  const t = Math.max(0, Math.min(1, (v / 255 - 0.4) / 0.35))
+  return Math.round(255 * t * t * (3 - 2 * t))
+}
+export function solid(m: HTMLCanvasElement): HTMLCanvasElement {
+  const g = m.getContext('2d', { willReadFrequently: true })
+  if (!g) return m
+  const id = g.getImageData(0, 0, m.width, m.height)
+  for (let i = 3; i < id.data.length; i += 4) id.data[i] = solidAlpha(id.data[i] as number)
+  g.putImageData(id, 0, 0)
+  return m
+}

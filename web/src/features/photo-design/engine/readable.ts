@@ -86,6 +86,21 @@ function area(p: Probe, at: (x: number, y: number) => number, b: { x0: number; y
   }
 }
 
+/** Hvor mye av feltet motivet dekker, og de mørkeste og lyseste delene av det. */
+function inSubject(p: Probe, at: (x: number, y: number) => number, b: { x0: number; y0: number; x1: number; y1: number }): { share: number; lo: number; hi: number } {
+  const ls: number[] = []
+  let n = 0
+  const sx = Math.max(4, (b.x1 - b.x0) / 60), sy = Math.max(4, (b.y1 - b.y0) / 40)
+  for (let y = b.y0 + sy / 2; y < b.y1; y += sy) for (let x = b.x0 + sx / 2; x < b.x1; x += sx) {
+    const i = at(x, y)
+    if (i < 0) continue
+    n++
+    if ((p.subject?.[i] ?? 0) > 0.5) ls.push(lum(p.px[i * 4] ?? 0, p.px[i * 4 + 1] ?? 0, p.px[i * 4 + 2] ?? 0))
+  }
+  ls.sort((a, c) => a - c)
+  return { share: n ? ls.length / n : 0, lo: ls[Math.floor(ls.length * 0.1)] ?? 0, hi: ls[Math.floor(ls.length * 0.9)] ?? 0 }
+}
+
 /** Kontrasten i de lyseste og mørkeste delene bak teksten (den svakeste teller). */
 export const areaContrast = (hex: string, a: Area): number => {
   const l = lum(...rgbOf(hex))
@@ -162,9 +177,10 @@ export interface Refit { doc: PdDoc; behind: boolean }
 /**
  * Tilpasser malen til et nytt bilde i `baseId`. `crop`: finn også et godt utsnitt (nytt bilde), ellers beholdes utsnittet.
  * `keep`: bildet er det samme (bare fargene er endret), så utsnittet og utklippet står som de er.
+ * `over`: teksten skal stå foran bildet uansett.
  * `behind`: står tittelen bak motivet nå? Er det ikke plass, tømmes utklippet, og teksten står foran.
  */
-export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: { crop: boolean; keep?: boolean }): Refit {
+export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: { crop: boolean; keep?: boolean; over?: boolean }): Refit {
   const L0 = d.layers.find((q): q is ImageLayer => q.id === baseId && q.type === 'image')
   if (!L0) return { doc: d, behind: false }
   const front = frontOf(d, baseId)
@@ -175,7 +191,7 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
   // 1) tittelen bak motivet: et utsnitt der motivet dekker litt av ordet, men ikke for mye
   if (opt.keep) {
     if (front?.src) best = { sc: 0, c: cs[0] as Crop }
-  } else if (front && p.subject && ink?.pts.length) {
+  } else if (!opt.over && front && p.subject && ink?.pts.length) {
     for (const c of cs) {
       const o = covered(p, sampler(p, L0, c), ink)
       if (o.all < 0.012 || o.all > 0.17 || o.worst > 0.4) continue
@@ -194,6 +210,8 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
   const at = sampler(p, L0, crop)
   const colour = new Map<string, string>()
   const tones: ShapeLayer[] = []
+  /** Toninger som også skal ligge over motivet (aldri over tittelen). */
+  const over = new Set<ShapeLayer>()
   const old = d.layers.filter((q): q is ShapeLayer => q.type === 'shape' && !!q.tone)
   const texts = d.layers.filter(auto)
   const full = old.find((q) => q.tone === 'full')
@@ -212,13 +230,32 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
     }
   } else {
     const groups: [TextLayer[], boolean][] = [[texts.filter((q) => q.id === T?.id), behind], [texts.filter((q) => q.id !== T?.id), false]]
-    for (const [ts, free] of groups) {
-      if (!ts.length) continue
+    const parts = groups.flatMap(([ts, free]) => {
+      if (!ts.length) return []
       const isT = ts[0]?.id === T?.id
       const b = isT && tb ? tb : join(ts.map(boxOf))
       // små bokstaver tåler mindre uro bak seg enn tittelen
       const a = area(p, at, b, free, isT ? 0.07 : 0.03)
-      if (!a) continue
+      return a ? [{ ts, isT, b, a }] : []
+    })
+    const [u, v] = parts
+    const mid = (b: { y0: number; y1: number }) => (b.y0 + b.y1) / 2 < d.h * 0.5
+    if (u && v && mid(u.b) === mid(v.b)) {
+      // Tittelen og de små tekstene står i samme del av bildet: toningen til den ene ligger også bak den andre. Skulle de
+      // hatt hver sin farge, måles de sammen, så begge får samme farge og samme toning.
+      const need = [u, v].map(({ a }) => {
+        const c = areaContrast(LIGHT, a) >= areaContrast(DARK, a) ? LIGHT : DARK
+        return areaContrast(c, a) >= FMIN ? { c, tone: false } : { c: toneFor(a).text, tone: true }
+      })
+      const own = String(u.ts[0]?.autoC).toLowerCase()
+      if (need.some((q) => q.tone) && (need[0]?.c !== need[1]?.c || (own !== LIGHT && own !== DARK))) {
+        const n = u.a.mean + v.a.mean
+        const a: Area = { ...v.a, lo: Math.min(u.a.lo, v.a.lo), hi: Math.max(u.a.hi, v.a.hi), mean: n / 2, rgb: u.a.rgb.map((q, i) => (q + (v.a.rgb[i] as number)) / 2) as Rgb }
+        u.a = a
+        v.a = a
+      }
+    }
+    for (const { ts, isT, b, a } of parts) {
       const best2 = areaContrast(LIGHT, a) >= areaContrast(DARK, a) ? LIGHT : DARK
       const own = ts[0]?.autoC as string
       if (isT && /^#[0-9a-f]{6}$/i.test(own) && areaContrast(own, a) >= FMIN && own !== LIGHT && own !== DARK) continue
@@ -229,34 +266,43 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
       const t = toneFor(a)
       for (const q of ts) colour.set(q.id, t.text)
       const th = b.y1 - b.y0
+      // små tekster kan stå på motivet, som er foran tittelen: da må toningen dekke motivet også
+      const onSubject = behind && !isT && inSubject(p, at, b).share > 0.02
       if ((b.y0 + b.y1) / 2 < d.h * 0.5) {
         const h = Math.round(Math.min(d.h * 0.9, b.y1 + Math.max(th * 1.3, d.h * 0.2)))
         const k = Math.min(0.85, (b.y0 + th * 0.8) / h)
         tones.push(grad(0, h, [[0, strip(t.rgb, t.q)], [k, strip(t.rgb, t.q * 0.92)], [k + (1 - k) * 0.5, strip(t.rgb, t.q * 0.4)], [1, strip(t.rgb, 0)]], 'top'))
       } else {
-        const y0 = Math.max(0, Math.round(b.y0 - Math.min(d.h * 0.25, 260)))
+        let y0 = Math.max(0, Math.round(b.y0 - Math.min(d.h * 0.25, 260)))
+        const room = onSubject && !!tb && b.y0 - tb.y1 >= d.h * 0.05
+        if (room && tb) y0 = Math.max(y0, Math.round(tb.y1))
         const h = d.h - y0
         const k = Math.max(0.05, (b.y0 - y0) / h)
-        tones.push(grad(y0, h, [[0, strip(t.rgb, 0)], [k, strip(t.rgb, t.q * 0.95)], [1, strip(t.rgb, Math.min(0.92, t.q * 1.15))]], 'low'))
+        const low = grad(y0, h, [[0, strip(t.rgb, 0)], [k, strip(t.rgb, t.q * 0.95)], [1, strip(t.rgb, Math.min(0.92, t.q * 1.15))]], 'low')
+        tones.push(low)
+        if (room) over.add(low)
+        else if (onSubject && !opt.keep) {
+          // ingen plass til toning mellom tittelen og de små tekstene: er de vanskelige å lese på selve motivet, står alt foran
+          const m = inSubject(p, at, b), l = lum(...rgbOf(t.text))
+          if (m.share > 0.06 && Math.min(contrast(l, m.lo), contrast(l, m.hi)) < 3) return refit(d, baseId, p, ink, { ...opt, over: true })
+        }
       }
     }
   }
   const layers: PdLayer[] = []
-  const above = behind && !!front && !full
   for (const q of d.layers) {
     if (q.type === 'shape' && q.tone) continue
     if (q.id === baseId) {
       layers.push({ ...(q as ImageLayer), ...crop })
-      // toningen under de små tekstene ligger også over motivet når det står foran tittelen
-      layers.push(...(above ? tones.filter((t) => t.tone !== 'low') : tones))
+      layers.push(...tones.filter((t) => !over.has(t)))
       continue
     }
     if (isFront(q) && q.cutOf === baseId && !behind) {
       layers.push({ ...q, src: null })
       continue
     }
-    if (above && q.id === front?.id) {
-      layers.push(q, ...tones.filter((t) => t.tone === 'low'))
+    if (over.size && q.id === front?.id) {
+      layers.push(q, ...over)
       continue
     }
     const c = colour.get(q.id)

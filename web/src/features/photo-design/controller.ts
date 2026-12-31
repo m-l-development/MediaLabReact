@@ -30,7 +30,7 @@ import { readExif, type Exif } from './engine/exif'
 import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
 import { isBundled } from './engine/bundled'
-import { frontOf, isFront, reid, syncFront } from './engine/front'
+import { frontOf, isFront, solid, reid, syncFront } from './engine/front'
 import { refit, titleOver } from './engine/readable'
 import { inkOf, probeOf } from './engine/probe'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
@@ -1651,7 +1651,7 @@ export class PhotoController {
       if (!g) return
       g.drawImage(b, 0, 0)
       g.globalCompositeOperation = 'destination-in'
-      g.drawImage(m, 0, 0, c.width, c.height)
+      g.drawImage(solid(m), 0, 0, c.width, c.height)
       const blob = await encode(c, { type: 'png', transparent: true })
       const cut = await loadImg(blob)
       const key = await this.d.putImage(blob, this.d.t('Motiv') + '.png')
