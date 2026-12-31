@@ -9,7 +9,7 @@ test('forsiden: «Fortsett» åpner prosjektet i Photo design', async ({ page })
   await expect(page.getByText('Ikke lagret')).toHaveCount(0)
   await page.goto('/app/')
   await page.locator('[data-hub-continue]').click()
-  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 20_000 }) // editoren hentes først ved åpning
   // adressen er ryddet, så en omlasting ikke åpner prosjektet over nytt arbeid
   expect(new URL(page.url()).searchParams.get('p')).toBeNull()
 })
