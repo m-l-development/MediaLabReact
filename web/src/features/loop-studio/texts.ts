@@ -977,6 +977,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Velg egen farge': 'Choose custom colour',
   'Velg et bilde, så får «': 'Choose an image, and «',
   'Velg farge': 'Choose colour',
+  'Lysbilder som går i ring før og etter møtet. Velg en mal, bytt innhold, og last ned som video.': 'Slides that loop before and after the meeting. Choose a template, change the content, and download it as a video.',
   'Alle maler …': 'All templates …',
   'Maler': 'Templates',
   'Velg en mal for en ny loop. Velg farger øverst; Standard beholder malens egne farger.': 'Choose a template for a new loop. Choose colours at the top; Standard keeps the template’s own colours.',

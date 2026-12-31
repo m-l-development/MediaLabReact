@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import st from '../../shared/ui/Start.module.css'
 import { TemplateLibrary, TemplateModal } from '../../shared/templates/TemplateLibrary'
 import { ThemePicker } from '../../shared/templates/ThemePicker'
 import { cleanTheme, paletteOfTheme, themeToParam, type ThemeValue } from '../../shared/templates/theme'
@@ -19,19 +20,18 @@ function readTheme(kv: KV): ThemeValue {
   }
 }
 
-/** Forhåndsvisning av en Loop-mal i valgt fargetema: panelene, aksentlinjen og tittelen. */
-function Preview({ title, theme }: { title: string; theme: ThemeValue }) {
+/** Forhåndsvisning av en Loop-mal: et lysbilde med tittelen i stor skrift, og ukelinjen med fargepanelene nederst. */
+export function LoopPreview({ title, theme, tone = 0 }: { title: string; theme: ThemeValue; tone?: number }) {
   const P = paletteOfTheme(theme)
   const panels = P ? [P.bg, P.fill, P.bg2, P.acc, P.mid] : DEF_PANELS.map((p) => p.color)
-  const acc = P ? P.acc : STD[2]
-  const fg = P ? P.fg : '#ffffff'
+  const bg = P ? P.bg : panels[tone % panels.length]
   return (
-    <span style={{ position: 'absolute', inset: 0, display: 'flex', background: P ? P.bg2 : '#0b1322' }} data-loop-tpl-preview="">
-      {panels.map((c, i) => <span key={i} style={{ flex: 1, background: c, opacity: 0.85 }} />)}
-      <span style={{ position: 'absolute', left: '8%', right: '8%', bottom: '14%', display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left' }}>
-        <span style={{ width: 34, height: 4, borderRadius: 2, background: acc }} />
-        <span style={{ color: fg, fontWeight: 800, fontSize: 15, textShadow: '0 1px 6px rgba(0,0,0,0.35)' }}>{title}</span>
+    <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: bg }} data-loop-tpl-preview="" data-keep-color="1">
+      <span style={{ display: 'flex', flex: 1, flexDirection: 'column', justifyContent: 'flex-end', gap: 8, padding: '0 8% 6%', textAlign: 'left', minHeight: 0 }}>
+        <span style={{ width: 32, height: 4, background: P ? P.acc : STD[2] }} />
+        <span style={{ color: P ? P.fg : 'hsl(0 0% 100%)', fontFamily: 'Archivo, var(--font-sans)', fontStretch: '118%', fontWeight: 800, fontSize: 24, lineHeight: 1.05, overflowWrap: 'anywhere' }}>{title}</span>
       </span>
+      <span style={{ display: 'flex', height: '14%' }}>{panels.map((c, i) => <span key={i} style={{ flex: 1, background: c, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.3)' }} />)}</span>
     </span>
   )
 }
@@ -56,17 +56,14 @@ export function LoopTemplates({ kv, tx, openEditor }: { kv: KV; tx: (s: string) 
   const cards = data?.cards ?? []
   const cats = [...new Set(cards.map((c) => c.cat || 'Mal'))]
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 16px 0', maxWidth: 1180, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-      <button type="button" data-loop-tpl-open="" onClick={() => setOpen(true)}
-        style={{ minHeight: 40, padding: '8px 16px', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 999, background: 'rgba(12,12,12,0.55)', color: '#f3f1ec', font: '600 13px Archivo,system-ui,sans-serif', cursor: 'pointer' }}>
-        {tx('Alle maler …')}
-      </button>
+    <>
+      <button type="button" className={st.primary} data-loop-tpl-open="" onClick={() => setOpen(true)}>{tx('Alle maler …')}</button>
       {open && (
         <TemplateModal title={tx('Maler')} lead={tx('Velg en mal for en ny loop. Velg farger øverst; Standard beholder malens egne farger.')} onClose={() => setOpen(false)}
           head={<ThemePicker value={theme} onChange={setTheme} std={STD} />}>
           <TemplateLibrary items={cards.map((c, i) => ({ id: c.id, name: c.title || tx('Uten navn'), desc: c.desc, cat: c.cat || 'Mal', order: i, base: c.base }))} cats={cats}
             catLabel={(k) => tx(k)} minW={200}
-            preview={(x) => <Preview title={x.name} theme={theme} />}
+            preview={(x) => <LoopPreview title={x.name} theme={theme} />}
             onPick={(x) => {
               setOpen(false)
               const t = themeToParam(theme)
@@ -74,6 +71,6 @@ export function LoopTemplates({ kv, tx, openEditor }: { kv: KV; tx: (s: string) 
             }} />
         </TemplateModal>
       )}
-    </div>
+    </>
   )
 }

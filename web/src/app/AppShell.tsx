@@ -41,19 +41,21 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
   // fast topplinje med liten tittel ved rulling (PLT-09), i verktøyene som i dagens app
   const isTool = route.name === 'tool'
   // Loop Studio har sin egen topplinje med «← Media Lab» (portert fra dagens app)
-  const ownBar = (route.name === 'tool' && route.tool === 'loop-studio') || route.name === 'admin'
+  const loop = route.name === 'tool' && route.tool === 'loop-studio'
+  const ownBar = route.name === 'admin'
   // admin har egen ramme (topplinje, sidemeny og bakgrunn) som i dagens app; knappefeltet beholdes
   const bare = route.name === 'admin'
   const shell = useRef<HTMLDivElement>(null)
   useEffect(() => (isTool && shell.current ? stickyTitle(shell.current) : undefined), [isTool])
 
   return (
-    <div className={styles.shell} ref={shell}>
-      {!bare && <Backdrop variant={isHub ? 'mesh' : 'lines'} />}
+    <div className={bare || isHub ? styles.shell : `${styles.shell} ${styles.start}`} data-ml-start={bare || isHub ? undefined : ''} ref={shell}>
+      {!bare && <Backdrop variant="static" />}
       <a className={styles.skip} href="#main">{t('app.skipToContent')}</a>
 
+      {/* Loop Studio viser linjen bare over editoren på PC; startsiden og mobilen har sin egen */}
       {!ownBar && (
-        <header className={isTool ? `${styles.bar} ${styles.barFixed}` : styles.bar} data-ml-bar={isTool ? '' : undefined}>
+        <header className={isTool ? `${styles.bar} ${styles.barFixed}${loop ? ` ${styles.barLoop}` : ''}` : styles.bar} data-ml-bar={isTool ? '' : undefined}>
           {!isHub && (
             <span className={styles.backGroup}>
               <BackPill />
@@ -61,7 +63,6 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
               {route.name === 'tool' && TOOL_GROUP[route.tool] === 'some' && <SomePill />}
             </span>
           )}
-          {isHub && <LangToggle />}
         </header>
       )}
 
@@ -72,7 +73,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
         </main>
       )}
 
-      {canAdmin(me) && !bare && (
+      {canAdmin(me) && !bare && !isHub && (
         <a className={`${styles.fab} ${styles.adminFab}`} href={hrefFor({ name: 'admin' })} title={t('nav.admin')}>
           <Icon name="shield" size={16} />
           <span className="visually-hidden">{t('nav.admin')}</span>
@@ -80,8 +81,11 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
       )}
 
       <div className={styles.dock}>
+        {isHub && <LangToggle />}
+        {/* forsiden: Admin, konto og lys/mørk står i toppmenyen, bare rapportknappen nederst */}
+        {isHub && canAdmin(me) && <a className={styles.fab} href={hrefFor({ name: 'admin' })} title={t('nav.admin')} aria-label={t('nav.admin')}><Icon name="shield" size={16} /></a>}
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
-        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} />}
+        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
         <ThemeButton />
       </div>
@@ -126,7 +130,7 @@ function SomePill() {
   const t = useT()
   return (
     <Link to={{ name: 'hub' }} hash="some" className={styles.backPill} data-ml-back="some" aria-label={t('nav.someFolder')}>
-      <span aria-hidden="true">←</span> <span className={styles.pillText}>{t('nav.someFolder')}</span>
+      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('nav.someFolder')}</span>
     </Link>
   )
 }
@@ -135,7 +139,7 @@ function BackPill() {
   const t = useT()
   return (
     <Link to={{ name: 'hub' }} className={styles.backPill} aria-label={t('app.name')}>
-      <span aria-hidden="true">←</span> <span className={styles.pillText}>{t('app.name')}</span>
+      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('app.name')}</span>
     </Link>
   )
 }

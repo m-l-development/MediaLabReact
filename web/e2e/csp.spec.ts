@@ -39,8 +39,6 @@ test('bygget kjører under produksjonens CSP: forsiden, alle verktøy og Loop-ed
   const check = await withCsp(page)
   await page.goto('/app/')
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
-  // inline-stilene og den selvdrevne fonten er tillatt
-  expect(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.status === 'loaded') })).toBe(true)
   expect(await check()).toEqual([])
   for (const [url, ready] of [
     ['/app/photo-design', 'Photo design'], ['/app/thumbnail-studio', 'Thumbnail Studio'], ['/app/motion-design', 'Motion design'],
@@ -53,6 +51,9 @@ test('bygget kjører under produksjonens CSP: forsiden, alle verktøy og Loop-ed
   }
   // Loop-editoren: lerret, spiller og arbeidere
   await page.goto('/app/loop-studio')
+  await expect(page.locator('[data-loop-tpl-preview]').first()).toBeVisible()
+  // inline-stilene og den selvdrevne fonten er tillatt
+  expect(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.status === 'loaded') })).toBe(true)
   await page.getByRole('link', { name: /Ukeprogram/ }).click()
   await expect(page.locator('[data-loop-canvas]')).toBeVisible()
   await page.waitForTimeout(1500)

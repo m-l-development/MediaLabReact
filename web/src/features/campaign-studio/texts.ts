@@ -10,6 +10,7 @@ export type Vars = Record<string, string | number>
 export const EN = {
   'Bilde': 'Image',
   'Formater': 'Formats',
+  'Lag ett budskap i alle formater': 'Make one message in every format',
   'Velg mal': 'Choose template',
   'Malen blir første side. Flere formater legger du til etterpå.': 'The template becomes the first page. Add more formats afterwards.',
   'Ferdige maler': 'Ready-made templates',
@@ -42,6 +43,8 @@ export const EN = {
   'Ingen versjoner ennå.': 'No versions yet.',
   'Eksporter kampanjen': 'Export the campaign',
   'Alle sider': 'All pages',
+  'Angre i kampanjen': 'Undo in the campaign',
+  'Gjør om i kampanjen': 'Redo in the campaign',
   'Alle i {f}': 'All in {f}',
   'Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).': 'One page downloads as a file; several pages are collected in a ZIP file. PDF is for print (CMYK, 300 dpi).',
   'Eksporter ({n})': 'Export ({n})',

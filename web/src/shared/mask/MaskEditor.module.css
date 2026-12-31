@@ -22,19 +22,19 @@
 .group button {
   min-height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--color-border, #2b2b2b);
-  border-radius: 8px;
-  background: var(--color-surface, #141414);
-  color: var(--color-text-strong, #f3f1ec);
+  border: 1px solid var(--color-border, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: var(--color-surface, var(--color-surface-raised));
+  color: var(--color-text-strong, var(--color-text-strong));
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
 }
 
 .group button[aria-pressed='true'] {
-  border-color: var(--color-text-strong, #f3f1ec);
-  background: var(--color-text-strong, #f3f1ec);
-  color: var(--color-bg, #0b0b0b);
+  border-color: var(--color-text-strong, var(--color-accent));
+  background: var(--color-text-strong, var(--color-chip-on));
+  color: var(--color-bg, var(--color-text-strong));
   font-weight: 600;
 }
 
@@ -64,7 +64,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--color-text-muted, #9d998f);
+  color: var(--color-text-muted, var(--color-text-muted));
 }
 
 .slider input[type='range'] {
@@ -73,16 +73,16 @@
 
 .slider output {
   min-width: 52px;
-  color: var(--color-text-strong, #f3f1ec);
+  color: var(--color-text-strong, var(--color-text-strong));
   font-variant-numeric: tabular-nums;
 }
 
 .slider select {
   min-height: 30px;
-  border: 1px solid var(--color-border, #2b2b2b);
-  border-radius: 8px;
-  background: var(--color-surface, #141414);
-  color: var(--color-text-strong, #f3f1ec);
+  border: 1px solid var(--color-border, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: var(--color-surface, var(--color-surface-raised));
+  color: var(--color-text-strong, var(--color-text-strong));
   font: inherit;
   font-size: 12.5px;
 }
@@ -92,7 +92,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: var(--color-text-strong, #f3f1ec);
+  color: var(--color-text-strong, var(--color-text-strong));
 }
 
 .stage {
@@ -116,16 +116,16 @@
   bottom: 12px;
   transform: translateX(-50%);
   padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.75);
-  color: #fff;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   font-size: 12.5px;
 }
 
 .help {
   margin: 0;
   font-size: 11.5px;
-  color: var(--color-text-muted, #9d998f);
+  color: var(--color-text-muted, var(--color-text-muted));
 }
 
 /* arbeidsbakgrunn: fargeprøver (bare visning, aldri i resultatet) */
@@ -135,14 +135,14 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--color-text-muted, #9d998f);
+  color: var(--color-text-muted, var(--color-text-muted));
 }
 
 .swatch {
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 1px solid var(--color-border, #2b2b2b);
+  border: 1px solid var(--color-border, var(--color-border));
   border-radius: 999px;
   cursor: pointer;
 }

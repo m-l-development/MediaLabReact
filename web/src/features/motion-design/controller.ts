@@ -1,3 +1,4 @@
+import { softCopy } from '../../shared/ui/soft-copy'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -18,6 +19,7 @@ import {
   LAYER_LABEL, LAYER_ROW, layerKey, type LayerType,
   type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type TextItem, type TrackKey,
 } from './engine/model'
+import { chapterList } from './engine/chapters'
 import { cdAfter, cdBefore, cdStart, moveLane, shiftLayers, spanOf, splitOv, splitSub, trimAt, withKf, type EditResult } from './engine/edit'
 import { FX_DEFS, newEffect, type Effect, type FxKind } from './engine/fx'
 import { analyse, minClip, syncProject, type MotionStyle } from './engine/musicsync'
@@ -73,6 +75,8 @@ export interface MState {
   playing: boolean
   zoom: number
   tab: Tab
+  /** Markøren som skal få navn (feltet i Prosjekt får fokus). */
+  markFocus?: string | null
   replaceFor: string | null
   exp: ExpState | null
   ai: AiState
@@ -331,7 +335,8 @@ export class MotionController {
   readonly els: {
     root: HTMLDivElement | null; canvas: HTMLCanvasElement | null; stage: HTMLDivElement | null; tl: HTMLDivElement | null; tlInner: HTMLDivElement | null
     clipRow: HTMLDivElement | null; ovRow: HTMLDivElement | null; musicRow: HTMLDivElement | null; ph: HTMLDivElement | null; time: HTMLSpanElement | null
-  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null }
+    backdrop: HTMLCanvasElement | null
+  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null, backdrop: null }
   private refs: Partial<Record<keyof MotionController['els'], (el: never) => void>> = {}
 
   constructor(deps: MDeps) {
@@ -1345,6 +1350,16 @@ export class MotionController {
     }
   }
 
+  private backdropAt = 0
+  /** Uskarp bakgrunn bak panelene (PC): en bitte liten kopi av bildet, høyst fem ganger i sekundet. */
+  private drawBackdrop(src: HTMLCanvasElement, now: number): void {
+    const b = this.els.backdrop
+    if (!b || this.s.full || now - this.backdropAt < 200) return
+    this.backdropAt = now
+    if (!b.offsetParent) return
+    softCopy(b, src)
+  }
+
   private draw(p: Project): void {
     const c = this.els.canvas
     if (!c?.width) return
@@ -1357,6 +1372,7 @@ export class MotionController {
     } catch {
       // et bilde som ikke kan tegnes, hoppes over
     }
+    this.drawBackdrop(c, t0)
     if (this.s.full) {
       // fullskjerm viser bare komposisjonen (ingen markering); for treg 4K-tegning under avspilling: ned til 1080p
       if (this.playing && !this.fullDown && c.width > 2600) {
@@ -1520,9 +1536,11 @@ export class MotionController {
     const el = this.els.stage
     const p = this.s.proj
     if (!el || !p) return
-    const pad = this.s.full ? 0 : p.h > p.w * 1.05 ? 16 : 32
-    const aw = Math.max(40, el.clientWidth - pad)
-    const ah = Math.max(40, el.clientHeight - pad)
+    // luften rundt bildet er flatens egen padding (ulik på PC og mobil), så bildet alltid får plass helt og holdent
+    const cs = getComputedStyle(el)
+    const px = (v: string): number => (this.s.full ? 0 : parseFloat(v) || 0)
+    const aw = Math.max(40, el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight))
+    const ah = Math.max(40, el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom))
     const r = p.w / p.h
     let w = aw
     let h = aw / r
@@ -3760,6 +3778,64 @@ export class MotionController {
     else this.addMarker()
   }
 
+  /** Navn på markøren (tomt = uten navn). Navnet vises på tidslinjen og blir kapittelnavnet. */
+  renameMarker(id: string, label: string): void {
+    const l = label.slice(0, 80)
+    this.setProj((q) => ({ ...q, markers: q.markers.map((k) => (k.id === id ? { ...k, label: l } : k)) }), true, `mk-${id}`)
+  }
+
+  /** Dra en markør i linjalen. Et vanlig klikk (uten bevegelse) går bare til markøren. */
+  markerDown(e: React.PointerEvent, id: string): void {
+    e.stopPropagation()
+    const k = this.s.proj?.markers.find((m) => m.id === id)
+    if (!k || e.button !== 0) return
+    this.seek(k.t)
+    const x0 = e.clientX
+    let moved = false
+    const mv = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return
+      if (!moved) {
+        moved = true
+        this.pushHist()
+      }
+      const t = Math.max(0, Math.round(this.timeAt(ev) * 30) / 30)
+      this.setProj((q) => ({ ...q, markers: q.markers.map((m) => (m.id === id ? { ...m, t } : m)).sort((a, b) => a.t - b.t) }), false)
+      this.seek(t, true)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', mv)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', mv)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  /** Hopp til neste (1) eller forrige (-1) markør. */
+  jumpMarker(dir: 1 | -1): void {
+    const ts = (this.s.proj?.markers ?? []).map((m) => m.t)
+    const t = dir > 0 ? ts.find((x) => x > this.t + 0.02) : ts.findLast((x) => x < this.t - 0.02)
+    if (t !== undefined) this.seek(t)
+    else this.flash(dir > 0 ? 'Ingen markører etter spillehodet.' : 'Ingen markører før spillehodet.')
+  }
+
+  /** Markørene som kapitler, klare til å limes inn i beskrivelsen på YouTube. */
+  async copyChapters(): Promise<void> {
+    const r = chapterList(this.s.proj?.markers ?? [], this.d.t('Start'), (n) => this.d.t('Kapittel {n}', { n }))
+    if (!r.count) {
+      this.flash('Sett minst én markør først.')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(r.text)
+    } catch {
+      this.flash('Nettleseren slapp ikke til utklippstavlen. Prøv igjen.')
+      return
+    }
+    this.flash(r.ok ? '{n} kapitler er kopiert. Lim dem inn i beskrivelsen på YouTube.' : '{n} kapitler er kopiert, men YouTube krever minst tre, med minst ti sekunder mellom.', { n: r.count })
+  }
+
   clearMarkers(): void {
     this.setProj((q) => ({ ...q, markers: [] }))
   }
@@ -3776,7 +3852,7 @@ export class MotionController {
    * Eget lag (TB-66E8B2): navn og type. Tekst, Bilde, Video og Lyd får et nytt lag nederst i sitt spor; Undertekst har
    * ett spor, som får navnet. Tomt navn = standardnavnet.
    */
-  addLayer(name: string, type: LayerType): void {
+  addLayer(name: string, type: LayerType, fresh = false): void {
     const p = this.s.proj
     if (!p) return
     const nm = name.trim().slice(0, 40) || this.d.t(LAYER_LABEL[type])
@@ -3792,8 +3868,8 @@ export class MotionController {
       this.flash('Sporet har allerede 50 lag.')
       return
     }
-    // finnes det et tomt lag uten eget navn nederst, brukes det; ellers kommer et nytt lag nederst
-    const empty = n - 1 >= 0 && !(p[K] as { lane: number }[]).some((x) => (x.lane || 0) === n - 1) && !p.layers?.[layerKey(row, n - 1)]
+    // finnes det et tomt lag uten eget navn nederst, brukes det; ellers (og alltid med `fresh`) kommer et nytt lag nederst
+    const empty = !fresh && n - 1 >= 0 && !(p[K] as { lane: number }[]).some((x) => (x.lane || 0) === n - 1) && !p.layers?.[layerKey(row, n - 1)]
     const lane = empty ? n - 1 : n
     this.setProj((q) => ({ ...q, lanes: { ...q.lanes, [row]: Math.max(q.lanes[row] || 1, lane + 1) }, layers: { ...(q.layers ?? {}), [layerKey(row, lane)]: { name: nm, type } } }))
     this.flash('Laget «{name}» er lagt til.', { name: nm })
@@ -4535,6 +4611,11 @@ export class MotionController {
     if (!k) return
     this.openMenu(e, [
       this.mi('Gå til markøren', '', () => this.seek(k.t)),
+      this.mi('Neste markør', 'Shift+M', () => this.jumpMarker(1)),
+      this.mi('Forrige markør', 'Shift+N', () => this.jumpMarker(-1)),
+      'sep',
+      this.mi('Gi markøren navn', '', () => this.set((q) => ({ sel: null, multi: [], markFocus: id, drawer: 'r', secOpen: { ...q.secOpen, Markører: true } }))),
+      this.mi('Kopier som kapitler til YouTube', '', () => void this.copyChapters()),
       'sep',
       this.mi('Fjern markør', '', () => this.delMarker(id), true),
     ])
@@ -4638,6 +4719,9 @@ export class MotionController {
     } else if (k === 's') {
       e.preventDefault()
       this.split()
+    } else if (e.shiftKey && !e.altKey && (k === 'm' || k === 'n')) {
+      e.preventDefault()
+      this.jumpMarker(k === 'm' ? 1 : -1)
     } else if (k === 'm') {
       e.preventDefault()
       this.toggleMarker()

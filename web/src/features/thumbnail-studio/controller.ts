@@ -1669,6 +1669,11 @@ export class ThumbController {
   }
 
   /** Skissen i valgt tema; mens den lages vises forrige skisse av samme mal (ingen blinking ved fargebytte). */
+  /** Bilde av kategoriens standardoppsett til startsiden (tomt ved feil). */
+  catPicture(c: Category): Promise<string> {
+    return this.d.renderer.snapshot(this.layoutDoc(c, this.defaultLayoutId(c)), 480, false).catch(() => '')
+  }
+
   readyPreviewOf(x: { key: string }): string | undefined {
     return this.s.previews[x.key + '|' + this.themeKey()] ?? this.lastPrev.get(x.key)
   }

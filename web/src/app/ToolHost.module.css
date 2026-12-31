@@ -14,9 +14,9 @@
 .notice h1 {
   font-size: var(--text-lg);
   font-weight: 600;
-  font-stretch: var(--stretch-heading);
-  letter-spacing: var(--tracking-heading);
-  text-transform: uppercase;
+  font-stretch: normal;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .notice p {

@@ -214,7 +214,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
 
   const picker = S.picker
   return (
-    <div className={s.tool} data-md-view={S.ready ? S.view : 'loading'}>
+    <div className={`${s.tool} ${S.view === 'edit' ? s.pro : ''}`} data-md-view={S.ready ? S.view : 'loading'}>
       {!S.ready && <div className={s.loading}>{tx('LASTER …')}</div>}
       {iso.popup}
       {S.ready && S.view !== 'edit' && (

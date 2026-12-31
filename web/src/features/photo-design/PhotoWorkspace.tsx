@@ -246,6 +246,17 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     }
   }, [assetParam, assets, c])
 
+  // «Fortsett» på forsiden (?p=…): prosjektet åpnes, og adressen ryddes så omlasting ikke åpner det en gang til
+  const projectParam = embedded ? undefined : query.p
+  useEffect(() => {
+    if (!projectParam) return
+    const r = router.route.get()
+    if (r.name !== 'tool' || r.query.p !== projectParam) return
+    const { p: _p, ...rest } = r.query
+    router.navigate({ ...r, query: rest }, { replace: true })
+    if (c.s.view !== 'edit') void c.open(projectParam)
+  }, [projectParam, router, c])
+
   // Smal skjerm: arbeidsflaten øverst, panelene under
   useEffect(() => {
     const on = () => c.ui({ narrow: window.innerWidth < 980 })

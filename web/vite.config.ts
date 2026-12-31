@@ -184,7 +184,7 @@ function sharedAssets(): Plugin {
   let vendorFiles: Record<string, Buffer> | null = null
   const TYPES: Record<string, string> = {
     js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', css: 'text/css', woff2: 'font/woff2',
-    gz: 'application/gzip', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    gz: 'application/gzip', json: 'application/json', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg',
     svg: 'image/svg+xml', ico: 'image/x-icon', txt: 'text/plain',
   }
   return {

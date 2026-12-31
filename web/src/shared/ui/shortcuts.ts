@@ -33,6 +33,17 @@ const canvas = g('Arbeidsflaten', 'Canvas', [
   s('Høyreklikk / Shift+F10', 'Meny for det som er under pekeren / valgt', 'Menu for what is under the pointer / selected'),
 ])
 
+/** Mus og peker i Photo Design og Thumbnail Studio (sto før som hjelpetekst under lerretet). */
+const pointer = g('Med musen', 'With the mouse', [
+  s('Klikk', 'Velg et lag', 'Select a layer'),
+  s('Dobbeltklikk på et bilde', 'Beskjær', 'Crop'),
+  s('Shift + klikk', 'Velg flere lag og flytt eller skaler dem sammen', 'Select several layers and move or scale them together'),
+  s('Dra', 'Flytt', 'Move'),
+  s('Alt + dra', 'Lag en kopi', 'Make a copy'),
+  s('Hjørner (hold Shift)', 'Endre størrelse (fritt forhold)', 'Resize (free ratio)'),
+  s('Dra inn et bilde', 'Legg bildet til', 'Add the image'),
+])
+
 const editing = g('Redigering', 'Editing', [
   s('Mod+Z', 'Angre', 'Undo'),
   s('Mod+Shift+Z / Mod+Y', 'Gjør om', 'Redo'),
@@ -53,6 +64,7 @@ const help = g('Hjelp', 'Help', [s('? / Mod+Shift+?', 'Vis hurtigtastene', 'Show
 
 export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
   'photo-design': [
+    pointer,
     canvas,
     editing,
     g('Lag og verktøy', 'Layers and tools', [
@@ -69,6 +81,7 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     help,
   ],
   'thumbnail-studio': [
+    pointer,
     canvas,
     editing,
     g('Lag', 'Layers', [

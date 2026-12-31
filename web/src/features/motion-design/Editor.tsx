@@ -16,6 +16,7 @@ import type { ToolId } from '../../domain/tool'
 
 export type SendTo = { image: { id: ToolId; label: string }[]; video: { id: ToolId; label: string }[] }
 import { Timeline } from './Timeline'
+import { Icon, type IconName } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 interface Act { l: Phrase; click: () => void; danger?: boolean }
@@ -72,6 +73,15 @@ function propsOf(c: MotionController, S: MState, p: Project): { title: Phrase; t
   if (sl.length > 1) r.actions.splice(1, 0, { l: 'Koble sammen', click: () => c.linkSel() })
   if (linked) r.actions.splice(Math.max(0, r.actions.length - 1), 0, { l: 'Koble fra', click: () => c.unlinkSel() })
   return r
+}
+
+/** Handlinger med pil i teksten: pilen er ikonet, og teksten sier hva som skjer. */
+const ACT_TEXT: Record<string, Phrase | undefined> = { '← Flytt': 'Tidligere', 'Flytt →': 'Senere' }
+
+/** Ikon foran handlingene i inspektøren (samme strekfamilie som resten av appen). */
+const ACT_ICON: Record<string, IconName | undefined> = {
+  'Del ved spillehodet': 'cut', Slett: 'trash', Dupliser: 'duplicate', 'Bytt media': 'swap', 'Isoler motiv …': 'subject', 'Kopier farge og lyd': 'copy',
+  '← Flytt': 'left', 'Flytt →': 'right', 'Legg til markør': 'marker', 'Koble sammen': 'link', 'Koble fra': 'unlink', 'Flytt til spillehodet': 'playhead', 'Markører på takten': 'marker',
 }
 
 /* ---------- Avansert: kategorier i inspektøren ---------- */
@@ -195,7 +205,7 @@ function CtxMenu({ c, S, tx }: { c: MotionController; S: MState; tx: Tx }) {
         }}>
         {m.items.map((it, i) => (it === 'sep'
           ? <div key={i} className={s.menuSep} role="separator" />
-          : <button key={i} type="button" role="menuitem" className={s.menuItem} style={{ color: it.danger ? '#ff8f7d' : undefined }} onClick={it.click}><span>{tx(it.l)}</span><span className={s.menuKey}>{it.k}</span></button>))}
+          : <button key={i} type="button" role="menuitem" className={s.menuItem} style={{ color: it.danger ? 'var(--color-danger)' : undefined }} onClick={it.click}><span>{tx(it.l)}</span><span className={s.menuKey}>{it.k}</span></button>))}
       </div>
     </>
   )
@@ -231,7 +241,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-md-insp-tab="${k}"]`)?.focus())
   }
   return (
-    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace=""
+    <div ref={c.bind('root')} className={`${s.editor} ${narrow ? s.editorNarrow : ''}`} data-md-editor="1" data-ml-workspace="pro"
       onDragOver={(e) => {
         if (![...(e.dataTransfer.types || [])].includes('Files')) return
         e.preventDefault()
@@ -247,8 +257,9 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         const fs = [...(e.dataTransfer.files || [])]
         if (fs.length) void c.addFiles(fs, 'drop')
       }}>
+      <canvas ref={c.bind('backdrop')} className={s.backdrop} width={64} height={36} aria-hidden="true" />
       <header className={s.bar}>
-        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><span>←</span><span>{tx('Prosjekter')}</span></button>
+        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><Icon name="back" size={16} /><span>{tx('Prosjekter')}</span></button>
         <input className={s.name} value={p.name} aria-label={tx('Prosjektnavn')} onChange={(e) => {
           const v = e.target.value.slice(0, 120)
           c.setProj((q) => ({ ...q, name: v }), true, 'name')
@@ -267,13 +278,13 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         </span>
         <span style={{ display: 'flex', gap: 4 }}>
           <button type="button" className={s.barRound} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} disabled={!c.canUndo} onClick={() => c.undo()}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
           </button>
           <button type="button" className={s.barRound} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} disabled={!c.canRedo} onClick={() => c.redo()}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
           </button>
         </span>
-        <button type="button" className={`${s.barBtn} ${s.folderBtn}`} title={tx('Prosjektmappe på PC-en: videoer og filer lagres der, ikke i nettleseren')} onClick={() => c.openFolderDlg()}>{F?.folder ? `📁 ${F.folder}` : tx('Prosjektmappe')}</button>
+        <button type="button" className={`${s.barBtn} ${s.folderBtn}`} title={tx('Prosjektmappe på PC-en: videoer og filer lagres der, ikke i nettleseren')} onClick={() => c.openFolderDlg()}>{F?.folder && <Icon name="folder" size={16} />}{F?.folder || tx('Prosjektmappe')}</button>
         <button type="button" className={s.barBtn} title={tx('Last ned hele prosjektet med filer (Ctrl+Shift+S)')} disabled={S.packing} onClick={() => void c.saveFile()}>{tx(S.packing ? 'Lager fil …' : 'Lagre prosjektfil')}</button>
         <button type="button" className={s.exportBtn} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
       </header>
@@ -304,7 +315,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
             {/* berøringsskjerm: handlingene for valgt klipp (eller tidslinjen), samme meny som høyreklikk i tidslinjen */}
             <MoreButton label={tx('Handlinger for tidslinjen')} onOpen={() => c.touchMenu('timeline')} />
             <button type="button" className={s.barRound} data-md-fullscreen="" title={tx(realFullscreen() ? 'Fullskjerm (F) – Escape avslutter' : 'Fyll skjermen (Safari på iPhone har ikke ekte fullskjerm for nettsider)')} aria-label={tx(realFullscreen() ? 'Fullskjerm' : 'Fyll skjermen')} onClick={() => c.toggleFull()}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
             </button>
             {narrow && (
               <>
@@ -313,11 +324,11 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
               </>
             )}
             <button type="button" className={`${s.barBtn} ${s.tBtn}`} title={tx('Del ved spillehodet (S)')} aria-label={tx('Del ved spillehodet')} onClick={() => c.split()}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               {wide && <span>{tx('Del')}</span>}
             </button>
             <button type="button" className={`${s.barBtn} ${s.tBtn}`} title={tx('Markør ved spillehodet (M). Dobbeltklikk på en markør for å fjerne den.')} aria-label={tx(c.markerAt(S.t) ? 'Fjern markør' : 'Markør')} onClick={() => c.toggleMarker()}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#ff5a36"><path d="M12 2l10 10-10 10L2 12z" /></svg>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M12 2l10 10-10 10L2 12z" /></svg>
               {wide && <span>{tx(c.markerAt(S.t) ? 'Fjern markør' : 'Markør')}</span>}
             </button>
             <span className={s.flex} />
@@ -345,7 +356,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
                 <AdvNote S={S} p={p} tx={tx} />
                 {actions.length > 0 && (
                   <div className={s.acts}>
-                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} onClick={a.click}>{tx(a.l)}</button>)}
+                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} aria-label={ACT_TEXT[a.l] ? tx(a.l) : undefined} onClick={a.click}>{ACT_ICON[a.l] && <Icon name={ACT_ICON[a.l] as IconName} size={16} />}{tx(ACT_TEXT[a.l] ?? a.l)}</button>)}
                   </div>
                 )}
                 {pr.note && <span className={s.note} style={{ fontSize: 12, lineHeight: 1.55 }}>{pr.raw ? pr.note : tx(pr.note)}</span>}
@@ -381,7 +392,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
           window.addEventListener('pointermove', mv)
           window.addEventListener('pointerup', up, { once: true })
         }} />}
-      <Timeline c={c} S={S} p={p} tx={tx} maxH={S.tlH ? `${S.tlH}px` : narrow ? '28dvh' : 'min(34dvh, 280px)'} fixH={S.tlH ?? undefined} />
+      <Timeline c={c} S={S} p={p} tx={tx} maxH={S.tlH ? `${S.tlH}px` : narrow ? '28dvh' : 'min(38dvh, 320px)'} fixH={S.tlH ?? undefined} />
 
       {S.menu && <CtxMenu c={c} S={S} tx={tx} />}
       {ghost && (
