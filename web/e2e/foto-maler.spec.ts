@@ -38,7 +38,7 @@ async function open(page: Page, id: string, cut: string | null) {
 }
 async function swap(page: Page, name: string) {
   await dock(page, 'layers')
-  await page.locator('[data-layer]').filter({ hasText: /^Bilde/ }).first().click()
+  await page.locator('[data-layer]').filter({ hasText: 'Bilde' }).last().click()
   const ch = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Bytt bilde' }).click()
   await (await ch).setFiles({ name: 'eget.webp', mimeType: 'image/webp', buffer: IMG(name) })
@@ -51,7 +51,7 @@ test('eget bilde i en fotomal: tittelen står bak motivet, ett angresteg, av og 
   test.slow()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const own = CUTS.find((c) => c.startsWith('middag')) ?? (CUTS[1] as string)
+  const own = 'middag-5419303'
   await open(page, 'F-001', own)
   const first = await shot(page)
   await swap(page, own)
@@ -66,21 +66,21 @@ test('eget bilde i en fotomal: tittelen står bak motivet, ett angresteg, av og 
   await page.getByRole('button', { name: 'Lagre', exact: true }).click()
   await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()
   await page.waitForTimeout(500)
-  await page.locator('[data-layer]').filter({ hasText: /Etter gudstjenesten/ }).first().click()
+  await page.locator('[data-layer]').filter({ hasText: 'Etter gudstjenesten' }).first().click()
   const a = await shot(page)
   await page.reload()
   await page.locator('[data-project] button').first().click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
-  await page.locator('[data-layer]').filter({ hasText: /Etter gudstjenesten/ }).first().click()
+  await page.locator('[data-layer]').filter({ hasText: 'Etter gudstjenesten' }).first().click()
   await expect.poll(() => shot(page)).toBe(a)
   expect(errors).toEqual([])
 })
 
 test('byttet angres i ett steg, også når utklippet kom etterpå', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
-  const own = CUTS.find((c) => c.startsWith('middag')) ?? (CUTS[1] as string)
+  const own = 'middag-5419303'
   await open(page, 'F-001', own)
-  await page.locator('[data-layer]').filter({ hasText: /^Bilde/ }).first().click()
+  await page.locator('[data-layer]').filter({ hasText: 'Bilde' }).last().click()
   await page.waitForTimeout(400)
   const first = await shot(page)
   await swap(page, own)

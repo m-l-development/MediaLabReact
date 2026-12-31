@@ -134,7 +134,7 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
       <div className={s.galGrid}>
         {(cards ?? []).map((c) => (
           <button key={c.key} type="button" className={s.galCard} aria-pressed={selected === c.key} onClick={() => onPick(c.pick())} data-cs-gal={c.key}>
-            <span className={s.optThumb}>{c.thumb ? <TplThumb id={c.thumb} w={c.doc.w} h={c.doc.h} /> : <DocPreview doc={c.doc} max={150} label={tx('Bilde')} lazy />}</span>
+            <span className={s.optThumb}>{c.thumb ? <TplThumb id={c.thumb} w={c.doc.w} h={c.doc.h} max={148} /> : <DocPreview doc={c.doc} max={150} label={tx('Bilde')} lazy />}</span>
             <b>{c.name}</b>
             <small>{c.sub}</small>
           </button>

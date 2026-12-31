@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars, no-underscore-dangle */
 (()=>{let R,Mo,L,M;const imgs=new Map()
 const FN={br:['Bricolage Grotesque',800,-.05],it:['Inter Tight',600,-.045],sg:['Schibsted Grotesk',700,-.045],fg:['Familjen Grotesk',700,-.05],ho:['Host Grotesk',700,-.045],ga:['Gabarito',800,-.03],bc:['Barlow Condensed',700,-.015],lg:['League Gothic',400,-.005],lc:['Libre Caslon Condensed',400,-.03],gl:['Gloock',400,-.02],is:['Instrument Serif',400,-.025],ar:['Archivo',800,-.045]}
 const SM={br:['Bricolage Grotesque',500],it:['Inter Tight',500],sg:['Schibsted Grotesk',500],fg:['Familjen Grotesk',500],ho:['Host Grotesk',500],ga:['Gabarito',500],bc:['Barlow Condensed',600],lg:['Barlow Condensed',600],lc:['Libre Caslon Condensed',500],gl:['Inter Tight',500],is:['Instrument Sans',500],ar:['Archivo',500]}

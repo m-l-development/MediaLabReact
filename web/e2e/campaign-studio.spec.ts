@@ -203,7 +203,7 @@ async function stored(page: Page, name: string): Promise<SCampaign> {
 /** Malen fra Photo-biblioteket (via appens egen modul): største tekst og bakgrunn. */
 async function libTemplate(page: Page, id: string) {
   return page.evaluate(async (k) => {
-    const lib = (await import('/app/src/features/photo-design/engine/templates/photos.json' as string)).default as { id: string; doc: { bg: string; layers: { type: string; size: number; font: string; hidden: boolean; text: string; w: number; h: number; x: number; y: number; fill: string }[] } }[]
+    const lib = (await import('/app/src/features/photo-design/engine/templates/foto.json' as string)).default as { id: string; doc: { bg: string; layers: { type: string; size: number; font: string; hidden: boolean; text: string; w: number; h: number; x: number; y: number; fill: string }[] } }[]
     const t = lib.find((x) => x.id === k)!
     const texts = t.doc.layers.filter((L) => L.type === 'text' && !L.hidden && L.text.trim()).sort((a, b) => b.size - a.size)
     const full = t.doc.layers.find((L) => L.type === 'shape' && L.w >= 1070 && L.h >= 1070)

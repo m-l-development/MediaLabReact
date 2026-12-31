@@ -32,6 +32,12 @@ export const thumbUrl = (id: string): string => `${import.meta.env.BASE_URL}male
 /** En fotomal (eksempelbildet følger med appen). */
 export const isPhotoTpl = (d: Pick<PdDoc, 'layers'>): boolean => d.layers.some((L) => L.type === 'image' && isBundled(L.src))
 
+/**
+ * Photos egne, tegnede maler som fortsatt kan velges, under «Start fra» ved siden av «Tomt». De andre vises ikke lenger, men
+ * lagrede prosjekter kan bruke dem.
+ */
+export const START_TPLS: readonly string[] = ['photo']
+
 let lib: Promise<LibPhoto[]> | null = null
 /** Malene lastes først når de trengs (egen fil). */
 export function loadLibrary(): Promise<LibPhoto[]> {

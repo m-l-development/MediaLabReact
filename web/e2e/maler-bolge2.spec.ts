@@ -11,17 +11,17 @@ test('Photo: anledningskategoriene er faner, og søk på høytiden finner malene
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
-  for (const [cat, n] of [['Advent og jul', 11], ['Faste og påske', 11], ['Kirkeårets merkedager', 6], ['Kirkelige handlinger', 7]] as const) {
+  for (const [cat, n] of [['Advent og jul', 17], ['Faste og påske', 13], ['Kirkeårets merkedager', 4], ['Kirkelige handlinger', 11]] as const) {
     await lib.locator(`[data-tpl-cat="${cat}"]`).click()
     await expect(lib.locator('[data-tpl-item]'), cat).toHaveCount(n)
   }
   await lib.locator('[data-tpl-cat="*"]').click()
-  for (const [q, id] of [['Lucia', 'P2-03'], ['Langfredag', 'P2-17'], ['Pinse', 'P2-24'], ['Bryllup', 'P2-31'], ['Gravferd', 'P2-33'], ['Misjon', 'P2-41']] as const) {
+  for (const [q, id] of [['Lysmesse', 'F-161'], ['Langfredag', 'F-172'], ['Høsttakkefest', 'F-200'], ['Bryllup', 'F-186'], ['Konfirmant', 'F-190'], ['Sankthans', 'F-196']] as const) {
     await lib.locator('[data-tpl-search]').fill(q)
     await expect(lib.locator(`[data-tpl-item="${id}"]`), q).toHaveCount(1)
   }
   await lib.locator('[data-tpl-search]').fill('Langfredag')
-  await lib.locator('[data-tpl-item="P2-17"]').click()
+  await lib.locator('[data-tpl-item="F-172"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   // laglisten (på mobil i en egen fane i dokken)
   await dock(page, 'layers')

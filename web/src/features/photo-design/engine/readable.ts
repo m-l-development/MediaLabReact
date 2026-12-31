@@ -60,7 +60,7 @@ function sampler(p: Probe, L: Pick<ImageLayer, 'x' | 'y' | 'w' | 'h' | 'flipX' |
 }
 
 /** Lyshet og farge i bildet bak et felt. `free`: bare det motivet ikke dekker (tittelen står bak motivet). */
-function area(p: Probe, at: (x: number, y: number) => number, b: { x0: number; y0: number; x1: number; y1: number }, free: boolean): Area | null {
+function area(p: Probe, at: (x: number, y: number) => number, b: { x0: number; y0: number; x1: number; y1: number }, free: boolean, edge = 0.12): Area | null {
   const ls: number[] = []
   let r = 0, g = 0, q = 0, sub = 0, n = 0
   const sx = Math.max(4, (b.x1 - b.x0) / 60), sy = Math.max(4, (b.y1 - b.y0) / 40)
@@ -81,7 +81,7 @@ function area(p: Probe, at: (x: number, y: number) => number, b: { x0: number; y
   ls.sort((a, c) => a - c)
   const mean = ls.reduce((a, c) => a + c, 0) / ls.length
   return {
-    lo: ls[Math.floor(ls.length * 0.12)] as number, hi: ls[Math.floor(ls.length * 0.88)] as number, mean,
+    lo: ls[Math.floor(ls.length * edge)] as number, hi: ls[Math.floor(ls.length * (1 - edge) - 1e-6)] as number, mean,
     sd: Math.sqrt(ls.reduce((a, c) => a + (c - mean) ** 2, 0) / ls.length), rgb: [r / ls.length, g / ls.length, q / ls.length], subject: sub / n,
   }
 }
@@ -216,7 +216,8 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
       if (!ts.length) continue
       const isT = ts[0]?.id === T?.id
       const b = isT && tb ? tb : join(ts.map(boxOf))
-      const a = area(p, at, b, free)
+      // små bokstaver tåler mindre uro bak seg enn tittelen
+      const a = area(p, at, b, free, isT ? 0.07 : 0.03)
       if (!a) continue
       const best2 = areaContrast(LIGHT, a) >= areaContrast(DARK, a) ? LIGHT : DARK
       const own = ts[0]?.autoC as string
@@ -241,15 +242,21 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
     }
   }
   const layers: PdLayer[] = []
+  const above = behind && !!front && !full
   for (const q of d.layers) {
     if (q.type === 'shape' && q.tone) continue
     if (q.id === baseId) {
       layers.push({ ...(q as ImageLayer), ...crop })
-      layers.push(...tones)
+      // toningen under de små tekstene ligger også over motivet når det står foran tittelen
+      layers.push(...(above ? tones.filter((t) => t.tone !== 'low') : tones))
       continue
     }
     if (isFront(q) && q.cutOf === baseId && !behind) {
       layers.push({ ...q, src: null })
+      continue
+    }
+    if (above && q.id === front?.id) {
+      layers.push(q, ...tones.filter((t) => t.tone === 'low'))
       continue
     }
     const c = colour.get(q.id)

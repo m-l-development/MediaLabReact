@@ -9,7 +9,7 @@ import { FORMATS, TEMPLATES, type Format, type PdDoc, type Scheme } from './engi
 import { applyScheme, liveScheme, tplDoc } from './engine/palette'
 import { docFonts, render } from './engine/render'
 import type { Phrase, Tx } from './texts'
-import { LIB_CATS } from './engine/templates'
+import { LIB_CATS, START_TPLS } from './engine/templates'
 import { TplThumb } from './TplThumb'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { PROJECT_SCHEMA, type PdEntry } from './repo'
@@ -239,7 +239,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
           </div>}
           startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl"
           start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> },
-            { id: 'photo', name: tx('Bilde med tittel'), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create('photo') }, preview: <TplPreview k="photo" w={w} h={h} scheme={c.schemeFor('photo')} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, 'photo')} tx={tx} /> }]}
+            ...TEMPLATES.filter((t) => START_TPLS.includes(t.k)).map((t) => ({ id: t.k, name: tx(t.l as Phrase), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create(t.k) }, preview: <TplPreview k={t.k} w={w} h={h} scheme={c.schemeFor(t.k)} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k)} tx={tx} /> }))]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.')} cancelLabel={tx('Avbryt')}
           lib={{
             items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl',
