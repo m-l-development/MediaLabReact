@@ -26,3 +26,16 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Math.abs((await light('.fp-tabs button.on', 'color')) - (await light('.fp-tabs button.on', 'backgroundColor')))).toBeGreaterThan(0.6)
   })
 }
+
+test('Loop Studio i lys visning: skriftnavnet, krysset og stjernene synes', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'samme stiler')
+  await page.addInitScript(() => localStorage.setItem('medialab.theme', 'light'))
+  await page.goto('/app/loop-studio?mal=blank')
+  await page.getByRole('button', { name: /Stor tittel/ }).first().click()
+  await page.getByRole('button', { name: 'Stil', exact: true }).first().click()
+  await page.locator('.fp-trigger').first().click()
+  for (const sel of ['.fp-trigger', '.fp-x', '.fp-star', '.fp-tool > button:not(.on)']) {
+    const sum = await page.locator(sel).first().evaluate((el) => (getComputedStyle(el).color.match(/[\d.]+/g) ?? []).slice(0, 3).reduce((a, v) => a + Number(v), 0))
+    expect(sum, sel).toBeLessThan(330)
+  }
+})

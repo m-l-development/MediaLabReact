@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 /** «← Media Lab» og «Verktøy» øverst i verktøyene: rett til et annet verktøy uten å gå om forsiden. */
 
 const menu = (page: Page) => page.locator('[data-ml-tools] button')
-const inMenu = (page: Page, name: string) => page.locator('#ml-tools').getByRole('link', { name, exact: true })
+const inMenu = (page: Page, name: string) => page.locator('#ml-tools').getByText(name, { exact: true })
 const ALL = ['Motion design', 'Photo design', 'Campaign Studio', 'Loop Studio', 'Thumbnail Studio', 'Isolate Subject', 'Mockups']
 
 test('menyen har alle verktøyene og filene, og får plass i vinduet', async ({ page }) => {
@@ -39,13 +39,38 @@ test('fra editoren i Photo Design rett til Mockups', async ({ page }) => {
   await expect(page).toHaveURL(/\/app\/$/)
 })
 
+test('Escape lukker bare menyen, og snarveiene i editoren virker mens pekeren hviler på den', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'berøring har ingen peker')
+  await page.goto('/app/photo-design')
+  await page.locator('[data-pd-lib-open]').click()
+  await page.locator('[data-tpl="photo"]').click()
+  await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
+  const layers = page.locator('[data-layer]')
+  const before = await layers.count()
+  await layers.first().click()
+  const selected = page.getByText('Lagnavn', { exact: true })
+  await expect(selected).toBeVisible()
+  await menu(page).hover()
+  await expect(page.locator('#ml-tools')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#ml-tools')).toHaveCount(0)
+  await expect(selected).toBeVisible()
+  await page.mouse.move(700, 600)
+  await menu(page).hover()
+  await expect(page.locator('#ml-tools')).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(layers).toHaveCount(before - 1)
+})
+
 test('med mus åpnes menyen når pekeren er over den, og trykket lukker den ikke', async ({ page, isMobile }) => {
   test.skip(isMobile, 'berøring har ingen peker')
   await page.goto('/app/mockups')
   await menu(page).hover()
   await expect(page.locator('#ml-tools')).toBeVisible()
   await menu(page).click()
-  await expect(page.locator('#ml-tools')).toBeVisible()
+  await page.mouse.move(700, 600)
+  await page.waitForTimeout(500)
+  await expect(page.locator('#ml-tools'), 'trykket holder den åpen').toBeVisible()
   await inMenu(page, 'Isolate Subject').click()
   await expect(page).toHaveURL(/\/app\/isolate-subject$/)
   await menu(page).hover()

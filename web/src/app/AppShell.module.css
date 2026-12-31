@@ -564,7 +564,7 @@
 .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) > [data-ml-backdrop] > * { display: none; }
 
 /* dialoger og menyer på startsidene har tette flater, så teksten ikke blander seg med siden bak */
-.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup]) {
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup], [data-ml-menu]) {
   --color-surface: #212121;
   --color-surface-raised: #303030;
   --color-surface-hover: #3a3a3a;
@@ -574,7 +574,7 @@
   --color-text-muted: #a0a0a0;
   --color-text-dim: #949494;
 }
-:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup]) {
+:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup], [data-ml-menu]) {
   --color-surface: #f8f8f9;
   --color-surface-raised: #ffffff;
   --color-surface-hover: #e2e2e6;

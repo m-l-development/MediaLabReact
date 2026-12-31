@@ -27,6 +27,17 @@
   --fp-line2: #a2a2aa;
   --fp-tx: #111114;
   --fp-mut: #54545c;
+  color-scheme: light;
+}
+
+/* Loop Studio tilbakestiller tekstfargen på knapper i editoren; her skal den alltid følge popupens tema */
+.fp :is(.fp-trigger, .fp-x, .fp-ddbtn, .fp-reset, .fp-slot-add) {
+  color: var(--fp-tx);
+}
+
+.fp .fp-star:not(.on, :hover),
+.fp .fp-rot:not(.on) {
+  color: var(--fp-mut);
 }
 
 /* det valgte har lys flate i mørkt tema og mørk flate i lyst tema, så teksten på den er popupens bakgrunnsfarge */

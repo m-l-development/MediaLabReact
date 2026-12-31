@@ -14,7 +14,7 @@ export function useHoverMenu() {
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const timer = useRef(0)
-  // trykket som følger rett etter at pekeren åpnet menyen, skal ikke lukke den igjen
+  // Åpnet av pekeren alene: da lukker den seg når pekeren går ut, og trykket som følger rett etter, lukker den ikke igjen.
   const byHover = useRef(false)
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -23,16 +23,19 @@ export function useHoverMenu() {
     const outside = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // Escape gjelder bare menyen: den skal ikke også oppheve valget i editoren bak
+      e.preventDefault()
+      e.stopPropagation()
       if (root.current?.contains(document.activeElement)) button.current?.focus()
       setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('focusin', outside)
-    document.addEventListener('keydown', esc)
+    window.addEventListener('keydown', esc, true)
     return () => {
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('focusin', outside)
-      document.removeEventListener('keydown', esc)
+      window.removeEventListener('keydown', esc, true)
     }
   }, [open])
 
@@ -50,7 +53,10 @@ export function useHoverMenu() {
       },
       onPointerLeave: (e: PointerEvent) => {
         clearTimeout(timer.current)
-        if (e.pointerType === 'mouse') timer.current = window.setTimeout(() => setOpen(false), CLOSE_MS)
+        if (e.pointerType !== 'mouse' || !byHover.current) return
+        // brukeren er på vei gjennom valgene med tastaturet
+        if (document.activeElement !== button.current && root.current?.contains(document.activeElement)) return
+        timer.current = window.setTimeout(() => setOpen(false), CLOSE_MS)
       },
     },
     toggle: () => {

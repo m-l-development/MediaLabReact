@@ -15,12 +15,12 @@ export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
   const t = useT()
   const { open, close, root, button, hover, toggle } = useHoverMenu()
   const current = route.name === 'tool' ? route.tool : null
-  const tool = (id: ToolId) => (
+  // verktøyet du er i, er merket og ikke en lenke («Media Lab» og verktøyets egen tilbakeknapp står ved siden av)
+  const tool = (id: ToolId) => id === current ? <span key={id} className={styles.menuItem} aria-current="page">{t(toolTitleKey(id))}</span> : (
     <Link
       key={id}
       to={{ name: 'tool', tool: id, query: {} }}
       className={styles.menuItem}
-      aria-current={id === current ? 'page' : undefined}
       onClick={close}
       onPointerEnter={() => preloadTool(toolById(id))}
       onFocus={() => preloadTool(toolById(id))}
@@ -35,7 +35,7 @@ export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
         <svg className={styles.menuChevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
       </button>
       {open && (
-        <nav id="ml-tools" className={styles.toolList} aria-label={t('nav.tools')} data-ml-popup="">
+        <nav id="ml-tools" className={styles.toolList} aria-label={t('nav.tools')} data-ml-menu="">
           <div>
             <Link to={{ name: 'hub' }} hash="some" className={styles.menuHead} data-ml-back="some" onClick={close}>{t('nav.someFolder')}</Link>
             {FOLDER_TOOLS.some.map(tool)}
