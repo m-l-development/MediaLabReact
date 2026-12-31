@@ -54,7 +54,7 @@
 }
 /* MediaLab-merket (samme som app-ikonet), i tekstfargen */
 .logo { width: 34px; height: 24px; background: currentColor; mask: url('/images/medialab-merke.png') center / contain no-repeat; }
-.brand { font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
+.brand { font-size: var(--type-body); font-weight: 600; line-height: 1.2; color: inherit; }
 
 .folders { display: flex; }
 .folderLink {
