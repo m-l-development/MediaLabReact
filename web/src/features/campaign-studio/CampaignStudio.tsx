@@ -15,7 +15,7 @@ import { MissingMedia } from '../missing-media/MissingMedia'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { CAMPAIGN_SCHEMA } from './model'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
-import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
+import { FORMATS, mmOf, type Format, type PdDoc } from '../photo-design/engine/model'
 import { TplThumb } from '../photo-design/TplThumb'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
@@ -26,7 +26,7 @@ import { ConflictDialog as SharedConflictDialog } from '../cloud-projects/Confli
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
+import { defaultGroup, EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
 import { NewPages } from './NewPages'
 import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
@@ -44,6 +44,12 @@ import { toolTitleKey } from '../../shared/i18n/messages'
 import { useT } from '../../shared/i18n/i18n'
 import { AskDialog, DocPreview, Modal, useMediaCache, type Ask, type MediaCache } from './ui'
 import { exportBase } from './export-names'
+import { MakeSlides } from './MakeSlides'
+import { bookletPages } from './make-pages'
+import { Presenter, type Slide } from './Presenter'
+import { imposition, pagesPdf, sheetsOf, type PageImage } from '../../shared/export/pages-pdf'
+import { pptx } from '../../shared/export/pptx'
+import { fileSlug } from '../../shared/export/filename'
 import { StartHead } from '../../shared/ui/StartHead'
 import st from '../../shared/ui/Start.module.css'
 import { Icon } from '../../shared/ui/Icon'
@@ -70,6 +76,10 @@ function Thumb({ p, tx, max = 180, media }: { p: Page; tx: Tx; max?: number; med
 
 type ExpFmt = 'png' | 'jpg' | 'webp' | 'tiff' | 'pdf'
 const EXP_FMTS: readonly ExpFmt[] = ['png', 'jpg', 'webp', 'tiff', 'pdf']
+/** Alle de valgte sidene i én fil: PDF, hefte (to sider per ark, klart til å brettes) eller PowerPoint. */
+type JoinFmt = 'pdf1' | 'booklet' | 'pptx'
+const JOIN: readonly (readonly [JoinFmt, Phrase])[] = [['pdf1', 'Samlet PDF'], ['booklet', 'Hefte til bretting (PDF)'], ['pptx', 'PowerPoint']]
+const isJoin = (f: ExpFmt | JoinFmt): f is JoinFmt => JOIN.some(([k]) => k === f)
 
 /** Hva siden er laget av: tema og layout, annen mal, blank eller kopi. */
 function pageKind(tx: Tx, c: Campaign, p: Page): string {
@@ -142,19 +152,34 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
 }
 
 function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
-  const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event'>('pages')
+  const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event' | 'slides' | 'booklet'>('pages')
   const [name, setName] = useState('')
   const [ev, setEv] = useState<EventInfo>({ ...EMPTY_EVENT })
   const [fmts, setFmts] = useState<string[]>(['sq', 'story'])
   const [pick, setPick] = useState(false)
   const [sug, setSug] = useState(false)
+  const [count, setCount] = useState(8)
+  const [making, setMaking] = useState(false)
   const close = () => c.set({ dialog: null })
   const nm = () => name.trim() || ev.title.trim() || tx('Ny kampanje')
   const blankDocs = () => FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: { ...blankDoc(f), name: f.l }, name: tx(f.l as Phrase) }))
+  // ferdige sider (lysbilder, hefte) legges i kampanjen akkurat slik de er laget
+  const createWith = async (pages: Page[]) => { if (pages.length) await c.create(nm(), ev, [], { groups: [defaultGroup()], pages }) }
+  const makeBooklet = async () => {
+    setMaking(true)
+    try {
+      await createWith(await bookletPages(count, nm(), { cover: tx('Forside'), page: (n) => tx('Side {n}', { n }), back: tx('Bakside'), head: tx('Overskrift'), body: tx('Skriv teksten her. Teksten brytes automatisk til bredden på siden.') }, defaultGroup().id))
+    } catch (e) {
+      console.warn(e)
+      c.flash('Noe gikk galt. Prøv igjen.')
+    } finally {
+      setMaking(false)
+    }
+  }
   return (
     <Modal label={tx('Ny kampanje')} onClose={close} wide={mode !== 'pages'} xl={mode === 'pages'}>
       <div className={s.tabs} role="tablist">
-        {([['pages', 'Sider og temaer'], ['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement']] as const).map(([k, l]) => (
+        {([['pages', 'Sider og temaer'], ['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement'], ['slides', 'Lysbilder fra tekst'], ['booklet', 'Hefte']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={mode === k} className={s.tab} onClick={() => setMode(k)} data-cs-mode={k}>{tx(l)}</button>
         ))}
       </div>
@@ -168,7 +193,19 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
         </details>
         <NewPages c={c} tx={tx} name={nm} event={ev} />
       </>}
-      {mode !== 'pages' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
+      {mode === 'slides' && <MakeSlides tx={tx} pages={[]} title={name} onCancel={close} onMake={createWith} groupId={defaultGroup().id} />}
+      {mode === 'booklet' && <>
+        <div className={s.rowWrap} role="group" aria-label={tx('Antall sider')}>
+          <span className={s.note}>{tx('Antall sider')}</span>
+          {[4, 8, 12, 16, 20, 24].map((n) => <button key={n} type="button" className={s.chip} aria-pressed={count === n} onClick={() => setCount(n)} data-cs-booklet-n={n}>{n}</button>)}
+        </div>
+        <p className={s.note}>{tx('Sider i A5 med forside, overskrifter, tekst og sidetall. Når heftet er ferdig, velger du «Hefte til bretting» i eksporten og skriver ut på vanlige A4-ark.')}</p>
+        <div className={s.modalFoot}>
+          <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
+          <button type="button" className={s.primary} disabled={making} onClick={() => void makeBooklet()} data-cs-booklet-make="">{tx('Lag hefte')}</button>
+        </div>
+      </>}
+      {mode !== 'pages' && mode !== 'slides' && mode !== 'booklet' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
         {mode === 'blank'
@@ -358,11 +395,11 @@ function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S:
   )
 }
 
-function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: ExpFmt, scale: 1 | 2, to?: ToolId | 'media') => void }) {
+function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: ExpFmt | JoinFmt, scale: 1 | 2, to?: ToolId | 'media') => void }) {
   const t = useT()
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
-  const [fmt, setFmt] = useState<ExpFmt>('png')
+  const [fmt, setFmt] = useState<ExpFmt | JoinFmt>('png')
   const [scale, setScale] = useState<1 | 2>(1)
   // F-10: varsel om det som mangler på de valgte sidene (stopper ikke eksporten)
   const chosen = pages.filter((p) => ids.includes(p.id))
@@ -374,6 +411,10 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
   const lost = useLostSrcs(pages, media, assets)
   const miss = exportMissing(chosen, fmt === 'pdf', lost, tx('Bilde'))
   const go = (to?: ToolId | 'media') => run(chosen.map((p) => p.id), fmt, scale, to)
+  const join = isJoin(fmt)
+  const mixed = join && new Set(chosen.map((p) => `${p.stored.doc.w}x${p.stored.doc.h}`)).size > 1
+  const backs = chosen.filter((p) => join && p.stored.doc.back)
+  const blanks = fmt === 'booklet' && chosen.length ? imposition(chosen.length).flat().filter((x) => x === null).length : 0
   const byFmt = (() => {
     const m = new Map<string, string[]>()
     for (const p of pages) {
@@ -395,12 +436,16 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
       </ul>
       <div className={s.rowWrap}>
         {EXP_FMTS.map((f) => <button key={f} type="button" className={s.chip} aria-pressed={fmt === f} onClick={() => setFmt(f)} data-cs-exp={f}>{f.toUpperCase()}</button>)}
-        {fmt !== 'pdf' && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
+        {JOIN.map(([k, l]) => <button key={k} type="button" className={s.chip} aria-pressed={fmt === k} onClick={() => setFmt(k)} data-cs-exp={k}>{tx(l)}</button>)}
+        {fmt !== 'pdf' && !join && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
       </div>
-      <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      <p className={s.note}>{tx(fmt === 'pdf1' ? 'Alle de valgte sidene i én PDF, til deling og vanlig skriver.' : fmt === 'booklet' ? 'To sider på hvert ark, i riktig rekkefølge for bretting på midten. Skriv ut på begge sider av arket og velg «vend på kortsiden».' : fmt === 'pptx' ? 'Hver side blir et lysbilde som ser likt ut på alle maskiner. Teksten kan ikke redigeres i PowerPoint, men ligger som notat.' : 'Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      {blanks > 0 && <p className={s.note} data-cs-exp-blanks="">{tx('Et hefte trenger et sidetall som går opp i fire. Blanke sider som legges til bakerst: {n}.', { n: blanks })}</p>}
+      {mixed && <p className={s.note} role="status" data-cs-exp-mixed="">{tx('De valgte sidene har ulike formater. Alle får målene til den første, med luft rundt der formen ikke passer.')}</p>}
+      {backs.length > 0 && <p className={s.note} role="status">{tx('Baksiden er ikke med her: {names}. Velg PDF for å få begge sider.', { names: backs.map((p) => p.name).join(', ') })}</p>}
       <MissingNotice {...miss} />
       {/* «Bruk i …» (SHR-02): sidene lagres i Dine medier, og én side kan åpnes rett i et annet studio (nettleseren kan ikke vise TIFF) */}
-      {fmt !== 'pdf' && fmt !== 'tiff' && (
+      {fmt !== 'pdf' && fmt !== 'tiff' && !join && (
         <>
           <div className={s.rowWrap} data-cs-send="">
             <button type="button" className={s.ghost} disabled={!ids.length || !!S.busy} onClick={() => go('media')} data-cs-send-to="media">{tx('Lagre i Dine medier')}</button>
@@ -562,6 +607,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   // oversikten: kampanjens forløp (rekkefølgen) eller sidene etter mal
   const [ov, setOv] = useState<'seq' | 'groups'>('seq')
   const mock = useMockupPopup()
+  const [show, setShow] = useState<Slide[] | null>(null)
   const pending = useRef<((p: PhotoController) => void) | null>(null)
 
   useEffect(() => {
@@ -788,9 +834,63 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     }
   }
 
+  /** De tegnede sidene i én fil. */
+  async function joinPages(out: { id: string; blob: Blob }[], join: JoinFmt): Promise<Blob> {
+    const pages: (PageImage & { name: string; text: string })[] = []
+    for (const o of out) {
+      const pg = c.page(o.id)
+      if (!pg) throw new Error('page_gone')
+      const { w, h, layers } = pg.stored.doc
+      const text = layers.flatMap((l) => (l.type === 'text' && !l.hidden ? [l.text] : [])).join('\n')
+      pages.push({ jpeg: new Uint8Array(await o.blob.arrayBuffer()), w, h, name: pg.name, text })
+    }
+    const first = pages[0]!
+    return join === 'pptx' ? pptx(pages, first) : pagesPdf(pages, sheetsOf(pages, mmOf(first), join === 'booklet'))
+  }
+
+  /** «Vis lysbilder»: alle sidene (eller de valgte) tegnes ferdig først, så visningen ikke er avhengig av nettet. */
+  async function startShow() {
+    if (c.s.busy) return
+    const all = c.s.cur?.pages ?? []
+    const ids = (S.sel.length ? all.filter((p) => S.sel.includes(p.id)) : all).map((p) => p.id)
+    c.set({ busy: 'show' })
+    const made: Slide[] = []
+    let p: PhotoController | null = null
+    let ok = false
+    try {
+      p = await exportEditor(ids[0] ?? null)
+      const bad: string[] = []
+      for (const id of ids) {
+        const r = await renderPage(p, id, 'jpg', 1)
+        if (!r) return c.flash('Visningen ble avbrutt.')
+        const name = c.page(id)?.name ?? ''
+        if (r.b) made.push({ id, name, url: URL.createObjectURL(r.b) })
+        else bad.push(name)
+      }
+      c.backToPages()
+      if (bad.length) return c.flash('Kunne ikke vise disse sidene: {names}', { names: bad.join(', ') })
+      ok = made.length > 0
+      if (ok) setShow(made)
+    } catch (e) {
+      console.warn(e)
+      if (leftEditor(p)) return
+      c.backToPages()
+      c.flash('Noe gikk galt. Prøv igjen.')
+    } finally {
+      if (!ok) for (const x of made) URL.revokeObjectURL(x.url)
+      c.set({ busy: '' })
+    }
+  }
+  const endShow = () => {
+    for (const x of show ?? []) URL.revokeObjectURL(x.url)
+    setShow(null)
+  }
+
   // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
   // `to`: til Dine medier i stedet for nedlasting, og én side kan åpnes rett i et annet studio
-  async function runExport(ids: string[], fmt: ExpFmt, scale: 1 | 2, to?: ToolId | 'media') {
+  async function runExport(ids: string[], want: ExpFmt | JoinFmt, scale: 1 | 2, to?: ToolId | 'media') {
+    const join = isJoin(want) ? want : null
+    const fmt: ExpFmt = isJoin(want) ? 'jpg' : want
     let open: { tool: ToolId; id: AssetId } | null = null
     const back = S.view === 'edit' ? S.active : null
     c.set({ dialog: null, busy: 'exp' })
@@ -813,7 +913,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         if (b) out.push({ id, name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${extOf(b, fmt)}`, blob: b })
       }
       let done = out.length
-      if (to && out.length) {
+      // én samlet fil lages bare når alle sidene er med: et hefte eller en visning med hull oppdages ofte for sent
+      if (join) {
+        if (bad.length || !out.length) done = 0
+        else download(await joinPages(out, join), `${fileSlug(c.s.cur?.name ?? 'kampanje')}${join === 'booklet' ? '-hefte' : ''}.${join === 'pptx' ? 'pptx' : 'pdf'}`)
+      }
+      else if (to && out.length) {
         const saved: AssetId[] = []
         for (const f of out) {
           const a = await assets.register(f.blob, { name: f.name, origin: { type: 'generated', tool: 'campaign-studio' } }).catch(() => null)
@@ -835,7 +940,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         for (const f of out) await z.add(f.name, f.blob)
         download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
       }
-      if (out.length && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
+      if (done && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
       const gone = left()
       if (gone) open = null
       else if (back) await openSaved(p, c.s.active ?? back)
@@ -959,6 +1064,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
             <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+            <button type="button" className={s.ghost} disabled={!cur.pages.length || !!S.busy} onClick={() => void startShow()} title={tx('Vis sidene på storskjerm under møtet')} data-cs-show-open="">{tx('Vis lysbilder')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'slides' } })} data-cs-slides-open="">{tx('Lysbilder fra tekst …')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
             <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
           </div>
@@ -1081,6 +1188,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} media={media} />}
       {S.dialog?.kind === 'suggest' && <SuggestDialog mode="new" format={cur?.pages[0]?.stored.doc ?? null} onClose={() => c.set({ dialog: null })} onUse={(d) => c.addPages([{ doc: d, name: d.name }])} />}
+      {S.dialog?.kind === 'slides' && cur && (
+        <Modal label={tx('Lysbilder fra tekst')} onClose={() => c.set({ dialog: null })} wide>
+          <MakeSlides tx={tx} pages={cur.pages} title="" groupId={lastGroupId} onCancel={() => c.set({ dialog: null })} onMake={(p) => { c.addReady(p) }} />
+        </Modal>
+      )}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
@@ -1100,6 +1212,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.dialog?.kind === 'exportFailed' && <ExportFailedDialog c={c} tx={tx} dlg={S.dialog} />}
       {ask && <AskDialog ask={ask} ok={tx('Lagre')} cancel={tx('Avbryt')} onClose={() => setAsk(null)} />}
       {mock.popup}
+      {show && <Presenter slides={show} tx={tx} onClose={endShow} />}
+      {S.busy === 'show' && <div className={s.busy} role="status">{tx('Gjør klar lysbildene …')}</div>}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>

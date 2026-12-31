@@ -348,8 +348,9 @@ export function wrapText(lines: string[], max: number, measure: (s: string) => n
       }
       while (w.length > 1 && measure(w) > max) {
         const ch = Array.from(w)
-        let n = ch.length - 1
-        while (n > 1 && measure(ch.slice(0, n).join('')) > max) n--
+        // fra starten: et svært langt ord uten mellomrom må ikke måles i full lengde for hver linje
+        let n = 1
+        while (n < ch.length - 1 && measure(ch.slice(0, n + 1).join('')) <= max) n++
         out.push(ch.slice(0, n).join(''))
         ends.push(false)
         w = ch.slice(n).join('')

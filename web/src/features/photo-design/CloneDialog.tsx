@@ -12,7 +12,11 @@ type Pt = { x: number; y: number }
 /** Klonepensel: velg et sted å kopiere fra (Alt + klikk eller «Velg kilde»), og mal over det som skal dekkes. */
 export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTMLCanvasElement; busy: boolean }) {
   const tx = useTx()
-  const ses = useMemo(() => new CloneSession(image), [image])
+  const ses = useMemo(() => {
+    const x = new CloneSession(image)
+    x.canvas.className = o.cv ?? ''
+    return x
+  }, [image])
   const W = image.width
   const H = image.height
   const stage = useRef<HTMLDivElement>(null)
@@ -43,7 +47,6 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
   useLayoutEffect(() => {
     const b = box.current
     if (!b) return
-    ses.canvas.className = o.cv ?? ''
     b.prepend(ses.canvas)
     return () => ses.canvas.remove()
   }, [ses])
