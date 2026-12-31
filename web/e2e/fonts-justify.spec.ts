@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { oldTemplates } from './gamle-maler'
 
 /**
  * Verifisering (2026-11-14): fonter uten Æ, Ø og Å sier det tydelig også i et lagret prosjekt, og ÆØÅ tegnes (i en
@@ -101,6 +102,7 @@ for (const id of ['061', '062', '100']) {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.setViewportSize({ width: 1440, height: 900 })
+    await oldTemplates(page)
     await page.goto('/app/photo-design')
     await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
