@@ -58,8 +58,10 @@ export async function healChunk(error: Error, d: HealDeps = browser): Promise<bo
 export function appStarted(win: Window = window): void {
   try {
     win.sessionStorage.removeItem(HEAL_KEY)
-    const proto = Object.getPrototypeOf(win.sessionStorage) as Storage, get = proto.getItem
-    proto.getItem = function (this: Storage, key: string) { return key === HEAL_KEY ? '1' : get.call(this, key) }
+    // i forhåndsvisningen er lagringen et vanlig objekt i minnet: da endres bare det, ikke prototypen alle objekter deler
+    const store = win.sessionStorage, own = Object.getPrototypeOf(store) as Storage
+    const target = 'getItem' in own ? own : store, get = target.getItem
+    target.getItem = function (this: Storage, key: string) { return key === HEAL_KEY ? '1' : get.call(this, key) }
   } catch {
     // låst nettleser: skriptet virker som før
   }

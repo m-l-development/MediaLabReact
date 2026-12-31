@@ -44,4 +44,12 @@ describe('det innebygde skriptet når appen kjører', () => {
     expect(e.defaultPrevented).toBe(false)
     expect(inline).not.toHaveBeenCalled()
   })
+
+  it('forhåndsvisningen har lagring i et vanlig objekt: prototypen alle objekter deler røres ikke', () => {
+    const store = { getItem: () => null, removeItem: () => {} }
+    const win = Object.assign(new EventTarget(), { sessionStorage: store })
+    appStarted(win as unknown as Window)
+    expect((store as unknown as Storage).getItem(HEAL_KEY)).toBe('1')
+    expect('getItem' in {}).toBe(false)
+  })
 })
