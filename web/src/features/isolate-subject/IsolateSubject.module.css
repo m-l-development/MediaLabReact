@@ -810,3 +810,6 @@
     margin-bottom: 8px;
   }
 }
+
+/* når utklippet er klart, er nedlastingen alltid synlig nederst i panelet */
+.download { position: sticky; bottom: 0; z-index: 2; border-radius: var(--radius-md); }

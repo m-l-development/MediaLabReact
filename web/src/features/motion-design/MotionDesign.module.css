@@ -3446,9 +3446,13 @@
   order: -1;
 }
 
-/* Mobil: verktøylinjen kan sveipes sidelengs – svak toning i høyre kant viser at det er mer */
-.editorNarrow .bar {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+/* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */
+.editorNarrow .bar { padding-right: 0; }
+.editorNarrow .bar .exportBtn {
+  position: sticky;
+  right: 8px;
+  z-index: 1;
+  box-shadow: 8px 0 0 var(--color-surface), -10px 0 12px var(--color-surface);
 }
 
 /* Smal skjerm: fanene i «Legg til» er én rad som kan sveipes sidelengs. To rader (105 px) dekket hele panelet på lave

@@ -64,7 +64,7 @@ test('lys modus i hele Photo Design: tekst lesbar og ingen mørke paneler (start
   // bildeserien («Mange bilder»)
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-batch-new]').click()
-  await expect(page.locator('[data-pd-batch-strip]')).toBeVisible()
+  await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
   await check(page, 'bildeserie', problems)
   console.log(problems.join('\n') || '(ingen funn)')
   expect(problems).toEqual([])

@@ -4,7 +4,7 @@
 /* Konvertert fra media-lab/src/pages/studio-editor/template.jsx (samme elementer og stiler, altså samme utseende).
    Tekstene vises gjennom oversetteren (norsk er kilden). Ikke rediger for hånd uten å oppdatere konverteringen:
    endringer i utseende gjøres heller i LoopStudio.module.css eller her med vilje. */
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import type { LoopView } from './controller'
 import { chk, css, interp, list, val } from './dc'
 import P from './LoopStudio.module.css'
@@ -18,7 +18,7 @@ import { useT } from '../../shared/i18n/i18n'
 /** Berøringsskjerm: små knapper får minst 32 px trykkflate. */
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
-export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome: (e: { preventDefault(): void }) => void }; tx: (s: unknown) => string }) {
+export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome: (e: { preventDefault(): void }) => void; toolMenu: ReactNode }; tx: (s: unknown) => string }) {
   const I = (x: unknown) => interp(x, tx)
   const t = useT()
   return (
@@ -34,6 +34,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
               <path d="M15 5 8 12l7 7" />
             </svg>
           </a>
+          {v.toolMenu}
           {"\n      "}
           <div style={{"flex":"1 1 auto","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
             {"\n        "}

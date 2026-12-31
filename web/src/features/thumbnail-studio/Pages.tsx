@@ -171,47 +171,9 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
         <span className={s.eyebrow}>{tx('{n} av 5 maler', { n: list.length })}</span>
         <h1 className={s.catTitle} data-ml-title="">{cat.name}</h1>
         <p className={s.catLead}>{cat.desc}</p>
-        <div className={s.catActions}>
-          <button type="button" className={s.pillSm} onClick={() => c.editBase('main')}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
-            <span>{tx('Rediger grunnoppsett')}</span>
-          </button>
-          {cat.baseDoc && <button type="button" className={s.linkBtn} onClick={() => c.resetBase()}>{tx('Tilbakestill til standard')}</button>}
-          <span className={s.dim}>{tx('Grunnoppsettene er felles for menigheten. Malene dine er personlige.')}</span>
-        </div>
         <Inbox c={c} S={S} tx={tx} />
-        <div className={s.layouts} data-ch-layouts="1">
-          <span className={s.eyebrowSm}>{tx('Grunnoppsett i kategorien · felles for menigheten')}</span>
-          {c.layoutsOf(cat).map((l) => (
-            <div key={l.id} className={s.layoutRow} data-ch-layout={l.name}>
-              <b>{l.name}{l.id === def && <span className={s.defTag} data-ch-layout-default="1">{tx('Standard')}</span>}</b>
-              <button type="button" className={s.btnSmall} onClick={() => c.editBase(l.id)}>{tx('Rediger')}</button>
-              <button type="button" className={s.textBtn} onClick={() => c.renameLayout(cat, l)}>{tx('Gi nytt navn')}</button>
-              {l.id !== def && <button type="button" className={s.textBtn} data-ch-layout-make-default="1" onClick={() => c.setDefaultLayout(cat, l.id)}>{tx('Gjør til standard')}</button>}
-              {l.id !== 'main' && <button type="button" className={s.textBtnDanger} onClick={() => c.delLayout(cat, l)}>{tx('Slett')}</button>}
-            </div>
-          ))}
-          <button type="button" className={s.addLayout} data-ch-layout-add="1" onClick={() => c.addLayout()}>+ {tx('Nytt grunnoppsett')}</button>
-          {/* versjoner som tapte en konflikt og ikke fikk plass: ligger på enheten til brukeren legger dem inn eller sletter dem */}
-          {c.keptOf(cat.id).length > 0 && (
-            <div data-ts-kept="">
-              <span className={s.eyebrowSm}>{tx('Tatt vare på (fikk ikke plass i kategorien)')}</span>
-              {c.keptOf(cat.id).map((k) => (
-                <div key={k.id} className={s.layoutRow} data-ts-kept-item={k.name}>
-                  <b>{k.name}</b>
-                  <button type="button" className={s.btnSmall} onClick={() => c.restoreKept(k)}>{tx('Legg til som grunnoppsett')}</button>
-                  <button type="button" className={s.textBtnDanger} onClick={() => c.dropKept(k)}>{tx('Slett')}</button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
-      <ol className={s.steps}>
-        <li><span>1</span>{tx('Trykk «Ny mal» og velg et oppsett.')}</li>
-        <li><span>2</span>{tx('Bytt person, navn og tema i panelet til høyre.')}</li>
-        <li><span>3</span>{tx('Lagre malen, og last ned i 1080p eller 4K.')}</li>
-      </ol>
+      {/* malene først; grunnoppsettene endres sjelden og står under */}
       <div className={s.tplGrid}>
         <button type="button" className={s.newTpl} data-ts-new="" onClick={() => c.newFromBase()}>
           <span className={s.plus}>+</span>
@@ -252,6 +214,49 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
           ))}
         </div>
       )}
+      {!list.length && (
+        <ol className={s.steps}>
+          <li><span>1</span>{tx('Trykk «Ny mal» og velg et oppsett.')}</li>
+          <li><span>2</span>{tx('Bytt person, navn og tema i panelet til høyre.')}</li>
+          <li><span>3</span>{tx('Lagre malen, og last ned i 1080p eller 4K.')}</li>
+        </ol>
+      )}
+      <div className={s.catHead}>
+        <div className={s.catActions}>
+          <button type="button" className={s.pillSm} onClick={() => c.editBase('main')}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+            <span>{tx('Rediger grunnoppsett')}</span>
+          </button>
+          {cat.baseDoc && <button type="button" className={s.linkBtn} onClick={() => c.resetBase()}>{tx('Tilbakestill til standard')}</button>}
+          <span className={s.dim}>{tx('Grunnoppsettene er felles for menigheten. Malene dine er personlige.')}</span>
+        </div>
+        <div className={s.layouts} data-ch-layouts="1">
+          <span className={s.eyebrowSm}>{tx('Grunnoppsett i kategorien · felles for menigheten')}</span>
+          {c.layoutsOf(cat).map((l) => (
+            <div key={l.id} className={s.layoutRow} data-ch-layout={l.name}>
+              <b>{l.name}{l.id === def && <span className={s.defTag} data-ch-layout-default="1">{tx('Standard')}</span>}</b>
+              <button type="button" className={s.btnSmall} onClick={() => c.editBase(l.id)}>{tx('Rediger')}</button>
+              <button type="button" className={s.textBtn} onClick={() => c.renameLayout(cat, l)}>{tx('Gi nytt navn')}</button>
+              {l.id !== def && <button type="button" className={s.textBtn} data-ch-layout-make-default="1" onClick={() => c.setDefaultLayout(cat, l.id)}>{tx('Gjør til standard')}</button>}
+              {l.id !== 'main' && <button type="button" className={s.textBtnDanger} onClick={() => c.delLayout(cat, l)}>{tx('Slett')}</button>}
+            </div>
+          ))}
+          <button type="button" className={s.addLayout} data-ch-layout-add="1" onClick={() => c.addLayout()}>+ {tx('Nytt grunnoppsett')}</button>
+          {/* versjoner som tapte en konflikt og ikke fikk plass: ligger på enheten til brukeren legger dem inn eller sletter dem */}
+          {c.keptOf(cat.id).length > 0 && (
+            <div data-ts-kept="">
+              <span className={s.eyebrowSm}>{tx('Tatt vare på (fikk ikke plass i kategorien)')}</span>
+              {c.keptOf(cat.id).map((k) => (
+                <div key={k.id} className={s.layoutRow} data-ts-kept-item={k.name}>
+                  <b>{k.name}</b>
+                  <button type="button" className={s.btnSmall} onClick={() => c.restoreKept(k)}>{tx('Legg til som grunnoppsett')}</button>
+                  <button type="button" className={s.textBtnDanger} onClick={() => c.dropKept(k)}>{tx('Slett')}</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

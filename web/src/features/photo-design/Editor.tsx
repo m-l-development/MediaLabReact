@@ -166,6 +166,8 @@ export function Editor(p: EditorProps) {
   if (!d) return null
   const mobile = S.narrow && !d.batch
   const L0 = c.selL()
+  // bildeserie uten bilder: bare flaten der bildene legges til, uten lerret, sidepaneler og knapper som ikke kan brukes ennå
+  const emptyBatch = !!d.batch && !d.batch.items.length
   // bilder som må forstørres mye i eksporten (bare et varsel, stopper ikke eksporten)
   const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
   const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
@@ -240,7 +242,7 @@ export function Editor(p: EditorProps) {
             <i aria-hidden="true" /><span>{tx('Avansert modus')}</span>
           </button>
         </span>
-        <button type="button" className={s.exportBtn} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
+        <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
         {!S.narrow && expMenu}
       </header>
       {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
@@ -290,7 +292,7 @@ export function Editor(p: EditorProps) {
             ]} />
         </div>
       ) : (
-      <div className={s.work} data-narrow={S.narrow ? '1' : undefined} data-batch={d.batch ? '1' : undefined}>
+      emptyBatch ? <BatchEmpty {...p} /> : <div className={s.work} data-narrow={S.narrow ? '1' : undefined} data-batch={d.batch ? '1' : undefined}>
         {d.batch ? (
           <aside className={s.left}>
             <div className={s.leftScroll}><BatchPanel {...p} /></div>
@@ -319,9 +321,44 @@ export function Editor(p: EditorProps) {
       </div>
       )}
       {d.batch && S.narrow && <ExportQueuePanel flow />}
-      {d.batch && !S.narrow && <BatchStrip {...p} />}
+      {d.batch && !emptyBatch && !S.narrow && <BatchStrip {...p} />}
       {!S.narrow && <WorkspaceBackdrop source={root} />}
     </div>
+  )
+}
+
+/** Fremdrift og feil når bilder legges til i serien. */
+function BatchImport({ S, tx }: Pick<EditorProps, 'S' | 'tx'>) {
+  const j = S.bx
+  if (j?.kind !== 'import') return null
+  if (!j.end) return (
+    <div className={s.stack} role="status">
+      <progress className={s.bProg} max={j.total} value={j.done} />
+      <span className={s.dimSm}>{tx('Legger til {i} av {n} …', { i: Math.min(j.total, j.done + 1), n: j.total })}</span>
+    </div>
+  )
+  if (!j.failed.length) return null
+  return (
+    <div className={s.warnNote} data-pd-batch-failed="">
+      {tx('Kunne ikke legges til ({f}):', { f: j.failed.length })}
+      <ul className={s.bFail}>{j.failed.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}</ul>
+    </div>
+  )
+}
+
+/** Tom bildeserie: ett tydelig sted å legge til bilder. Resten kommer når det finnes bilder å bruke det på. */
+function BatchEmpty({ S, tx, pickFile }: EditorProps) {
+  const busy = S.bx?.kind === 'import' && !S.bx.end
+  return (
+    <section className={s.bEmpty} data-pd-batch-empty="" data-over={S.dragOver ? '1' : undefined} aria-label={tx('Bildeserie')}>
+      <div className={s.bEmptyIn}>
+        <Icon name="library" size={48} />
+        <h2>{tx('Rediger mange bilder samlet')}</h2>
+        <p>{tx('Dra bildene hit, eller velg dem fra enheten. Hvert bilde får egne justeringer, og du laster ned alle i én fil.')}</p>
+        <button type="button" className={s.bigBtn} data-pd-batch-add="" disabled={busy} onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
+        <BatchImport S={S} tx={tx} />
+      </div>
+    </section>
   )
 }
 
@@ -339,21 +376,17 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
   return (
     <div className={s.stack} data-pd-batch-panel="">
       <span className={s.eyebrowSm}>{tx('Bildeserie')}</span>
-      <button type="button" className={s.bigBtn} data-pd-batch-add="" onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
+      <button type="button" className={s.pillDark} data-pd-batch-add="" onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
       <span className={s.note} data-pd-batch-count="">{tx('{n} bilder · {e} redigert · {u} uendret', { n, e: edited, u: n - edited })}</span>
-      {j?.kind === 'import' && !j.end && (
-        <div className={s.stack} role="status">
-          <progress className={s.bProg} max={j.total} value={j.done} />
-          <span className={s.dimSm}>{tx('Legger til {i} av {n} …', { i: Math.min(j.total, j.done + 1), n: j.total })}</span>
-        </div>
-      )}
+      <BatchImport S={S} tx={tx} />
       <span className={s.addHead}>{tx('Valgte bilder')}</span>
       <span className={s.dimSm} data-pd-batch-selcount="">{tx('{k} av {n} valgt', { k: nSel, n })}</span>
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} data-pd-batch-all="" disabled={!n} onClick={() => c.batchSelAll(true)}>{tx('Velg alle')}</button>
         <button type="button" className={s.smallBtn} data-pd-batch-none="" disabled={!nSel} onClick={() => c.batchSelAll(false)}>{tx('Velg ingen')}</button>
       </div>
-      <button type="button" className={s.smallBtnDanger} data-pd-batch-del="" disabled={!nSel || busy} onClick={() => c.batchDelSel()}>{nSel ? tx('Slett valgte ({n})', { n: nSel }) : tx('Slett valgte')}</button>
+      {!nSel && <span className={s.dimSm}>{tx('Huk av bildene du vil endre samtidig. Da kan du gi dem samme forhåndsvalg eller innstillinger, nullstille eller slette dem.')}</span>}
+      {nSel > 0 && <>
       <label className={s.field}>
         <span>{tx('Forhåndsvalg')}</span>
         <select value={look} data-pd-batch-look="" onChange={(e) => setLook(e.target.value)}>
@@ -363,7 +396,9 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
       <button type="button" className={s.smallBtn} data-pd-batch-apply="" disabled={!nSel} onClick={() => c.batchApplyLook(look)}>{tx('Bruk på valgte')}</button>
       <button type="button" className={s.smallBtn} data-pd-batch-copy="" disabled={!nSel || !n} title={tx('Justeringer, forhåndsvalg, kurver og framkalling fra bildet som er åpent')} onClick={() => c.batchCopyToSel()}>{tx('Kopier innstillingene fra dette bildet til valgte')}</button>
       <button type="button" className={s.smallBtn} data-pd-batch-reset="" disabled={!nSel} onClick={() => c.batchResetSel()}>{tx('Nullstill valgte')}</button>
+      <button type="button" className={s.smallBtnDanger} data-pd-batch-del="" disabled={!nSel || busy} onClick={() => c.batchDelSel()}>{nSel ? tx('Slett valgte ({n})', { n: nSel }) : tx('Slett valgte')}</button>
       <span className={s.dimSm}>{tx('Handlingene gjelder bare de valgte bildene.')}</span>
+      </>}
       <span className={s.addHead}>{tx('Eksport')}</span>
       <div className={s.seg}>
         {([['jpg', 'JPEG'], ['png', 'PNG'], ['webp', 'WebP'], ['tiff', 'TIFF']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
@@ -380,12 +415,6 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
               {j.failed.length > 20 && tx('… og {n} til', { n: j.failed.length - 20 })}
             </div>
           )}
-        </div>
-      )}
-      {j?.kind === 'import' && j.end && j.failed.length > 0 && (
-        <div className={s.warnNote} data-pd-batch-failed="">
-          {tx('Kunne ikke legges til ({f}):', { f: j.failed.length })}
-          <ul className={s.bFail}>{j.failed.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}</ul>
         </div>
       )}
     </div>
@@ -408,11 +437,10 @@ function BatchStrip({ c, S, tx }: EditorProps) {
     <div className={s.bStrip} data-pd-batch-strip="">
       <div className={s.bNav}>
         <button type="button" className={s.smallBtn} data-pd-batch-prev="" disabled={active <= 0} onClick={() => c.batchStep(-1)}>← {tx('Forrige bilde')}</button>
-        <span data-pd-batch-pos="">{n ? tx('Bilde {i} av {n}', { i: active + 1, n }) : tx('Ingen bilder ennå')}</span>
+        <span data-pd-batch-pos="">{tx('Bilde {i} av {n}', { i: active + 1, n })}</span>
         <button type="button" className={s.smallBtn} data-pd-batch-next="" disabled={active >= n - 1} onClick={() => c.batchStep(1)}>{tx('Neste bilde')} →</button>
         <span className={s.dimSm}>{tx('Piltastene ← → bytter bilde.')}</span>
       </div>
-      {!n && <span className={s.note}>{tx('Trykk «Legg til bilder …» eller dra bilder hit. Du kan legge til flere senere.')}</span>}
       <div ref={film} className={s.bFilm} role="list" aria-label={tx('Bildene i serien')}>
         {items.map((it, i) => {
           const on = i === active
