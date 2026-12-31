@@ -606,3 +606,11 @@
     .backGroup:has([data-ml-back='some']) .backPill:first-child .pillText { display: none; }
   }
 }
+
+/* Telefon på siden: editoren får nok høyde til hele ikonlinjen, og siden kan rulles (Loop har sin egen visning). */
+@media (max-height: 480px) and (hover: none) and (pointer: coarse) {
+  .main:has([data-ml-workspace]) [data-ml-workspace='pro']:not([data-loop-view]) {
+    flex-shrink: 0;
+    min-height: 320px;
+  }
+}

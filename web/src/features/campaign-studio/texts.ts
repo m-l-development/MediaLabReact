@@ -427,7 +427,6 @@ export const EN = {
   'Prøv igjen med 1× eller JPG, og lukk andre faner hvis enheten har lite minne.': 'Try again with 1× or JPG, and close other tabs if the device is low on memory.',
   'Prøv disse igjen …': 'Try these again …',
   'Noe gikk galt under eksporten.': 'Something went wrong during the export.',
-  'Eksporten ble avbrutt.': 'The export was cancelled.',
   'Eksporten feilet. Prøv igjen, eller velg lavere oppløsning eller et annet format.': 'The export failed. Try again, or choose a lower resolution or another format.',
   'Bildet ble for stort for minnet på denne enheten. Prøv lavere oppløsning eller JPG.': 'The image was too large for the memory on this device. Try a lower resolution or JPG.',
 } as const
