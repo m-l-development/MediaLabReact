@@ -7,6 +7,7 @@ export function cleanPasted(s: string): string {
   return s
     .replace(/\r\n?/g, '\n')
     .replace(/\u00a0/g, ' ')
+    // eslint-disable-next-line no-control-regex -- usynlige tegn fjernes med vilje
     .replace(/[\u200b\ufeff\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
