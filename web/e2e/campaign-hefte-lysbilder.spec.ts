@@ -83,8 +83,14 @@ test('lysbilder: sangtekst, visning, eget vindu og PowerPoint', async ({ page },
   } else {
     await page.locator('[data-cs-show-here]').click()
     await expect(page.locator('[data-cs-stage] img')).toHaveCount(1)
-    await page.evaluate(() => document.fullscreenElement && document.exitFullscreen())
-    if (await page.locator('[data-cs-stage]').isVisible()) await page.locator('[data-cs-stage-exit]').click()
+    await page.waitForFunction(() => !!document.fullscreenElement)
+    await page.evaluate(() => document.exitFullscreen())
+    await expect(page.locator('[data-cs-stage]')).toBeHidden()
+    // iPhone har ikke fullskjerm for sider: visningen fyller vinduet og lukkes med krysset
+    await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('nei')) })
+    await page.locator('[data-cs-show-here]').click()
+    await page.locator('[data-cs-stage-exit]').click()
+    await expect(page.locator('[data-cs-stage]')).toBeHidden()
     await page.locator('[data-cs-show-end]').click()
   }
   await expect(page.locator('[data-cs-show]')).toHaveCount(0)

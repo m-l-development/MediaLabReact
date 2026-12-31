@@ -20,6 +20,10 @@ describe('sangtekst til lysbilder', () => {
   it('refrenget skrevet helt ut to ganger med navnet for seg, kommer ikke dobbelt', () => {
     expect(splitSlides('Refreng\n\nr\n\nVers\n\nv\n\nRefreng 2x\n\nr', 6).map((x) => x.text)).toEqual(['r', 'v', 'r'])
   })
+  it('vers uten nummer er nye vers, og et refreng med små forskjeller kommer bare én gang', () => {
+    expect(splitSlides('Vers\n\na\n\nVers\n\nb\n\nVers\n\nc', 6).map((x) => x.text)).toEqual(['a', 'b', 'c'])
+    expect(splitSlides('Refreng\n\nr en\n\nRefreng\n\nR en!', 6).map((x) => x.text)).toEqual(['r en', 'R en!'])
+  })
   it('en linje som bare begynner med «Vers», er tekst', () => {
     expect(splitSlides('Korset står\nVerset er langt', 6)[0]!.text).toBe('Korset står\nVerset er langt')
   })

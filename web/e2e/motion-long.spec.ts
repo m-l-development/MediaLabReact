@@ -166,7 +166,8 @@ test('fjern pauser: ett trykk på angre gir alt tilbake, og et lydspor kan kutte
 
 test('lett arbeidskopi: samme bilde og lyd i forhåndsvisningen, originalen i eksport og stillbilde', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
-  test.slow()
+  // kopien, eksporten og kontrollene tar rundt 40 s lokalt og over 90 s på testmaskinen hos GitHub
+  test.setTimeout(240_000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {

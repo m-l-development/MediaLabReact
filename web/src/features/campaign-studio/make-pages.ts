@@ -10,6 +10,9 @@ export interface SlideText { name: string; text: string }
 /** En linje som bare sier hvilken del av sangen som kommer («Vers 2», «Refreng:», «[Bro]»). */
 const PART = /^[[(]?\s*(vers|verse|refreng|omkved|kor|chorus|bro|bridge|mellomspill|intro|outro|avslutning)\s*(\d{0,2})\s*[:.\])]*\s*(?:\(?(?:x\s*\d|\d\s*x)\)?)?[:.\])]*$/i
 
+/** Delene som gjentas i en sang. */
+const REPEAT = /^(refreng|omkved|kor|chorus)/i
+
 /**
  * Deler teksten i lysbilder: en tom linje gir nytt lysbilde, og lange vers deles jevnt på høyst `max` linjer. «Vers 1» og
  * «Refreng» på en egen linje blir navn på lysbildet. Står «Refreng» igjen uten tekst, settes refrenget inn på nytt.
@@ -36,7 +39,8 @@ export function splitSlides(text: string, max: number, title = ''): SlideText[] 
     if (!m) {
       const old = pending ? seen.get(pending.toLowerCase()) : undefined
       // «Refreng» alene og så en ny tekst uten navn: først refrenget på nytt, så den nye teksten for seg
-      if (pending && old && old.join('\n') !== b.join('\n')) {
+      // (ikke vers: der er en ny tekst et nytt vers; og ikke et refreng som er skrevet ut på nytt med små forskjeller)
+      if (pending && REPEAT.test(pending) && old && old[0]?.toLowerCase().replace(/[^\p{L}\d]/gu, '') !== b[0]?.toLowerCase().replace(/[^\p{L}\d]/gu, '')) {
         add(pending, old)
         pending = null
       }

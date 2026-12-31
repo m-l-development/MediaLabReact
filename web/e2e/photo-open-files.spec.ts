@@ -27,7 +27,7 @@ async function hasColor(page: Page, x: number, y: number, c: number[]) {
 
 test('PSD fra startsiden: nytt prosjekt med lagene på plass, og de er der etter omlasting', async ({ page }) => {
   await openHome(page, 'lag.psd')
-  await expect(editor(page)).toBeVisible()
+  await expect(editor(page)).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('Noen effekter fra Photoshop følger ikke med', { exact: false })).toBeVisible()
   const check = async () => {
     await hasColor(page, 0.9, 0.9, [240, 240, 240])
