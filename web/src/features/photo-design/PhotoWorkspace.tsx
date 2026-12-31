@@ -32,6 +32,12 @@ import { backupPhoto, importLegacyPhoto, restorePhoto } from './transfer'
 import { useLang, useT } from '../../shared/i18n/i18n'
 import { toolTitleKey } from '../../shared/i18n/messages'
 import s from './PhotoDesign.module.css'
+import { foreignKind, FOREIGN_ACCEPT, OpenFileError } from '../../shared/file-open/kind'
+import { heicToJpeg, openPdf, psdImage, readPsd } from '../../shared/file-open/open'
+import { planPsd } from '../../shared/file-open/psd-plan'
+import { isIos } from '../../services/ai/transformers'
+import { CloneDialog } from './CloneDialog'
+import { OpenDialog, type OpenAsk } from './OpenDialog'
 import { copyImage } from '../../shared/lib/clipboard'
 import { popupOpen } from '../../shared/lib/popup'
 import { useMockupPopup } from '../mockups/useMockupPopup'
@@ -70,6 +76,11 @@ export interface PhotoWorkspaceProps {
   }
 }
 
+/** På iPhone og iPad gjør Safari HEIC om til JPG selv når HEIC ikke står i listen. Det er raskere enn å gjøre det her. */
+const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,' + (isIos() ? '.pdf,application/pdf,.psd' : FOREIGN_ACCEPT)
+/** Flere lag enn dette åpnes som ett bilde. */
+const PSD_MAX = 150
+
 /** Photo Design (PD-01–PD-17): bilder for sosiale medier og trykk. Også innebygd i Campaign Studio (se PhotoWorkspaceProps). */
 export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: makeRepo, embedded }: PhotoWorkspaceProps) {
   const tx = useTx()
@@ -86,6 +97,9 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
   const fileInput = useRef<HTMLInputElement>(null)
   const restoreInput = useRef<HTMLInputElement>(null)
   const replaceRef = useRef<string | undefined>(undefined)
+  const openingRef = useRef(false)
+  const [opening, setOpening] = useState(false)
+  const [asking, setAsk] = useState<OpenAsk | null>(null)
 
   // «Isoler motiv …»: popupen med hele Isolate Subject (kontrolleren når den gjennom en ref)
   const iso = useIsolatePopup()
@@ -291,7 +305,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     const key = (e: KeyboardEvent) => {
       if (popupOpen() || (c.s.view === 'edit' && c.s.busy === 'load')) return
       // maskedialogen («Finjuster masken») og menyer har egne taster: dokumentet bak skal ikke angre/slette samtidig
-      if (c.s.view !== 'edit' || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
+      if (c.s.view !== 'edit' || c.s.picker || c.s.maskEdit || c.s.clone || document.querySelector('[data-ctx-menu]')) return
       const t = e.target as HTMLElement | null
       const typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)
       const mod = e.ctrlKey || e.metaKey
@@ -388,7 +402,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }
     }
     const paste = (e: ClipboardEvent) => {
-      if (popupOpen() || (c.s.view === 'edit' && c.s.busy === 'load') || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
+      if (popupOpen() || (c.s.view === 'edit' && c.s.busy === 'load') || c.s.picker || c.s.maskEdit || c.s.clone || document.querySelector('[data-ctx-menu]')) return
       const got = c.s.view === 'edit' && !c.s.doc?.batch ? readPasteText(e, c.clipStamp()) : readPaste(e, null)
       if (!got) return
       e.preventDefault()
@@ -473,6 +487,97 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     }
   }
 
+  /**
+   * Filer inn i Photo (valgt eller sluppet). HEIC blir JPG, PDF-sider blir bilder, og en Photoshop-fil kan åpnes med lag.
+   * Vanlige bilder går rett inn, som før.
+   */
+  async function bringIn(files: File[], at: Pt | null, rep?: string) {
+    const put = (list: File[]) => {
+      if (!list.length) return
+      if (c.s.view !== 'edit') {
+        c.create('blank')
+        setTimeout(() => list.forEach((x) => void c.addBlob(x, x.name)), 60)
+      } else if (c.s.doc?.batch) void c.addBatchFiles(list.map((x) => ({ blob: x, name: x.name })))
+      else list.forEach((x, i) => void c.addBlob(x, x.name, i === 0 ? at : null, undefined, i === 0 ? rep : undefined))
+    }
+    if (!files.some((f) => foreignKind(f))) return put(files)
+    if (openingRef.current) return c.flash('Vent til filen som åpnes, er ferdig.')
+    openingRef.current = true
+    const docId = c.s.view === 'edit' ? c.s.doc?.id : null
+    // et nytt prosjekt åpnes bare fra startsiden (ikke inne i en kampanjeside, en bildeserie eller «Bytt bilde»)
+    const home = c.s.view !== 'edit'
+    const single = files.length === 1
+    const out: File[] = []
+    const same = () => (c.s.view === 'edit' ? c.s.doc?.id : null) === docId
+    setOpening(true)
+    try {
+      for (const f of files) {
+        const kind = foreignKind(f)
+        const base = f.name.replace(/\.[a-z0-9]+$/i, '')
+        if (!kind) out.push(f)
+        else if (kind === 'heic') out.push(new File([await heicToJpeg(f)], `${base}.jpg`, { type: 'image/jpeg' }))
+        else if (kind === 'pdf') {
+          const pdf = await openPdf(f)
+          try {
+            const many = !rep && !(home && single)
+            const pages = pdf.pages > 1 ? await ask<number[]>((done) => ({ kind: 'pdf', name: f.name, pdf, many, done })) : [1]
+            for (const n of pages ?? []) {
+              const p = await pdf.page(n)
+              const file = new File([p.blob], `${base}${pdf.pages > 1 ? ` side ${n}` : ''}.png`, { type: 'image/png' })
+              if (home && single) {
+                if (same()) await c.openImage(file, file.name, same)
+              } else out.push(file)
+            }
+          } finally {
+            pdf.close()
+          }
+        } else {
+          const psd = await readPsd(f)
+          const plain = !!embedded || !!rep || !!c.s.doc?.batch || !single || !psd.children?.length
+          const how = plain && !home ? 'image' : home && psd.children?.length ? 'layers' : home ? 'image' : await ask<'layers' | 'image'>((done) => ({ kind: 'psd', name: f.name, done }))
+          if (!how) continue
+          const plan = how === 'layers' ? planPsd(psd) : null
+          if (plan?.layers.length && plan.layers.length <= PSD_MAX) {
+            if (!same()) return
+            // arbeidet i prosjektet som er åpent, lagres først, også det som ble endret mens lagene ble lest; går det ikke, blir det stående
+            const ready = async () => {
+              for (let i = 0; i < 3 && same(); i++) {
+                if (home || !c.dirty) return true
+                await c.saveNow()
+              }
+              return same() && !c.dirty
+            }
+            if (!(await ready())) return
+            if (!(await c.openPsd(f.name, psd.width, psd.height, plan, ready))) return
+            if (plan.lossy) c.flash('Noen effekter fra Photoshop følger ikke med. «Sett inn som ett bilde» gir det nøyaktige utseendet.')
+            continue
+          }
+          const img = await psdImage(psd)
+          if (!img) throw new OpenFileError('unsupported')
+          const file = new File([img], `${base}.png`, { type: 'image/png' })
+          if (home && single) await c.openImage(file, file.name, same)
+          else out.push(file)
+          if (plan && plan.layers.length > PSD_MAX) c.flash('Filen har for mange lag og ble satt inn som ett bilde.')
+        }
+      }
+      // har brukeren åpnet noe annet imens, skal bildene ikke havne der
+      if (same()) put(out)
+    } catch (e) {
+      const code = e instanceof OpenFileError ? e.code : 'corrupt'
+      c.flash(code === 'password' ? 'PDF-en er låst med passord. Lagre en kopi uten passord, og prøv igjen.' : code === 'large' ? 'Filen er for stor til å åpnes her.'
+        : code === 'load' ? 'Kunne ikke hente det som trengs for å åpne filen. Sjekk nettet, og prøv igjen.' : code === 'unsupported' ? 'Denne varianten av filen støttes ikke. Lagre den som PNG eller JPG, og prøv igjen.' : 'Filen kunne ikke leses.')
+      if (same()) put(out)
+    } finally {
+      openingRef.current = false
+      setOpening(false)
+      setAsk(null)
+    }
+  }
+  const ask = <T,>(make: (done: (v: T | null) => void) => OpenAsk) => new Promise<T | null>((res) => setAsk(make((v) => {
+    setAsk(null)
+    res(v)
+  })))
+
   const picker = S.picker
   const pt = (e: { clientX: number; clientY: number }): Pt | null => {
     const w = document.querySelector<HTMLElement>('[data-pd-wrap]')
@@ -499,19 +604,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         e.preventDefault()
         if (popupOpen()) return
         c.ui({ dragOver: false })
-        const f = [...(e.dataTransfer.files || [])].filter((x) => /^image\//.test(x.type))
-        if (!f.length) return
-        if (c.s.view === 'edit' && c.s.doc?.batch) {
-          void c.addBatchFiles(f.map((x) => ({ blob: x, name: x.name })))
-          return
-        }
-        if (c.s.view !== 'edit') {
-          c.create('blank')
-          setTimeout(() => f.forEach((x) => void c.addBlob(x, x.name)), 60)
-          return
-        }
-        const at = pt(e)
-        f.forEach((x, i) => void c.addBlob(x, x.name, i === 0 ? at : null))
+        const f = [...(e.dataTransfer.files || [])].filter((x) => /^image\//.test(x.type) || foreignKind(x))
+        if (f.length) void bringIn(f, c.s.view === 'edit' ? pt(e) : null)
       }}>
       {iso.popup}
       {mock.popup}
@@ -529,7 +623,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
             }
           }}
           onRestore={() => restoreInput.current?.click()}
-          onBatch={() => c.createBatch()} />
+          onOpenFile={() => pickFile()} onBatch={() => c.createBatch()} />
       )}
       {S.view === 'edit' && S.doc && <Editor c={c} S={S} tx={tx} {...(embedded ? { home: 'Alle sider' as const } : {})} pickFile={pickFile} onExport={(k, to) => void onExport(k, to)} onMockup={() => void showMockup()} sendTo={sendTo}
         onZip={(z) => download(z, c.fname().replace(/\.\w+$/, '') + '.zip')} />}
@@ -555,17 +649,16 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           items={[]} labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
           onPick={(ch) => void c.resolvePdConflict(ch)} />
       )}
+      {opening && !asking && <div className={s.busy} role="status" data-pd-opening=""><span>{tx('Åpner filen …')}</span></div>}
+      {S.clone && <CloneDialog key={S.clone.id} c={c} image={S.clone.image} busy={S.busy === 'share'} />}
+      {asking && <OpenDialog ask={asking} />}
       {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
-      <input ref={fileInput} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => {
+      <input ref={fileInput} type="file" hidden multiple accept={IMAGE_ACCEPT} data-pd-file="" onChange={(e) => {
         const files = [...(e.target.files ?? [])]
         e.target.value = ''
         const rep = replaceRef.current
         replaceRef.current = undefined
-        if (c.s.doc?.batch) {
-          void c.addBatchFiles(files.map((x) => ({ blob: x, name: x.name })))
-          return
-        }
-        files.forEach((x, i) => void c.addBlob(x, x.name, null, undefined, i === 0 ? rep : undefined))
+        if (files.length) void bringIn(files, null, rep)
       }} />
       <input ref={restoreInput} type="file" hidden accept=".json,application/json" onChange={async (e) => {
         const f = e.target.files?.[0]

@@ -41,6 +41,8 @@ export type Dialog =
   | { kind: 'update'; items: UpdateItem[]; event: EventInfo }
   | { kind: 'versions' }
   | { kind: 'addPage' }
+  /** Lysbilder laget av tekst (sangtekst). */
+  | { kind: 'slides' }
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
   /** Sidene som ikke kunne eksporteres, og hvorfor. */
@@ -909,6 +911,20 @@ export class CampaignController {
     const add = docs.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), cur.event))
     this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
     this.set({ dialog: null })
+  }
+
+  /** Ferdige sider (lysbilder fra tekst), sist i kampanjen og nøyaktig slik de er laget. */
+  addReady(add: Page[]): boolean {
+    const cur = this.s.cur
+    if (!cur || !add.length) return false
+    if (cur.pages.length + add.length > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return false
+    }
+    this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
+    this.set({ dialog: null })
+    this.flash('{n} sider er lagt til.', { n: add.length })
+    return true
   }
 
   addBlank(f: Format): void {

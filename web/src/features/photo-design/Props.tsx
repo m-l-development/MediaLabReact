@@ -18,7 +18,7 @@ import type { PointerEvent as RPE } from 'react'
 import * as FX from '../../shared/fx/fx'
 import { PAL, type PhotoController, type PState } from './controller'
 import { Range } from './Ui'
-import { pdFace, textBox, ADJ, BLEED, BLEND_HELP, BLENDS, CROP_SHAPES, dims, FORMATS, fromCMYK, LOOKS, mmOf, SHAPES, toCMYK, type Adj, type CurveKey, type ImageLayer, type PdLayer } from './engine/model'
+import { fixedW, pdFace, textBox, ADJ, BLEED, BLEND_HELP, BLENDS, CROP_SHAPES, dims, FORMATS, fromCMYK, LOOKS, mmOf, SHAPES, toCMYK, type Adj, type CurveKey, type ImageLayer, type PdLayer } from './engine/model'
 import { NumField } from '../../shared/ui/NumField'
 import { BgColor } from '../../shared/ui/BgColor'
 import { CurveGradient } from '../../shared/fill/CurveGradient'
@@ -292,6 +292,9 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
                   <textarea rows={3} data-pd-text="1" value={L.text} onChange={(e) => P({ text: e.target.value.slice(0, 2000) }, 'text')} />
                 </TextLiveField>
               </label>
+              <Toggle label={tx('Fast tekstbredde')} on={!!L.bw} onClick={() => P(L.bw ? { bw: null } : { bw: Math.ceil(Math.min(textBox(L).w * 1.02, d.w * 0.9) / (L.tsx || 1)) + 1 })} />
+              {!!L.bw && <Range label={tx('Tekstbredde')} min={Math.max(8, Math.round(L.size))} max={Math.max(d.w, L.bw)} step={1} val={L.bw} show={px(L.bw)} on={(x) => P({ bw: x }, 'bw')} def={Math.round(d.w * 0.8)} reset={() => P({ bw: Math.round(d.w * 0.8) })} />}
+              {!!L.bw && <span className={s.note}>{tx(fixedW(L) ? 'Teksten brytes av seg selv. Dra i siden av tekstboksen for å endre bredden.' : 'Bredden brukes ikke når teksten har en egen form.')}</span>}
               {/* fontpopupen (components/fontpicker): font, verktøylinjen (fet, kursiv, understrek, størrelse, linje- og
                   bokstavavstand), plassering, retning, roter, speilvend, former, ordsky og effekter – samme popup som overalt */}
               <div data-fontpop="">
@@ -381,6 +384,7 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
           <span className={s.dimSm}>{tx('Kjører i nettleseren. Første gang lastes modellen ned (MODNet for personer, ormbg for objekter).')}</span>
           <span className={s.eyebrowSm}>{tx('Fjern objekt')}</span>
           <button type="button" className={s.smallBtnBlue} data-pd-remove-open="" disabled={!has || !!S.busy} title={tx('Fjern objekter og fyll inn bakgrunnen med AI, eller gjør et område uskarpt')} onClick={() => c.openRemove()}>{tx('Fjern objekt …')}</button>
+          <button type="button" className={s.smallBtn} data-pd-clone-open="" disabled={!has || !!S.busy} title={tx('Kopier fra ett sted i bildet til et annet, for eksempel for å dekke en flekk')} onClick={() => c.openClone()}>{tx('Klonepensel …')}</button>
           <span className={s.eyebrowSm}>{tx('Pensel på masken')}</span>
           <button type="button" className={S.tool === 'brush' ? s.brushOn : s.smallBtn} onClick={() => {
             if (!has) {

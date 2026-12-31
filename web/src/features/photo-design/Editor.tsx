@@ -1087,7 +1087,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   }
   // arbeidsflaten: rulling/knip zoomer rundt pekeren, mellomrom/midtknapp panorerer (shared/lib/useStageNav)
   const nav = useStageNav({
-    stage, content: wrap, zoom: S.zoom, setZoom: (z) => c.ui({ zoom: z }), min: 0.1, max: 8, enabled: !S.maskEdit,
+    stage, content: wrap, zoom: S.zoom, setZoom: (z) => c.ui({ zoom: z }), min: 0.1, max: 8, enabled: !S.maskEdit && !S.clone,
     // Shift+F10 / menytasten: menyen for det valgte laget, midt på laget
     menuPoint: () => {
       const q = c.selL()
@@ -1267,7 +1267,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
             {/* berøringsskjerm: handlingene for det valgte laget (samme meny som høyreklikk) */}
             <MoreButton at="center" className={s.selMore} />
             {singleHandles.map((h) => (
-              <button key={`${h.kind}${h.left}${h.top}`} type="button" aria-label={tx(h.label)} className={h.kind === 'rot' ? s.handleRot : s.handle} style={{ left: h.left, top: h.top, cursor: h.cursor, borderColor: box?.col }}
+              <button key={`${h.kind}${h.left}${h.top}`} type="button" data-pd-handle={`${h.kind}${h.sx}${h.sy}`} aria-label={tx(h.label)} className={h.kind === 'rot' ? s.handleRot : s.handle} style={{ left: h.left, top: h.top, cursor: h.cursor, borderColor: box?.col }}
                 onPointerDown={(e) => {
                   e.stopPropagation()
                   down(e, c.handleDown(h.kind, h.sx, h.sy))

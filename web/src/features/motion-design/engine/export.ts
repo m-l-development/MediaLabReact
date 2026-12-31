@@ -208,36 +208,68 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
   drawFrame(ctx, W, H, p, o.M, from, null)
   rec.start(500)
   src?.start(0, from)
-  const t0 = performance.now()
-  for (const v of Object.values(vids)) {
-    try {
-      v.pause()
-    } catch {
-      // ingenting å stoppe
+  const stans = () => {
+    for (const v of Object.values(vids)) {
+      try {
+        v.pause()
+      } catch {
+        // ingenting å stoppe
+      }
     }
   }
+  stans()
+  const film = [
+    ...L.flatMap((l) => (l.c.kind === 'video' ? [{ id: l.c.id, c: l.c, start: l.start, end: l.end }] : [])),
+    ...p.ov.flatMap((x) => (x.kind === 'video' ? [{ id: x.id, c: x, start: x.start, end: x.start + ovDur(x) }] : [])),
+  ]
+  let sist = from
+  const t0 = performance.now()
   for (;;) {
     if (o.aborted()) {
+      stans()
       rec.stop()
       void ac?.close()
       throw new Error('abort')
     }
     const t = from + (performance.now() - t0) / 1000
     if (t >= to) break
-    for (const l of L) {
-      if (l.c.kind !== 'video') continue
-      const v = vids[l.c.id]
-      if (!v?.duration || t < l.start || t >= l.end) continue
-      const tt = Math.min(v.duration - 0.02, srcTime(l.c, t - l.start))
-      // en ny spoling før den forrige er ferdig ville avbrutt den, og bildet ble aldri klart
-      if (!v.seeking && Math.abs(v.currentTime - tt) > 0.25) v.currentTime = tt
+    let klar = true
+    for (const { id, c, start, end } of film) {
+      const v = vids[id]
+      if (v?.error) continue
+      if (!v?.duration) {
+        // ikke lastet ennå (treg maskin)
+        if (t >= start && t < end) klar = false
+        continue
+      }
+      const at = (u: number) => Math.min(v.duration - 0.02, srcTime(c, u))
+      if (t < start || t >= end) {
+        if (!v.paused) v.pause()
+        // neste klipp gjøres klart i forkant, så det ikke starter med et tomt bilde
+        else if (t < start && t > start - 1 && !v.seeking && Math.abs(v.currentTime - at(0)) > 0.05) v.currentTime = at(0)
+        continue
+      }
+      const tt = at(t - start)
+      if (c.rev) {
+        // en ny spoling før den forrige er ferdig ville avbrutt den, og bildet ble aldri klart
+        if (!v.seeking && Math.abs(v.currentTime - tt) > 0.06) v.currentTime = tt
+      } else {
+        v.muted = true
+        v.playbackRate = c.speed || 1
+        if (!v.seeking && Math.abs(v.currentTime - tt) > 0.3) v.currentTime = tt
+        if (v.paused && !v.ended) v.play().catch(() => undefined)
+      }
+      if (v.seeking || v.readyState < 2) klar = false
     }
-    drawFrame(ctx, W, H, p, o.M, t, null)
+    // mens en video spoler, blir forrige bilde stående (høyst to sekunder, så en ødelagt video ikke fryser resten)
+    if (klar) sist = t
+    if (klar || t - sist > 2) drawFrame(ctx, W, H, p, o.M, t, null)
     o.near?.(t)
     const pct = Math.round(((t - from) / total) * 100)
     o.onProgress(pct, 'Tar opp video i sanntid … {pct} %', { pct })
     await new Promise((r) => setTimeout(r, 1000 / fps / 2))
   }
+  stans()
   rec.stop()
   await stopped
   void ac?.close().catch(() => undefined)
