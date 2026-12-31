@@ -100,6 +100,8 @@
 
 .recent, .dock, .filter { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 
+/* verktøylinjen er lysere glass, så de svarte ikonene står tydelig fram */
+:root:not([data-theme='light']) .dock { background: linear-gradient(hsl(0 0% 100% / 0.34), hsl(0 0% 100% / 0.16)), hsl(205 30% 40% / 0.16); }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
@@ -124,7 +126,7 @@
   font-size: var(--type-caption);
 }
 .filter > button:hover, .filterOn { background: var(--hub-hover) !important; }
-.dock { display: flex; gap: 4px; width: min(100%, calc(var(--n, 7) * 156px + 20px)); padding: 8px 10px; border-radius: 28px; }
+.dock { display: flex; gap: 4px; width: min(100%, calc(var(--n, 7) * 140px + 20px)); padding: 8px 10px; border-radius: 28px; }
 .tool {
   display: grid;
   flex: 1 1 0;
@@ -141,9 +143,9 @@
   text-align: center;
   text-decoration: none;
 }
-.tool > img { width: 100%; height: auto; border-radius: 12px; transition: transform var(--duration) var(--ease); }
+.tool > svg { transition: transform var(--duration) var(--ease); }
 .tool:hover { background: var(--hub-hover); }
-.tool:hover > img { transform: translateY(-3px); }
+.tool:hover > svg { transform: translateY(-3px); }
 
 /* PC: snarveiene står i glasslinjen øverst, ved siden av navnet */
 @media (min-width: 901px) {
