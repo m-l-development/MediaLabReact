@@ -1786,17 +1786,19 @@ export class PhotoController {
   }
 
   /** Bildet som et eget prosjekt i bildets størrelse. A4, A5 og A3 får formatets nøyaktige mål. */
-  async openImage(blob: Blob, name: string): Promise<void> {
+  async openImage(blob: Blob, name: string, ok: () => boolean = () => true): Promise<void> {
     const E = await loadImg(blob)
     const src = await this.d.putImage(blob, name)
     const f = FORMATS.find((x) => x.mm && Math.abs(x.w - E.w) <= 4 && Math.abs(x.h - E.h) <= 4)
+    // har brukeren åpnet noe annet imens, blir det stående
+    if (!ok()) return
     const w = f?.w ?? E.w
     const h = f?.h ?? E.h
     this.openAs(name, w, h, [imageLayer({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40), src, x: w / 2, y: h / 2, w, h, srcW: E.w, srcH: E.h })], new Map([[src, E]]))
   }
 
-  /** Photoshop-fil: hvert lag blir et bildelag på samme plass. Lagene lagres i Dine medier før prosjektet åpnes. */
-  async openPsd(name: string, w: number, h: number, plan: PsdPlan): Promise<void> {
+  /** Photoshop-fil: hvert lag blir et bildelag på samme plass. Lagene lagres i Dine medier før prosjektet åpnes. `ok` spørres rett før byttet. */
+  async openPsd(name: string, w: number, h: number, plan: PsdPlan, ok: () => Promise<boolean>): Promise<boolean> {
     const media = new Map<string, MediaEntry>()
     const layers: PdLayer[] = []
     const groups = new Map<number, string>()
@@ -1812,7 +1814,9 @@ export class PhotoController {
       }
       layers.push(imageLayer({ name: (L.name || `${this.d.t('Bilde')} ${i + 1}`).slice(0, 40), src, x: L.left + E.w / 2, y: L.top + E.h / 2, w: E.w, h: E.h, srcW: E.w, srcH: E.h, op: L.op, blend: L.blend, hidden: L.hidden, ...(grp ? { grp } : {}) }))
     }
+    if (!(await ok())) return false
     this.openAs(name, w, h, layers, media)
+    return true
   }
 
   openPicker(kind: 'media' | 'cloud', target: PickerTarget = {}, start?: 'faste' | 'ressurser' | 'felles' | 'samarbeid'): void {

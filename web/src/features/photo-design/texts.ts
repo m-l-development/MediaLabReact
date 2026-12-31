@@ -7,6 +7,8 @@ import { format, useLang, type Lang } from '../../shared/i18n/i18n'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  'Forkaste strøkene med klonepenselen?': 'Discard the clone brush strokes?',
+  'Vent til filen som åpnes, er ferdig.': 'Wait until the file being opened is done.',
   'Eget bilde og en tittel i valgt format': 'Your own picture and a title in the chosen format',
   'Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.': 'Everything is ordinary layers. Swap in your own picture and the text goes behind the subject where there is room, and the colours adapt so the text stays easy to read.',
   // tekst bak motivet

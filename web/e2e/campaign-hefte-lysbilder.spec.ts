@@ -70,6 +70,10 @@ test('lysbilder: sangtekst, visning, eget vindu og PowerPoint', async ({ page },
     const closed = w.waitForEvent('close')
     await page.locator('[data-cs-show-here]').click()
     await expect(page.locator('[data-cs-stage] img')).toHaveCount(1)
+    // mellomrom rett etter start blar, og trykker ikke på knappen en gang til
+    await page.keyboard.press(' ')
+    await expect(at).toHaveText('(2/4)')
+    await page.keyboard.press('ArrowLeft')
     await page.locator('[data-cs-stage]').click({ position: { x: 600, y: 200 } })
     await expect(at).toHaveText('(2/4)')
     await page.evaluate(() => document.exitFullscreen())

@@ -164,7 +164,11 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
   const nm = () => name.trim() || ev.title.trim() || tx('Ny kampanje')
   const blankDocs = () => FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: { ...blankDoc(f), name: f.l }, name: tx(f.l as Phrase) }))
   // ferdige sider (lysbilder, hefte) legges i kampanjen akkurat slik de er laget
-  const createWith = async (pages: Page[]) => { if (pages.length) await c.create(nm(), ev, [], { groups: [defaultGroup()], pages }) }
+  const createWith = async (pages: Page[]) => {
+    if (!pages.length) return false
+    await c.create(nm(), ev, [], { groups: [defaultGroup()], pages })
+    return true
+  }
   const makeBooklet = async () => {
     setMaking(true)
     try {
@@ -1190,7 +1194,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.dialog?.kind === 'suggest' && <SuggestDialog mode="new" format={cur?.pages[0]?.stored.doc ?? null} onClose={() => c.set({ dialog: null })} onUse={(d) => c.addPages([{ doc: d, name: d.name }])} />}
       {S.dialog?.kind === 'slides' && cur && (
         <Modal label={tx('Lysbilder fra tekst')} onClose={() => c.set({ dialog: null })} wide>
-          <MakeSlides tx={tx} pages={cur.pages} title="" groupId={lastGroupId} onCancel={() => c.set({ dialog: null })} onMake={(p) => { c.addReady(p) }} />
+          <MakeSlides tx={tx} pages={cur.pages} title="" groupId={lastGroupId} onCancel={() => c.set({ dialog: null })} onMake={(p) => c.addReady(p)} />
         </Modal>
       )}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}

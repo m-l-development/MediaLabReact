@@ -6,6 +6,7 @@ describe('fast tekstbredde', () => {
   it('bryter ved mellomrom, deler for lange ord og beholder linjeskift', () => {
     expect(wrapText(['en to tre fire', '', 'fem'], 6, n)).toEqual({ lines: ['en to', 'tre', 'fire', '', 'fem'], ends: [false, false, true, true, true] })
     expect(wrapText(['abcdefgh ij'], 3, n).lines).toEqual(['abc', 'def', 'gh', 'ij'])
+    expect(wrapText(['  ab cd  ef'], 5, n).lines).toEqual(['  ab', 'cd', 'ef']) // innrykk beholdes, mellomrom ved linjebrudd ikke
     expect(wrapText(['a'], 0, n).lines).toEqual(['a']) // aldri evig løkke
   })
   it('uten bredde er boksen som før, med bredde er den fast og vokser nedover', () => {

@@ -12,6 +12,14 @@ describe('sangtekst til lysbilder', () => {
   it('navnet kan stå i egen blokk over verset', () => {
     expect(splitSlides('Bro\n\nx\ny', 6)).toEqual([{ name: 'Bro', text: 'x\ny' }])
   })
+  it('refrenget gjentas også når neste tekst ikke har navn, og beholder sin egen tekst', () => {
+    const r = splitSlides('Vers 1\na\n\nRefreng\nr\n\nRefreng\n\nbro uten navn\n\n(Refreng x2)', 6)
+    expect(r.map((x) => x.text)).toEqual(['a', 'r', 'r', 'bro uten navn', 'r'])
+    expect(r.map((x) => x.name)).toEqual(['Vers 1', 'Refreng', 'Refreng', '4', 'Refreng'])
+  })
+  it('refrenget skrevet helt ut to ganger med navnet for seg, kommer ikke dobbelt', () => {
+    expect(splitSlides('Refreng\n\nr\n\nVers\n\nv\n\nRefreng 2x\n\nr', 6).map((x) => x.text)).toEqual(['r', 'v', 'r'])
+  })
   it('en linje som bare begynner med «Vers», er tekst', () => {
     expect(splitSlides('Korset står\nVerset er langt', 6)[0]!.text).toBe('Korset står\nVerset er langt')
   })

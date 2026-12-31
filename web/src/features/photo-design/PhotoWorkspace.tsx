@@ -501,7 +501,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       else list.forEach((x, i) => void c.addBlob(x, x.name, i === 0 ? at : null, undefined, i === 0 ? rep : undefined))
     }
     if (!files.some((f) => foreignKind(f))) return put(files)
-    if (openingRef.current) return
+    if (openingRef.current) return c.flash('Vent til filen som åpnes, er ferdig.')
     openingRef.current = true
     const docId = c.s.view === 'edit' ? c.s.doc?.id : null
     // et nytt prosjekt åpnes bare fra startsiden (ikke inne i en kampanjeside, en bildeserie eller «Bytt bilde»)
@@ -525,7 +525,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
               const p = await pdf.page(n)
               const file = new File([p.blob], `${base}${pdf.pages > 1 ? ` side ${n}` : ''}.png`, { type: 'image/png' })
               if (home && single) {
-                if (same()) await c.openImage(file, file.name)
+                if (same()) await c.openImage(file, file.name, same)
               } else out.push(file)
             }
           } finally {
@@ -539,17 +539,23 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           const plan = how === 'layers' ? planPsd(psd) : null
           if (plan?.layers.length && plan.layers.length <= PSD_MAX) {
             if (!same()) return
-            // arbeidet i prosjektet som er åpent, lagres først; går det ikke, blir det stående
-            if (!home && c.dirty) await c.saveNow()
-            if (!home && c.dirty) return
-            await c.openPsd(f.name, psd.width, psd.height, plan)
+            // arbeidet i prosjektet som er åpent, lagres først, også det som ble endret mens lagene ble lest; går det ikke, blir det stående
+            const ready = async () => {
+              for (let i = 0; i < 3 && same(); i++) {
+                if (home || !c.dirty) return true
+                await c.saveNow()
+              }
+              return same() && !c.dirty
+            }
+            if (!(await ready())) return
+            if (!(await c.openPsd(f.name, psd.width, psd.height, plan, ready))) return
             if (plan.lossy) c.flash('Noen effekter fra Photoshop følger ikke med. «Sett inn som ett bilde» gir det nøyaktige utseendet.')
             continue
           }
           const img = await psdImage(psd)
           if (!img) throw new OpenFileError('unsupported')
           const file = new File([img], `${base}.png`, { type: 'image/png' })
-          if (home && single) await c.openImage(file, file.name)
+          if (home && single) await c.openImage(file, file.name, same)
           else out.push(file)
           if (plan && plan.layers.length > PSD_MAX) c.flash('Filen har for mange lag og ble satt inn som ett bilde.')
         }

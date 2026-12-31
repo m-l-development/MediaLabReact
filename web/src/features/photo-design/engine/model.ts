@@ -335,9 +335,12 @@ export function wrapText(lines: string[], max: number, measure: (s: string) => n
   const ends: boolean[] = []
   for (const para of lines) {
     let cur = ''
+    // innrykk først i avsnittet beholdes; mellomrom der linjen brytes, gjør ikke det
+    let first = true
     for (const word of para.split(/ /)) {
       let w = word
-      const next = cur ? `${cur} ${w}` : w
+      const next = first ? w : `${cur} ${w}`
+      first = false
       if (measure(next) <= max) {
         cur = next
         continue
@@ -356,6 +359,7 @@ export function wrapText(lines: string[], max: number, measure: (s: string) => n
         w = ch.slice(n).join('')
       }
       cur = w
+      first = !w
     }
     out.push(cur)
     ends.push(true)

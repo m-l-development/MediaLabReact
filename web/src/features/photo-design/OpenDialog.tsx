@@ -51,7 +51,7 @@ export function OpenDialog({ ask }: { ask: OpenAsk }) {
   }, [ask])
   const title = tx(ask.kind === 'pdf' ? 'Velg side' : 'Åpne Photoshop-fil')
   return (
-    <div className={pick.back} onClick={() => ask.done(null)} data-pd-open-dialog={ask.kind}>
+    <div className={pick.back} onClick={() => ask.done(null)} data-pd-open-dialog={ask.kind} data-ml-popup="">
       <div ref={root} tabIndex={-1} className={`${pick.modal} ${o.box}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className={pick.head}>
           <div>

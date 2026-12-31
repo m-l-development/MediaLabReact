@@ -17,6 +17,17 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
     x.canvas.className = o.cv ?? ''
     return x
   }, [image])
+  // lerretene er like store som bildet: frigjøres når dialogen er lukket (ikke ved en ren ny montering)
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      setTimeout(() => { if (!alive.current) ses.free() }, 0)
+    }
+  }, [ses])
+  /** Noe er endret i bildet, også når de eldste strøkene ikke lenger kan angres. */
+  const [changed, setChanged] = useState(false)
   const W = image.width
   const H = image.height
   const stage = useRef<HTMLDivElement>(null)
@@ -50,27 +61,32 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
     b.prepend(ses.canvas)
     return () => ses.canvas.remove()
   }, [ses])
+  const sync = () => {
+    setUndo(ses.canUndo)
+    setChanged(ses.changed)
+  }
   const nav = useStageNav({ stage, content: box, zoom, setZoom, min: 1, max: 16 })
   const sc = fit * zoom
   const doUndo = () => {
     ses.undo()
-    setUndo(ses.canUndo)
+    sync()
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        c.closeClone()
+        if (!ses.changed || window.confirm(tx('Forkaste strøkene med klonepenselen?'))) c.closeClone()
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         e.stopPropagation()
         ses.undo()
         setUndo(ses.canUndo)
+        setChanged(ses.changed)
       } else if (e.key === '[' || e.key === ']') setSize((v) => Math.max(2, Math.min(Math.max(W, H) / 2, Math.round(v * (e.key === ']' ? 1.2 : 1 / 1.2)))))
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [c, ses, W, H])
+  }, [c, ses, W, H, tx])
   const at = (e: PointerEvent): Pt => {
     const r = box.current!.getBoundingClientRect()
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }
@@ -102,7 +118,7 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
     if (paint.current !== e.pointerId) return
     paint.current = null
     ses.end()
-    setUndo(ses.canUndo)
+    sync()
   }
   const from = cur && offUi ? { x: cur.x + offUi.x, y: cur.y + offUi.y } : src
   const px = (v: number) => `${Math.round(v)} px`
@@ -130,7 +146,7 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
       </div>
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} data-pd-clone-cancel="" onClick={() => c.closeClone()}>{tx('Avbryt')}</button>
-        <button type="button" className={s.primary} disabled={!undo || busy} data-pd-clone-apply="" onClick={() => void c.applyClone(ses.canvas)}>{tx(busy ? 'Lagrer …' : 'Bruk')}</button>
+        <button type="button" className={s.primary} disabled={!changed || busy} data-pd-clone-apply="" onClick={() => void c.applyClone(ses.canvas)}>{tx(busy ? 'Lagrer …' : 'Bruk')}</button>
       </div>
     </div>
   )

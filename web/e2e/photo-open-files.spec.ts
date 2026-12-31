@@ -92,3 +92,31 @@ test('i et åpent prosjekt: HEIC, PDF-sider og PSD settes inn, og «Avbryt» end
   await expect(layers(page)).toHaveCount(n0 + 4)
   expect(errors).toEqual([])
 })
+
+test('endringer mens en PSD åpnes, blir med i det gamle prosjektet, og Delete virker ikke bak dialogen', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'laglisten ligger i et panel som lukkes')
+  await page.goto('/app/photo-design')
+  const input = page.locator('input[data-pd-file]')
+  await input.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png(60, 40, () => [10, 20, 30, 255]) })
+  await expect(layers(page)).toHaveCount(1)
+  await layers(page).first().click()
+  await input.setInputFiles(at('lag.psd'))
+  await expect(page.locator('[data-pd-open-dialog]')).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(layers(page)).toHaveCount(1)
+  // en stor fil: hvert lag bruker tid
+  await page.evaluate(() => {
+    const f = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (...a) { setTimeout(() => f.apply(this, a), 500) }
+  })
+  await page.locator('[data-pd-psd-layers]').click()
+  await page.getByRole('button', { name: 'Tekst', exact: true }).first().click()
+  await expect(layers(page)).toHaveCount(2)
+  await expect(page.getByText('Noen effekter fra Photoshop følger ikke med', { exact: false })).toBeVisible({ timeout: 15_000 })
+  await page.keyboard.press('Control+s')
+  await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()
+  await page.goto('/app/photo-design')
+  await expect(page.locator('[data-pd-open-project]')).toHaveCount(2)
+  await page.locator('[data-pd-open-project]').nth(1).click()
+  await expect(layers(page)).toHaveCount(2)
+})

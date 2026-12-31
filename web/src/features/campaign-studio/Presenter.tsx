@@ -137,6 +137,7 @@ export function Presenter({ slides, tx, onClose, start = 0 }: { slides: Slide[];
   }, [])
   const showHere = () => {
     setStage(true)
+    box.current?.focus()
     // iPhone har ikke fullskjerm for sider: visningen fyller da vinduet
     void stageEl.current?.requestFullscreen?.().catch(() => {})
   }
@@ -171,7 +172,9 @@ export function Presenter({ slides, tx, onClose, start = 0 }: { slides: Slide[];
 
   const next = slides[i + 1]
   return (
-    <div ref={box} className={s.root} role="dialog" aria-modal="true" aria-label={tx('Vis lysbilder')} data-ml-popup="" data-cs-show="" tabIndex={-1}>
+    <div ref={box} className={s.root} role="dialog" aria-modal="true" aria-label={tx('Vis lysbilder')} data-ml-popup="" data-cs-show="" tabIndex={-1}
+      // etter et museklikk skal mellomrom bla videre, ikke trykke på den samme knappen igjen
+      onClick={(e) => { if (e.detail > 0) box.current?.focus() }}>
       <header className={s.head}>
         <h2>{tx('Lysbilder')}</h2>
         <span className={s.clock}>{clock}</span>

@@ -50,6 +50,13 @@ export class CloneSession {
     ctx(this.snap).drawImage(image, 0, 0)
   }
 
+  private strokes = 0
+
+  /** Er det noen strøk i bildet? (Angrelisten holder bare de siste.) */
+  get changed(): boolean {
+    return this.strokes > 0
+  }
+
   get canUndo(): boolean {
     return this.undoList.length > 0
   }
@@ -126,6 +133,7 @@ export class CloneSession {
     this.last = null
     this.box = null
     if (!b) return
+    this.strokes++
     this.undoList.push({ r: b, px: ctx(this.snap).getImageData(b.x, b.y, b.w, b.h) })
     if (this.undoList.length > UNDO) this.undoList.shift()
     this.sync(b)
@@ -143,6 +151,7 @@ export class CloneSession {
     if (this.last) this.end()
     const u = this.undoList.pop()
     if (!u) return
+    this.strokes--
     ctx(this.canvas).putImageData(u.px, u.r.x, u.r.y)
     this.sync(u.r)
   }
@@ -155,11 +164,11 @@ export class CloneSession {
 
 /** Har bildet gjennomsiktige deler? (Da må det lagres som PNG.) */
 export function hasAlpha(c: HTMLCanvasElement): boolean {
-  const k = Math.min(1, 400 / Math.max(c.width, c.height))
-  const t = mk(c.width * k, c.height * k)
-  const g = ctx(t)
-  g.drawImage(c, 0, 0, t.width, t.height)
-  const d = g.getImageData(0, 0, t.width, t.height).data
-  for (let i = 3; i < d.length; i += 4) if ((d[i] ?? 255) < 250) return true
+  // alle pikslene, i striper: et lite hull forsvinner i en nedskalert kopi
+  const g = ctx(c)
+  for (let y = 0; y < c.height; y += 256) {
+    const d = g.getImageData(0, y, c.width, Math.min(256, c.height - y)).data
+    for (let i = 3; i < d.length; i += 4) if ((d[i] ?? 255) < 250) return true
+  }
   return false
 }

@@ -5,11 +5,15 @@ import { MAX_PAGES, type Page } from './model'
 import type { Tx } from './texts'
 import s from './CampaignStudio.module.css'
 
+/** Teksten beholdes om dialogen lukkes ved et uhell (bare i minnet), til lysbildene er laget. */
+let draft = ''
+const keepDraft = (t: string) => { draft = t }
+
 /** Sangtekst (eller annen tekst) til lysbilder: lim inn, velg utseende, få ett lysbilde per vers. */
-export function MakeSlides({ tx, pages, title: title0, groupId, onCancel, onMake }: { tx: Tx; pages: readonly Page[]; title: string; groupId: string; onCancel: () => void; onMake: (p: Page[]) => void | Promise<void> }) {
+export function MakeSlides({ tx, pages, title: title0, groupId, onCancel, onMake }: { tx: Tx; pages: readonly Page[]; title: string; groupId: string; onCancel: () => void; /** `false` = sidene ble ikke laget */ onMake: (p: Page[]) => boolean | Promise<boolean> }) {
   const [own, setOwn] = useState<string | null>(null)
   const title = own ?? title0
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => draft)
   const [max, setMax] = useState(6)
   const [look, setLook] = useState('dark')
   const [busy, setBusy] = useState(false)
@@ -23,7 +27,8 @@ export function MakeSlides({ tx, pages, title: title0, groupId, onCancel, onMake
     setErr(false)
     try {
       const page = from.find((p) => p.id === look)
-      await onMake(await slidePages(slides, page ? { page } : look === 'light' ? 'light' : 'dark', groupId))
+      const ok = await onMake(await slidePages(slides, page ? { page } : look === 'light' ? 'light' : 'dark', groupId))
+      if (ok) keepDraft('')
     } catch (e) {
       console.warn(e)
       setErr(true)
@@ -35,7 +40,7 @@ export function MakeSlides({ tx, pages, title: title0, groupId, onCancel, onMake
     <>
       <label className={s.field}><span>{tx('Tittel på sangen eller teksten (valgfritt)')}</span><input value={title} onChange={(e) => setOwn(e.target.value)} data-cs-slides-title="" /></label>
       <label className={s.field}><span>{tx('Lim inn teksten. En tom linje gir nytt lysbilde.')}</span>
-        <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} data-cs-slides-text="" />
+        <textarea rows={10} value={text} onChange={(e) => { keepDraft(e.target.value); setText(e.target.value) }} data-cs-slides-text="" />
       </label>
       <p className={s.note}>{tx('Skriv «Vers 1» eller «Refreng» på en egen linje for å gi lysbildene navn. «Refreng» alene setter inn refrenget på nytt.')}</p>
       <div className={s.row2}>

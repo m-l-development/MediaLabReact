@@ -8,7 +8,7 @@ import { copyPage, MAX_PAGES, newPage, type Page } from './model'
 export interface SlideText { name: string; text: string }
 
 /** En linje som bare sier hvilken del av sangen som kommer («Vers 2», «Refreng:», «[Bro]»). */
-const PART = /^\[?\s*(vers|verse|refreng|omkved|kor|chorus|bro|bridge|mellomspill|intro|outro|avslutning)\s*(\d{0,2})\s*[:.\]]*$/i
+const PART = /^[[(]?\s*(vers|verse|refreng|omkved|kor|chorus|bro|bridge|mellomspill|intro|outro|avslutning)\s*(\d{0,2})\s*[:.\])]*\s*(?:\(?(?:x\s*\d|\d\s*x)\)?)?[:.\])]*$/i
 
 /**
  * Deler teksten i lysbilder: en tom linje gir nytt lysbilde, og lange vers deles jevnt på høyst `max` linjer. «Vers 1» og
@@ -34,6 +34,12 @@ export function splitSlides(text: string, max: number, title = ''): SlideText[] 
   for (const b of blocks) {
     const m = PART.exec(b[0] as string)
     if (!m) {
+      const old = pending ? seen.get(pending.toLowerCase()) : undefined
+      // «Refreng» alene og så en ny tekst uten navn: først refrenget på nytt, så den nye teksten for seg
+      if (pending && old && old.join('\n') !== b.join('\n')) {
+        add(pending, old)
+        pending = null
+      }
       if (pending) seen.set(pending.toLowerCase(), b)
       add(pending, b)
       pending = null
