@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useServices } from '../../app/services'
 import { TOOLS, type ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -24,6 +24,8 @@ import { clampPlacement, defaultPlacement, drawLogo, heightOf, readLogo, resizeF
 import { centroid, clampOffset, designBox, imageCorners, moveSide, patchFreeform, sideDrag, projectQuad, scaleQuad, sideMid, snapMove, snapPoint, snapScale, toImage, translateQuad, unproject, ZOOM_MAX, ZOOM_MIN, type Guide } from './engine/place'
 import { DEFAULT_SETTINGS, detect, render, validQuad, warp, type MockupSettings } from './engine/render'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './Mockups.module.css'
 import { useMockupLibrary } from './useMockupLibrary'
 import { copyImage } from '../../shared/lib/clipboard'
@@ -380,13 +382,8 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
   const t = useT()
   const count = (c: 'all' | MockupCategory) => (c === 'all' ? allEntries.length : allEntries.filter((m) => m.cat === c).length)
   return (
-    <section className={styles.gallery}>
-      <h1 className={styles.title} data-ml-title="">{t('tool.mockups.title')}</h1>
-      <p className={styles.lead}>{t('mockups.lead')}</p>
-      <div className={styles.row}>
-        <Button variant="primary" onClick={onUpload}>{design ? t('mockups.replace') : t('mockups.upload')}</Button>
-        <Button variant="ghost" onClick={onPick}>{t('mockups.fromMedia')}</Button>
-        {onIsolate && <Button variant="ghost" onClick={onIsolate} data-isolate-open="">{t('isolate.embed.open')}</Button>}
+    <section className={st.page}>
+      <StartHead title={t('tool.mockups.title')} lead={t('mockups.lead')}>
         {design && (
           <span className={styles.designChip}>
             <span className={styles.designThumb} style={{ backgroundImage: `url("${design.url}")` }} />
@@ -394,8 +391,10 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
             <button type="button" onClick={onClearDesign} aria-label={t('mockups.removeDesign')} title={t('mockups.removeDesign')}>×</button>
           </span>
         )}
-      </div>
-      <p className={styles.hint}>{t('mockups.dropHint')}</p>
+        <button type="button" className={st.button} onClick={onPick}>{t('mockups.fromMedia')}</button>
+        {onIsolate && <button type="button" className={st.button} onClick={onIsolate} data-isolate-open="">{t('isolate.embed.open')}</button>}
+        <button type="button" className={st.primary} title={t('mockups.dropHint')} onClick={onUpload}>{design ? t('mockups.replace') : t('mockups.upload')}</button>
+      </StartHead>
 
       {lib.legacyCount > 0 && (
         <div className={styles.banner}>
@@ -404,18 +403,20 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
         </div>
       )}
 
-      <div className={styles.cats} role="group">
+      <div className={st.sectionHead}>
+      <div className={st.filter} role="group">
         {CATS.filter((c) => c === 'all' || count(c)).map((c) => (
           <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}>
             {t(`mockups.cat.${c}`)} <span>{count(c)}</span>
           </button>
         ))}
-        <button type="button" className={styles.addOwn} onClick={onAddOwn} title={t('mockups.addOwnHint')}>{t('mockups.addOwn')}</button>
+      </div>
+      <button type="button" className={st.quiet} onClick={onAddOwn} title={t('mockups.addOwnHint')}>{t('mockups.addOwn')}</button>
       </div>
 
       {!loading && allEntries.length === 0 && <p className={styles.hint}>{t('mockups.empty')}</p>}
 
-      <ul className={styles.cards}>
+      <ul className={st.grid} data-size="l">
         {entries.map((m) => (
           <li key={m.id} className={styles.cardItem} onContextMenu={(e) => {
             // høyreklikk på et kort: kortets handlinger (åpne, last opp design, slette egne)
@@ -427,9 +428,10 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
             ] })
           }}>
             <MoreButton className={styles.cardMore} of={m.name} />
-            <button type="button" className={styles.card} onClick={() => onOpen(m.id)}>
+            <button type="button" className={`${st.tile} ${styles.card}`} onClick={() => onOpen(m.id)}>
               <CardPreview mockup={m} image={lib.images.get(m.id) ?? null} design={design} settings={settingsOf(m)} />
-              <span className={styles.cardName}>{m.name}<small>{t(`mockups.cat.${m.cat}`)}</small></span>
+              <span className={st.name}>{m.name}</span>
+              <span className={st.meta}>{t(`mockups.cat.${m.cat}`)}</span>
             </button>
             {m.source === 'own' && (
               <button type="button" className={styles.delete} aria-label={t('mockups.deleteOwn')} title={t('mockups.deleteOwn')} onClick={() => {
@@ -468,8 +470,7 @@ function CardPreview({ mockup, image, design, settings }: { mockup: MockupEntry;
     }, 0)
     return () => clearTimeout(id)
   }, [image, design, mockup, key])
-  const ratio = image ? `${image.naturalWidth} / ${image.naturalHeight}` : '3 / 2'
-  return <canvas ref={canvas} className={styles.cardCanvas} style={{ aspectRatio: ratio } as CSSProperties} width={480} height={320} />
+  return <span className={st.pic}><canvas ref={canvas} data-fill="" width={480} height={320} /></span>
 }
 
 interface Snap { all: Record<string, Partial<MockupSettings>>; design: Design | null; logo: Logo | null }

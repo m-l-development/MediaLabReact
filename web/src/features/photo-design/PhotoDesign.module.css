@@ -3238,3 +3238,39 @@ button:disabled {
   position: relative;
   z-index: 1;
 }
+
+/* Rang i arbeidsflaten (PC med mus), som i Motion Design: rammene rundt hver knapp er borte, «Eksporter» er den eneste røde
+   flaten, og musetipsene står i hurtigtastpanelet. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editor.editor:not([data-narrow]) {
+    .bar { min-height: 48px; }
+    .bar :is(.barBtn, .barRound, .autoBtn, .docName, .exportBtn) { height: 32px; border-radius: var(--radius-md); font-size: 13px; font-weight: 400; }
+    .bar .barRound { display: grid; place-items: center; width: 32px; }
+    .bar .exportBtn, .bar .docName { font-weight: 600; }
+    .tips { display: none; }
+    .left, .right { box-shadow: var(--glass-edge); }
+    .leftScroll { gap: 16px; padding: 16px; }
+    .eyebrowSm, .addHead, .sectionHead { color: var(--color-text-strong); font-size: 13px; font-weight: 600; }
+    .addHead { color: var(--color-text-muted); font-weight: 400; }
+    .addGrid { gap: 0 8px; margin: 0 -8px; }
+    .addGrid button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-strong); font-size: 13px; font-weight: 400; text-align: left; white-space: nowrap; }
+    .addGrid button > svg { flex: 0 0 auto; color: var(--color-text-muted); }
+    .addGrid button:hover, .addGrid button[aria-pressed='true'] { background: var(--glass-hover); }
+    .shapeGrid { grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 0 -8px; padding: 0; border: 0; background: transparent; }
+    .shapeGrid button { padding: 8px; border: 0; background-color: transparent; }
+    .shapeGrid button:hover { background-color: var(--glass-hover); }
+    .layersHead { padding: 12px 16px 4px; }
+    .layersTools { gap: 0; padding: 0 8px 4px; }
+    .layerTool { height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text); font: 400 13px/1 var(--font-sans); }
+    .layerTool:hover, .layerTool[aria-pressed='true'] { background: var(--glass-hover); color: var(--color-text-strong); }
+    .layerToolDanger { color: var(--color-danger); }
+    .layerIcon { border: 0; background: transparent; color: var(--color-text-muted); }
+    .layerRow { border-radius: var(--radius-md); font-size: 13px; }
+  }
+  :root[data-theme='light'] .editor.editor:not([data-narrow]) .shapeGrid button { background-color: transparent; }
+}
+
+/* «Tomt» på startsiden: et rent ark, uten skygge */
+.blankSheet :is(canvas, img, span) {
+  box-shadow: none;
+}

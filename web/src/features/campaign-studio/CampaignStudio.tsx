@@ -26,6 +26,9 @@ import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
 import { groupTplName } from './GroupDialogs'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import { exportBase } from './export-names'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
+import { Icon } from '../../shared/ui/Icon'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -604,22 +607,27 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
   return (
     <div className={s.tool} data-cs-view={S.ready ? S.view : 'loading'}>
       {S.view === 'home' && (
-        <div className={s.home}>
-          <header className={s.head}>
-            <div><h1>{tx('Campaign Studio')}</h1><p className={s.lead}>{tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}</p></div>
-            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
-          </header>
-          <div className={s.rowWrap} role="group" aria-label={tx('Mapper')}>
-            <button type="button" className={s.chip} aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
-            {c.folders().map((f) => <button key={f} type="button" className={s.chip} aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
-          </div>
+        <div className={st.page}>
+          <StartHead title={tx('Campaign Studio')} lead={tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}>
+            <button type="button" className={st.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+          </StartHead>
+          {c.folders().length > 0 && <div className={st.filter} role="group" aria-label={tx('Mapper')}>
+            <button type="button" aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
+            {c.folders().map((f) => <button key={f} type="button" aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
+          </div>}
           {!S.ready && <p className={s.note}>{tx('Laster …')}</p>}
-          {S.ready && !list.length && <p className={s.note}>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>}
-          <div className={s.grid}>
+          {S.ready && !list.length && (
+            <div className={st.empty}>
+              <svg width="200" height="112" viewBox="0 0 200 112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="2" width="108" height="62" rx="4" /><path d="M14 38h52M14 50h30" /><rect x="122" y="2" width="34" height="62" rx="4" /><path d="M130 44h18M130 52h10" /><rect x="168" y="22" width="30" height="42" rx="4" /><path d="M175 48h16M175 55h9M56 64v14h127V64M139 64v14M120 78v10" /><path d="M96 88h48v22H96zM106 99h28" /></svg>
+              <h2 className={st.h2}>{tx('Lag ett budskap i alle formater')}</h2>
+              <p>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>
+            </div>
+          )}
+          <div className={st.grid} data-size="l">
             {list.map((e) => (
-              <div key={e.id} className={s.card} data-cs-campaign={e.name}>
-                <button type="button" className={s.cardThumb} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
-                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span></div>
+              <div key={e.id} className={st.tile} data-cs-campaign={e.name}>
+                <button type="button" className={st.pic} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
+                <span className={st.name}>{e.name}</span><span className={st.meta}>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span>
                 <div className={s.cardActions}>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Nytt navn'), e.name); if (v) void c.organize(e.id, { name: v }) }}>{tx('Gi nytt navn')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
@@ -637,21 +645,21 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
         <div className={s.home}>
           <header className={s.head}>
             <div>
-              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back="">← {tx('Alle kampanjer')}</button>
+              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back=""><Icon name="back" size={16} /> {tx('Alle kampanjer')}</button>
               <h1 data-cs-title="">{cur.name}</h1>
               <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
             </div>
-            <div className={s.rowWrap}>
-              <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={tx('Angre (Ctrl+Z)')} data-cs-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-redo="">↷ {tx('Gjør om')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
-              <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
-              <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
-              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
-            </div>
+            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
           </header>
+          <div className={`${s.rowWrap} ${s.tools}`}>
+            <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={tx('Angre (Ctrl+Z)')} data-cs-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+            <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
+            <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
+            <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
+          </div>
           {cur.pages.length > 0 && (
             <div className={s.bulk} role="toolbar" aria-label={tx('Valgte sider')}>
               <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>
@@ -721,7 +729,7 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
       {S.view === 'edit' && cur && (
         <div className={s.editWrap}>
           <aside className={s.rail} aria-label={tx('Sider')}>
-            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages="">← {tx('Alle sider')}</button>
+            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages=""><Icon name="back" size={16} /> {tx('Alle sider')}</button>
             <ol className={s.railList}>
               {cur.pages.map((p) => (
                 <li key={p.id} className={s.railLi} onContextMenu={(e) => { e.preventDefault(); void openLayout(p.id) }}>
@@ -738,8 +746,8 @@ export default function CampaignStudio({ registerLifecycle }: ToolProps) {
               </li>
             </ol>
             <div className={s.rowWrap}>
-              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={tx('Angre (Ctrl+Z)')} data-cs-rail-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-rail-redo="">↷ {tx('Gjør om')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre i kampanjen')} data-cs-rail-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om i kampanjen')} data-cs-rail-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
             </div>
             {photo && active && <BindBox c={c} photo={photo} tx={tx} page={active} />}
           </aside>

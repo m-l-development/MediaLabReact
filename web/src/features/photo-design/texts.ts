@@ -92,6 +92,10 @@ export const EN = {
   'Panoramaet er lagt inn.': 'The panorama has been added.',
   // bildeserie (batchredigering)
   'Bildeserie': 'Image series',
+  'Alle formater': 'All formats',
+  'Vis færre': 'Show fewer',
+  'Start uten mal': 'Start without a template',
+  'Mange bilder med egne justeringer, samlet i én fil': 'Many images with their own adjustments, in one file',
   'Mange bilder': 'Many images',
   'Rediger mange separate bilder i én serie: hvert bilde får egne justeringer, og alle kan eksporteres samlet som ZIP.': 'Edit many separate images in one series: each image gets its own adjustments, and all can be exported together as a ZIP.',
   'Ny bildeserie': 'New image series',

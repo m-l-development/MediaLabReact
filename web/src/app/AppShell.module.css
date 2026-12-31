@@ -40,7 +40,7 @@
   z-index: 50;
 }
 
-.shell:not(:has([data-ml-workspace='pro'])) .barLoop {
+.shell:not(:has([data-ml-workspace='pro'], [data-loop-view='home'])) .barLoop {
   display: none;
 }
 
@@ -484,4 +484,58 @@
     font-size: var(--type-caption);
   }
   .shell:has([data-ml-hub]) .dock [data-ch-feedback]::after { content: attr(title); }
+}
+
+/* Startsidene: samme flytende linje øverst som på forsiden. Tilbake til venstre, rapport, konto, taster og tema til høyre.
+   Gjelder ikke når en editor er åpen (den har sin egen linje). */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  .bar {
+    position: fixed;
+    top: 16px;
+    right: 24px;
+    left: 24px;
+    z-index: 50;
+    align-items: center;
+    height: 48px;
+    padding: 0 8px;
+    border-radius: var(--radius-lg);
+    background: var(--color-glass);
+    box-shadow: var(--glass-edge);
+    backdrop-filter: var(--glass-blur);
+  }
+  .backGroup { flex-wrap: nowrap; gap: 0; min-width: 0; }
+  .backPill, .fab {
+    height: 40px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    backdrop-filter: none;
+    font-size: var(--type-caption);
+    font-weight: 400;
+  }
+  .backPill { padding: 0 12px; color: var(--color-text-strong); }
+  .backPill:hover, .fab:hover { background: var(--glass-hover); color: var(--color-text-strong); }
+  .fab { width: 40px; }
+  .dock { top: 16px; right: 32px; bottom: auto; z-index: 52; align-items: center; height: 48px; gap: 0; }
+  .adminFab { background: var(--color-surface); }
+  .main { padding: 112px 24px 24px; }
+}
+@media (min-width: 901px) {
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) .dock [data-ch-feedback] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 8px;
+    padding: 0 12px;
+    color: var(--color-text-strong);
+  }
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) .dock [data-ch-feedback]::after { content: attr(title); }
+}
+@media (max-width: 640px) {
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+    .bar { top: 8px; right: 8px; left: 8px; padding: 0 4px; }
+    .dock { top: 8px; right: 12px; }
+    .main { padding: 80px 16px 24px; }
+    .backGroup:has([data-ml-back='some']) .backPill:first-child .pillText { display: none; }
+  }
 }

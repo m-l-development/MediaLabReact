@@ -75,10 +75,13 @@ function propsOf(c: MotionController, S: MState, p: Project): { title: Phrase; t
   return r
 }
 
+/** Handlinger med pil i teksten: pilen er ikonet, og teksten sier hva som skjer. */
+const ACT_TEXT: Record<string, Phrase | undefined> = { '← Flytt': 'Tidligere', 'Flytt →': 'Senere' }
+
 /** Ikon foran handlingene i inspektøren (samme strekfamilie som resten av appen). */
 const ACT_ICON: Record<string, IconName | undefined> = {
   'Del ved spillehodet': 'cut', Slett: 'trash', Dupliser: 'duplicate', 'Bytt media': 'swap', 'Isoler motiv …': 'subject', 'Kopier farge og lyd': 'copy',
-  'Legg til markør': 'marker', 'Koble sammen': 'link', 'Koble fra': 'unlink', 'Flytt til spillehodet': 'playhead', 'Markører på takten': 'marker',
+  '← Flytt': 'left', 'Flytt →': 'right', 'Legg til markør': 'marker', 'Koble sammen': 'link', 'Koble fra': 'unlink', 'Flytt til spillehodet': 'playhead', 'Markører på takten': 'marker',
 }
 
 /* ---------- Avansert: kategorier i inspektøren ---------- */
@@ -256,7 +259,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
       }}>
       <canvas ref={c.bind('backdrop')} className={s.backdrop} width={64} height={36} aria-hidden="true" />
       <header className={s.bar}>
-        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><span>←</span><span>{tx('Prosjekter')}</span></button>
+        <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><Icon name="back" size={16} /><span>{tx('Prosjekter')}</span></button>
         <input className={s.name} value={p.name} aria-label={tx('Prosjektnavn')} onChange={(e) => {
           const v = e.target.value.slice(0, 120)
           c.setProj((q) => ({ ...q, name: v }), true, 'name')
@@ -353,7 +356,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
                 <AdvNote S={S} p={p} tx={tx} />
                 {actions.length > 0 && (
                   <div className={s.acts}>
-                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} onClick={a.click}>{ACT_ICON[a.l] && <Icon name={ACT_ICON[a.l] as IconName} size={16} />}{tx(a.l)}</button>)}
+                    {actions.map((a) => <button key={a.l} type="button" className={`${s.act} ${a.danger ? s.danger : ''}`} aria-label={ACT_TEXT[a.l] ? tx(a.l) : undefined} onClick={a.click}>{ACT_ICON[a.l] && <Icon name={ACT_ICON[a.l] as IconName} size={16} />}{tx(ACT_TEXT[a.l] ?? a.l)}</button>)}
                   </div>
                 )}
                 {pr.note && <span className={s.note} style={{ fontSize: 12, lineHeight: 1.55 }}>{pr.raw ? pr.note : tx(pr.note)}</span>}

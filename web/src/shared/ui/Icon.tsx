@@ -3,7 +3,7 @@ import type { ToolId } from '../../domain/tool'
 export type IconName =
   | ToolId
   | 'hub' | 'folder' | 'back' | 'external' | 'sun' | 'moon' | 'globe' | 'shield' | 'logout' | 'menu' | 'close'
-  | 'alert' | 'refresh' | 'collab' | 'check' | 'trash' | 'trashRead' | 'download' | 'upload' | 'move' | 'library' | 'inbox' | 'plus' | 'minus' | 'cut' | 'trimStart' | 'trimEnd' | 'left' | 'right' | 'up' | 'down' | 'toEnd' | 'swap' | 'subject' | 'copy' | 'duplicate' | 'marker' | 'color' | 'frame' | 'qr' | 'unlink' | 'link' | 'playhead'
+  | 'alert' | 'refresh' | 'collab' | 'check' | 'trash' | 'trashRead' | 'download' | 'upload' | 'move' | 'library' | 'inbox' | 'plus' | 'text' | 'shapes' | 'star' | 'undo' | 'redo' | 'minus' | 'cut' | 'trimStart' | 'trimEnd' | 'left' | 'right' | 'up' | 'down' | 'toEnd' | 'swap' | 'subject' | 'copy' | 'duplicate' | 'marker' | 'color' | 'frame' | 'qr' | 'unlink' | 'link' | 'playhead'
 
 const PATHS: Record<IconName, string> = {
   'loop-studio': 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
@@ -35,6 +35,11 @@ const PATHS: Record<IconName, string> = {
   library: 'M4 5h12v12H4zM8 21h12V9M10 8v6M7 11h6',
   inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1.5 3h5L16 13h5',
   plus: 'M12 5v14M5 12h14',
+  text: 'M5 6h14M12 6v13M9 19h6',
+  shapes: 'M4 4h9v9H4zM16 10a5 5 0 1 1-5.500 5.500',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
   minus: 'M5 12h14',
   cut: 'M6 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12',
   trimStart: 'M9 4H5v16h4M12 12h8M16 8l-4 4 4 4',

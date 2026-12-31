@@ -8,6 +8,7 @@ import { logoFields, subStyleFields } from './fields'
 import { Fields } from './Props'
 import { AdvBin } from './Advanced'
 import type { Phrase, Tx } from './texts'
+import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 const css = (u: string) => (u ? `url("${u.replace(/["\\\n]/g, '')}")` : 'none')
@@ -103,9 +104,12 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
               </div>
             )}
             <button type="button" className={s.bigLight} onClick={() => c.pickMedia()}>{tx('+ Last opp video, bilder eller lyd')}</button>
-            <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}>{tx('Fra Dine medier')}</button>
-            <span className={s.hint}>{tx('Du kan også dra filer rett inn i vinduet. Filene blir i nettleseren og lastes aldri opp.')}</span>
-            <button type="button" className={s.dashed} onClick={() => c.addColor()}>{tx('+ Fargeflate')}</button>
+            <div className={s.binBtns}>
+              <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}><Icon name="library" size={16} />{tx('Fra Dine medier')}</button>
+              <button type="button" aria-label={tx('+ Fargeflate')} className={`${s.barBtn} ${s.small}`} onClick={() => c.addColor()}><Icon name="color" size={16} />{tx('Fargeflate')}</button>
+              <button type="button" aria-label={tx('+ Ramme (bilde-i-bilde)')} className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}><Icon name="frame" size={16} />{tx('Ramme')}</button>
+              <button type="button" aria-label={tx('+ QR-kode')} className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}><Icon name="qr" size={16} />{tx('QR-kode')}</button>
+            </div>
             {/* malens plassholdere: hvert felt kan byttes direkte (last opp eller velg fra medier) */}
             {c.phList().length > 0 && (
               <div data-md-ph-list="">
@@ -120,13 +124,12 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
               </div>
             )}
             {c.placeholders().length > 0 && <button type="button" className={s.dashed} data-md-fill-ph="" title={tx('Fyller malens plassholdere med de importerte bildene og videoene, i rekkefølge')} onClick={() => c.fillPlaceholders()}>{tx('Fyll plassholderne med mine filer')}</button>}
-            <button type="button" className={s.dashed} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}>{tx('+ Ramme (bilde-i-bilde)')}</button>
-            <button type="button" className={s.dashed} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}>{tx('+ QR-kode')}</button>
             {vis.length > 0 && (
               <div className={s.medGrid}>
                 {vis.map((m) => <MediaTile key={m.id} c={c} m={m} p={p} replace={rep} tx={tx} />)}
               </div>
             )}
+            <span className={s.hint}>{tx('Du kan også dra filer rett inn i vinduet. Filene blir i nettleseren og lastes aldri opp.')}</span>
           </>
         )}
         {S.tab === 'text' && (

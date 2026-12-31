@@ -1,9 +1,12 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { useEffect, useState } from 'react'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import type { ThumbController, State } from './controller'
 import { BASE_LABELS } from './engine/layouts'
 import { MAX_TPL } from './engine/model'
-import type { Template } from './engine/backup'
+import type { Category, Template } from './engine/backup'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { TEMPLATE_SCHEMA } from './repo'
 import type { Phrase, Tx } from './texts'
@@ -51,16 +54,14 @@ export function SendDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx 
 /** Startsiden: kategoriene, «Rediger kategorier» og sikkerhetskopi (TS-01, TS-02, TS-15). */
 export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S: State; tx: Tx; onBackup: () => void; onRestore: () => void }) {
   return (
-    <div className={s.home}>
-      <div className={s.topRight}>
-        <button type="button" className={S.editCats ? s.pillOn : s.pill} aria-pressed={S.editCats} onClick={() => c.toggleEditCats()}>
+    <div className={st.page}>
+      <StartHead title="Thumbnail Studio" lead={tx('Miniatyrbilder til YouTube og appen i 16:9. Velg en kategori, bytt person og navn, og last ned i 1080p eller 4K.')}>
+        <button type="button" className={S.editCats ? st.primary : st.button} aria-pressed={S.editCats} onClick={() => c.toggleEditCats()}>
           {tx(S.editCats ? 'Ferdig' : 'Rediger kategorier')}
         </button>
-      </div>
-      <h1 className={s.title} data-ml-title="">Thumbnail Studio</h1>
-      <p className={s.lead}>{tx('Miniatyrbilder til YouTube og appen i 16:9. Velg en kategori, bytt person og navn, og last ned i 1080p eller 4K.')}</p>
+      </StartHead>
       <Inbox c={c} S={S} tx={tx} />
-      <div className={s.catGrid}>
+      <div className={st.grid} data-size="l">
         {S.cats.map((k) => S.editCats ? (
           <div key={k.id} className={s.catEdit}>
             <div className={s.catEditHead}>
@@ -76,11 +77,11 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
             </label>
           </div>
         ) : (
-          <button key={k.id} type="button" className={s.catCard} onClick={() => c.openCat(k.id)}>
-            <span className={s.eyebrow}>{tx('{n} av 5 maler', { n: c.tplsOf(k.id).length })}</span>
-            <span className={s.catName} lang="no">{k.name}</span>
-            <span className={s.catDesc}>{k.desc}</span>
-            <span className={s.catOpen}><span>{tx('Åpne')}</span></span>
+          <button key={k.id} type="button" className={st.tile} onClick={() => c.openCat(k.id)}>
+            <CatPicture c={c} cat={k} />
+            <span className={st.name} lang="no">{k.name}</span>
+            <span className={st.meta}>{k.desc}</span>
+            <span className={st.meta}>{tx('{n} av 5 maler', { n: c.tplsOf(k.id).length })}</span>
           </button>
         ))}
         {S.editCats && (
@@ -90,21 +91,32 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
           </button>
         )}
       </div>
-      <div className={s.backup}>
-        <span>
-          <b>{tx('Sikkerhetskopi')}</b>
-          <span>{tx('Malene lagres bare i denne nettleseren. Last ned en fil for å ta vare på dem, eller for å flytte dem til en annen maskin.')}</span>
-        </span>
+      <div className={st.foot}>
+        <span className={st.note}>{tx('Malene lagres bare i denne nettleseren. Last ned en fil for å ta vare på dem, eller for å flytte dem til en annen maskin.')}</span>
         <div>
-          <button type="button" className={s.pillSm} onClick={onBackup} disabled={S.backupBusy}>{tx(S.backupBusy ? 'Lager fil …' : 'Last ned sikkerhetskopi')}</button>
-          <button type="button" className={s.pillSm} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
+          <button type="button" className={st.quiet} onClick={onBackup} disabled={S.backupBusy}>{tx(S.backupBusy ? 'Lager fil …' : 'Last ned sikkerhetskopi')}</button>
+          <button type="button" className={st.quiet} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
           {/* prosjektpakke .mlproj (L10): én mal med bildene, til flytting mellom PC-er */}
-          <ProjectPackageButtons schema={TEMPLATE_SCHEMA} projects={S.tpls} buttonClassName={s.pillSm}
+          <ProjectPackageButtons schema={TEMPLATE_SCHEMA} projects={S.tpls} buttonClassName={st.quiet}
             adjust={(d) => ({ ...d, catId: c.packageCat(d.catId) })} onImported={() => void c.reloadTpls()} />
         </div>
       </div>
     </div>
   )
+}
+
+/** Kategoriens bilde: den siste malen i kategorien, ellers grunnoppsettet nye maler starter fra. */
+function CatPicture({ c, cat }: { c: ThumbController; cat: Category }) {
+  const last = c.tplsOf(cat.id).filter((t) => t.thumb).sort((a, b) => b.updated - a.updated)[0]?.thumb
+  const [base, setBase] = useState('')
+  useEffect(() => {
+    if (last) return
+    let live = true
+    void c.catPicture(cat).then((u) => { if (live) setBase(u) })
+    return () => { live = false }
+  }, [c, cat, last])
+  const src = last || base
+  return <span className={`${st.pic} ${s.catPic}`}>{src && <img src={src} alt="" />}</span>
 }
 
 /** «Ny versjon finnes» (L6): malen er hentet fra menigheten, og den delte malen har en nyere versjon. Overskriver aldri. */

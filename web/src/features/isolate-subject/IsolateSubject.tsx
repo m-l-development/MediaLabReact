@@ -16,6 +16,9 @@ import { MaskEditor } from '../../shared/mask/MaskEditor'
 import { COLORS, IsolateController, type Aspect, type CropRect, type FillMode, type ImagePoint, type Target, type UiState } from './controller'
 import { aiCapable } from './engine/fill'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon } from '../../shared/ui/Icon'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './IsolateSubject.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
 
@@ -196,17 +199,19 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {s.phase === 'empty' && (
-        <section className={styles.empty}>
-          <h1 className={styles.title} data-ml-title="">{t('tool.isolate-subject.title')}</h1>
+        <section className={embed ? styles.empty : st.page}>
+          {!embed && <StartHead title={t('tool.isolate-subject.title')} lead={t('isolate.privacy')}>
+            <button type="button" className={st.button} onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</button>
+            <button type="button" className={st.primary} onClick={() => fileInput.current?.click()}>{t('isolate.choose')}</button>
+          </StartHead>}
           <button type="button" className={styles.drop} data-active={dragOver} onClick={() => fileInput.current?.click()}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
+            <Icon name="upload" size={48} />
             <span className={styles.dropTitle}>{t('isolate.drop')}</span>
             <span className={styles.dropHint}>{t('isolate.dropHint')}</span>
-            <span className={styles.dropButton}>{t('isolate.choose')}</span>
           </button>
-          <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>
+          {embed && <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>}
           {s.error && <p className={styles.error} role="alert">{t(s.error)}</p>}
-          <p className={styles.privacy}>{t('isolate.privacy')}</p>
+          {embed && <p className={styles.privacy}>{t('isolate.privacy')}</p>}
         </section>
       )}
 

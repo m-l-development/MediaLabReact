@@ -6,24 +6,19 @@ import { css, interp, list, val } from './dc'
 import type { HomeVals } from './home-controller'
 import { LoopBases } from './LoopBases'
 import { LoopSharedDisk } from './LoopSharedDisk'
+import { LoopPreview } from './LoopTemplates'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import P from './Home.module.css'
 
-export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string }) {
+export function HomeView({ v, tx, allTemplates }: { v: HomeVals; tx: (s: unknown) => string; allTemplates?: React.ReactNode }) {
   const I = (x: unknown) => interp(x, tx)
   return (
     <>
-    <div style={{"position":"relative","minHeight":"100dvh","boxSizing":"border-box","overflowX":"clip","display":"flex","flexDirection":"column","fontFamily":"var(--font-sans)","color":"var(--color-text-strong)","background":"transparent","fontSize":"14px"}}>
+    <div style={{"position":"relative","boxSizing":"border-box","display":"flex","flexDirection":"column","fontFamily":"var(--font-sans)","color":"var(--color-text-strong)","background":"transparent","fontSize":"14px"}}>
       {"\n  "}
-      <div data-ml-bar="1" style={{"position":"sticky","top":"0","zIndex":"50","padding":"28px 28px 10px","display":"flex","alignItems":"center","justifyContent":"space-between","gap":"12px"}}>
+      <div data-loop-home-top="" style={{"position":"relative","display":"flex","alignItems":"center","justifyContent":"flex-end","gap":"8px"}}>
         {"\n    "}
-        <a href={v.hubHref} onClick={v.goHub} style={{"display":"inline-flex","alignItems":"center","gap":"8px","height":"40px","padding":"0 20px","border":"1px solid transparent","borderRadius":"var(--radius-pill)","background":"var(--color-surface-raised)","fontSize":"13px","fontWeight":"600","letterSpacing":"0","textTransform":"none","color":"var(--color-text-strong)"}} className={P.scp0}>
-          <span style={{"fontSize":"16px","letterSpacing":"0"}}>
-            ←
-          </span>
-          <span>
-            {tx("Media Lab")}
-          </span>
-        </a>
         {"\n    "}
         {v.editing ? <>
           {"\n      "}
@@ -41,28 +36,18 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
           {"\n    "}
         </> : null}
         {"\n    "}
-        {v.notEditing ? <>
-          {"\n      "}
-          <button onClick={v.toggleEdit} title={tx("Rediger maler")} aria-label={tx("Rediger maler")} style={{"width":"40px","height":"40px","padding":"0","border":"1px solid var(--color-border)","borderRadius":"var(--radius-pill)","background":"transparent","color":"var(--color-text-muted)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","opacity":"0.7"}} className={P.scp2}>
-            {"\n        "}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            {"\n      "}
-          </button>
-          {"\n    "}
-        </> : null}
         {"\n  "}
       </div>
       {"\n\n  "}
-      <main style={{"position":"relative","flex":"1","width":"100%","maxWidth":"1040px","margin":"0 auto","padding":"9vh 28px 64px","display":"flex","flexDirection":"column","alignItems":"center","gap":"56px"}}>
+      <main style={{"position":"relative","flex":"1","width":"100%","maxWidth":"1200px","margin":"0 auto","padding":"0 0 24px","display":"flex","flexDirection":"column","alignItems":"stretch","gap":"32px"}}>
         {"\n    "}
         {v.notEditing ? <>
           {"\n      "}
-          <h1 data-ml-title="1" style={{"margin":"0","textAlign":"center","fontSize":"var(--text-title)","fontWeight":"600","lineHeight":"1","letterSpacing":"0","textTransform":"none"}}>
-            {I(v.pageTitle)}
-          </h1>
-          <a href={v.demoHref} onClick={v.openDemo} data-ch-demo-link="1" style={{"display":"inline-flex","alignItems":"center","gap":"8px","height":"36px","padding":"0 16px","border":"1px solid transparent","borderRadius":"var(--radius-pill)","background":"var(--color-surface-raised)","color":"var(--color-text-strong)","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0","textDecoration":"none"}}>{tx("Se demo (lagres ikke)")}</a>
+          <StartHead title={tx(v.pageTitle)} lead={tx('Lysbilder som går i ring før og etter møtet. Velg en mal, bytt innhold, og last ned som video.')}>
+            <button type="button" className={st.quiet} onClick={v.toggleEdit}>{tx("Rediger maler")}</button>
+            <a className={st.button} href={v.demoHref} onClick={v.openDemo} data-ch-demo-link="1">{tx("Se demo (lagres ikke)")}</a>
+            {allTemplates}
+          </StartHead>
           {"\n    "}
         </> : null}
         {"\n    "}
@@ -74,7 +59,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
         {"\n\n    "}
         {v.notEditing ? <>
           {"\n      "}
-          <div style={{"width":"100%","maxWidth":"860px","display":"flex","alignItems":"stretch","gap":"12px","marginBottom":"-28px"}}>
+          <div style={{"width":"100%","display":"flex","alignItems":"stretch","gap":"8px"}}>
             {"\n        "}
             <button onClick={v.toggleDisk} aria-expanded={v.diskOpenStr} style={css(`flex:0 0 auto; display:flex; align-items:center; gap:10px; height:48px; padding:0 20px; border:1px solid ${v.diskBorder ?? ""}; border-radius:var(--radius-pill); background:${v.diskBg ?? ""}; color:${v.diskColor ?? ""}; font:inherit; font-size:12.5px; font-weight:700; letter-spacing:0; text-transform:none; cursor:pointer; backdrop-filter:blur(14px);`)} className={P.scp3}>
               {"\n          "}
@@ -112,7 +97,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
                     {"\n              "}
                     <div style={{"position":"relative","flex":"0 0 200px","display":"flex"}}>
                       {"\n                "}
-                      <a href={v1.d?.href} onClick={v1.d?.go} style={css(`flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:3px; height:48px; padding:0 64px 0 16px; border:1px solid ${v1.d?.border ?? ""}; border-radius:var(--radius-lg); background:rgba(12,12,12,0.7); backdrop-filter:blur(14px); color:var(--color-text-strong);`)} className={P.scp0}>
+                      <a href={v1.d?.href} onClick={v1.d?.go} style={css(`flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:3px; height:48px; padding:0 64px 0 16px; border:1px solid ${v1.d?.border ?? ""}; border-radius:var(--radius-lg); background:var(--color-surface); backdrop-filter:blur(14px); color:var(--color-text-strong);`)} className={P.scp0}>
                         {"\n                  "}
                         <span style={{"fontSize":"13px","fontWeight":"700","letterSpacing":"0","textTransform":"none","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
                           {I(v1.d?.name)}
@@ -165,7 +150,7 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
           {"\n    "}
         </> : null}
         {"\n\n    "}
-        <div data-loop-cards="" style={{"width":"100%","maxWidth":"860px","display":"grid","gridTemplateColumns":"repeat(auto-fit, minmax(280px, 1fr))","gap":"18px"}}>
+        <div data-loop-cards="" style={{"width":"100%","display":"grid","gridTemplateColumns":"repeat(auto-fill, minmax(min(100%, 260px), 1fr))","gap":"24px 16px"}}>
           {"\n      "}
           {list(v.cards).map(($it1, $i1) => {
             const v1 = { ...v, "c": $it1, $index: $i1 };
@@ -173,33 +158,17 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
               {"\n        "}
               {v1.notEditing ? <>
                 {"\n          "}
-                <a href={v1.c?.href} onClick={v1.c?.go} data-loop-card-home="" style={{"display":"flex","flexDirection":"column","gap":"12px","minHeight":"200px","padding":"28px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-lg)","background":"rgba(12,12,12,0.55)","backdropFilter":"blur(14px)","color":"var(--color-text-strong)"}} className={P.scp5}>
-                  {"\n            "}
-                  <div style={{"fontSize":"11.5px","fontWeight":"600","letterSpacing":"0","textTransform":"none","color":"var(--color-text-muted)"}}>
-                    {I(v1.c?.cat)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"fontSize":"24px","fontWeight":"600","letterSpacing":"0","textTransform":"none","fontStretch":"118%"}}>
-                    {I(v1.c?.title)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"fontSize":"14px","lineHeight":"1.6","color":"var(--color-text)","textWrap":"pretty"}}>
-                    {I(v1.c?.desc)}
-                  </div>
-                  {"\n            "}
-                  <div style={{"marginTop":"auto","paddingTop":"12px","display":"flex"}}>
-                    <span className={P.tplBtn} style={{"display":"inline-flex","alignItems":"center","height":"40px","padding":"0 24px","border":"1px solid transparent","background":"var(--color-chip-on)","borderRadius":"var(--radius-pill)","fontSize":"12.5px","fontWeight":"600","letterSpacing":"0","textTransform":"none","color":"var(--color-text-strong)"}}>
-                      {I(v1.c?.btn)}
-                    </span>
-                  </div>
-                  {"\n          "}
+                <a href={v1.c?.href} onClick={v1.c?.go} data-loop-card-home="" className={st.tile}>
+                  <span className={st.pic}><LoopPreview title={tx(v1.c?.title)} tone={$i1} theme={null} /></span>
+                  <span className={st.name}>{I(v1.c?.title)}</span>
+                  <span className={st.meta}>{I(v1.c?.desc)}</span>
                 </a>
                 {"\n        "}
               </> : null}
               {"\n        "}
               {v1.editing ? <>
                 {"\n          "}
-                <div style={{"position":"relative","display":"flex","flexDirection":"column","gap":"10px","minHeight":"200px","padding":"22px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-lg)","background":"rgba(12,12,12,0.7)","backdropFilter":"blur(14px)"}}>
+                <div style={{"position":"relative","display":"flex","flexDirection":"column","gap":"10px","minHeight":"200px","padding":"22px","border":"1px dashed var(--color-border)","borderRadius":"var(--radius-lg)","background":"var(--color-surface)","backdropFilter":"blur(14px)"}}>
                   {"\n            "}
                   <div style={{"display":"flex","alignItems":"center","justifyContent":"space-between","gap":"8px"}}>
                     {"\n              "}
@@ -297,13 +266,6 @@ export function HomeView({ v, tx }: { v: HomeVals; tx: (s: unknown) => string })
         {"\n  "}
       </main>
       {"\n\n  "}
-      <footer style={{"position":"relative","flexShrink":"0","marginTop":"auto","height":"56px","paddingBottom":"env(safe-area-inset-bottom)","display":"flex","alignItems":"center","justifyContent":"center"}}>
-        {"\n    "}
-        <span style={{"fontSize":"11.5px","fontWeight":"600","letterSpacing":"0","textTransform":"none","color":"var(--color-text)"}}>
-          {tx("Design by Kristen Utvikling")}
-        </span>
-        {"\n  "}
-      </footer>
     </div>
     </>
   );

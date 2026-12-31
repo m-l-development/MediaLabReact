@@ -39,7 +39,7 @@ async function newPhoto(page: Page, text: string) {
 
 async function openFirstPhoto(page: Page) {
   await page.goto('/app/photo-design')
-  await page.locator('[data-pd-projects] button[class*="projThumb"]').first().click()
+  await page.locator('[data-pd-projects] [data-pd-open-project]').first().click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 30_000 })
 }
 

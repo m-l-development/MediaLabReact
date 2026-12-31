@@ -3819,6 +3819,12 @@
     .tlBar .barBtn, .tlBar .zBtn { height: 32px !important; }
     .tlBar .zBtn { width: 32px; }
     .blk { border-radius: var(--radius-xs); }
+    /* klippets navn og varighet på en tett stripe øverst, bildet under */
+    .blkClip { background-position: left 16px; background-size: auto 100%; }
+    .blkClip > .blkLabel { top: 0 !important; right: 0 !important; left: 0 !important; height: 16px; padding: 0 48px 0 8px; background: hsl(0 0% 16%); line-height: 16px; text-shadow: none; }
+    .blkClip > .blkDur { top: 0; right: 8px; bottom: auto; left: auto; color: hsl(0 0% 72%); line-height: 16px; text-shadow: none; }
+    .blkClip.blkSel > .blkLabel { background: hsl(0 0% 92%); color: hsl(0 0% 8%); }
+    .blkClip.blkSel > .blkDur { color: hsl(0 0% 30%); }
     /* sporene i dempede, beslektede toner: videoen er det som synes */
     .blkText { background-color: #5b4a73; }
     .blkOv { background-color: #6a4557; }

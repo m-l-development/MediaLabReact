@@ -19,6 +19,7 @@ import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import type { Phrase, Tx } from './texts'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon, type IconName } from '../../shared/ui/Icon'
 import s from './ThumbnailStudio.module.css'
 
 interface EditorProps {
@@ -79,8 +80,8 @@ export function Editor(p: EditorProps) {
           </button>
         </div>
         <div className={s.editBarRight}>
-          <button type="button" className={s.round} disabled={!S.hist.length} title={tx('Angre (⌘Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.round} disabled={!S.fut.length} title={tx('Gjør om (⇧⌘Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.round} disabled={!S.hist.length} title={tx('Angre (⌘Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
+          <button type="button" className={s.round} disabled={!S.fut.length} title={tx('Gjør om (⇧⌘Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
           <button type="button" className={s.round} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4" /></svg></button>
@@ -185,6 +186,7 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
     { k: 'logo', label: 'Logo', on: () => c.ui({ logoOpen: !S.logoOpen, shapeOpen: false, libOpen: false }) },
     { k: 'lib', label: 'Flere elementer', on: () => c.ui({ libOpen: !S.libOpen, logoOpen: false, shapeOpen: false }) },
   ]
+  const ICON: Record<string, IconName> = { text: 'text', image: 'photo-design', felles: 'folder', shared: 'library', shape: 'shapes', line: 'minus', glow: 'sun', qr: 'qr', logo: 'star', lib: 'plus' }
   const colorPick = (label: Phrase) => (
     <ColorRow label={tx(label)} val={ac} set={(v) => c.setAddColor(v)} profile={[]} tx={tx} small />
   )
@@ -214,7 +216,7 @@ function AddPanel({ c, S, tx, pickFile }: EditorProps) {
             onDragEnd={() => {
               dndPayload = null
               if (S.dropOn) c.ui({ dropOn: null })
-            }}>{tx(b.label)}</button>
+            }}>{ICON[b.k] && <Icon name={ICON[b.k] as IconName} size={16} />}{tx(b.label)}</button>
         ))}
       </div>
       {S.logoOpen && (

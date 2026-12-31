@@ -1,0 +1,196 @@
+/* Startsidene til verktøyene: samme ramme, overskrift, knapperad og fliser overalt. Fire tekststiler og 8-punkts avstander. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-bottom: 24px;
+  color: var(--color-text);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+.page :is(h1, h2, p) { margin: 0; }
+
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.headText { display: grid; flex: 1 1 360px; gap: 8px; min-width: 0; }
+.title {
+  color: var(--color-text-strong);
+  font-size: var(--type-title);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lead { max-width: 64ch; color: var(--color-text-muted); font-size: var(--type-body); text-align: left; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* én rød hovedknapp per side; resten er stille */
+.primary, .button, .quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover:not(:disabled) { background: var(--color-chip-on); }
+.primary { min-height: 48px; padding: 0 24px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent), #000 12%); }
+.actions:has(.primary) > :is(.button, .quiet) { min-height: 48px; }
+.quiet { background: transparent; color: var(--color-text); }
+.quiet:hover:not(:disabled) { background: var(--glass-hover); color: var(--color-text-strong); }
+.primary:disabled, .button:disabled, .quiet:disabled { opacity: 0.45; cursor: default; }
+
+.section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: 40px; }
+.h2 { color: var(--color-text-strong); font-size: var(--type-headline); font-weight: 600; line-height: 1.2; }
+.note { max-width: 72ch; color: var(--color-text-muted); font-size: var(--type-caption); line-height: 1.5; text-wrap: pretty; }
+
+/* filter: ett felt med valgene inni */
+.filter { display: flex; flex-wrap: wrap; align-self: flex-start; padding: 4px; border-radius: 12px; background: var(--color-surface); }
+.filter > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--type-caption);
+  cursor: pointer;
+}
+.filter > button:hover { background: var(--glass-hover); color: var(--color-text-strong); }
+.filter > button[aria-pressed='true'] { background: var(--color-chip-on); color: var(--color-text-strong); }
+.filter > button > span { color: var(--color-text-muted); }
+
+/* fliser: bildet er flisen, teksten står rett under uten ramme */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 24px 16px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.grid[data-size='l'] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+button.tile, a.tile { cursor: pointer; }
+.pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface) center / contain no-repeat;
+  color: var(--color-text-muted);
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color var(--duration) ease, background-color var(--duration) ease;
+}
+.pic > img, .pic > canvas[data-fill] { width: 100%; height: 100%; object-fit: cover; }
+button.pic { cursor: pointer; }
+.tile:hover > .pic, .tile:focus-visible > .pic, .pic:focus-visible { outline-color: var(--color-text-strong); }
+.tile:focus-visible { outline: 0; }
+.name { overflow: hidden; color: var(--color-text-strong); font-size: var(--type-body); font-weight: 600; text-overflow: ellipsis; }
+.meta { color: var(--color-text-muted); font-size: var(--type-caption); line-height: 1.4; }
+.tileRow { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.tileRow > :first-child { display: grid; flex: 1; min-width: 0; }
+.tileRow .name { white-space: nowrap; }
+.iconBtn {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.iconBtn:hover { background: var(--glass-hover); color: var(--color-text-strong); }
+
+/* tom liste: si hva som skjer her, og gi knappen for å komme i gang */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 280px;
+  padding: 48px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-align: center;
+}
+.empty > svg { margin-bottom: 8px; color: var(--color-text-muted); }
+.empty > p { max-width: 52ch; color: var(--color-text-muted); }
+.empty > .primary, .empty > .button { margin-top: 16px; }
+
+/* sjelden brukt (sikkerhetskopi o.l.) står nederst og stille */
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding-top: 24px; border-top: 1px solid var(--color-border); }
+.foot > div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 640px) {
+  .page { gap: 24px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; }
+  .grid[data-size='l'] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  .actions { width: 100%; }
+  .actions > .primary { flex: 1 1 auto; }
+}
+@media (hover: none) and (pointer: coarse) {
+  .button, .quiet, .filter > button { min-height: 44px; }
+  .iconBtn { width: 44px; height: 44px; }
+}
+
+/* valg av format: like store felt med omrisset av formatet foran */
+.formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 8px; }
+.format {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 16px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.format:hover { background: var(--color-surface-hover); }
+.format[aria-pressed='true'] { background: var(--color-chip-on); color: var(--color-text-strong); }
+.shape { justify-self: center; border: 1.5px solid currentColor; border-radius: 2px; }
+.format > span:last-child { display: grid; min-width: 0; }
+.format > span:last-child > :first-child { overflow: hidden; color: var(--color-text-strong); font-size: var(--type-body); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.pic > .shape { border-width: 2px; }
+@media (max-width: 640px) { .formats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .format { gap: 0 8px; padding: 8px; } }

@@ -2809,3 +2809,30 @@ button:disabled {
     backdrop-filter: none;
   }
 }
+
+/* Rang i arbeidsflaten (PC med mus), som i Motion Design og Photo Design. Musetipsene står i hurtigtastpanelet. */
+@media (min-width: 1000px) and (min-height: 560px) and (hover: hover) and (pointer: fine) {
+  .editor[data-ml-workspace][data-ml-workspace]:not([data-narrow]) {
+    .editBar { min-height: 48px; padding: 0 8px; }
+    .editBar :is(.pill, .pillSm, .pillPrimary, .round, .nameInput, .autoSwitch) { height: 32px; border-color: transparent; border-radius: var(--radius-md); font-size: 13px; font-weight: 400; }
+    .editBar :is(.pill, .pillSm, .round, .autoSwitch) { background: transparent; }
+    .editBar .autoSwitch:hover { background: var(--glass-hover); }
+    .editBar .round { display: grid; place-items: center; width: 32px; padding: 0; }
+    .editBar .pillPrimary, .editBar .nameInput { font-weight: 600; }
+    .tips { display: none; }
+    .panel, .props { padding: 16px; border-radius: var(--radius-lg); box-shadow: var(--glass-edge); }
+    .panelLabel, .eyebrowSm { color: var(--color-text-strong); font-size: 13px; font-weight: 600; }
+    .layoutsBtn { height: 40px; border: 0; background: var(--color-chip-on); font-size: 13px; font-weight: 600; }
+    .addGrid { gap: 0; margin: 0 -8px; }
+    .addGrid button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-strong); font-size: 13px; font-weight: 400; text-align: left; white-space: nowrap; }
+    .addGrid button > svg { flex: 0 0 auto; color: var(--color-text-muted); }
+    .addGrid button:hover { background: var(--glass-hover); }
+    .colItem:has(> .canvasCol) { flex: 1; }
+    .canvasCol { flex: 1; justify-content: center; }
+    .stage, .stageInner, .canvas { border-radius: 0; box-shadow: none; }
+    .zoomReset { justify-content: center; }
+    .zoomCtl { background: var(--color-glass); box-shadow: var(--glass-edge); backdrop-filter: none; }
+    .layerTag { flex-basis: 40px; font-size: 11px; font-weight: 400; }
+    .bgRow { border-color: transparent; }
+  }
+}

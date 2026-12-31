@@ -305,5 +305,5 @@
 }
 
 /* på forsiden står knappene i linjen øverst */
-:root:has([data-ml-hub]) .panel { top: 72px; bottom: auto; }
-@media (max-width: 600px) { :root:has([data-ml-hub]) .panel { top: 0; } }
+:root:has([data-ml-hub], [data-ml-start]) .panel { top: 72px; bottom: auto; }
+@media (max-width: 600px) { :root:has([data-ml-hub], [data-ml-start]) .panel { top: 0; bottom: 0; } }

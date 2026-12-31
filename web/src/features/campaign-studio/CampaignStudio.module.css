@@ -1311,3 +1311,152 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Rang (som startsidene): én rød knapp, resten uten ramme. Kortene er bildet av siden med tekst under. */
+.ghost,
+.danger,
+.chip,
+.icon,
+.mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.primary {
+  border-radius: var(--radius-md);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+}
+
+.home {
+  gap: 24px;
+  max-width: 1200px;
+  padding: 48px 0;
+}
+
+.home .head h1 {
+  margin: 8px 0;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.home .head .primary {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+
+.home .tools {
+  gap: 0 8px;
+  margin: 0 -12px;
+}
+
+.home .tools .ghost {
+  min-height: 44px;
+  padding: 0 12px;
+  background: transparent;
+}
+
+.home .tools .ghost:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.home .bulk {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.home .chip {
+  min-height: 40px;
+  background: transparent;
+}
+
+.home .chip[aria-pressed='true'] {
+  background: var(--color-chip-on);
+}
+
+.home .page {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.home .page[aria-selected='true'] {
+  box-shadow: none;
+}
+
+.home .page[aria-selected='true'] .pageThumb {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.home .pageThumb {
+  width: 100%;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.home .pageThumb :is(img, canvas) {
+  box-shadow: none;
+}
+
+.home .page .cardActions {
+  gap: 0;
+  align-self: start;
+  margin: 0 -8px;
+}
+
+.home .page .cardActions :is(button, summary) {
+  min-height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.home .page .cardActions :is(button, summary):hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text-strong);
+}
+
+.home .plusBtn {
+  height: 200px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.home .plusBtn:hover {
+  background: var(--color-surface-hover);
+}
+
+@media (max-width: 1248px) {
+  .home {
+    padding: 48px 24px;
+  }
+}
+
+@media (max-width: 760px) {
+  .home {
+    padding: 24px 16px;
+  }
+
+  .home .head h1 {
+    font-size: 28px;
+  }
+}

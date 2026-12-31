@@ -203,7 +203,7 @@ function ToolCard({ id, big }: { id: ToolId; big: boolean }) {
       onPointerDown={() => preloadTool(tool)}
       onFocus={() => preloadTool(tool)}
     >
-      {big && <span className={styles.art}><ToolArt id={id} /></span>}
+      <span className={styles.art}><ToolArt id={id} /></span>
       <span className={styles.cardText}>
         <Icon name={id} size={24} />
         <span className={styles.cardTitle}>{t(toolTitleKey(id))}</span>

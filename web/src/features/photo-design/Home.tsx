@@ -16,6 +16,9 @@ import { SuggestDialog } from './SuggestPanel'
 import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
 import { TemplateProfileSwitch } from '../brand/TemplateProfileSwitch'
 import { fontLoads } from '../../components/text/legacy-style'
+import { Icon } from '../../shared/ui/Icon'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import s from './PhotoDesign.module.css'
 
 /**
@@ -190,6 +193,8 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
   const [libOpen, setLibOpen] = useState(false)
   // designforslag (L8): 3–5 maler ut fra anledning, format og stil
   const [sugOpen, setSugOpen] = useState(false)
+  // de vanligste formatene (og det valgte) vises; resten åpnes med «Alle formater»
+  const [allFmt, setAllFmt] = useState(false)
   useEffect(() => {
     void c.loadLib()
   }, [c])
@@ -206,22 +211,59 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
   ]
   const ownTpls = TEMPLATES.filter((t) => Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k))
   return (
-    <div className={s.home}>
-      <div className={s.homeHead}>
-        <h1 className={s.title} data-ml-title="">Photo design</h1>
-        <p className={s.lead}>{tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}</p>
-      </div>
-      <section className={s.section}>
-        <span className={s.eyebrow}>{tx('1 · Format')}</span>
-        <div className={s.formats}>
-          {fm.map((f) => {
-            const k = 18 / Math.max(f.w, f.h)
+    <div className={st.page}>
+      <StartHead title="Photo design" lead={tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}>
+        <button type="button" className={st.button} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
+        {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
+        <button type="button" className={st.primary} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
+      </StartHead>
+      {projects.length > 0 && (
+        <section className={st.section} data-pd-projects="">
+          {/* kategorier for prosjektene (TB-8E2793): filter, nye prosjekter havner i valgt kategori, flytt fra kortet */}
+          <div className={st.sectionHead}>
+            <h2 className={st.h2}>{tx('Mine prosjekter')}</h2>
+            <div className={st.filter} role="group" aria-label={tx('Kategori')}>
+              <button type="button" data-pd-projcat="*" aria-pressed={S.projCat == null} onClick={() => c.setProjCat(null)}>{tx('Alle')} · {projects.length}</button>
+              {S.cats.map((cc) => {
+                const n = projects.filter((p) => p.cat === cc).length
+                return <button key={cc} type="button" data-pd-projcat={cc} aria-pressed={S.projCat === cc} onClick={() => c.setProjCat(cc)}>{cc}{n ? ` · ${n}` : ''}</button>
+              })}
+              {projects.some((p) => !p.cat || !S.cats.includes(p.cat)) && <button type="button" data-pd-projcat="" aria-pressed={S.projCat === ''} onClick={() => c.setProjCat('')}>{tx('Uten kategori')}</button>}
+              <button type="button" data-pd-projcat-new="" onClick={() => c.newCat('proj')}>{tx('+ Ny kategori')}</button>
+            </div>
+          </div>
+          {S.projCat && S.cats.includes(S.projCat) && <span className={st.note}>{tx('Nye prosjekter lagres i «{name}».', { name: S.projCat })}</span>}
+          {!shownProjects.length && <span className={st.note} data-pd-projcat-empty="">{tx('Ingen prosjekter i denne kategorien ennå. Velg en kategori på et prosjektkort, eller lag et nytt prosjekt mens kategorien er valgt.')}</span>}
+          <div className={st.grid}>
+            {shownProjects.map((p) => (
+              <div key={p.id} className={st.tile} data-project={p.name}>
+                <button type="button" className={st.pic} data-pd-open-project="" style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
+                <span className={st.name}>{p.name}</span><span className={st.meta}>{p.batch != null ? tx('Bildeserie · {n} bilder', { n: p.batch }) : `${p.w} × ${p.h}`} · {new Date(p.updated).toLocaleDateString(lang)}</span>
+                <select className={s.projCatSel} aria-label={tx('Kategori for {name}', { name: p.name })} data-pd-proj-cat="" value={p.cat && S.cats.includes(p.cat) ? p.cat : ''} onChange={(e) => void c.moveProject(p, e.target.value || null)}>
+                  <option value="">{tx('Uten kategori')}</option>
+                  {S.cats.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
+                </select>
+                <button type="button" className={s.projDel} title={tx('Slett prosjekt')} aria-label={tx('Slett prosjekt')} onClick={() => void c.delProject(p)}>×</button>
+                <NewVer c={c} p={p} tx={tx} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className={st.section}>
+        <div className={st.sectionHead}>
+          <h2 className={st.h2}>{tx('Format')}</h2>
+          <button type="button" className={st.quiet} aria-expanded={allFmt} data-pd-all-formats="" onClick={() => setAllFmt((v) => !v)}><Icon name={allFmt ? 'up' : 'down'} size={16} />{tx(allFmt ? 'Vis færre' : 'Alle formater')}</button>
+        </div>
+        <div className={st.formats}>
+          {fm.filter((f, i) => allFmt || i < 9 || f.k === 'custom' || f.k === S.fmt).map((f) => {
+            const k = 24 / Math.max(f.w, f.h)
             return (
-              <button key={f.k} type="button" className={s.format} aria-pressed={S.fmt === f.k} onClick={() => c.ui({ fmt: f.k })}>
-                <span className={s.formatIcon} style={{ width: Math.max(6, f.w * k), height: Math.max(6, f.h * k) }} />
-                <span className={s.formatText}>
+              <button key={f.k} type="button" className={st.format} aria-pressed={S.fmt === f.k} onClick={() => c.ui({ fmt: f.k })}>
+                <span className={st.shape} style={{ width: Math.max(8, f.w * k), height: Math.max(8, f.h * k) }} />
+                <span>
                   <span>{tx(f.l as Phrase)}</span>
-                  <span>{f.w} × {f.h}</span>
+                  <span className={st.meta}>{f.w} × {f.h}</span>
                 </span>
               </button>
             )
@@ -235,43 +277,34 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
           </div>
         )}
       </section>
-      <section className={s.section} data-pd-batch-home="">
-        <span className={s.eyebrow}>{tx('Mange bilder')}</span>
-        <div className={s.rowBetween}>
-          <span className={s.note}>{tx('Rediger mange separate bilder i én serie: hvert bilde får egne justeringer, og alle kan eksporteres samlet som ZIP.')}</span>
-          <button type="button" className={s.pillDark} data-pd-batch-new="" onClick={onBatch}>{tx('Ny bildeserie')}</button>
-        </div>
-      </section>
-      <section className={s.section}>
-        <div className={s.rowBetween}>
-          <span className={s.eyebrow}>{tx('2 · Mal')}</span>
-          {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
-          <span className={s.chips}>
-            <button type="button" className={s.pillDark} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
-            <button type="button" className={s.pillDark} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
-          </span>
-        </div>
-        <span className={s.note}>{tx('Velg en ferdig mal i «Ny mal …» (alle maler, kategorier, søk og farger), eller start med en tom side.')}</span>
-        {/* «Ny mal»: tom side (egne maler står under «Mine maler») */}
-        <div className={s.tplGrid} data-pd-new="">
-          <div className={s.tplItem}>
-            <button type="button" className={s.tplCard} data-tpl="blank" onClick={() => c.create('blank')}>
-              <div className={s.tplBox}><TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /></div>
-              <span className={s.tplName}>{tx('Tomt')}</span>
-            </button>
-          </div>
-          <div className={s.tplItem}>
-            <button type="button" className={s.tplCard} data-pd-pano-new="" onClick={() => c.openPano()} title={tx('Sett sammen flere bilder til ett panorama')}>
-              <div className={s.tplBox} style={{ display: 'grid', placeItems: 'center' }}>
-                <svg width="64" height="32" viewBox="0 0 64 32" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 6c20 6 40 6 60 0v20c-20-6-40-6-60 0z" /><path d="M10 22l10-9 8 7 6-5 12 9" /></svg>
-              </div>
-              <span className={s.tplName}>{tx('Panorama')}</span>
+      <section className={st.section}>
+        <h2 className={st.h2}>{tx('Start uten mal')}</h2>
+        <div className={st.grid} data-pd-new="">
+          <button type="button" className={st.tile} data-tpl="blank" onClick={() => c.create('blank')}>
+            <span className={st.pic}><span className={s.blankSheet}><TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /></span></span>
+            <span className={st.name}>{tx('Tomt')}</span>
+            <span className={st.meta}>{tx('Helt tom side i valgt format')}</span>
+          </button>
+          <button type="button" className={st.tile} data-pd-pano-new="" onClick={() => c.openPano()}>
+            <span className={st.pic}>
+              <svg width="96" height="48" viewBox="0 0 64 32" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 6c20 6 40 6 60 0v20c-20-6-40-6-60 0z" /><path d="M10 22l10-9 8 7 6-5 12 9" /></svg>
+            </span>
+            <span className={st.name}>{tx('Panorama')}</span>
+            <span className={st.meta}>{tx('Sett sammen flere bilder til ett panorama')}</span>
+          </button>
+          <div className={st.tile} data-pd-batch-home="">
+            <button type="button" className={st.tile} data-pd-batch-new="" title={tx('Rediger mange separate bilder i én serie: hvert bilde får egne justeringer, og alle kan eksporteres samlet som ZIP.')} onClick={onBatch}>
+              <span className={st.pic}>
+                <svg width="80" height="64" viewBox="0 0 80 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12V4h56v40h-8M12 20v-8h56v40h-8" /><path d="M4 20h56v40H4zM4 50l16-14 12 10 8-7 20 15" /></svg>
+              </span>
+              <span className={st.name}>{tx('Ny bildeserie')}</span>
+              <span className={st.meta}>{tx('Mange bilder med egne justeringer, samlet i én fil')}</span>
             </button>
           </div>
         </div>
         {ownTpls.length > 0 && (
-          <div className={s.rowBetween} data-pd-own-list="">
-            <span className={s.note}>{tx('Egne farger for malen')}: {ownTpls.map((t) => tx(t.l as Phrase)).join(', ')}</span>
+          <div className={st.sectionHead} data-pd-own-list="">
+            <span className={st.note}>{tx('Egne farger for malen')}: {ownTpls.map((t) => tx(t.l as Phrase)).join(', ')}</span>
             {ownTpls.map((t) => <button key={t.k} type="button" className={s.tplReset} data-tpl-own={t.k} onClick={() => c.forgetTplScheme(t.k)}>{tx('Bruk fellesfargene')} · {tx(t.l as Phrase)}</button>)}
           </div>
         )}
@@ -294,23 +327,23 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             onPick: (x) => { setLibOpen(false); if (x.lib) c.createLib(x.lib); else c.create(x.id) },
           }} />
       )}
-      <section className={s.section}>
-        <div className={s.rowBetween}>
-          <span className={s.eyebrow}>{tx('Egne maler')}</span>
-          <div className={s.chips}>
+      <section className={st.section}>
+        <div className={st.sectionHead}>
+          <h2 className={st.h2}>{tx('Egne maler')}</h2>
+          <div className={st.filter}>
             {S.cats.map((cc) => {
               const n = S.entries.filter((p) => p.tpl && p.cat === cc).length
-              return <button key={cc} type="button" className={s.chip} aria-pressed={cc === cat} onClick={() => c.setTplCat(cc)}>{cc}{n ? ` · ${n}` : ''}</button>
+              return <button key={cc} type="button" aria-pressed={cc === cat} onClick={() => c.setTplCat(cc)}>{cc}{n ? ` · ${n}` : ''}</button>
             })}
-            <button type="button" className={s.chipAdd} onClick={() => c.newCat()}>{tx('+ Ny kategori')}</button>
+            <button type="button" onClick={() => c.newCat()}>{tx('+ Ny kategori')}</button>
           </div>
         </div>
-        {!mine.length && <span className={s.note}>{tx('Ingen maler i denne kategorien ennå. Åpne et prosjekt og trykk «Lagre som mal» under Stil.')}</span>}
-        <div className={s.tplGrid}>
+        {!mine.length && <span className={st.note}>{tx('Ingen maler i denne kategorien ennå. Åpne et prosjekt og trykk «Lagre som mal» under Stil.')}</span>}
+        <div className={st.grid}>
           {mine.map((p) => (
-            <div key={p.id} className={s.projCard}>
-              <button type="button" className={s.projThumb} style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
-              <div className={s.projText}><span>{p.name}</span><span>{p.w} × {p.h}</span></div>
+            <div key={p.id} className={st.tile}>
+              <button type="button" className={st.pic} data-pd-open-project="" style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
+              <span className={st.name}>{p.name}</span><span className={st.meta}>{p.w} × {p.h}</span>
               <button type="button" className={s.projDel} title={tx('Slett mal')} aria-label={tx('Slett mal')} onClick={() => void c.delProject(p)}>×</button>
               <NewVer c={c} p={p} tx={tx} />
               {c.sharedOn() && <button type="button" className={s.chip} data-pd-publish="" disabled={S.busy === 'share'} title={tx('Del en kopi med menigheten. Din mal forblir privat.')} onClick={() => void c.publishTpl(p)}>{tx('Del med menigheten')}</button>}
@@ -319,59 +352,28 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
         </div>
       </section>
       {c.sharedOn() && (
-        <section className={s.section} data-pd-shared-tpls="">
-          <span className={s.eyebrow}>{tx('Menighetens maler · delt av medlemmene')}</span>
-          {!(S.sharedTpls ?? []).length && <span className={s.note}>{tx(S.sharedTpls ? 'Ingen delte maler ennå. Trykk «Del med menigheten» på en av dine maler.' : 'Laster …')}</span>}
-          <div className={s.tplGrid}>
+        <section className={st.section} data-pd-shared-tpls="">
+          <h2 className={st.h2}>{tx('Menighetens maler · delt av medlemmene')}</h2>
+          {!(S.sharedTpls ?? []).length && <span className={st.note}>{tx(S.sharedTpls ? 'Ingen delte maler ennå. Trykk «Del med menigheten» på en av dine maler.' : 'Laster …')}</span>}
+          <div className={st.grid}>
             {(S.sharedTpls ?? []).map((e) => (
-              <div key={e.id} className={s.projCard} data-pd-shared-tpl={e.name}>
-                <button type="button" className={s.projThumb} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} aria-label={tx('Bruk «{name}»', { name: e.name })} onClick={() => void c.useSharedTpl(e)} />
-                <div className={s.projText}><span>{e.name}</span><span>{e.w} × {e.h}{(e.ver ?? 1) > 1 ? ` · v${e.ver}` : ''}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span></div>
+              <div key={e.id} className={st.tile} data-pd-shared-tpl={e.name}>
+                <button type="button" className={st.pic} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} aria-label={tx('Bruk «{name}»', { name: e.name })} onClick={() => void c.useSharedTpl(e)} />
+                <span className={st.name}>{e.name}</span><span className={st.meta}>{e.w} × {e.h}{(e.ver ?? 1) > 1 ? ` · v${e.ver}` : ''}{e.by ? ' · ' + tx('delt av {name}', { name: e.by }) : ''}</span>
                 <button type="button" className={s.projDel} title={tx('Slett for menigheten')} aria-label={tx('Slett for menigheten')} onClick={() => void c.delSharedTpl(e)}>×</button>
               </div>
             ))}
           </div>
         </section>
       )}
-      {projects.length > 0 && (
-        <section className={s.section} data-pd-projects="">
-          {/* kategorier for prosjektene (TB-8E2793): filter, nye prosjekter havner i valgt kategori, flytt fra kortet */}
-          <div className={s.rowBetween}>
-            <span className={s.eyebrow}>{tx('Mine prosjekter')}</span>
-            <div className={s.chips} role="group" aria-label={tx('Kategori')}>
-              <button type="button" className={s.chip} data-pd-projcat="*" aria-pressed={S.projCat == null} onClick={() => c.setProjCat(null)}>{tx('Alle')} · {projects.length}</button>
-              {S.cats.map((cc) => {
-                const n = projects.filter((p) => p.cat === cc).length
-                return <button key={cc} type="button" className={s.chip} data-pd-projcat={cc} aria-pressed={S.projCat === cc} onClick={() => c.setProjCat(cc)}>{cc}{n ? ` · ${n}` : ''}</button>
-              })}
-              {projects.some((p) => !p.cat || !S.cats.includes(p.cat)) && <button type="button" className={s.chip} data-pd-projcat="" aria-pressed={S.projCat === ''} onClick={() => c.setProjCat('')}>{tx('Uten kategori')}</button>}
-              <button type="button" className={s.chipAdd} data-pd-projcat-new="" onClick={() => c.newCat('proj')}>{tx('+ Ny kategori')}</button>
-            </div>
-          </div>
-          {S.projCat && S.cats.includes(S.projCat) && <span className={s.note}>{tx('Nye prosjekter lagres i «{name}».', { name: S.projCat })}</span>}
-          {!shownProjects.length && <span className={s.note} data-pd-projcat-empty="">{tx('Ingen prosjekter i denne kategorien ennå. Velg en kategori på et prosjektkort, eller lag et nytt prosjekt mens kategorien er valgt.')}</span>}
-          <div className={s.tplGrid}>
-            {shownProjects.map((p) => (
-              <div key={p.id} className={s.projCard} data-project={p.name}>
-                <button type="button" className={s.projThumb} style={{ backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' }} aria-label={p.name} onClick={() => void c.open(p.id)} />
-                <div className={s.projText}><span>{p.name}</span><span>{p.batch != null ? tx('Bildeserie · {n} bilder', { n: p.batch }) : `${p.w} × ${p.h}`} · {new Date(p.updated).toLocaleDateString(lang)}</span></div>
-                <select className={s.projCatSel} aria-label={tx('Kategori for {name}', { name: p.name })} data-pd-proj-cat="" value={p.cat && S.cats.includes(p.cat) ? p.cat : ''} onChange={(e) => void c.moveProject(p, e.target.value || null)}>
-                  <option value="">{tx('Uten kategori')}</option>
-                  {S.cats.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
-                </select>
-                <button type="button" className={s.projDel} title={tx('Slett prosjekt')} aria-label={tx('Slett prosjekt')} onClick={() => void c.delProject(p)}>×</button>
-                <NewVer c={c} p={p} tx={tx} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      <section className={s.backupRow}>
-        <span className={s.eyebrow}>{tx('Sikkerhetskopi')}</span>
-        <button type="button" className={s.pillDark} onClick={onBackup}>{tx('Last ned sikkerhetskopi')}</button>
-        <button type="button" className={s.pillDark} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
-        {/* prosjektpakke .mlproj (L10): ett prosjekt med alle medier, til flytting mellom PC-er */}
-        <ProjectPackageButtons schema={PROJECT_SCHEMA} projects={projects} buttonClassName={s.pillDark} onImported={() => void c.refresh()} />
+      <section className={st.foot}>
+        <span className={st.note}>{tx('Sikkerhetskopi')}</span>
+        <div>
+          <button type="button" className={st.quiet} onClick={onBackup}>{tx('Last ned sikkerhetskopi')}</button>
+          <button type="button" className={st.quiet} onClick={onRestore}>{tx('Gjenopprett fra fil')}</button>
+          {/* prosjektpakke .mlproj (L10): ett prosjekt med alle medier, til flytting mellom PC-er */}
+          <ProjectPackageButtons schema={PROJECT_SCHEMA} projects={projects} buttonClassName={st.quiet} onImported={() => void c.refresh()} />
+        </div>
       </section>
     </div>
   )

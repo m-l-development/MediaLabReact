@@ -169,7 +169,6 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
   return (
     <div data-loop-view={!ready ? 'loading' : editing ? 'edit' : 'home'} data-ml-workspace={editing && pro ? 'pro' : undefined} className={L.page} ref={rootRef}>
       {!ready && <div className={L.loading}>{tx('LASTER …')}</div>}
-      {ready && !editing && <LoopTemplates kv={base.kv} tx={tx} openEditor={openEditor} />}
       {ready && !editing && (
         <Home
           key="home"
@@ -278,7 +277,7 @@ function Home(p: {
     c.themeChanged(p.light)
   }, [c, p.light])
   const v = { ...c.vals(), bases: { personal: p.bases.personal, central: p.bases.central, prepare: p.bases.prepare ?? null, by: p.bases.by ?? '', editorHref: p.editorHref, open: p.openEditor, confirm: (m: string) => window.confirm(m) }, sharedDisk: p.sharedDisk }
-  return <HomeView v={v} tx={p.tx} />
+  return <HomeView v={v} tx={p.tx} allTemplates={<LoopTemplates kv={p.kv} tx={p.tx} openEditor={p.openEditor} />} />
 }
 
 function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx: (s: unknown) => string; homeHref: string; query: Readonly<Record<string, string>>; registerLifecycle: ToolProps['registerLifecycle'] }) {

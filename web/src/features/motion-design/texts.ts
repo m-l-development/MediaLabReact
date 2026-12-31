@@ -8,6 +8,7 @@ export type Vars = Record<string, string | number>
 
 export const EN: Readonly<Record<string, string>> = {
   // lengde og Music Sync (automatisk/manuelt)
+  'Start med et format': 'Start with a format',
   'Lengde': 'Length',
   'Nå: {s} s': 'Now: {s} s',
   'Som musikken': 'Same as the music',

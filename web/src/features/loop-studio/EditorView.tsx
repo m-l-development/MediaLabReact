@@ -4078,7 +4078,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
           {"\n    "}
           <div ref={v.zoomOuter} style={{"position":"relative","flex":"1 1 auto","minWidth":"0","overflow":"hidden","borderRadius":"var(--radius-md)"}}>
             {"\n    "}
-            <div ref={v.fsRef} style={css(`position:relative; flex-shrink:0; background:var(--color-bg-sunken); border:1px solid var(--color-border); border-radius:var(--radius-md); overflow:hidden; display:flex; justify-content:center; align-items:center; transform:${v.zoomTf ?? ""}; transform-origin:0 0;`)}>
+            <div ref={v.fsRef} style={css(`position:relative; flex-shrink:0; background:${v.isFs ? '#000' : 'transparent'}; border:0; border-radius:0; overflow:hidden; display:flex; justify-content:center; align-items:center; transform:${v.zoomTf ?? ""}; transform-origin:0 0;`)}>
               {"\n      "}
               {v.isFs ? <>
                 {"\n        "}
@@ -4438,11 +4438,11 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                       {"\n              "}
                       <div style={{"position":"absolute","left":"10px","right":"10px","bottom":"9px","display":"flex","flexDirection":"column","gap":"3px"}}>
                         {"\n                "}
-                        <div style={{"fontSize":"9.5px","fontWeight":"700","letterSpacing":"0","textTransform":"none","color":"var(--color-text-strong)","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
+                        <div style={{"fontSize":"11px","fontWeight":"700","letterSpacing":"0","textTransform":"none","color":"hsl(0 0% 100%)","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
                           {I(v1.c?.kicker)}
                         </div>
                         {"\n                "}
-                        <div style={{"fontSize":"13px","fontWeight":"700","lineHeight":"1.15","textTransform":"none","maxHeight":"30px","overflow":"hidden"}}>
+                        <div style={{"fontSize":"13px","fontWeight":"700","lineHeight":"1.15","textTransform":"none","maxHeight":"30px","overflow":"hidden","color":"hsl(0 0% 100%)"}}>
                           {I(v1.c?.title)}
                         </div>
                         {"\n              "}

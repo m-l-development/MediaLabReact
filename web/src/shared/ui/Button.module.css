@@ -66,3 +66,11 @@
   width: 40px;
   padding: 0;
 }
+
+/* En hovedknapp som ikke kan brukes ennå, er grå: rødt betyr «trykk her». */
+.primary:disabled {
+  border-color: transparent;
+  background: var(--color-chip-on);
+  color: var(--color-text-muted);
+  opacity: 1;
+}

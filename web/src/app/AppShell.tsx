@@ -47,8 +47,8 @@ export function AppShell({ route, me, onSignOut, children, realMe = me, testRole
   useEffect(() => (isTool && shell.current ? stickyTitle(shell.current) : undefined), [isTool])
 
   return (
-    <div className={styles.shell} ref={shell}>
-      {!bare && <Backdrop variant={isHub ? 'static' : 'lines'} />}
+    <div className={bare || isHub ? styles.shell : `${styles.shell} ${styles.start}`} data-ml-start={bare || isHub ? undefined : ''} ref={shell}>
+      {!bare && <Backdrop variant="static" />}
       <a className={styles.skip} href="#main">{t('app.skipToContent')}</a>
 
       {/* Loop Studio viser linjen bare over editoren på PC; startsiden og mobilen har sin egen */}
@@ -126,7 +126,7 @@ function SomePill() {
   const t = useT()
   return (
     <Link to={{ name: 'hub' }} hash="some" className={styles.backPill} data-ml-back="some" aria-label={t('nav.someFolder')}>
-      <span aria-hidden="true">←</span> <span className={styles.pillText}>{t('nav.someFolder')}</span>
+      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('nav.someFolder')}</span>
     </Link>
   )
 }
@@ -135,7 +135,7 @@ function BackPill() {
   const t = useT()
   return (
     <Link to={{ name: 'hub' }} className={styles.backPill} aria-label={t('app.name')}>
-      <span aria-hidden="true">←</span> <span className={styles.pillText}>{t('app.name')}</span>
+      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('app.name')}</span>
     </Link>
   )
 }

@@ -35,6 +35,7 @@ import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon } from '../../shared/ui/Icon'
 import s from './PhotoDesign.module.css'
 
 interface EditorProps {
@@ -127,6 +128,7 @@ function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: (
 }
 
 export function Editor(p: EditorProps) {
+  const root = useRef<HTMLDivElement>(null)
   const { c, S, tx, onExport } = p
   const snapOn = useStore(snapPref)
   // mobil: hvilket panel som er åpent over ikonlinjen (null = bare arbeidsflaten)
@@ -194,16 +196,15 @@ export function Editor(p: EditorProps) {
       )}
     </div>
   )
-  const root = useRef<HTMLDivElement>(null)
   return (
     <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
-        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
+        <button type="button" className={s.barBtn} onClick={() => void c.leave()}><Icon name="back" size={16} /> {tx('Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
         <div className={s.barGroup}>
-          <button type="button" className={s.barRound} disabled={!c.canUndo} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}>↶</button>
-          <button type="button" className={s.barRound} disabled={!c.canRedo} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}>↷</button>
+          <button type="button" className={s.barRound} disabled={!c.canUndo} title={tx('Angre (Ctrl+Z)')} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
+          <button type="button" className={s.barRound} disabled={!c.canRedo} title={tx('Gjør om (Ctrl+Shift+Z)')} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
           <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
@@ -922,7 +923,7 @@ function LayerList({ c, S, tx }: EditorProps) {
                 lagDrag = null
                 if (from) c.reorder(from, q.id)
               }}>
-              <span className={s.layerIcon}>{q.type === 'image' ? 'B' : q.type === 'text' ? 'T' : q.type === 'fx' ? '✦' : q.type === 'glow' ? '☼' : '◼'}</span>
+              <span className={s.layerIcon}><Icon name={q.type === 'image' ? 'photo-design' : q.type === 'text' ? 'text' : q.type === 'fx' ? 'star' : q.type === 'glow' ? 'sun' : 'shapes'} size={16} /></span>
               {q.grp && <span className={s.grpDot} title={tx('Gruppe')} aria-label={tx('Gruppe')} style={{ background: grpC }} />}
               <LayerName value={q.name} display={label} tx={tx} onRename={(v) => v && c.patchL(q.id, { name: v })} />
               <button type="button" className={s.layerBtn} style={{ color: q.hidden ? '#555555' : '#c9c5bc' }} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {

@@ -402,4 +402,4 @@
 }
 
 /* på forsiden står knappene i linjen øverst */
-:root:has([data-ml-hub]) .menu { top: 72px; bottom: auto; }
+:root:has([data-ml-hub], [data-ml-start]) .menu { top: 72px; bottom: auto; }
