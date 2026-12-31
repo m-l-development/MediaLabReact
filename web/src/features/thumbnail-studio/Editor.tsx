@@ -5,6 +5,7 @@ import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
+import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { useStore } from '../../shared/lib/store'
 import { useT } from '../../shared/i18n/i18n'
 import { ColorRow, Controls } from './Controls'
@@ -116,6 +117,7 @@ export function Editor(p: EditorProps) {
         // Mobil: lerretet øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.mobileWork}>
           <div className={s.mobileCanvas}><CanvasPanel {...p} /></div>
+          <ExportQueuePanel flow />
           <MobileDock label={tx('Verktøy')} open={mtab} onOpen={setMtab}
             bar={sel ? (
               <>

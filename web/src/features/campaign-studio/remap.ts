@@ -1,11 +1,13 @@
 import { bounds } from '../photo-design/engine/layout'
 import { applyScheme } from '../photo-design/engine/palette'
-import { textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
+import { shapeLayer, textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
 import { mark, occupancy, placeImage, placeTexts, type Where } from './place'
 import { adaptFormat } from './adapt'
-import { baseOf, buildPageFull, CONTENT_ROLES, fitText, layoutById, marginOf, paintPanels, roleOf, textFmt, themeDeco, type Built, type Role } from './layouts'
-import type { EventKey, PageLayout, SlotBase } from './model'
+import { baseOf, buildPageFull, CONTENT_ROLES, decoChanged, decoFmt, decoPart, decorChanged, DOC_BASE, docBase, fitText, layoutById, marginOf, ownBackground, paintPanels, roleOf, slimRoles, textFmt, themeDeco, type BuildOpts, type Built, type LayoutVariant, type Role } from './layouts'
+import { contrast, worstContrast } from './free-area'
+import { identityOpts, ownUnder, pageIdentity, underlayEnabled, withKept } from './identity'
+import type { Campaign, EventKey, PageLayout, SlotBase } from './model'
 import { schemeOf, themeBg2, themeById, type Theme } from './themes'
 
 /**
@@ -89,6 +91,8 @@ export function deriveLayout(doc: PdDoc, source: PageLayout['source'] = 'templat
 export function layoutOf(doc: PdDoc, layout: PageLayout | null | undefined): PageLayout {
   if (layout && Object.keys(layout.slots).some((id) => doc.layers.some((L) => L.id === id))) return layout
   const source = layout?.source ?? (doc.layers.some((L) => L.type === 'shape') ? 'template' : 'blank')
+  // en side laget her uten lag fra layouten («Egen side»): alt på den er brukerens, også formene
+  if (source === 'theme') return { ...deriveLayout(doc, 'blank', layout?.themeId ?? null, layout?.layoutId ?? null), source }
   return deriveLayout(doc, source, layout?.themeId ?? null, layout?.layoutId ?? null)
 }
 
@@ -145,8 +149,10 @@ export function rebaseFormat(old: PdDoc, next: PdDoc, layout: PageLayout): PageL
       ...b, size: o.size > 0 ? b.size * (n.size / o.size) : b.size,
       ...(b.x == null || b.y == null ? {} : same ? { x: n.x as number, y: n.y as number } : { x: b.x * (next.w / old.w), y: b.y * (next.h / old.h) }),
       ...(b.fmt != null && O.type === 'text' && N.type === 'text' && b.fmt === textFmt(O) ? { fmt: textFmt(N) } : {}),
+      ...(b.fmt != null && layout.slots[N.id]?.startsWith('deco:') && b.fmt === decoFmt(O) ? { fmt: decoFmt(N) } : {}),
     }
   }
+  if (layout.base[DOC_BASE] && !ownBackground(old, layout)) base[DOC_BASE] = docBase(next)
   return { ...layout, base }
 }
 
@@ -158,14 +164,121 @@ function readable(L: TextLayer, bg: string | null | undefined, theme: Theme, doc
   return theme.colors.find((c) => hex.test(c) && Math.abs(luma(c) - luma(bg)) >= 120) ?? (luma(bg) > 128 ? '#111111' : '#ffffff')
 }
 
+/** Minste forskjell i lyshet mellom en tekst og boksen bak den. */
+const PLATE_DIFF = 70
+
+/**
+ * Bakgrunnsboks for en tekst som er lagt på et bildefelt: et bilde kan ha hvilke som helst farger, så teksten får sidens
+ * bakgrunnsfarge bak seg (svart eller hvitt når den ikke gir kontrast til en farge brukeren har valgt). Boksen er i
+ * samme farge som siden, så den synes ikke før feltet har et bilde.
+ */
+function withPlate(T: TextLayer, bg: string | null | undefined): TextLayer {
+  const hex = /^#[0-9a-f]{6}$/i
+  if (!hex.test(T.color)) return T
+  const c = bg && hex.test(bg) && Math.abs(luma(T.color) - luma(bg)) >= PLATE_DIFF ? bg : luma(T.color) > 128 ? '#111111' : '#ffffff'
+  return { ...T, hl: { c, px: T.size * 0.35, py: T.size * 0.22, r: T.size * 0.15 } }
+}
+
+/** Fjerner bakgrunnsboksen fra withPlate. En boks brukeren har laget eller endret fargen på, beholdes. */
+function dropPlate(L: TextLayer, b: SlotBase | undefined): TextLayer {
+  return b?.plate != null && L.hl?.c === b.plate ? { ...L, hl: null } : L
+}
+
+/** Berører teksten et bildefelt (også et tomt: brukeren kan legge inn bildet etterpå)? */
+function onImageField(T: TextLayer, layers: readonly PdLayer[]): boolean {
+  const t = bounds([T])
+  return layers.some((I) => {
+    if (I.type !== 'image' || I.hidden) return false
+    const b = bounds([I])
+    return b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0
+  })
+}
+
 /** Det nøyaktige feltet innholdet hører til: `rolle:nummer`. En omskrevet etikett (body:100 + n) hører til etikettfeltet. */
 const exactKey = (role: Role, n: number): string => (role === 'body' && n >= 100 && n < 200 ? `label:${n - 100}` : `${role}:${n}`)
 
-/** Er pynten endret av brukeren (farge eller plassering)? */
-function decorChanged(L: PdLayer, b: SlotBase | undefined): boolean {
-  if (!b) return false
-  const now = baseOf(L)
-  return (b.color != null && now.color !== b.color) || (b.x != null && Math.abs((now.x ?? 0) - b.x) > 1) || (b.y != null && Math.abs((now.y ?? 0) - b.y) > 1)
+/** Malens grafikk eller kortet under innholdet (malunderlaget, F-04). */
+const isMal = (key: string | undefined): boolean => !!key && (key === 'deco:kort' || key.startsWith('deco:mal:'))
+/** Er pynten endret av brukeren? For malens grafikk og kortet teller alle egenskaper, for annen pynt farge og plassering. */
+const changedDeco = (L: PdLayer, b: SlotBase | undefined, key: string | undefined): boolean => (isMal(key) ? decoChanged(L, b) : decorChanged(L, b))
+
+const HEXC = /^#[0-9a-f]{6}$/i
+/** Dekker laget hele flaten? */
+function covers(L: PdLayer, w: number, h: number): boolean {
+  const b = bounds([L])
+  return b.x0 <= w * 0.02 && b.y0 <= h * 0.02 && b.x1 >= w * 0.98 && b.y1 >= h * 0.98
+}
+
+/** Indeksen til det øverste bildet eller den øverste tette flaten i `over` som dekker minst halve laget (-1 = ingen). */
+function hiddenBy(L: PdLayer, over: readonly PdLayer[]): number {
+  const a = bounds([L])
+  const area = Math.max(1, (a.x1 - a.x0) * (a.y1 - a.y0))
+  return over.findLastIndex((P) => {
+    if (P.hidden || (P.op ?? 1) <= 0.5 || (P.blend && P.blend !== 'source-over') || !(P.type === 'image' || (P.type === 'shape' && fillRange(P)))) return false
+    const b = bounds([P])
+    return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)) >= area * 0.5
+  })
+}
+
+/** Det nye kortet med det brukeren har endret på det gamle (fyll og utseende); plass og størrelse følger layouten. */
+function carryCard(N: PdLayer, O: PdLayer, b: SlotBase | undefined, placed: boolean): PdLayer {
+  if (N.type !== 'shape' || O.type !== 'shape') return N
+  const fill = (b?.color != null && O.fill !== b.color) || decoPart(O, b, 'fill')
+  const { fill: f, fill2, gAng, paint, pat, op, blend, hidden, strokeW, strokeC, radius, radii, dash, shadows, blur, poly, kind, path } = O
+  return {
+    ...N,
+    ...(placed && b ? { x: N.x + O.x - (b.x ?? O.x), y: N.y + O.y - (b.y ?? O.y), rot: O.rot, ...(decoPart(O, b, 'form') ? { w: b.size > 0 ? N.w * (O.w / b.size) : O.w, h: O.h } : {}) } : {}),
+    ...(fill ? { fill: f, fill2, gAng, paint: paint ?? null, pat: pat ?? null } : {}),
+    ...(decoPart(O, b, 'look') ? { op, blend, hidden, strokeW, strokeC, radius, radii: radii ?? null, dash: dash ?? null, shadows: shadows ?? null, ...(blur ? { blur } : {}), poly: poly ?? null, kind, path: path ?? null } : {}),
+  }
+}
+
+/** Fargene i en flate (mørkeste og lyseste stopp), eller null når den er gjennomsiktig eller ikke kan leses av. */
+function fillRange(L: PdLayer): [string, string] | null {
+  if (L.type !== 'shape') return null
+  const all = [L.fill, L.fill2, ...(L.paint ?? []).flatMap((p) => ('st' in p ? p.st.map((s) => s[1]) : []))].filter((c): c is string => typeof c === 'string' && HEXC.test(c))
+  if (!all.length) return null
+  const by = [...all].sort((a, b) => luma(a) - luma(b))
+  return [by[0] as string, by[by.length - 1] as string]
+}
+
+/**
+ * Lesbar tekst på flater brukeren har farget selv (`own`) eller sin egen bakgrunn (`bg`): layoutens tekstfarge er valgt mot
+ * malens. Det samme gjelder parkert tekst på en av layoutens flater. En farge brukeren har satt på teksten, røres ikke.
+ */
+function readableOnOwn(d: PdDoc, own: ReadonlySet<string>, bg: boolean | 'parkert', slots: Record<string, string>, base: Record<string, SlotBase>, theme: Theme | null): void {
+  d.layers = d.layers.map((L, i) => {
+    // en tekst med egen boks bak seg (`hl`) leses mot boksen
+    if (L.type !== 'text' || L.hl || !slots[L.id] || slots[L.id]?.startsWith('deco:') || !HEXC.test(L.color)) return L
+    const b = base[L.id]
+    if (b?.color != null && b.color !== L.color) return L
+    let on: [string, string] | null = null
+    for (let k = i - 1; k >= 0; k--) {
+      const P = d.layers[k] as PdLayer
+      if (P.hidden || P.type === 'text' || P.type === 'glow' || P.type === 'fx' || (P.op ?? 1) <= 0.5 || Math.abs(L.x - P.x) > P.w / 2 || Math.abs(L.y - P.y) > P.h / 2) continue
+      if (P.type === 'image') {
+        if (P.src) return L
+        continue
+      }
+      const r = fillRange(P)
+      if (!r) continue
+      // en parkert tekst kan ha havnet på en av layoutens flater, som fargen ikke er valgt mot
+      if (!own.has(P.id) && !(isParked(slots[L.id]) && P.kind === 'rect' && !P.poly)) return L
+      on = r
+      break
+    }
+    if (!on) {
+      if (!bg || (bg === 'parkert' && !isParked(slots[L.id])) || !d.bg || !HEXC.test(d.bg)) return L
+      on = [d.bg, d.bg2 && HEXC.test(d.bg2) ? d.bg2 : d.bg]
+    }
+    const range = on
+    if (worstContrast(L.color, range) >= 3) return L
+    const pool = [...(theme?.colors ?? []), '#ffffff', '#111111'].filter((c) => HEXC.test(c))
+    const color = pool.find((c) => worstContrast(c, range) >= 4.5) ?? (worstContrast('#ffffff', range) > worstContrast('#111111', range) ? '#ffffff' : '#111111')
+    if (contrast(color, L.color) < 1.05) return L
+    if (b) base[L.id] = { ...b, color }
+    return { ...L, color }
+  })
 }
 
 /** Trekker et lag inn på flaten (hvis det får plass); null = ikke flyttet. */
@@ -194,7 +307,14 @@ export interface RemapOpts {
   dims?: ((src: string) => Dims | null | undefined) | null
   /** Tekster fra arrangementsinformasjonen (eventContent): alltid innhold, også når de er like eksempelteksten. */
   content?: ReadonlySet<string> | null
+  /** F-04: malens underlag og rollestiler for den nye siden (identityOpts/pageIdentity). */
+  ident?: BuildOpts | null
+  /** (internt) samme layout i en ny identitet: ingenting ryddes bort, og endrede flater blir stående på plassen sin. */
+  same?: boolean
 }
+
+/** Malen et tema hører til (uten den røde tråden). */
+const tplId = (id: string | null | undefined): string | null => id?.split('~')[0] ?? null
 
 /** Dekkevnen til et bilde som ligger bak layoutens tekst (andel av bildets egen). */
 const DIM = 0.35
@@ -215,16 +335,23 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const images: { L: ImageLayer; n: number; parked: boolean }[] = []
   const user: PdLayer[] = []
   const keptDecor: PdLayer[] = []
+  // F-04: grafikk fra samme mal som brukeren har endret, blir stående på sin egen plass i lagrekkefølgen
+  const inPlace = new Map<string, PdLayer>()
+  const sameTpl = info.under === 'own' && built.info.under === 'own' && !!info.themeId && tplId(info.themeId) === tplId(built.info.themeId)
+  const newKeys = new Set(Object.values(built.info.slots))
+  let card: { L: PdLayer; b: SlotBase | undefined; placed: boolean } | null = null
   // Eksempeltekster som kom med forrige layoutbytte, ryddes bort hvis brukeren ikke har tatt noen av dem i bruk. Har
   // brukeren skrevet i ett av feltene, kan de andre være bevisste (et klokkeslett ved en egen rad), og alle beholdes.
-  const sampleOf = (L: TextLayer): boolean => !opt.content?.has(L.id) && untouched(L, info.base[L.id])
+  // (Sammenlignes slik teksten var lagret, med en eventuell bakgrunnsboks.)
+  const stored = new Map(old.layers.map((L) => [L.id, L]))
+  const sampleOf = (L: TextLayer): boolean => !opt.content?.has(L.id) && untouched((stored.get(L.id) as TextLayer | undefined) ?? L, info.base[L.id])
   const engaged = old.layers.some((L) => L.type === 'text' && info.base[L.id]?.fresh && !opt.content?.has(L.id) && !sampleOf(L))
   for (const L0 of old.layers) {
     // et bilde som var dempet bak teksten, får sin egen dekkevne tilbake (en dekkevne brukeren har satt, beholdes)
     const own = info.base[L0.id]?.op
-    const L: PdLayer = L0.type === 'image' && own != null && Math.abs((L0.op ?? 1) - own * DIM) < 0.005 ? { ...L0, op: own } : L0
+    const L: PdLayer = L0.type === 'image' && own != null && Math.abs((L0.op ?? 1) - own * DIM) < 0.005 ? { ...L0, op: own } : L0.type === 'text' ? dropPlate(L0, info.base[L0.id]) : L0
     const key = info.slots[L.id]
-    if (L.type === 'text' && key && !isParked(key) && !engaged && info.base[L.id]?.fresh && sampleOf(L)) {
+    if (L.type === 'text' && key && !isParked(key) && !opt.same && !engaged && info.base[L.id]?.fresh && sampleOf(L)) {
       replaced.push({ layerId: L.id, label: label(L) })
       continue
     }
@@ -258,10 +385,32 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
         const home = b?.home && PARK_TEXT.has(roleOf(b.home) as string) ? b.home : key
         texts.push({ L, role: roleOf(home) as Role, n: keyNo(home), parked: false, sample: sampleOf(L) })
       }
+    } else if (key.startsWith('deco:mal:') && sameTpl && newKeys.has(key)) {
+      // samme mal: grafikken blir stående slik den er på siden, med alt brukeren har endret
+      inPlace.set(key, L)
+    } else if (key === 'deco:kort' && newKeys.has(key) && decoChanged(L, info.base[L.id])) {
+      // kortet følger layoutens plass med brukerens fyll og utseende. Har brukeren flyttet eller skalert det, står det stille
+      // med rød tråd, og flyttes like mye fra den nye plassen ved malbytte, så det fortsatt ligger bak teksten.
+      const b = info.base[L.id]
+      const placed = !!opt.same && (decoPart(L, b, 'form') || (b?.x != null && Math.abs(L.x - b.x) > 1) || (b?.y != null && Math.abs(L.y - b.y) > 1))
+      if (placed && sameTpl) inPlace.set(key, L)
+      else card = { L, b, placed }
+    } else if (key.startsWith('deco:mal:') && L.type === 'text' && L.text.trim() && decoPart(L, info.base[L.id], 'text')) {
+      // tekst i malens grafikk som brukeren har skrevet om, er innhold når malen (eller grafikken) forsvinner
+      // (svært gjennomsiktig pynttekst blir synlig, så teksten ikke forsvinner i bakgrunnen)
+      texts.push({ L: (L.op ?? 1) < 0.5 ? { ...L, op: 1 } : L, role: 'body', n: 200 + keyNo(key.slice(5)), parked: false })
     } else if (L.type === 'text' && info.base[L.id]?.text != null && info.base[L.id]?.text !== L.text) {
       // layoutens egen tekst (f.eks. sitattegnet) som brukeren har skrevet om: innhold
       texts.push({ L, role: 'body', n: 200 + keyNo(key), parked: false })
-    } else if (decorChanged(L, info.base[L.id])) {
+    } else if (!isMal(key) && decorChanged(L, info.base[L.id]) && newKeys.has(key) && opt.same) {
+      inPlace.set(key, L)
+    } else if (key.startsWith('deco:mal:') && !decoChanged(L, info.base[L.id])) {
+      // malens grafikk følger malen; den listes ikke opp som pynt som erstattes
+      continue
+    } else if (key === 'deco:kort' && built.info.source === 'template') {
+      // malens egen komposisjon har ikke layoutens kort
+      replaced.push({ layerId: L.id, label: label(L) })
+    } else if (changedDeco(L, info.base[L.id], key)) {
       keptDecor.push(L)
       unplaced.push({ layerId: L.id, kind: 'decor', label: label(L), reason: 'kept-decor' })
     } else replaced.push({ layerId: L.id, label: label(L) })
@@ -270,19 +419,47 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const newText = built.doc.layers.filter((L): L is TextLayer => L.type === 'text' && (CONTENT_ROLES as readonly string[]).includes(roleOf(built.info.slots[L.id]) ?? '') && roleOf(built.info.slots[L.id]) !== 'label')
   const newImg = built.doc.layers.filter((L): L is ImageLayer => L.type === 'image' && roleOf(built.info.slots[L.id]) === 'image')
   const take = new Map<string, PdLayer>()
+  const builtBase = built.info.base
   const slots: Record<string, string> = { ...built.info.slots }
   const base: Record<string, SlotBase> = { ...built.info.base }
   const used = new Set<string>()
+  const own = new Set<string>()
+  const scaled = w !== old.w || h !== old.h
+  for (const N of built.doc.layers) {
+    if (card && built.info.slots[N.id] === 'deco:kort') {
+      take.set(N.id, carryCard(N, card.L, card.b, card.placed))
+      own.add(N.id)
+    }
+    const O = inPlace.get(built.info.slots[N.id] ?? '')
+    if (!O) continue
+    // i et annet format er underlaget alt bygd av sidens grafikk, tilpasset formatet (ownUnder)
+    take.set(N.id, scaled ? ({ ...N, id: O.id } as PdLayer) : O)
+    slots[O.id] = built.info.slots[N.id] as string
+    base[O.id] = (scaled ? base[N.id] : info.base[O.id]) ?? baseOf(O)
+    if (built.info.slots[N.id] === 'deco:kort') own.add(O.id)
+    if (O.id !== N.id) {
+      delete slots[N.id]
+      delete base[N.id]
+    }
+  }
   // samme rolle og nummer: det parkerte laget først (det hadde plassen før en annen tekst kom dit som reserve)
   // layoutens urørte eksempeltekster sist, så de aldri tar plassen til brukerens innhold
   const order = [...texts].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role) || a.n - b.n || Number(b.parked) - Number(a.parked))
   const extraTexts: { L: TextLayer; role: Role; n: number; sample?: boolean }[] = []
   // etikettfeltene er bare for etiketter brukeren har skrevet om
-  const allText = built.doc.layers.filter((L): L is TextLayer => L.type === 'text' && !!built.info.slots[L.id])
+  const allText = built.doc.layers.filter((L): L is TextLayer => L.type === 'text' && !!built.info.slots[L.id] && !isMal(built.info.slots[L.id]))
   // først hvert sitt eget felt (rad 3 blir i rad 3 selv om rad 1 og 2 er urørt), så første ledige med passende rolle.
   // Brukerens innhold går foran eksempeltekstene i begge rundene.
   const target = new Map<(typeof order)[number], TextLayer>()
-  for (const sample of [false, true]) {
+  if (opt.same) {
+    // samme layout: hver tekst blir i feltet den står i, og det som er parkert, forblir parkert
+    for (const t of order) {
+      const slot = t.parked ? undefined : allText.find((N) => !used.has(N.id) && built.info.slots[N.id] === info.slots[t.L.id])
+      if (!slot) continue
+      used.add(slot.id)
+      target.set(t, slot)
+    }
+  } else for (const sample of [false, true]) {
     const part = order.filter((t) => !!t.sample === sample)
     for (const t of part) {
       const slot = allText.find((N) => !used.has(N.id) && built.info.slots[N.id] === exactKey(t.role, t.n))
@@ -315,9 +492,12 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const size0 = box?.size0 ?? slot.size
     // temaets utgave med innholdet (uten egne endringer) = nytt grunnlag
     const theme: TextLayer = { ...slot, id: O.id, name: O.name, text: O.text, size: size0 }
-    const themed = box ? fitText(theme, box) : theme
+    // samme layout bygges med de samme tekstene: feltet er alt tilpasset
+    const themed = opt.same && slot.text === O.text ? { ...slot, id: O.id, name: O.name } : box ? fitText(theme, box) : theme
     let T: TextLayer = { ...themed }
-    for (const k of ['textStyle', 'paint', 'fillSrc', 'hl', 'italic', 'grunge', 'arc', 'stretch'] as const) if (O[k] != null) (T as unknown as Record<string, unknown>)[k] = O[k]
+    // stil som kom fra malen (og ikke er endret) følger malen; brukerens egen stil beholdes
+    const tplStyle = info.under === 'own' && ob?.fmt != null && ob.fmt === textFmt(O)
+    if (!tplStyle) for (const k of ['textStyle', 'paint', 'fillSrc', 'hl', 'italic', 'grunge', 'arc', 'stretch'] as const) if (O[k] != null) (T as unknown as Record<string, unknown>)[k] = O[k]
     if (ob) {
       if (ob.font != null && O.font !== ob.font) T.font = O.font
       if (O.weight !== ob.weight) T.weight = O.weight
@@ -334,19 +514,24 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     const homeKey = `${t.role}:${t.n}`
     slots[O.id] = slotKey
     // i et etikettfelt huskes layoutens egen etikett, så brukerens fortsatt regnes som skrevet om
-    base[O.id] = { ...baseOf(themed, t.sample), ...(slotKey.startsWith('label:') && !t.sample ? { text: slot.text } : homeKey !== slotKey ? { home: homeKey } : {}) }
+    const headFmt = role === 'heading' && built.info.under === 'own' && builtBase[slot.id]?.fmt != null ? { fmt: textFmt(themed) } : {}
+    base[O.id] = { ...headFmt, ...baseOf(themed, t.sample), ...(slotKey.startsWith('label:') && !t.sample ? { text: slot.text } : homeKey !== slotKey ? { home: homeKey } : {}) }
   }
   const imgOrder = [...images].sort((a, b) => Number(!a.L.src) - Number(!b.L.src) || Number(a.parked) - Number(b.parked) || a.n - b.n)
   const extraImgs: { L: ImageLayer; n: number }[] = []
   // bilder først i sitt eget felt, så i første ledige; tomme plasser til slutt
   const imgAt = new Map<(typeof imgOrder)[number], ImageLayer>()
   const freeImg = new Set(newImg)
-  for (const im of imgOrder) {
+  if (opt.same) for (const im of imgOrder) {
+    const N = im.parked ? undefined : newImg.find((q) => freeImg.has(q) && built.info.slots[q.id] === info.slots[im.L.id])
+    if (N && freeImg.delete(N)) imgAt.set(im, N)
+  }
+  else for (const im of imgOrder) {
     const N = im.L.src ? newImg.find((q) => freeImg.has(q) && built.info.slots[q.id] === `image:${im.n}`) : undefined
     if (N && freeImg.delete(N)) imgAt.set(im, N)
   }
   for (const im of imgOrder) {
-    if (imgAt.has(im)) continue
+    if (opt.same || imgAt.has(im)) continue
     const N = newImg.find((q) => freeImg.has(q))
     if (N && freeImg.delete(N)) imgAt.set(im, N)
   }
@@ -372,11 +557,76 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   // pynt brukeren har endret, og egne lag: beholdes (skalert til nytt format) og trekkes inn på flaten
   const kx = w / old.w
   const ky = h / old.h
-  for (const L0 of [...keptDecor, ...user]) {
-    const L = kx === 1 && ky === 1 ? L0 : ({ ...L0, x: L0.x * kx, y: L0.y * ky } as PdLayer)
-    const c = clampIn(L, w, h)
-    if (c && keptDecor.indexOf(L0) < 0) unplaced.push({ layerId: L0.id, kind: 'user', label: label(L0), reason: 'clamped' })
-    layers.push(c ?? L)
+  const fitted = (L0: PdLayer) => (kx === 1 && ky === 1 ? L0 : ({ ...L0, x: L0.x * kx, y: L0.y * ky } as PdLayer))
+  const at = new Map(old.layers.map((L, i) => [L.id, i]))
+  const isField = (L: PdLayer) => !!slots[L.id] && !/^t?deco:/.test(slots[L.id] as string)
+  const isContent = (L: PdLayer) => isField(L) || slots[L.id] === 'deco:kort'
+  const firstContent = old.layers.findIndex((L) => { const k = info.slots[L.id]; return !!k && (k === 'deco:kort' || !/^t?deco:/.test(k)) })
+  const lastContent = old.layers.reduce((n, L, i) => (!isMal(info.slots[L.id]) && !!info.slots[L.id] && !/^t?deco:/.test(info.slots[L.id] as string) ? i : n), -1)
+  // endret pynt som lå under noe av innholdet (og all grafikk fra malens underlag), blir liggende under det. En flate over
+  // hele siden legges rett på den nye malens bakgrunn, så den nye malens grafikk fortsatt synes.
+  const inBuilt = new Set(built.doc.layers.map((L) => L.id))
+  for (const L0 of keptDecor) {
+    // alt på plass i underlaget (withKept), der tekstfargene er målt mot det
+    if (inBuilt.has(L0.id)) continue
+    own.add(L0.id)
+    let L = isMal(info.slots[L0.id]) && !scaled ? fitted(L0) : (clampIn(fitted(L0), w, h) ?? fitted(L0))
+    if (info.slots[L0.id] === 'deco:kort' && L.type === 'shape') {
+      // temaet har ikke kort: brukerens kort legges bak hele innholdsområdet, så all teksten står på det
+      L = { ...L, x: w / 2, y: h / 2, w: w - m, h: h - m, rot: 0 }
+      slots[L.id] = 'deco:kort'
+      base[L.id] = info.base[L0.id] ?? baseOf(L0)
+    }
+    if (!isMal(info.slots[L0.id]) && (at.get(L0.id) as number) > lastContent) {
+      layers.push(L)
+      continue
+    }
+    const first = layers.findIndex(isContent)
+    const end = first < 0 ? layers.length : first
+    let i = end
+    if (covers(L, w, h)) for (i = 0; i < end && covers(layers[i] as PdLayer, w, h);) i++
+    layers.splice(i, 0, L)
+  }
+  // egne lag: samme plass i lagrekkefølgen som før, altså under alt som lå over dem
+  const above = (L0: PdLayer): number => {
+    const from = at.get(L0.id) as number
+    const ids = new Set<string>()
+    const keys = new Set<string>()
+    for (const q of old.layers.slice(from + 1)) {
+      ids.add(q.id)
+      const k = info.slots[q.id]
+      if (k && !isParked(k) && (opt.same ? !k.startsWith('deco:mal:') : k === 'deco:kort')) keys.add(k)
+    }
+    // lå laget under alt innholdet, blir det liggende der (en hel flate også under kortet)
+    const under = firstContent >= 0 && from < firstContent ? layers.findIndex(covers(L0, old.w, old.h) ? isContent : isField) : -1
+    const next = layers.findIndex((q) => ids.has(q.id) || keys.has(slots[q.id] ?? ''))
+    return under < 0 || next < 0 ? Math.max(under, next) : Math.min(under, next)
+  }
+  const userIds = new Set(user.map((L) => L.id))
+  for (const L0 of [...user].reverse()) {
+    if (inBuilt.has(L0.id)) continue
+    const L = fitted(L0)
+    // samme layout i en ny mal: egne lag står nøyaktig der brukeren har satt dem, også delvis utenfor siden
+    const c = opt.same && !scaled ? null : clampIn(L, w, h)
+    if (c) unplaced.push({ layerId: L0.id, kind: 'user', label: label(L0), reason: 'clamped' })
+    let i = above(L0)
+    if (L.type === 'shape') own.add(L.id)
+    // malens egen komposisjon: en hel flate under innholdet legges rett på malens bakgrunn, så malens grafikk fortsatt synes
+    if (built.info.source === 'template' && firstContent >= 0 && (at.get(L0.id) as number) < firstContent && covers(L, w, h)) {
+      const end = i < 0 ? layers.length : i
+      for (i = 0; i < end && covers(layers[i] as PdLayer, w, h);) i++
+    }
+    // et bildefelt eller en flate i den nye layouten skal ikke skjule et eget lag som var synlig
+    if (i >= 0 && !opt.same && !covers(L, w, h) && hiddenBy(L0, old.layers.slice((at.get(L0.id) as number) + 1)) < 0) {
+      const up = hiddenBy(c ?? L, layers.slice(i)) + 1
+      // egne lag som lå over dette (en tekst på en boks), løftes sammen med det, så rekkefølgen mellom dem er den samme
+      const part = layers.splice(i, up)
+      const mine = part.filter((q) => userIds.has(q.id))
+      const rest = part.filter((q) => !userIds.has(q.id))
+      layers.splice(i, 0, ...rest, ...mine)
+      i += rest.length
+    }
+    layers.splice(i < 0 ? layers.length : i, 0, c ?? L)
   }
   // F-09: tekst og bilder uten plass parkeres (`park:<rolle>:<n>`) og legges på ledig flate (place.ts); uten ledig
   // flate legges bilder bak teksten og tekst nederst. Ingenting slettes, og alt meldes.
@@ -409,15 +659,21 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
     // på et helsides bilde: fargen layoutens egen tekst har der
     const recolor = onImage && spot && !ownColor ? (newText[0]?.color ?? '#ffffff') : recolor0
     if (recolor) layer = { ...layer, color: recolor }
-    const T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
+    let T: TextLayer = spot ? { ...layer, x: (spot.x0 + spot.x1) / 2, y: (spot.y0 + spot.y1) / 2 } : layer
+    // på et bildefelt (Galleri, Bildemosaikk) er fargen valgt mot sidens bakgrunn, ikke mot bildet: boks bak teksten
+    const plate = spot && !onImage && !T.hl && onImageField(T, built.doc.layers) ? withPlate(T, built.doc.bg) : T
+    const plated = plate !== T ? plate.hl?.c : undefined
+    T = plate
     if (spot) layers.push(T)
     else bottomTexts.push(T)
     slots[O.id] = `park:${role}:${n}`
     // grunnlaget følger plasseringens skalering og farge, så det ikke tolkes som brukerens egen endring når teksten
     // kommer tilbake i et felt
-    if (ob) base[O.id] = { ...ob, ...(ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob.color != null ? { color: recolor } : {}) }
+    const { plate: _plate, ...ob0 } = ob ?? baseOf(O)
+    if (ob || plated) base[O.id] = { ...ob0, ...(ob && ob.size > 0 && T.size !== O.size ? { size: ob.size * (T.size / O.size) } : {}), ...(recolor && ob0.color != null ? { color: recolor } : {}) }
     // en eksempeltekst forblir en eksempeltekst mens den er parkert
     if (parkedTexts[i]!.sample) base[O.id] = baseOf(T, true)
+    if (plated) base[O.id] = { ...(base[O.id] as SlotBase), plate: plated }
     unplaced.push({ layerId: O.id, kind: 'text', label: label(O), reason: 'extra', where: spot ? 'free' : 'bottom' })
   })
   // bildene etter tekstene, i de største ledige flatene, med samme form som feltet før (samme utsnitt)
@@ -443,7 +699,7 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   }
   // uten ledig flate: rett under layoutens første tekst (over bildeplasser og flater, under all tekst)
   if (behind.length) {
-    const ti = layers.findIndex((L) => L.type === 'text')
+    const ti = layers.findIndex((L) => L.type === 'text' && isField(L))
     layers.splice(ti < 0 ? layers.length : ti, 0, ...behind)
   }
   // tekst uten ledig flate: nederst i det sikre området som før, øverst i lagrekkefølgen
@@ -458,8 +714,53 @@ export function remapInto(old: PdDoc, oldLayout: PageLayout | null | undefined, 
   const empty = newText.filter((N) => !used.has(N.id)).length + freeImg.size
   const newBinds: Record<string, EventKey> = {}
   for (const [id, k] of Object.entries(built.binds)) if (!take.has(id)) newBinds[id] = k
-  const doc: PdDoc = { ...built.doc, id: old.id, name: old.name, layers, created: old.created, updated: Date.now(), ...(old.back ? { back: old.back, side: 'front' as const } : {}), ...(old.bleed ? { bleed: old.bleed } : {}) }
+  // samme mal: grafikk brukeren har slettet, huskes som slettet (plassen uten lag), så den ikke kommer tilbake
+  if (sameTpl) {
+    const live = new Set([...old.layers.map((L) => L.id), ...layers.map((L) => L.id)])
+    for (const [id, k] of Object.entries(info.slots)) if (k.startsWith('deco:mal:') && !live.has(id) && !Object.values(slots).includes(k)) slots[id] = k
+  }
+  // egen bakgrunn på siden beholdes (også med en ny mal)
+  const ownBg = ownBackground(old, info)
+  // malens eller temaets egen bakgrunn huskes, så brukerens fortsatt regnes som brukerens ved neste bytte
+  if (ownBg && !base[DOC_BASE]) base[DOC_BASE] = docBase(built.doc)
+  const read: PdDoc = { ...built.doc, ...ownBg, layers }
+  // et innebygd tema måles ikke mot bakgrunnen: er den beholdte bakgrunnen en fri form, eller har den forløp eller både lyse og mørke partier, som
+  // ingen tekstfarge sikkert kan leses på, får innholdet et kort i temaets bakgrunnsfarge
+  const back = built.info.under === 'own' || !built.theme || built.info.source === 'template' || Object.values(slots).includes('deco:kort') ? undefined : read.layers.slice(0, Math.max(0, read.layers.findIndex(isField))).find((L) => own.has(L.id) && covers(L, w, h))
+  const range = back ? fillRange(back) : null
+  if (back?.type === 'shape' && range && built.theme && (back.paint?.length || back.kind !== 'rect' || !!back.poly || Math.max(worstContrast('#ffffff', range), worstContrast('#111111', range)) < 4.5)) {
+    const kort = shapeLayer({ id: uid('s'), name: 'Kort', x: w / 2, y: h / 2, w: w - m, h: h - m, fill: built.theme.colors[0] })
+    slots[kort.id] = 'deco:kort'
+    base[kort.id] = { ...baseOf(kort), fmt: decoFmt(kort) }
+    read.layers = [...read.layers]
+    read.layers.splice(Math.max(0, read.layers.findIndex(isField)), 0, kort)
+    own.add(kort.id)
+  }
+  readableOnOwn(read, own, ownBg?.bg && built.info.under !== 'own' ? true : 'parkert', slots, base, built.theme)
+  layers.splice(0, layers.length, ...read.layers)
+  const doc: PdDoc = { ...built.doc, ...ownBg, id: old.id, name: old.name, layers, created: old.created, updated: Date.now(), ...(old.back ? { back: old.back, side: 'front' as const } : {}), ...(old.bleed ? { bleed: old.bleed } : {}) }
   return { doc, info: { ...built.info, slots, base }, moved, unplaced, empty, replaced, newBinds }
+}
+
+/**
+ * Malens identitet med det brukeren har endret på siden: i samme mal bygges siden på grafikken slik den står (endret, skjult
+ * eller slettet), flater over hele siden følger med til en ny mal, og et kort brukeren har endret, blir brukt også når
+ * innholdet ellers ville stått rett på grafikken.
+ */
+function ownIdentity(old: PdDoc, info: PageLayout, theme: Theme | null, ident: BuildOpts | null | undefined): BuildOpts | null {
+  const under = ident?.under
+  if (!ident || !under) return ident ?? null
+  const keyOf = (L: PdLayer) => info.slots[L.id]
+  const card = old.layers.some((L) => keyOf(L) === 'deco:kort' && decoChanged(L, info.base[L.id]))
+  const same = info.under === 'own' && !!theme && tplId(info.themeId) === tplId(theme.id)
+  if (same) return { ...ident, under: ownUnder(under, old, info), card }
+  const first = old.layers.findIndex((L) => { const k = keyOf(L); return !!k && (k === 'deco:kort' || !/^t?deco:/.test(k)) })
+  const kept = old.w !== under.doc.w || old.h !== under.doc.h ? [] : old.layers.filter((L, i) => {
+    const k = keyOf(L)
+    if (L.type !== 'shape' || L.hidden || !covers(L, old.w, old.h)) return false
+    return k ? k.startsWith('deco:mal:') && decoChanged(L, info.base[L.id]) : i < first
+  })
+  return { ...ident, under: withKept(under, kept, old, info), card }
 }
 
 /**
@@ -470,7 +771,8 @@ export function remapLayout(page: { stored: { doc: PdDoc }; layout?: PageLayout 
   const L = layoutById(layoutId)
   if (!L) throw new Error('layout')
   const old = page.stored.doc
-  return remapInto(old, layoutOf(old, page.layout), buildPageFull(theme, L, format), opt)
+  const info = layoutOf(old, page.layout)
+  return remapInto(old, info, buildPageFull(theme, L, format, undefined, ownIdentity(old, info, theme, opt.ident) ?? undefined), opt)
 }
 
 /**
@@ -479,8 +781,15 @@ export function remapLayout(page: { stored: { doc: PdDoc }; layout?: PageLayout 
  * Lag brukeren har lagt til, er urørt. Er siden laget fra en layout, får tekstene ny størrelse/plassering etter den nye
  * fonten (bare der brukeren ikke har flyttet eller skalert dem).
  */
-export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, theme: Theme, old?: Theme | null): { doc: PdDoc; layout: PageLayout; kept: Kept[] } {
+export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, theme: Theme, old?: Theme | null, o: ThemeOpts = {}): { doc: PdDoc; layout: PageLayout; kept: Kept[] } {
   const info = layoutOf(doc, layout)
+  // F-04: siden har (eller får) malens eget underlag
+  const lay0 = info.layoutId === CUSTOM_LAYOUT.id ? CUSTOM_LAYOUT : layoutById(info.layoutId)
+  if (lay0 && info.source !== 'template') {
+    const under = o.under && underlayEnabled() ? o.under : null
+    if (under) return applyIdentity(doc, info, lay0, theme, identityOpts(under, doc), false)
+    if (info.under === 'own') return applyIdentity(doc, info, lay0, theme, o.under === undefined ? pageIdentity(o.groups ? { groups: o.groups } : null, { stored: { doc, masks: {}, thumb: '' }, layout: info }) : null, o.under === undefined)
+  }
   const oldTheme = old !== undefined ? old : themeById(info.themeId)
   const kept: Kept[] = []
   const lay = layoutById(info.layoutId)
@@ -504,6 +813,15 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
     if (!key || !role || isParked(key)) {
       // F-09: parkert tekst får lesbar farge mot temaets bakgrunn (ikke en farge brukeren har valgt, og ikke på et bilde)
       const pb = info.base[S.id]
+      if (O.type === 'text' && isParked(key) && pb?.plate != null && O.hl?.c === pb.plate) {
+        // på et bildefelt: boksen følger den nye bakgrunnen, og teksten er lesbar på boksen
+        const own = pb.color !== O.color
+        const N = own ? O : { ...O, color: readable(O, sch.bg, theme, { ...doc, layers: [] }) ?? O.color }
+        const plate = withPlate(N, sch.bg).hl?.c ?? pb.plate
+        out.push({ ...N, hl: { ...O.hl, c: plate } })
+        base[S.id] = { ...pb, ...(own ? {} : { color: N.color }), plate }
+        continue
+      }
       const c = O.type === 'text' && isParked(key) && pb?.color === O.color ? readable(O, sch.bg, theme, doc) : null
       if (c && pb) base[S.id] = { ...pb, color: c }
       out.push(c ? ({ ...O, color: c } as PdLayer) : O)
@@ -572,7 +890,7 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
   const userColor = (id: string): boolean => { const O = byId.get(id); const b = info.base[id]; return !O || O.type !== 'text' || (b?.color != null && O.color !== b.color) }
   const painted2 = paintPanels({ ...sch, layers }, painted, theme, userColor)
   for (const L of painted2.layers) if (L.type === 'text' && base[L.id] && base[L.id]!.color !== L.color && !userColor(L.id)) base[L.id] = { ...base[L.id]!, color: L.color }
-  const next: PdDoc = { ...sch, layers: painted2.layers }
+  let next: PdDoc = { ...sch, layers: painted2.layers }
   // bakgrunnens stil: bare hvis den fortsatt er slik forrige tema laget den
   if ((doc.bg2 ?? null) === themeBg2(oldTheme)) {
     const g = themeBg2(theme)
@@ -587,8 +905,143 @@ export function applyTheme(doc: PdDoc, layout: PageLayout | null | undefined, th
   }
   const vigOld = oldTheme?.bg === 'vignette'
   if (!!doc.vig?.on === vigOld) next.vig = theme.bg === 'vignette' ? { on: true, amt: 0.55, size: 0.5, color: '#000000', top: false } : { ...(doc.vig ?? { amt: 0.55, size: 0.5, color: '#000000', top: false }), on: false }
+  // en egen bakgrunn som fulgte med fra en side med malunderlag, beholdes også her
+  const ownBg = ownBackground(doc, info)
+  if (ownBg) {
+    base[DOC_BASE] = docBase(fresh?.doc ?? { ...next, bg: theme.colors[0], bg2: themeBg2(theme), bgAng: 160, fill: null })
+    next = { ...next, ...ownBg }
+    readableOnOwn(next, new Set(), !!ownBg.bg, slots, base, theme)
+    kept.push({ layerId: DOC_BASE, label: 'Bakgrunn', what: 'dekor' })
+  } else if (info.base[DOC_BASE]) base[DOC_BASE] = docBase(next)
   const { theme: _drop, ...rest } = info
   return { doc: next, layout: { ...rest, themeId: theme.id, slots, base }, kept }
+}
+
+/** «Egen side»: ingen innholdsplasser – bare identitetens bakgrunn og pynt. Brukeren bygger siden fritt i editoren. */
+export const CUSTOM_LAYOUT: LayoutVariant = { id: 'egen', name: 'Egen side', desc: 'Fri side i kampanjens identitet.', kind: 'tekstside', fn: [], slots: [] }
+
+export interface ThemeOpts {
+  /** Malens dokument: siden får malens underlag. Null = temaet har ingen mal. Mangler = siden beholder underlaget den har. */
+  under?: PdDoc | null
+  /** Gruppene i kampanjen, for å finne malens rollestiler når underlaget beholdes. */
+  groups?: Campaign['groups']
+}
+
+/**
+ * Samme layout i en ny identitet med malunderlag (F-04). `keep` = underlaget er sidens eget (rød tråd): bakgrunn, grafikk,
+ * bilder og rekkefølge står som de er, og bare skrift, farger og flater følger temaet. Ellers bygges siden på den nye malen,
+ * og innholdet flyttes inn. Lag-ID-er, tekster, bilder, egne lag og egne endringer beholdes i begge tilfeller.
+ */
+function applyIdentity(doc: PdDoc, info: PageLayout, lay: LayoutVariant, theme: Theme, ident: BuildOpts | null, keep: boolean): { doc: PdDoc; layout: PageLayout; kept: Kept[] } {
+  const texts: Record<string, string> = {}
+  const present = new Map<string, PdLayer>()
+  for (const L of doc.layers) {
+    const k = info.slots[L.id]
+    if (!k) continue
+    present.set(k, L)
+    if (L.type === 'text') texts[k] = L.text
+  }
+  const b0 = buildPageFull(theme, lay, doc, { texts }, (keep ? ident : ownIdentity(doc, info, theme, ident)) ?? undefined)
+  // felt brukeren har slettet på siden, kommer ikke tilbake
+  const built: Built = { ...b0, doc: { ...b0.doc, layers: b0.doc.layers.filter((L) => { const k = b0.info.slots[L.id] ?? ''; return !k || (k.startsWith('deco:') && !(keep && k === 'deco:kort')) || present.has(k) }) } }
+  const live = new Set(built.doc.layers.map((L) => L.id))
+  built.info = { ...b0.info, slots: Object.fromEntries(Object.entries(b0.info.slots).filter(([id]) => live.has(id))), base: Object.fromEntries(Object.entries(b0.info.base).filter(([id]) => live.has(id) || id === DOC_BASE)) }
+  const r = remapInto(doc, info, built, { same: true })
+  const old = new Map(doc.layers.map((L) => [L.id, L]))
+  const slots: Record<string, string> = {}
+  const base: Record<string, SlotBase> = {}
+  const kept: Kept[] = overridesOf(doc, info)
+  const layers = r.doc.layers.map((N): PdLayer => {
+    const key = r.info.slots[N.id]
+    // lag uten eget innhold (flater, grafikk, etiketter) beholder ID-en laget på samme plass hadde
+    const was = old.get(N.id) ?? (key ? present.get(key) : undefined)
+    const id = was && !old.has(N.id) && was.type === N.type && !r.doc.layers.some((q) => q.id === was.id) ? was.id : N.id
+    const O = old.get(id)
+    const nb = r.info.base[N.id]
+    const b = info.base[id]
+    if (key) slots[id] = key
+    if (nb) base[id] = nb
+    if (!O || !key) return keep && O ? O : id === N.id ? N : ({ ...N, id } as PdLayer)
+    const moved = !!b && b.x != null && b.y != null && ((x) => Math.abs((x.x ?? 0) - (b.x as number)) > 1 || Math.abs((x.y ?? 0) - (b.y as number)) > 1)(baseOf(O))
+    if (isParked(key)) {
+      if (!keep || O.type !== 'text' || N.type !== 'text') {
+        if (keep && b) base[id] = b
+        return keep ? O : N
+      }
+      // parkert tekst står der den stod (lesbar farge: se under)
+      if (b) base[id] = b
+      return O
+    }
+    if (O === N) {
+      if (changedDeco(O, b, key)) kept.push({ layerId: id, label: label(O), what: 'dekor' })
+      return O
+    }
+    if (keep && key.startsWith('deco:mal:')) {
+      if (b) base[id] = b
+      return O
+    }
+    if (key === 'deco:kort' && decoChanged(O, b)) kept.push({ layerId: id, label: label(O), what: 'dekor' })
+    if (key.startsWith('deco:')) return { ...N, id } as PdLayer
+    if (N.type === 'image' && O.type === 'image') {
+      const sized = !!b && b.size > 0 && Math.abs(O.w - b.size) > 1
+      if (!keep && !moved && !sized) {
+        // rotasjon, beskjæringsform, hjørner og klippemaske brukeren har satt, følger bildet til feltet i den nye malen
+        const k = Math.min(N.w / O.w, N.h / O.h) || 1
+        return { ...N, rot: O.rot, ...(O.cshape != null ? { cshape: O.cshape } : {}), radii: O.radii?.map((v) => v * k) ?? null, poly: O.poly ?? null }
+      }
+      if (b) base[id] = b
+      if (moved || sized) kept.push({ layerId: id, label: label(O), what: moved ? 'plassering' : 'størrelse' })
+      return O
+    }
+    if (N.type === 'text' && O.type === 'text') {
+      // teksten beholder alt layouten ikke bestemmer (gjennomsiktighet, klippemaske, gruppe, rotasjon …)
+      const T: TextLayer = { ...O }
+      const from = N as unknown as Record<string, unknown>
+      const to = T as unknown as Record<string, unknown>
+      const own = b?.fmt != null && b.fmt !== textFmt(O)
+      // kontur, versaler og skygger kommer bare fra malen i overskriften; ellers er de brukerens
+      const style = roleOf(key) === 'heading' ? !own : false
+      for (const k of ['font', 'weight', 'size', 'color', 'ls', 'x', 'y', 'align', 'tc', 'italic', 'stretch', 'grunge', 'textStyle', 'paint', 'fillSrc', ...(style ? ['upper', 'strokeW', 'strokeC', 'shadows'] : [])]) {
+        if (k in from) to[k] = from[k]
+        else delete to[k]
+      }
+      if (!style && !(O.strokeW > 0)) T.strokeC = N.strokeC
+      if (moved && b && nb) {
+        T.x = O.x
+        T.y = O.y
+        T.align = O.align
+        base[id] = { ...nb, x: b.x as number, y: b.y as number }
+        kept.push({ layerId: id, label: label(O), what: 'plassering' })
+      }
+      if (own && base[id]?.fmt != null && b?.fmt != null) base[id] = { ...(base[id] as SlotBase), fmt: b.fmt }
+      if (b?.fresh) base[id] = { ...(base[id] as SlotBase), fresh: true }
+      return T
+    }
+    return { ...N, id } as PdLayer
+  })
+  for (const u of r.unplaced) if (u.reason === 'kept-decor') kept.push({ layerId: u.layerId, label: u.label, what: 'dekor' })
+  let next: PdDoc = { ...r.doc, layers }
+  if (keep) {
+    const at = new Map(doc.layers.map((L, i) => [L.id, i]))
+    next = { ...doc, scheme: r.doc.scheme ?? null, layers: [...layers].sort((a, b) => (at.get(a.id) ?? doc.layers.length) - (at.get(b.id) ?? doc.layers.length)) }
+  }
+  // parkert tekst får en farge som er lesbar på det den faktisk står på
+  if (keep) readableOnOwn(next, new Set(), 'parkert', slots, base, theme)
+  // layoutens egen tekst i etiketter og tegn huskes, så en etikett brukeren har skrevet om, fortsatt regnes som brukerens
+  for (const L of next.layers) {
+    const role = roleOf(slots[L.id])
+    const was = info.base[L.id]?.text
+    if (was != null && base[L.id] && (role === 'label' || role === 'glyph')) base[L.id] = { ...(base[L.id] as SlotBase), text: was }
+  }
+  // sidens egen bakgrunn, og grafikk brukeren har slettet (plass uten lag)
+  const doc0 = keep ? info.base[DOC_BASE] : r.info.base[DOC_BASE]
+  if (doc0) base[DOC_BASE] = doc0
+  if (ownBackground(doc, info)) kept.push({ layerId: DOC_BASE, label: 'Bakgrunn', what: 'dekor' })
+  const stay = new Set(next.layers.map((L) => L.id))
+  for (const [id, k] of Object.entries(r.info.slots)) if (k.startsWith('deco:mal:') && !stay.has(id) && !Object.values(slots).includes(k)) slots[id] = k
+  const { theme: _drop, under: _under, roles: _roles, ...rest } = info
+  const roles = ident ? (slimRoles(ident.roles) ?? null) : null
+  return { doc: next, layout: { ...rest, themeId: theme.id, slots, base, ...(ident ? { under: 'own' as const, ...(roles ? { roles } : {}) } : {}) }, kept }
 }
 
 /** Egne endringer på lagene fra layouten (vises før temabytte). */

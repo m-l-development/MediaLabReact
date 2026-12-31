@@ -31,5 +31,7 @@ export function dropboxErrorKey(e: unknown): { key: MessageKey; vars?: Record<st
   if (code === 'dropbox_not_found') return { key: 'dbx.error.missing' }
   if (code === 'dropbox_full') return { key: 'dbx.error.full' }
   if (code === 'type_not_allowed') return { key: 'dbx.error.type' }
+  if (code === 'dropbox_conflict') return { key: 'dbx.error.exists' }
+  if (code === 'too_large') return { key: 'dbx.error.large' }
   return { key: 'dbx.error.load' }
 }

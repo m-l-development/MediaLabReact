@@ -1,8 +1,9 @@
 import { applyScheme, BRAND_BG_K, BRAND_K, brandScheme } from '../photo-design/engine/palette'
 import { textBox, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
 import { groupOf, newPage, themeIn, type Campaign, type Page, type PageLayout, type Thread } from './model'
-import { applyTheme, layoutOf, type Kept } from './remap'
-import { buildPageFull, roleOf, type LayoutVariant } from './layouts'
+import { applyTheme, CUSTOM_LAYOUT, layoutOf, type Kept } from './remap'
+import { identityOpts, tplDocOf, underlayEnabled } from './identity'
+import { buildPageFull, roleOf } from './layouts'
 import type { Theme } from './themes'
 
 /**
@@ -17,6 +18,7 @@ import type { Theme } from './themes'
  *   skrift om fonten er bredere), så komposisjonen ikke sprekker. Grafikken i malen beholdes.
  * - Av: alt går tilbake til sidens egen identitet. Rekkefølgen er fri: tråden avhenger ikke av hvor sidene står.
  */
+export { CUSTOM_LAYOUT }
 export { cleanThread, DEFAULT_THREAD, type Thread } from './model'
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -138,7 +140,7 @@ export function threadPage(c: Pick<Campaign, 'groups'>, p: Page, t: Thread | nul
     else delete layout.theme
     return { page: { ...p, stored: { ...p.stored, doc, thumb: '' }, layout }, kept: [] }
   }
-  const r = applyTheme(p.stored.doc, p.layout, eff, cur)
+  const r = applyTheme(p.stored.doc, p.layout, eff, cur, { groups: c.groups })
   const th = keepOnPage(eff)
   const layout: PageLayout = { ...r.layout, themeId: eff.id }
   if (th) layout.theme = th
@@ -160,13 +162,15 @@ export function threadPages(c: Pick<Campaign, 'groups' | 'pages'>, t: Thread | n
   return { pages, changed, kept }
 }
 
-/** «Egen side»: ingen innholdsplasser – bare identitetens bakgrunn og pynt. Brukeren bygger siden fritt i editoren. */
-export const CUSTOM_LAYOUT: LayoutVariant = { id: 'egen', name: 'Egen side', desc: 'Fri side i kampanjens identitet.', kind: 'tekstside', fn: [], slots: [] }
-
 /** Ny egen side i identiteten `own` (sidens grunnidentitet) med tråden lagt over. */
 export function customPage(c: Pick<Campaign, 'groups'>, own: Theme | null, t: Thread | null | undefined, f: Pick<Format, 'w' | 'h' | 'l'>, groupId: string): Page {
   const eff = own ? threadTheme(own, leadTheme(c, t), t) : null
-  const b = buildPageFull(eff, CUSTOM_LAYOUT, f)
+  // F-04: gruppens mal (eller malen identiteten kommer fra) gir siden malens eget underlag
+  const tpl = underlayEnabled() ? (c.groups.find((g) => g.id === groupId)?.tplDoc ?? tplDocOf(c, own?.id)) : null
+  const ident = tpl ? identityOpts(tpl, f) : null
+  // en egen side har ingen tekst fra malen, heller ikke tekst brukt som pynt
+  const pure = ident ? { ...ident.under, layers: ident.under.layers.filter((u) => u.layer.type !== 'text') } : null
+  const b = buildPageFull(eff, CUSTOM_LAYOUT, f, undefined, pure ? { under: { ...pure, doc: { ...pure.doc, layers: pure.layers.map((u) => u.layer) } } } : undefined)
   const layout: PageLayout = { ...b.info, source: 'theme', layoutId: CUSTOM_LAYOUT.id, themeId: eff?.id ?? null, ...(eff ? { theme: eff } : {}) }
   return newPage({ ...b.doc, name: 'Egen side' }, 'Egen side', { groupId, layout })
 }

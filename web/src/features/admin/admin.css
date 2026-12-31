@@ -194,8 +194,12 @@
 [data-ml-theme="admin"] .ch-area-felles, [data-ml-theme="admin"] .ch-folder-btn.felles { --area: var(--felles); }
 [data-ml-theme="admin"] .ch-area-samarbeid, [data-ml-theme="admin"] .ch-folder-btn.samarbeid { --area: var(--samarbeid); }
 [data-ml-theme="admin"] .ch-area-faste { --area: var(--faste); }
+[data-ml-theme="admin"] .ch-area-dropbox { --area: var(--text); }
 [data-ml-theme="admin"] .ch-area { display: flex; flex-direction: column; gap: 16px; }
 [data-ml-theme="admin"] .ch-folder-tabs a { display: inline-flex; align-items: center; gap: 6px; }
+[data-ml-theme="admin"] .ch-folder-tabs svg { flex: none; }
+/* mobil: alle mappene synlige samtidig, ikke skjult utenfor kanten */
+@media (max-width: 720px) { [data-ml-theme="admin"] .ch-folder-tabs { flex-wrap: wrap; overflow-x: visible; } }
 [data-ml-theme="admin"] .ch-folder-tabs a.tab-felles svg { color: var(--felles); }
 [data-ml-theme="admin"] .ch-folder-tabs a.tab-samarbeid svg { color: var(--samarbeid); }
 [data-ml-theme="admin"] .ch-folder-tabs a.on { border-bottom-color: var(--area); }

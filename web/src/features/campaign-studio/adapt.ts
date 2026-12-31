@@ -71,6 +71,15 @@ export function adaptFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>, opt: { dims?: 
     if (Math.abs(Math.abs(L.w / L.h) / Math.abs(O.w / O.h) - 1) < 1e-9) return L
     return { ...L, ...carryCrop(O, { w: L.w, h: L.h }, opt.dims) }
   }
-  const out = (L: PdLayer): PdLayer => keepCrop(fix(L))
+  // tekstens bakgrunnsboks følger skriftstørrelsen (changeFormat skalerer den ikke)
+  const size0 = new Map<string, number>()
+  for (const L of [...d.layers, ...(d.back?.layers ?? [])]) if (L.type === 'text' && L.hl && L.size > 0) size0.set(L.id, L.size)
+  const keepBox = (L: PdLayer): PdLayer => {
+    const was0 = size0.get(L.id)
+    if (L.type !== 'text' || !L.hl || !was0) return L
+    const k = L.size / was0
+    return { ...L, hl: { ...L.hl, px: L.hl.px * k, py: L.hl.py * k, r: L.hl.r * k } }
+  }
+  const out = (L: PdLayer): PdLayer => keepBox(keepCrop(fix(L)))
   return { ...doc, layers: doc.layers.map(out), back: doc.back ? { ...doc.back, layers: doc.back.layers.map(out) } : (doc.back ?? null) }
 }

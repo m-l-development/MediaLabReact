@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ServiceError } from './errors'
-import { createDropboxService, isDropboxRef, resolveDropboxRef, safeReturn, withExtension, type DropboxService } from './dropbox'
+import { createDropboxService, imageBlob, isDropboxRef, resolveDropboxRef, safeReturn, withExtension, type DropboxService } from './dropbox'
 
 /** Dropbox (L9): falsk server og falsk fetch – ingen ekte Dropbox-kall. */
 function memStorage(): Storage {
@@ -22,6 +22,13 @@ function setup(reply: Record<string, unknown> = {}, fetchImpl: (u: string, i?: R
 }
 
 describe('dropbox-tjenesten', () => {
+  it('imageBlob: bildetypen settes fra filnavnet når Dropbox ikke oppgir den', () => {
+    expect(imageBlob(new Blob(['x'], { type: 'application/binary' }), 'a.JPG').type).toBe('image/jpeg')
+    expect(imageBlob(new Blob(['x']), 'b.webp').type).toBe('image/webp')
+    const png = new Blob(['x'], { type: 'image/png' })
+    expect(imageBlob(png, 'c.jpg')).toBe(png)
+  })
+
   it('status: uten oppsett eller ved feil skjules alt', async () => {
     expect(await setup({ 'dropbox.status': { configured: false, connected: false } }).svc.status()).toMatchObject({ configured: false, allowed: false })
     expect(await setup({ 'dropbox.status': new ServiceError('network') }).svc.status()).toMatchObject({ configured: false })
@@ -67,6 +74,15 @@ describe('dropbox-tjenesten', () => {
     await expect(svc.upload(new Blob(['x']), 'film.mp4')).rejects.toMatchObject({ code: 'type_not_allowed' })
     expect(withExtension('Plakat', 'image/jpeg')).toBe('Plakat.jpg')
     expect(withExtension('a.png', 'image/jpeg')).toBe('a.png')
+  })
+
+  it('mapper: opprett, flytt og slett går via serveren', async () => {
+    const { svc, calls } = setup({ 'dropbox.createFolder': { path: '/Jul' }, 'dropbox.move': { path: '/Jul/a.png' }, 'dropbox.remove': {} })
+    expect(await svc.createFolder('Jul', '')).toMatchObject({ path: '/Jul' })
+    expect(await svc.move('/a.png', '/Jul')).toMatchObject({ path: '/Jul/a.png' })
+    await svc.rename('/Jul/a.png', 'b.png')
+    await svc.remove('/Jul/a.png')
+    expect(calls.map(([a, b]) => [a, b])).toEqual([['dropbox.createFolder', { name: 'Jul', folder: '' }], ['dropbox.move', { path: '/a.png', folder: '/Jul' }], ['dropbox.move', { path: '/Jul/a.png', folder: '/Jul', name: 'b.png' }], ['dropbox.remove', { path: '/Jul/a.png' }]])
   })
 
   it('resolveDropboxRef: manglende tilkobling eller fil meldes som manglende', async () => {

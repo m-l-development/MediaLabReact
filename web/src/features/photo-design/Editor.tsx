@@ -147,7 +147,11 @@ export function Editor(p: EditorProps) {
     }
     fit()
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    window.addEventListener('scroll', fit, { passive: true })
+    return () => {
+      window.removeEventListener('resize', fit)
+      window.removeEventListener('scroll', fit)
+    }
   }, [S.expOpen, S.narrow])
   const d = S.doc
   if (!d) return null
@@ -191,7 +195,7 @@ export function Editor(p: EditorProps) {
   )
   return (
     <div className={s.editor} data-ml-workspace="" data-narrow={S.narrow ? '1' : undefined}>
-      <ExportQueuePanel />
+      {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><span aria-hidden="true">←</span> {tx('Prosjekter')}</button>
         <input className={s.docName} value={d.name} aria-label={tx('Prosjektnavn')} onChange={(e) => c.setDocName(e.target.value)} />
@@ -236,6 +240,7 @@ export function Editor(p: EditorProps) {
         <div className={s.work} data-narrow="1" data-mobile="1">
           <Stage {...p} />
           {S.maskEdit && <MaskDialog {...p} />}
+          <ExportQueuePanel flow />
           <MobileDock label={tx('Verktøy')} open={mtab} onOpen={setMtab}
             bar={L0 ? (
               <>
@@ -302,6 +307,7 @@ export function Editor(p: EditorProps) {
         </aside>
       </div>
       )}
+      {d.batch && S.narrow && <ExportQueuePanel flow />}
       {d.batch && !S.narrow && <BatchStrip {...p} />}
     </div>
   )

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ADM, DEV, setupAdmin, USR } from './testkit'
 
@@ -81,6 +81,67 @@ describe('Filer (ADM-07)', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: 'Del kopi' }))
     await waitFor(() => expect(files.copyToLink).toHaveBeenCalledWith('f1', 'g1'))
     expect(await screen.findByText('En kopi er lagt i Samarbeidsmappen i gruppen «Påske».')).toBeTruthy()
+  })
+  const dbx = (over: object = {}) => ({
+    status: vi.fn(async () => ({ configured: true, connected: true, allowed: true, accountName: 'Kari', ...over })),
+    list: vi.fn(async () => ({ entries: [{ tag: 'file', name: 'min.png', path: '/min.png', size: 1, modified: null }], cursor: null, hasMore: false })),
+    thumbs: vi.fn(async () => ({})), connect: vi.fn(async () => undefined), upload: vi.fn(async () => ({ path: '/ny.png' })),
+    download: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
+  })
+  it('Dropbox-fanen: koble til', async () => {
+    const dropbox = dbx({ connected: false })
+    setupAdmin(USR, { hash: '#/filer/felles', tables: { files: FILES }, rpc: rpc([]), dropbox })
+    expect((await screen.findByRole('link', { name: 'Dropbox' })).getAttribute('href')).toBe('#/filer/dropbox')
+    act(() => { location.hash = '#/filer/dropbox'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Koble til Dropbox' }))
+    expect(dropbox.connect).toHaveBeenCalled()
+    expect(screen.queryByText('plakat.png')).toBe(null)
+  })
+  it('Dropbox-fanen: mapper, nedlasting, opplasting, flytting, og sletting bare etter bekreftelse', async () => {
+    const dropbox = {
+      ...dbx(),
+      list: vi.fn(async (path: string) => ({ entries: path ? [] : [{ tag: 'folder', name: 'Påske', path: '/Påske', size: null, modified: null }, { tag: 'file', name: 'min.png', path: '/min.png', size: 1, modified: null }], cursor: null, hasMore: false })),
+      createFolder: vi.fn(async () => ({ path: '/Jul' })), move: vi.fn(async () => ({ path: '/Påske/min.png' })), remove: vi.fn(async () => undefined),
+    }
+    setupAdmin(USR, { hash: '#/filer/dropbox', tables: { files: FILES }, rpc: rpc([]), dropbox })
+    // jsdom følger blob:-lenken og mister #-adressen; ekte nettlesere laster bare ned (e2e/dine-medier-mapper.spec.ts)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const idle = () => waitFor(() => expect((screen.getByRole('button', { name: 'Ny mappe' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(await screen.findByRole('button', { name: 'Last ned: min.png' }))
+    await waitFor(() => expect(saved.length).toBe(1))
+    click.mockRestore()
+    await idle()
+    const img = new File(['1'], 'ny.png', { type: 'image/png' })
+    fireEvent.change(document.querySelector('[data-dbx-upload]') as HTMLInputElement, { target: { files: [img] } })
+    await waitFor(() => expect(dropbox.upload).toHaveBeenCalledWith(img, 'ny.png', ''))
+    await idle()
+    fireEvent.click(screen.getByRole('button', { name: 'Ny mappe' }))
+    fireEvent.change(screen.getByLabelText('Navn på mappen'), { target: { value: ' Jul ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Opprett' }))
+    await waitFor(() => expect(dropbox.createFolder).toHaveBeenCalledWith('Jul', ''))
+    await idle()
+    const ask = vi.fn((_text?: string) => false)
+    vi.stubGlobal('confirm', ask)
+    fireEvent.click(screen.getByRole('button', { name: 'Slett fra Dropbox: Påske' }))
+    expect(ask.mock.calls[0]?.[0]).toMatch(/alt som ligger i den/)
+    expect(dropbox.remove).not.toHaveBeenCalled()
+    ask.mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Slett fra Dropbox: min.png' }))
+    await waitFor(() => expect(dropbox.remove).toHaveBeenCalledWith('/min.png'))
+    await idle()
+    fireEvent.click(screen.getByRole('button', { name: 'Flytt til mappe: min.png' }))
+    expect((screen.getByRole('button', { name: 'Flytt hit' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(document.querySelector('[data-dbx-row="folder"] button') as HTMLElement)
+    await waitFor(() => expect(decodeURIComponent(location.hash)).toBe('#/filer/dropbox/Påske'))
+    act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    fireEvent.click(screen.getByRole('button', { name: 'Flytt hit' }))
+    await waitFor(() => expect(dropbox.move).toHaveBeenCalledWith('/min.png', '/Påske'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Flytt hit' })).toBe(null))
+  })
+  it('uten oppsett på serveren: ingen Dropbox-fane, og adressen viser Fellesmappe', async () => {
+    setupAdmin(USR, { hash: '#/filer/dropbox', tables: { files: FILES }, rpc: rpc([]), dropbox: dbx({ configured: false, connected: false, allowed: false }) })
+    expect(await screen.findByText('plakat.png')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Dropbox' })).toBe(null)
   })
   it('Developer ser filer bare i menigheter der Developer er medlem', async () => {
     setupAdmin({ ...DEV, churches: [] } as typeof DEV, { hash: '#/filer', tables: { files: FILES }, rpc: rpc([]) })

@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS } from '../photo-design/engine/model'
-import { pickKey, type TplPick } from './compose'
+import { pickFonts, pickKey, type TplPick } from './compose'
 import type { CampaignController, ThemeScope } from './controller'
-import { themeFonts } from './layouts'
 import { groupOf, themeIn, themeOfPage, type Group } from './model'
 import { applyTheme, overridesOf } from './remap'
 import { TemplateGallery } from './TemplateGallery'
@@ -32,7 +31,7 @@ export function ThemeDialog({ c, tx, media, pageIds, groupId }: { c: CampaignCon
   useEffect(() => {
     if (!pick) return
     let live = true
-    void loadFonts(themeFonts(pick.theme)).then(() => live && setTick((x) => x + 1), () => undefined)
+    void loadFonts(pickFonts(pick)).then(() => live && setTick((x) => x + 1), () => undefined)
     return () => {
       live = false
     }
@@ -42,7 +41,7 @@ export function ThemeDialog({ c, tx, media, pageIds, groupId }: { c: CampaignCon
   const sample = c.page(ids[0] ?? null)
   const after = useMemo(() => {
     void tick
-    return sample && pick ? applyTheme(sample.stored.doc, sample.layout, pick.theme, themeOfPage(cur, sample)).doc : null
+    return sample && pick ? applyTheme(sample.stored.doc, sample.layout, pick.theme, themeOfPage(cur, sample), { under: pick.doc }).doc : null
   }, [sample, pick, tick, cur])
   const kept = ids.reduce((n, id) => {
     const p = c.page(id)
