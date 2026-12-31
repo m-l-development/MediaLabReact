@@ -233,8 +233,8 @@ end $function$;
 
 -- Som i 20261017100000_file_in_use.sql, men også bilder i menighetens disk (loop_disk) og i skyprosjekter
 -- er «i bruk» (CH012).
--- Skyprosjekter: medieregisteret står i delene som "file":"<fil-id>". Tidligere versjoner og papirkurven teller også, for de
--- kan gjenopprettes. Tabellene finnes bare der 20261203100000_cloud_projects.sql er kjørt; ellers er svaret nei.
+-- Skyprosjekter: medieregisteret står i delene som "file":"<fil-id>". Tidligere versjoner og papirkurven (30 dager)
+-- teller også, for de kan gjenopprettes. Personlige prosjekter uten menighet kan bruke bilder fra brukerens menigheter. Tabellene finnes bare der 20261203100000_cloud_projects.sql er kjørt; ellers er svaret nei.
 create or replace function app.file_in_cloud_project(p_church uuid, p_file uuid) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare v boolean;
@@ -242,7 +242,8 @@ begin
   if to_regclass('public.cloud_projects') is null or to_regclass('public.cloud_project_parts') is null
      or to_regclass('public.cloud_project_versions') is null then return false; end if;
   execute $q$
-    with p as (select id, doc from public.cloud_projects where church_id = $1)
+    with p as (select id, doc from public.cloud_projects where (church_id = $1 or church_id is null)
+      and (deleted_at is null or deleted_at >= now() - interval '30 days'))
     select exists (select 1 from p where strpos(p.doc::text, $2) > 0)
         or exists (select 1 from p join public.cloud_project_versions v on v.project_id = p.id where strpos(v.doc::text, $2) > 0)
         or exists (select 1 from p join public.cloud_project_parts x on x.project_id = p.id where strpos(x.data, $2) > 0)

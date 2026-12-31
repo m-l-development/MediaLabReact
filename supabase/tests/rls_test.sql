@@ -1884,13 +1884,25 @@ select ch_test.ok('I bruk: loopen slettes', $q$select public.loop_disk_delete((s
 select ch_test.ok_rb('I bruk: etterpå kan bildet slettes', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$);
 set local role postgres;
 -- skyprosjekter: tabellene lages bare her når migreringen for dem ikke er med (alt rulles tilbake etter testene)
-create table if not exists public.cloud_projects (id uuid primary key default gen_random_uuid(), church_id uuid, owner uuid, tool text, name text, doc jsonb);
+create table if not exists public.cloud_projects (id uuid primary key default gen_random_uuid(), church_id uuid, owner uuid, tool text, name text, doc jsonb, deleted_at timestamptz);
 create table if not exists public.cloud_project_versions (project_id uuid, version int, kind text, doc jsonb);
 create table if not exists public.cloud_project_parts (project_id uuid, hash text, data text, bytes int);
 insert into public.cloud_projects (id, church_id, owner, tool, name, doc) select '61616161-0000-4000-8000-0000000c1001', f.church_id, f.uploaded_by, 'campaign-studio', 'TB-sky', '{}' from ch_test.gf g join public.files f on f.id = g.id where g.file_name = 'g1-delt.png';
 insert into public.cloud_project_parts (project_id, hash, data, bytes) select '61616161-0000-4000-8000-0000000c1001', repeat('a', 64), '{"m1":{"file":"' || id || '"}}', 60 from ch_test.gf where file_name = 'g1-delt.png';
 set local role authenticated;
 select ch_test.err('I bruk: bilde i en kampanje i skyen kan ikke slettes (CH012)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, 'CH012');
+set local role postgres;
+update public.cloud_projects set church_id = null where id = '61616161-0000-4000-8000-0000000c1001';
+set local role authenticated;
+select ch_test.err('I bruk: også i en personlig kampanje uten menighet (CH012)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, 'CH012');
+set local role postgres;
+update public.cloud_projects set deleted_at = now() - interval '29 days' where id = '61616161-0000-4000-8000-0000000c1001';
+set local role authenticated;
+select ch_test.err('I bruk: også i papirkurven (CH012)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, 'CH012');
+set local role postgres;
+update public.cloud_projects set deleted_at = now() - interval '31 days' where id = '61616161-0000-4000-8000-0000000c1001';
+set local role authenticated;
+select ch_test.ok_rb('I bruk: papirkurv som ikke kan gjenopprettes, sperrer ikke', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$);
 select ch_test.err('I bruk: bildereferanse med flyttede bindestreker avvises', $q$select public.loop_disk_save('61616161-0000-4000-8000-000000000061', null, 'TB-rar', 'week', (select jsonb_build_object('bg', 'ch:' || regexp_replace(replace(id::text, '-', ''), '^(.{8})(.{4})(.{4})(.{8})(.{8})$', '\1-\2-\3-\4-\5')) from ch_test.gf where file_name = 'g1-delt.png'), null)$q$, '22023');
 select ch_test.err('I bruk: ingen kan spørre direkte om bruk i skyprosjekter', $q$select app.file_in_cloud_project('61616161-0000-4000-8000-000000000061', '61616161-0000-4000-8000-000000000061')$q$, '42501');
 set local role postgres;
