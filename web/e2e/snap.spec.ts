@@ -20,9 +20,11 @@ async function dragNearLeft(page: Page, sel: Locator, canvas: Locator, alt = fal
   const b = (await sel.boundingBox())!, c = (await canvas.boundingBox())!
   const sx = b.x + b.width / 2, sy = b.y + b.height / 2
   const dx = c.x + 3 - b.x
-  if (alt) await page.keyboard.down('Alt')
   await page.mouse.move(sx, sy)
   await page.mouse.down()
+  await page.mouse.move(sx + dx / 4, sy, { steps: 2 })
+  // Alt trykkes mens man drar; Alt før draget lager en kopi (copy-group.spec.ts)
+  if (alt) await page.keyboard.down('Alt')
   await page.mouse.move(sx + dx / 2, sy, { steps: 4 })
   await page.mouse.move(sx + dx, sy, { steps: 4 })
   const held = (await sel.boundingBox())!.x

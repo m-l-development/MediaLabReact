@@ -10,9 +10,18 @@ const VENDOR = '/vendor/transformers-3.5.1/'
 export const ISOLATED = '?coep=1'
 const TRANSFORMERS_URL = `${VENDOR}transformers.min.js${ISOLATED}`
 
-/** WebKit (Safari og alle nettlesere på iPhone/iPad) har strammere minnegrenser: én tråd der, som før COEP. */
-export function isWebKit(ua: string = navigator.userAgent): boolean {
-  return /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|Android/.test(ua))
+/**
+ * iPhone og iPad har stramme minnegrenser per side: én tråd der, som før COEP. Safari på Mac får flere (målt 2026-12-30 i
+ * WebKit på Apple-brikke: Objekt 14 s med én tråd, 8 s med to). iPad oppgir seg som Mac og kjennes igjen på berøring.
+ */
+export function isIos(ua: string = navigator.userAgent, touch: number = navigator.maxTouchPoints ?? 0): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
+}
+
+let single = false
+/** Berøring er ikke synlig i en egen tråd, så siden sier fra til tråden når den kjører på iPhone eller iPad. */
+export function singleThread(): void {
+  single = true
 }
 
 /** Den delen av transformers.js-API-et Media Lab bruker (holdes smalt med vilje). */
@@ -29,10 +38,10 @@ export type ProgressCallback = (p: ProgressInfo) => void
 
 export interface TransformersLib {
   env: { allowLocalModels: boolean; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
-  pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: string) => Promise<RawImageLike | RawImageLike[]>>
+  pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: unknown) => Promise<RawImageLike | RawImageLike[]>>
   SamModel: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamModelLike> }
   AutoProcessor: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamProcessorLike> }
-  RawImage: { read(url: string): Promise<unknown>; fromTensor(t: unknown): RawImageLike }
+  RawImage: { new (data: Uint8ClampedArray, width: number, height: number, channels: 4): RawImageLike; fromTensor(t: unknown): RawImageLike }
   /** Generisk ONNX-modell (f.eks. LaMa): innganger og utganger etter navn. */
   AutoModel: { from_pretrained(id: string, opts: { config: { model_type: string }; subfolder: string; model_file_name: string; dtype: string; device: string; progress_callback?: ProgressCallback }): Promise<OnnxModelLike> }
   Tensor: new (type: string, data: Float32Array | BigInt64Array, dims: number[]) => unknown
@@ -64,7 +73,7 @@ export function loadTransformers(): Promise<TransformersLib> {
     m.env.allowLocalModels = false
     const ort = `${location.origin}${VENDOR}ort-wasm-simd-threaded.jsep`
     m.env.backends.onnx.wasm.wasmPaths = { mjs: `${ort}.mjs${ISOLATED}`, wasm: `${ort}.wasm${ISOLATED}` }
-    if (isWebKit()) m.env.backends.onnx.wasm.numThreads = 1
+    if (single || isIos()) m.env.backends.onnx.wasm.numThreads = 1
     return m
   }).catch((e: unknown) => {
     lib = null
@@ -92,7 +101,7 @@ export function progressTracker(onPercent: (pct: number) => void): ProgressCallb
 }
 
 interface GpuLike {
-  requestAdapter(): Promise<{ requestDevice(): Promise<{ destroy?: () => void }> } | null>
+  requestAdapter(): Promise<{ isFallbackAdapter?: boolean; info?: { isFallbackAdapter?: boolean }; requestDevice(): Promise<{ destroy?: () => void }> } | null>
 }
 
 /**
@@ -104,7 +113,8 @@ export async function hasWebGpu(gpu: GpuLike | undefined = (navigator as Navigat
   if (!gpu) return false
   try {
     const adapter = await gpu.requestAdapter()
-    if (!adapter) return false
+    // en programvare-GPU (ingen brukbar skjermbrikke) er mye tregere enn WASM
+    if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) return false
     const device = await adapter.requestDevice()
     device.destroy?.()
     return true

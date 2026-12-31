@@ -505,9 +505,9 @@ export function MaskEditor({ image, mask, onChange, selectObject, startKeep = tr
           hist.current?.record(before, b)
           changed(b)
         }
-      }, () => {
+      }, (e: unknown) => {
         setBusy(false)
-        setMsg(t('mask.selectFailed'))
+        setMsg(e instanceof Error && e.name === 'CancelledError' ? null : t('mask.selectFailed'))
       })
       return
     }

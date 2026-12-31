@@ -45,6 +45,17 @@ export function crop(src: HTMLCanvasElement, x: number, y: number, w: number, h:
   return c
 }
 
+/** Bildet nedskalert til AI-modellen: `k` = skala (høyst 1). Er det lite nok, brukes det som det er. */
+export function shrink(src: HTMLCanvasElement, k: number): HTMLCanvasElement {
+  if (k >= 1) return src
+  const c = makeCanvas(Math.round(src.width * k), Math.round(src.height * k))
+  const g = ctx(c)
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(src, 0, 0, c.width, c.height)
+  return c
+}
+
 export function cloneCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   const c = makeCanvas(src.width, src.height)
   ctx(c).drawImage(src, 0, 0)

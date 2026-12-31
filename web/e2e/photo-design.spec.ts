@@ -180,7 +180,7 @@ test('fargepalett over malene: samme valg som i Thumbnail Studio, oppdaterer for
   await page.locator('[data-tpl-picker] [data-tpl="bold"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   await page.getByRole('button', { name: /Prosjekter/ }).first().click()
-  page.once('dialog', (d) => void d.dismiss())
+  await page.locator('[data-ml-leave-pick="discard"]').click()
   // paletten er beholdt etter bytte av mal og etter ny innlasting
   await openLib(page)
   await expect(page.locator('[data-pd-scheme] [data-theme-btn]')).toContainText('Hvit og blå')
@@ -254,6 +254,7 @@ test('alle malene vises på lerretet, også når de åpnes etter hverandre (skri
       return c.width >= r.width * 0.9 && (key === 'blank' || s.size > 3)
     }, k), k).toBe(true)
     await page.getByRole('button', { name: /Prosjekter/ }).first().click()
+    await page.locator('[data-ml-leave-pick="discard"]').click()
     await expect(page.locator('[data-pd-lib-open]')).toBeVisible()
   }
   expect(errors).toEqual([])

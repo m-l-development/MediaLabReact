@@ -57,7 +57,8 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     editing,
     g('Lag og verktøy', 'Layers and tools', [
       s('Mod+A', 'Velg alle lag', 'Select all layers'),
-      s('Mod+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Mod+G / Mod+Shift+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Alt + dra', 'Lag en kopi av laget', 'Make a copy of the layer'),
       s('V', 'Flytt', 'Move'),
       s('C', 'Beskjær (bildelag)', 'Crop (image layer)'),
       s('B', 'Pensel for utklipp (bildelag)', 'Cut-out brush (image layer)'),
@@ -71,6 +72,10 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     canvas,
     editing,
     g('Lag', 'Layers', [
+      s('Mod+A', 'Velg alle lag', 'Select all layers'),
+      s('Mod+G / Mod+Shift+G', 'Grupper / del opp', 'Group / ungroup'),
+      s('Alt + dra', 'Lag en kopi av laget', 'Make a copy of the layer'),
+      s('Mod+S', 'Lagre', 'Save'),
       s('Shift+H / Shift+V', 'Speilvend vannrett / loddrett', 'Flip horizontal / vertical'),
       s('Enter / Escape (beskjæring)', 'Bruk / avbryt beskjæring', 'Apply / cancel crop'),
     ]),
@@ -90,6 +95,7 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
       s('F', 'Fullskjerm for forhåndsvisningen (Escape avslutter)', 'Full screen preview (Escape exits)'),
     ]),
     g('Klipp', 'Clips', [
+      s('Mod+A', 'Velg alt på tidslinjen', 'Select everything on the timeline'),
       s('S', 'Del ved spillehodet', 'Split at the playhead'),
       s('Q / W (Avansert)', 'Trim start / slutt til spillehodet', 'Trim start / end to the playhead'),
       s('Alt + ← / → (Avansert)', 'Flytt klippet', 'Move the clip'),
@@ -105,13 +111,32 @@ export const SHORTCUTS: Record<string, readonly ShortcutGroup[]> = {
     values,
     help,
   ],
+  'campaign-studio': [
+    g('Sidene i kampanjen', 'Campaign pages', [
+      s('Mod+C / Mod+X / Mod+V', 'Kopier / klipp ut / lim inn sider (også i en annen kampanje)', 'Copy / cut / paste pages (also into another campaign)'),
+      s('Mod+D', 'Dupliser', 'Duplicate'),
+      s('Mod+A', 'Velg alle sidene', 'Select all pages'),
+      s('Mod + klikk / Shift + klikk', 'Velg flere sider', 'Select several pages'),
+      s('Delete / Backspace', 'Slett valgte', 'Delete selection'),
+      s('Escape', 'Fjern markeringen', 'Clear the selection'),
+      s('Mod+Z / Mod+Shift+Z / Mod+Y', 'Angre / gjør om', 'Undo / redo'),
+      s('Høyreklikk / Shift+F10', 'Meny for siden', 'Page menu'),
+    ]),
+    canvas,
+    editing,
+    help,
+  ],
   'loop-studio': [
     g('Loop', 'Loop', [
       s('Mellomrom', 'Spill av / pause', 'Play / pause'),
       s('Mod+Z / Mod+Shift+Z', 'Angre / gjør om', 'Undo / redo'),
       s('Alt + ← / → / Home / End', 'Flytt valgt slide', 'Move the selected slide'),
       s('Shift + hjul / knip med to fingre over forhåndsvisningen', 'Zoom rundt pekeren', 'Zoom at the pointer'),
-      s('Høyreklikk / Shift+F10 på en slide', 'Dupliser, skjul, flytt, fjern', 'Duplicate, hide, move, remove'),
+      s('Mod+C / Mod+X / Mod+V', 'Kopier / klipp ut / lim inn valgt slide eller element', 'Copy / cut / paste the selected slide or element'),
+      s('Mod+D', 'Dupliser', 'Duplicate'),
+      s('Delete / Backspace', 'Slett valgt element, eller sliden når kortet har fokus', 'Delete the selected element, or the slide when its card has focus'),
+      s('Mod+S', 'Lagre', 'Save'),
+      s('Høyreklikk / Shift+F10 på en slide', 'Kopier, dupliser, skjul, flytt, fjern', 'Copy, duplicate, hide, move, remove'),
     ]),
     values,
     help,
@@ -152,6 +177,12 @@ export const isMac = (): boolean => typeof navigator !== 'undefined' && /Mac|iPh
 export function formatKeys(keys: string, mac = isMac()): string {
   if (!mac) return keys.replace(/\bMod\b/g, 'Ctrl')
   return keys.replace(/\bMod\+/g, '⌘').replace(/\bShift\+/g, '⇧').replace(/\bAlt\+/g, '⌥').replace(/\bMod\b/g, '⌘').replace(/\bAlt\b/g, '⌥')
+}
+
+/** Tastene i en ferdig tekst for maskinen brukeren har: «⌘D» på Mac, «Ctrl+D» ellers (og «Ctrl+Z» → «⌘Z» på Mac). */
+export function osKeys(text: string, mac = isMac()): string {
+  if (mac) return text.replace(/\bCtrl\+Shift\+/g, '⇧⌘').replace(/\bCtrl\+/g, '⌘')
+  return text.replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘/g, 'Ctrl+')
 }
 
 export const pick = (p: readonly [string, string], lang: Lang): string => (lang === 'en' ? p[1] : p[0])

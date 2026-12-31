@@ -1,6 +1,8 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openMediaDb } from './idb/media-db'
+import { rescueEntries, rescuePut } from '../features/cloud-projects/rescue'
+import { liveDatabase } from './idb/idb'
 import { adoptLegacy, clearMyLocalData, DBS, isUserDb, isUserKey, legacyStatus, rememberAnswer, setLocalUser, shouldAsk, userKey, userStore } from './local-user'
 
 const U = '00000000-0000-4000-8000-000000000004'
@@ -90,5 +92,20 @@ describe('lokale data per bruker (PLT-17, som local-user.js)', () => {
     expect(await names()).toEqual([])
     expect(localStorage.getItem('photodesign.cats')).toBe(null)
     expect(localStorage.getItem('ch.local.owner')).toBe(null)
+  })
+  it('nødlagrede endringer: brukerens egne slettes, andres står, og et åpent verktøy skriver ikke tilbake', async () => {
+    setLocalUser(V)
+    rescuePut('pd.new.a', { x: 1 })
+    setLocalUser(U)
+    rescuePut('pd.new.b', { x: 2 })
+    expect(rescueEntries('pd.new').map((e) => e.key)).toEqual(['pd.new.b']) // andres tilbys aldri
+    const open = () => openMediaDb(U, idb)
+    const live = liveDatabase(await open(), open)
+    await clearMyLocalData(U, idb)
+    expect(rescuePut('pd.new.b', { x: 3 })).toBe(false)
+    await expect(live.run(async (db) => { db.transaction('settings') })).rejects.toBeTruthy()
+    expect(await names()).toEqual([])
+    expect(Object.keys(localStorage)).toEqual(['medialab.rescue.pd.new.a'])
+    setLocalUser(null)
   })
 })

@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 /** Mapper i «Dine medier» og brukerens Dropbox samme sted. Dropbox er en falsk, liten filliste i minnet – ingen ekte kall. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+/** Ett bilde per farge, så filene er ulike (like filer lagres én gang). */
+const other = (name: string, n: number) => ({ name, mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([n])]) })
 const file = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG })
 
 async function fakeDropbox(page: Page) {
@@ -35,7 +37,7 @@ async function fakeDropbox(page: Page) {
       return ok({ path: p })
     }
     if (a === 'dropbox.move') {
-      const p = `${b.folder}${b.path?.slice(b.path.lastIndexOf('/'))}`
+      const p = `${b.folder}/${b.name ?? b.path?.slice(b.path.lastIndexOf('/') + 1)}`
       if (db.has(p)) return conflict()
       db.set(p, db.get(b.path as string) ?? 'file')
       db.delete(b.path as string)
@@ -52,33 +54,47 @@ async function fakeDropbox(page: Page) {
   return db
 }
 
-test('mapper: opprett, last opp i mappen, flytt ut, gi nytt navn, og alt står der etter omlasting', async ({ page }) => {
+const cards = (page: Page) => page.locator('[data-media-card]')
+const nameIt = async (page: Page, name: string, button: string) => {
+  const d = page.locator('[data-name-dialog]')
+  await d.getByRole('textbox').fill(name)
+  await d.getByRole('button', { name: button, exact: true }).click()
+}
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+
+test('mapper: opprett, last opp i mappen, nytt navn, tilbakeknappen, og alt står der etter omlasting', async ({ page }) => {
   await page.goto('/app/medier')
   await expect(page.locator('[data-media-dropbox]')).toHaveCount(0)   // ikke satt opp på serveren
   await page.getByRole('button', { name: 'Ny mappe' }).click()
-  await page.getByLabel('Navn på mappen').fill('Påske')
-  await page.getByRole('button', { name: 'Opprett' }).click()
+  await nameIt(page, 'Påske', 'Opprett')
+  await expect(page.locator('[data-name-dialog]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ny mappe' }).click()
+  await nameIt(page, 'påske', 'Opprett')
+  await expect(page.locator('[data-name-dialog]').getByRole('alert')).toContainText('finnes allerede')
+  await page.keyboard.press('Escape')
+
   await page.locator('[data-media-folder-open="Påske"]').click()
   await page.locator('input[type=file]').setInputFiles(file('a.png'))
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Gi nytt navn' }).click()
-  await page.getByLabel('Navn på mappen').fill('Påske 2027')
-  await page.getByRole('button', { name: 'Lagre', exact: true }).click()
+  await expect(cards(page)).toHaveCount(1)
+  await page.goBack()
+  await expect(page.locator('[data-media-folder-open="Påske"]')).toBeVisible()
+  await expect(cards(page)).toHaveCount(0)
+  await page.goForward()
+  await expect(cards(page)).toHaveCount(1)
+  await page.locator('[data-media-folder] + button').click()
+  await nameIt(page, 'Påske 2027', 'Lagre')
   await expect(page.locator('[data-media-folder]')).toHaveText('Påske 2027')
 
   await page.reload()
-  await expect(page.locator('[data-media-folder-open]')).toHaveCount(1)
-  await expect(page.locator('[data-media-card]')).toHaveCount(0)
-  await page.locator('[data-media-folder-open="Påske 2027"]').click()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
-
+  await expect(page.locator('[data-media-folder]')).toHaveText('Påske 2027')
+  await expect(cards(page)).toHaveCount(1)
   // fjerning av mappen beholder filen
   page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Fjern mappen' }).click()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
   await expect(page.locator('[data-media-folder-open]')).toHaveCount(0)
+  await expect(cards(page)).toHaveCount(1)
   await page.reload()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(1)
 })
 
 test('to like filer: meldingen stemmer med det som vises', async ({ page }) => {
@@ -86,58 +102,134 @@ test('to like filer: meldingen stemmer med det som vises', async ({ page }) => {
   const input = page.locator('input[type=file]')
   await input.setInputFiles([file('a.png'), file('b.png')])
   await expect(page.getByText('1 fil(er) lagt til. 1 fil(er) er like')).toBeVisible()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(1)
   await input.setInputFiles(file('a.png'))
   await expect(page.getByText(/^1 fil\(er\) er like/)).toBeVisible()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(1)
 })
 
-test('Dropbox i Dine medier: mappe, flytt, konflikt, slett med bekreftelse og kopi begge veier', async ({ page }) => {
+test('flere valgt: flytt, last ned som ZIP og fjern; nytt navn beholder filendelsen; stor visning', async ({ page }) => {
+  await page.goto('/app/medier')
+  await page.locator('input[type=file]').setInputFiles([other('a.png', 1), other('b.png', 2), other('c.png', 3)])
+  await expect(cards(page)).toHaveCount(3)
+  await page.getByRole('button', { name: 'Ny mappe' }).click()
+  await nameIt(page, 'Jul', 'Opprett')
+
+  await page.getByRole('button', { name: 'Velg flere' }).click()
+  const bar = page.locator('[data-selection]')
+  await page.getByRole('button', { name: 'Velg: a.png' }).click()
+  await page.getByRole('button', { name: 'Velg: b.png' }).click()
+  await expect(bar).toContainText('2 valgt')
+  expect(await fits(page)).toBe(true)
+  const zip = page.waitForEvent('download')
+  await bar.getByRole('button', { name: 'Last ned' }).click()
+  expect((await zip).suggestedFilename()).toBe('Dine medier.zip')
+  await bar.getByRole('button', { name: 'Flytt til mappe' }).click()
+  await page.locator('[data-media-folder-open="Jul"]').click()
+  await page.getByRole('button', { name: 'Flytt hit' }).click()
+  await expect(cards(page)).toHaveCount(2)
+  await page.goBack()
+  await expect(cards(page)).toHaveCount(1)
+
+  await cards(page).getByRole('button', { name: 'Gi nytt navn' }).click()
+  await expect(page.locator('[data-name-dialog]').getByRole('textbox')).toHaveValue('c')
+  await nameIt(page, 'Plakat', 'Lagre')
+  await expect(cards(page)).toContainText('Plakat.png')
+
+  await page.locator('[data-media-folder-open="Jul"]').click()
+  await page.locator('[data-media-open]').first().click()
+  const big = page.locator('[data-preview]')
+  await expect(big.getByRole('img')).toBeVisible()
+  const first = await big.getAttribute('aria-label')
+  await page.keyboard.press('ArrowRight')
+  await expect(big).not.toHaveAttribute('aria-label', first as string)
+  await expect(big.getByRole('img')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(big).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Velg flere' }).click()
+  await bar.getByRole('button', { name: 'Velg alle' }).click()
+  page.once('dialog', (d) => void d.accept())
+  await bar.getByRole('button', { name: 'Fjern fra mediene' }).click()
+  await expect(cards(page)).toHaveCount(0)
+  await page.reload()
+  await page.goto('/app/medier')
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toContainText('Plakat.png')
+})
+
+test('lim inn et bilde, og dra et kort til en mappe', async ({ page }, info) => {
+  await page.goto('/app/medier')
+  await page.getByRole('button', { name: 'Ny mappe' }).click()
+  await nameIt(page, 'Jul', 'Opprett')
+  await expect(page.locator('[data-media-folder-open="Jul"]')).toBeVisible()
+  const paste = (selector: string) => page.evaluate(([b64, sel]) => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(atob(b64 as string), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }))
+    document.querySelector(sel as string)?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, [PNG.toString('base64'), selector])
+  await paste('input[type=search]')   // i et tekstfelt: ikke et nytt bilde
+  await paste('body')
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toContainText(/Innlimt bilde \d{4}-\d\d-\d\d/)
+  if (info.project.name === 'mobil') return
+  await cards(page).locator('strong').dragTo(page.locator('[data-media-folder-open="Jul"]'))
+  await expect(cards(page)).toHaveCount(0)
+  await expect(page.locator('[data-media-folder-open="Jul"]')).toContainText('1 fil(er)')
+})
+
+test('Dropbox i Dine medier: mappe, nytt navn, flytt, konflikt, slett med bekreftelse og kopi begge veier', async ({ page }) => {
   const db = await fakeDropbox(page)
   await page.goto('/app/medier')
   await page.locator('[data-media-dropbox]').click()
   const files = page.locator('[data-dbx-files]')
   await expect(files.locator('[data-dbx-row]')).toHaveCount(3)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(await fits(page)).toBe(true)
 
   await files.getByRole('button', { name: 'Ny mappe' }).click()
-  await files.getByLabel('Navn på mappen').fill('Bilder')
-  await files.getByRole('button', { name: 'Opprett' }).click()
-  await expect(files.getByRole('alert')).toContainText('Det finnes allerede')
-  await files.getByLabel('Navn på mappen').fill('Jul')
-  await files.getByRole('button', { name: 'Opprett' }).click()
+  await nameIt(page, 'Bilder', 'Opprett')
+  await expect(page.locator('[data-name-dialog]').getByRole('alert')).toContainText('Det finnes allerede')
+  await nameIt(page, 'Jul', 'Opprett')
   await expect.poll(() => db.get('/Jul')).toBe('folder')
+  await files.getByRole('button', { name: 'Gi nytt navn: plakat.png' }).click()
+  await nameIt(page, 'forside', 'Lagre')
+  await expect.poll(() => db.has('/forside.png') && !db.has('/plakat.png')).toBe(true)
 
+  await files.getByRole('button', { name: 'forside.png', exact: true }).click()
+  await expect(page.locator('[data-preview]').getByRole('img')).toBeVisible()
+  await page.keyboard.press('Escape')
   const got = page.waitForEvent('download')
-  await files.getByRole('button', { name: 'Last ned: plakat.png' }).click()
-  expect((await got).suggestedFilename()).toBe('plakat.png')
+  await files.getByRole('button', { name: 'Last ned: forside.png' }).click()
+  expect((await got).suggestedFilename()).toBe('forside.png')
+  await files.getByRole('button', { name: 'Kopier til Dine medier: forside.png' }).click()
+  await expect(page.locator('[data-note="ok"]')).toContainText('er kopiert til Dine medier')
 
-  await files.getByRole('button', { name: 'Kopier til Dine medier: plakat.png' }).click()
-  await expect(files.getByRole('status')).toContainText('er kopiert til Dine medier')
-  await files.getByRole('button', { name: 'Flytt til mappe: plakat.png' }).click()
-  await files.getByRole('button', { name: 'Jul', exact: true }).click()
-  await files.getByRole('button', { name: 'Flytt hit' }).click()
-  await expect.poll(() => db.has('/Jul/plakat.png') && !db.has('/plakat.png')).toBe(true)
+  await files.getByRole('button', { name: 'Flytt til mappe: forside.png' }).click()
+  await files.locator('[data-dbx-row="folder"]', { hasText: 'Jul' }).locator('button').first().click()
+  await expect(files.locator('[data-dbx-path]')).toHaveText('MediaLab-mappen/Jul')
+  await page.getByRole('button', { name: 'Flytt hit' }).click()
+  await expect.poll(() => db.has('/Jul/forside.png') && !db.has('/forside.png')).toBe(true)
 
-  // fra Dine medier til mappen som er åpen
-  await files.getByRole('button', { name: 'Opp en mappe' }).click()
-  await files.getByRole('button', { name: 'Bilder', exact: true }).click()
+  // nettleserens tilbakeknapp går ut av mappen, ikke bort fra siden
+  await page.goBack()
+  await expect(files.locator('[data-dbx-path]')).toHaveText('MediaLab-mappen')
+  await files.locator('[data-dbx-row="folder"]', { hasText: 'Bilder' }).locator('button').first().click()
   await expect(files.getByText('Mappen er tom.')).toBeVisible()
   await files.getByRole('button', { name: 'Legg til fra Dine medier' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /plakat/ }).click()
-  await expect.poll(() => db.get('/Bilder/plakat.png')).toBe('file')
+  await page.getByRole('dialog').getByRole('button', { name: /forside/ }).click()
+  await expect.poll(() => db.get('/Bilder/forside.png')).toBe('file')
   await expect(files.locator('[data-dbx-row="file"]')).toHaveCount(1)
 
   page.once('dialog', (d) => void d.dismiss())
-  await files.getByRole('button', { name: 'Slett fra Dropbox: plakat.png' }).click()
-  expect(db.has('/Bilder/plakat.png')).toBe(true)
+  await files.getByRole('button', { name: 'Slett fra Dropbox: forside.png' }).click()
+  expect(db.has('/Bilder/forside.png')).toBe(true)
   page.once('dialog', (d) => void d.accept())
-  await files.getByRole('button', { name: 'Slett fra Dropbox: plakat.png' }).click()
-  await expect.poll(() => db.has('/Bilder/plakat.png')).toBe(false)
+  await files.getByRole('button', { name: 'Slett fra Dropbox: forside.png' }).click()
+  await expect.poll(() => db.has('/Bilder/forside.png')).toBe(false)
 
-  // samme visning etter omlasting, og kopien ligger i nettleseren
+  // samme mappe etter omlasting, og kopien ligger i nettleseren
   await page.reload()
-  await expect(files).toBeVisible()
+  await expect(files.locator('[data-dbx-path]')).toHaveText('MediaLab-mappen/Bilder')
   await page.getByRole('button', { name: 'I nettleseren' }).click()
-  await expect(page.locator('[data-media-card]')).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(1)
 })

@@ -212,11 +212,12 @@ test('mapper: opprett, flytt og slett bare inne i app-mappen, aldri roten eller 
   assert.equal((await call('dropbox.createFolder', { name: ' Påske/2027. ', folder: '/Bilder' }, o)).body.path, '/Bilder/Påske 2027');
   assert.equal((await call('dropbox.move', { path: '/a.jpg', folder: '/Bilder' }, o)).body.path, '/Bilder/a.jpg');
   assert.equal((await call('dropbox.move', { path: '/Bilder/a.jpg', folder: '' }, o)).body.path, '/a.jpg');
+  assert.equal((await call('dropbox.move', { path: '/Bilder/a.jpg', folder: '/Bilder', name: 'b/c.jpg' }, o)).body.path, '/Bilder/b c.jpg');
   assert.equal((await call('dropbox.remove', { path: '/a.jpg' }, o)).status, 200);
-  assert.deepEqual(dbx.log.slice(-4), [['mkdir', '/Bilder/Påske 2027'], ['move', '/a.jpg', '/Bilder/a.jpg'], ['move', '/Bilder/a.jpg', '/a.jpg'], ['remove', '/a.jpg']]);
+  assert.deepEqual(dbx.log.slice(-5), [['mkdir', '/Bilder/Påske 2027'], ['move', '/a.jpg', '/Bilder/a.jpg'], ['move', '/Bilder/a.jpg', '/a.jpg'], ['move', '/Bilder/a.jpg', '/Bilder/b c.jpg'], ['remove', '/a.jpg']]);
   const n = dbx.log.length;
   for (const [a, b] of [['createFolder', { name: '..' }], ['createFolder', { name: 'x', folder: '/../y' }], ['createFolder', {}], ['remove', { path: '' }], ['remove', {}], ['remove', { path: '/a/../b' }],
-    ['move', { path: '/Bilder', folder: '/bilder/Under' }], ['move', { path: '/Bilder', folder: '/Bilder' }], ['move', { path: '', folder: '/x' }], ['move', { path: '/a.jpg' }]])
+    ['move', { path: '/Bilder', folder: '/bilder/Under' }], ['move', { path: '/Bilder', folder: '/Bilder' }], ['move', { path: '', folder: '/x' }], ['move', { path: '/a.jpg' }], ['move', { path: '/a.jpg', folder: '', name: ' .. ' }]])
     assert.equal((await call('dropbox.' + a, b, o)).status, 400, a + JSON.stringify(b));
   assert.equal(dbx.log.length, n, 'ingen kall til Dropbox ved ugyldig sti');
 });
