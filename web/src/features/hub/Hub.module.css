@@ -101,8 +101,8 @@
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 
-/* samme farge som «Fortsett der du slapp»: tonene er hentet fra panelet der det ligger over himmelen, siden bildet er mørkt her nede */
-:root:not([data-theme='light']) .dock { background: linear-gradient(172deg, hsl(200 17% 41% / 0.9), hsl(24 8% 45% / 0.9) 48%, hsl(212 12% 24% / 0.9)); }
+/* mørk visning: begge panelene har samme faste toner (himmel, varmt lys, vann), så de er like uansett hva bildet viser bak */
+:root:not([data-theme='light']) :is(.recent, .dock) { background: linear-gradient(hsl(199 17% 43%), hsl(22 15% 45%) 52%, hsl(212 14% 27%)); }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
