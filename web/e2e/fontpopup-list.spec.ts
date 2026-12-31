@@ -17,6 +17,8 @@ async function openPicker(page: Page) {
   await dock(page, 'edit')
   await page.locator('.fp-trigger').first().click()
   await expect(page.locator('.fp-pop')).toBeVisible()
+  // åpningen er animert (skalering): mål først når popupen står stille
+  await page.locator('.fp-pop').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
 }
 
 const state = (page: Page) => page.evaluate(() => {
