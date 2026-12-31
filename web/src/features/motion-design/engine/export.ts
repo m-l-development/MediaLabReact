@@ -216,6 +216,7 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
       // ingenting å stoppe
     }
   }
+  let okAt = t0
   for (;;) {
     if (o.aborted()) {
       rec.stop()
@@ -224,15 +225,23 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
     }
     const t = from + (performance.now() - t0) / 1000
     if (t >= to) break
+    let ready = true
     for (const l of L) {
-      if (l.c.kind !== 'video') continue
+      if (l.c.kind !== 'video' || t < l.start || t >= l.end) continue
       const v = vids[l.c.id]
-      if (!v?.duration || t < l.start || t >= l.end) continue
+      if (!v?.duration) {
+        if (!v?.error) ready = false
+        continue
+      }
       const tt = Math.min(v.duration - 0.02, srcTime(l.c, t - l.start))
       // en ny spoling før den forrige er ferdig ville avbrutt den, og bildet ble aldri klart
       if (!v.seeking && Math.abs(v.currentTime - tt) > 0.25) v.currentTime = tt
+      if (v.readyState < 2 && !v.error) ready = false
     }
-    drawFrame(ctx, W, H, p, o.M, t, null)
+    // på en treg maskin er videoen ikke alltid spolt ferdig: da står forrige bilde (høyst 2 s) i stedet for et svart
+    const now = performance.now()
+    if (ready) okAt = now
+    if (ready || now - okAt > 2000) drawFrame(ctx, W, H, p, o.M, t, null)
     o.near?.(t)
     const pct = Math.round(((t - from) / total) * 100)
     o.onProgress(pct, 'Tar opp video i sanntid … {pct} %', { pct })
