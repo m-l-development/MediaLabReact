@@ -62,6 +62,18 @@ export async function clearFileCache(): Promise<void> {
   }
 }
 
+const OWNER = 'ch.files.owner'
+/** Ved innlogging: bilder etter en annen bruker på samme PC (økten kan ha utløpt mens appen var lukket) fjernes. */
+export function claimFileCache(userId: string): void {
+  try {
+    if (localStorage.getItem(OWNER) === userId) return
+    localStorage.setItem(OWNER, userId)
+  } catch {
+    // uten localStorage vet vi ikke hvem bildene hører til: tøm
+  }
+  void clearFileCache()
+}
+
 /** Høyst `n` oppgaver samtidig; resten venter på tur (`first` = foran i køen). */
 export function limiter(n: number): <T>(fn: () => Promise<T>, first?: boolean) => Promise<T> {
   let active = 0
@@ -86,8 +98,9 @@ const running = new Map<string, Promise<Blob | null>>()
 export function originalBlob(id: string, url: string, { timeoutMs = 30_000, first = false } = {}): Promise<Blob | null> {
   const hit = running.get(id)
   if (hit) return hit
+  const mark = cacheMark() // når den bestilles, ikke når den slipper til: køen skal ikke gå videre etter utlogging
   const p = slot(async () => {
-    const mark = cacheMark()
+    if (mark !== cacheMark()) return null
     const known = await cachedBlob('original', id)
     if (known) return known
     const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })

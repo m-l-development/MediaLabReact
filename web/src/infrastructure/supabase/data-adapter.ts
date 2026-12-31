@@ -9,11 +9,11 @@ const READS = new Set(['whoami', 'church_settings_get', 'church_settings_head', 
 const PAGE = 1000
 
 interface Failed { error: unknown; status?: number }
-/** Klienten kaster ikke ved nettfeil, men gir status 0. Uten kode fra databasen brukes HTTP-statusen (502–504 = for mye å gjøre). */
+/** Klienten kaster ikke ved nettfeil, men gir status 0. Uten kode fra databasen brukes HTTP-statusen (502–504 og 520–524 = for mye å gjøre). */
 function failure(r: Failed): ServiceError {
   const e = r.error as { code?: string; message?: string }
   if (r.status === 0) return new ServiceError('network', e.message)
-  if (!e.code && r.status && r.status >= 502 && r.status <= 504) return new ServiceError('overloaded', e.message)
+  if (!e.code && r.status && ((r.status >= 502 && r.status <= 504) || (r.status >= 520 && r.status <= 524))) return new ServiceError('overloaded', e.message)
   return new ServiceError(fromSqlState(e.code), e.message)
 }
 
@@ -48,6 +48,8 @@ export function createSupabaseDataAdapter(client: SupabaseClient): DataAdapter {
         } catch {
           throw new ServiceError('network')
         }
+        // listen er blitt kortere enn der vi leter (rader slettet imens): ferdig
+        if (from && (result.error as { code?: string } | null)?.code === 'PGRST103') return { rows: [], total: null }
         if (result.error) throw failure(result)
         return { rows: (result.data ?? []) as T[], total: result.count ?? null }
       }

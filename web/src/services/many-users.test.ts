@@ -3,7 +3,7 @@ import { createSupabaseDataAdapter } from '../infrastructure/supabase/data-adapt
 import { createAuthService } from './auth/auth-service'
 import { createAdminService } from './admin'
 import { ServiceError } from './errors'
-import { cachedBlob, clearFileCache, limiter, originalBlob, rememberBlob } from './file-cache'
+import { cachedBlob, claimFileCache, clearFileCache, limiter, originalBlob, rememberBlob } from './file-cache'
 import { createFilesService } from './files'
 import { createLoopDiskService, type LoopDiskRow } from './loop-disk'
 import { retryRead } from './retry'
@@ -103,7 +103,7 @@ describe('nye forsøk ved forbigående feil', () => {
 })
 
 describe('feil uten kode fra databasen', () => {
-  it.each([[0, 'network'], [503, 'overloaded'], [502, 'overloaded'], [400, 'invalid']])('status %i gir %s', async (status, code) => {
+  it.each([[0, 'network'], [503, 'overloaded'], [502, 'overloaded'], [520, 'overloaded'], [400, 'invalid']])('status %i gir %s', async (status, code) => {
     const rpc = async () => ({ data: null, status, error: { code: '', message: 'x' } })
     await expect(createSupabaseDataAdapter({ rpc } as never).rpc('church_settings_save')).rejects.toMatchObject({ code })
   })
@@ -118,6 +118,14 @@ describe('lange lister', () => {
       return q
     }
     expect(await createSupabaseDataAdapter({ from } as never).select('app_users', { order: 'id', all: true })).toHaveLength(1200)
+  })
+  it('rader som blir slettet mens listen hentes, ødelegger den ikke', async () => {
+    const from = () => {
+      let a = 0
+      const q = { select: () => q, order: () => q, range: (x: number) => { a = x; return q }, then: (f: (x: unknown) => unknown) => Promise.resolve(a ? { data: null, status: 416, error: { code: 'PGRST103' } } : { data: Array.from({ length: 1000 }, (_, id) => ({ id })), count: 1001, error: null }).then(f) }
+      return q
+    }
+    expect(await createSupabaseDataAdapter({ from } as never).select('app_users', { order: 'id', all: true })).toHaveLength(1000)
   })
   it('all: henter alle sidene i en fast rekkefølge', async () => {
     const all = Array.from({ length: 2300 }, (_, i) => ({ id: i }))
@@ -177,7 +185,29 @@ describe('bilder fra skyen', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(stored.size).toBe(0)
   })
+  it('nedlastinger som står i kø ved utlogging, hentes ikke og legges ikke igjen', async () => {
+    const go: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { go.push(r) })))
+    const all = Array.from({ length: 10 }, (_, i) => originalBlob(`k${i}`, `https://x/${i}`))
+    await vi.waitFor(() => expect(go).toHaveLength(6))
+    await clearFileCache()
+    for (const r of go) r(new Response(png()))
+    await Promise.all(all)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(go).toHaveLength(6)
+    expect(stored.size).toBe(0)
+  })
+  it('en annen bruker på samme PC: forrige brukers bilder fjernes; samme bruker beholder sine', async () => {
+    claimFileCache('a')
+    await rememberBlob('original', 'f1', png())
+    claimFileCache('a')
+    await Promise.resolve()
+    expect(stored.size).toBe(1)
+    claimFileCache('b')
+    await vi.waitFor(() => expect(stored.size).toBe(0))
+  })
   it.each(['økten utløper eller logges ut i en annen fane', 'ingen økt når appen åpnes'])('%s: bildene fjernes', async (how) => {
+    localStorage.setItem('ch.files.owner', 'u1')
     await rememberBlob('original', 'f1', png())
     const hasSession = how.startsWith('økten')
     let change: (s: null) => void = () => undefined

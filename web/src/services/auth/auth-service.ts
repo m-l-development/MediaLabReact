@@ -3,7 +3,7 @@ import { createStore, type Store } from '../../shared/lib/store'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { ServiceError, withTimeout } from '../errors'
 import { callAnonymous, callServer } from '../../infrastructure/api/server'
-import { clearFileCache } from '../file-cache'
+import { claimFileCache, clearFileCache } from '../file-cache'
 import { clearMe, readMe, sameMe, writeMe } from './me-cache'
 import type { AuthAdapter, AuthState, DataAdapter, Session } from './types'
 
@@ -94,12 +94,13 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
   const timeoutMs = deps.timeoutMs ?? 20000
   const state = createStore<AuthState>({ status: 'checking' })
   // Bilder i hurtigbufferen skal ikke bli liggende på en delt PC, uansett hvordan innloggingen tar slutt
-  // (utlogging her eller i en annen fane, utløpt økt, sperret konto, eller ingen økt når appen åpnes).
+  // (utlogging her eller i en annen fane, utløpt økt, sperret konto, eller ingen økt når appen åpnes). Tar en annen bruker over, tømmer claimFileCache.
   state.subscribe(() => {
     const s = state.get().status
     if (s === 'signed-out' || s === 'parish-blocked' || s === 'not-linked') void clearFileCache()
   })
   const ready = (me: Me) => {
+    claimFileCache(me.id)
     const v = deps.present ? deps.present(me) : { me, testRole: null }
     state.set({ status: 'ready', me: v.me, realMe: me, testRole: v.testRole })
     watchParish(me)

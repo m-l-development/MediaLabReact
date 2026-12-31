@@ -39,7 +39,7 @@ export async function verifyJwt(token, { jwks, issuer, audience = 'authenticated
 }
 
 /* Henter og hurtigbufrer JWKS (10 min). Ved ukjent nøkkel-ID hentes listen på nytt (nøkkelrotasjon), men høyst hvert
-   30. sekund, så tokener med oppdiktet nøkkel-ID ikke gir et kall til leverandøren hver gang. Mens én forespørsel fornyer
+   30. sekund når forrige henting er ferdig, så tokener med oppdiktet nøkkel-ID ikke gir et kall til leverandøren hver gang. Mens én forespørsel fornyer
    listen, bruker de andre den forrige (ingen venter på en annen forespørsels nettkall). Svarer ikke leverandøren, brukes
    forrige liste i inntil 2 timer, så et kort utfall ikke stenger ute alle som er innlogget. En ukjent nøkkel-ID under et
    utfall gir feil («utilgjengelig»), ikke «ugyldig». Uten noen liste avvises forespørselen som før. */
