@@ -108,7 +108,6 @@ export function Hub({ me }: { me: Me | null }) {
       </header>
 
       <nav className={styles.folders} aria-label={t('hub.foldersHeading')}>
-        <LiquidGlass />
         {/* uten menighet finnes bare «Dine medier», så da trengs ingen meny */}
         {member ? <FilesMenu collab={collab} /> : <LibraryLink />}
         {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} data-ch-inbox-link="">

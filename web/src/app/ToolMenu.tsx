@@ -11,7 +11,7 @@ import { preloadTool } from './tool-loader'
 import { FOLDER_TOOLS, toolById } from './tools'
 
 /** «Verktøy» øverst i alle verktøy og på filsidene: rett til et annet verktøy eller filene, uten å gå om forsiden. */
-export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
+export function ToolMenu({ route, me, compact = false }: { route: Route; me: Me | null; /** Bare ikon, der linjen er full (redigeringen i Loop Studio på mobil). */ compact?: boolean }) {
   const t = useT()
   const { open, close, root, button, hover, toggle } = useHoverMenu()
   const current = route.name === 'tool' ? route.tool : null
@@ -30,9 +30,9 @@ export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
   )
   return (
     <div className={styles.toolMenu} ref={root} {...hover} data-ml-tools="">
-      <button type="button" ref={button} className={styles.backPill} aria-expanded={open} aria-controls="ml-tools" onClick={toggle}>
-        <span className={styles.pillText}>{t('nav.tools')}</span>
-        <svg className={styles.menuChevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
+      <button type="button" ref={button} className={compact ? styles.menuIcon : styles.backPill} aria-label={compact ? t('nav.tools') : undefined} aria-expanded={open} aria-controls="ml-tools" onClick={toggle}>
+        {compact ? <Icon name="hub" size={20} /> : <span className={styles.pillText}>{t('nav.tools')}</span>}
+        {!compact && <svg className={styles.menuChevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>}
       </button>
       {open && (
         <nav id="ml-tools" className={styles.toolList} aria-label={t('nav.tools')} data-ml-menu="">
@@ -45,6 +45,7 @@ export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
             {FOLDER_TOOLS.tools.map(tool)}
           </div>
           <div className={styles.menuFiles}>
+            {compact && <Link to={{ name: 'hub' }} className={styles.menuItem} onClick={close}><Icon name="back" size={16} /> {t('app.name')}</Link>}
             <Link to={{ name: 'library' }} className={styles.menuItem} aria-current={route.name === 'library' ? 'page' : undefined} onClick={close}><Icon name="library" size={16} /> {t('media.title')}</Link>
             {!!me?.churches.length && <a href="/fellesmappe" className={styles.menuItem}><Icon name="folder" size={16} /> {t('nav.sharedFolder')}</a>}
             {!!me?.churches.length && <Link to={{ name: 'inbox' }} className={styles.menuItem} aria-current={route.name === 'inbox' ? 'page' : undefined} onClick={close}><Icon name="inbox" size={16} /> {me.parish ? t('inbox.title') : t('send.title')}</Link>}
