@@ -104,8 +104,12 @@
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 
-/* mørk visning: begge panelene har samme faste toner (himmel, varmt lys, vann), så de er like uansett hva bildet viser bak */
-:root:not([data-theme='light']) :is(.recent, .dock) { background: linear-gradient(hsl(199 17% 43%), hsl(22 15% 45%) 52%, hsl(212 14% 27%)); }
+/* mørk visning: panelene og menyen er samme glass. Rolig tone fra hjørne til hjørne, med lysskjær i faste mål,
+   så de ser like ut selv om de har ulik form, og uansett hva bildet viser bak */
+:root:not([data-theme='light']) .hub {
+  --hub-panel: linear-gradient(hsl(0 0% 100% / 0.1), hsl(0 0% 100% / 0) 56px), linear-gradient(to bottom right, hsl(204 13% 41%), hsl(200 6% 40%) 50%, hsl(18 9% 40%));
+}
+:root:not([data-theme='light']) :is(.recent, .dock) { background: var(--hub-panel); }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
@@ -185,7 +189,7 @@
     min-width: 224px;
     padding: 8px;
     border-radius: 16px;
-    background: hsl(204 14% 30%);
+    background: var(--hub-panel, hsl(205 22% 95%));
     box-shadow: var(--hub-edge);
   }
   .filesOpen { display: grid; }
@@ -195,7 +199,6 @@
 @media (min-width: 1281px) {
   .folders { padding-inline: 240px; }
 }
-:root[data-theme='light'] .filesList { background: hsl(205 22% 95%); }
 /* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
 @media (min-width: 901px) and (max-width: 1280px) {
   .folders { gap: 0; }
