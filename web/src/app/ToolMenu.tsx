@@ -1,0 +1,56 @@
+import type { Me } from '../domain/account'
+import type { ToolId } from '../domain/tool'
+import { useT } from '../shared/i18n/i18n'
+import { toolTitleKey } from '../shared/i18n/messages'
+import { Icon } from '../shared/ui/Icon'
+import { useHoverMenu } from '../shared/ui/useHoverMenu'
+import styles from './AppShell.module.css'
+import { Link } from './Link'
+import type { Route } from './router'
+import { preloadTool } from './tool-loader'
+import { FOLDER_TOOLS, toolById } from './tools'
+
+/** «Verktøy» øverst i alle verktøy og på filsidene: rett til et annet verktøy eller filene, uten å gå om forsiden. */
+export function ToolMenu({ route, me }: { route: Route; me: Me | null }) {
+  const t = useT()
+  const { open, close, root, button, hover, toggle } = useHoverMenu()
+  const current = route.name === 'tool' ? route.tool : null
+  const tool = (id: ToolId) => (
+    <Link
+      key={id}
+      to={{ name: 'tool', tool: id, query: {} }}
+      className={styles.menuItem}
+      aria-current={id === current ? 'page' : undefined}
+      onClick={close}
+      onPointerEnter={() => preloadTool(toolById(id))}
+      onFocus={() => preloadTool(toolById(id))}
+    >
+      {t(toolTitleKey(id))}
+    </Link>
+  )
+  return (
+    <div className={styles.toolMenu} ref={root} {...hover} data-ml-tools="">
+      <button type="button" ref={button} className={styles.backPill} aria-expanded={open} aria-controls="ml-tools" onClick={toggle}>
+        <span className={styles.pillText}>{t('nav.tools')}</span>
+        <svg className={styles.menuChevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
+      </button>
+      {open && (
+        <nav id="ml-tools" className={styles.toolList} aria-label={t('nav.tools')} data-ml-popup="">
+          <div>
+            <Link to={{ name: 'hub' }} hash="some" className={styles.menuHead} data-ml-back="some" onClick={close}>{t('nav.someFolder')}</Link>
+            {FOLDER_TOOLS.some.map(tool)}
+          </div>
+          <div>
+            {(['loop-studio', 'thumbnail-studio'] as const).map(tool)}
+            {FOLDER_TOOLS.tools.map(tool)}
+          </div>
+          <div className={styles.menuFiles}>
+            <Link to={{ name: 'library' }} className={styles.menuItem} aria-current={route.name === 'library' ? 'page' : undefined} onClick={close}><Icon name="library" size={16} /> {t('media.title')}</Link>
+            {!!me?.churches.length && <a href="/fellesmappe" className={styles.menuItem}><Icon name="folder" size={16} /> {t('nav.sharedFolder')}</a>}
+            {!!me?.churches.length && <Link to={{ name: 'inbox' }} className={styles.menuItem} aria-current={route.name === 'inbox' ? 'page' : undefined} onClick={close}><Icon name="inbox" size={16} /> {me.parish ? t('inbox.title') : t('send.title')}</Link>}
+          </div>
+        </nav>
+      )}
+    </div>
+  )
+}

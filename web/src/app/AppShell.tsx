@@ -13,7 +13,7 @@ import { stickyTitle } from './sticky-title'
 import { TestBanner } from './TestRole'
 import { AccountMenu } from './AccountMenu'
 import { hrefFor, type Route } from './router'
-import { TOOL_GROUP } from '../domain/tool'
+import { ToolMenu } from './ToolMenu'
 
 interface AppShellProps {
   route: Route
@@ -59,8 +59,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
           {!isHub && (
             <span className={styles.backGroup}>
               <BackPill />
-              {/* verktøyene i SoMe-mappen (Photo Design, Motion Design): tilbake til mappen på forsiden */}
-              {route.name === 'tool' && TOOL_GROUP[route.tool] === 'some' && <SomePill />}
+              <ToolMenu route={route} me={me} />
             </span>
           )}
         </header>
@@ -126,15 +125,6 @@ function ThemeButton() {
 }
 
 /** «← Media Lab»: går alltid til forsiden (ikke til en mappe eller appen man sist var i). */
-function SomePill() {
-  const t = useT()
-  return (
-    <Link to={{ name: 'hub' }} hash="some" className={styles.backPill} data-ml-back="some" aria-label={t('nav.someFolder')}>
-      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('nav.someFolder')}</span>
-    </Link>
-  )
-}
-
 function BackPill() {
   const t = useT()
   return (

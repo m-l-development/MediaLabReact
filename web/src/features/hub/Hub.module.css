@@ -100,7 +100,6 @@
 }
 .cta > span { overflow: hidden; text-overflow: ellipsis; }
 .cta:hover { background: color-mix(in srgb, var(--color-accent), #000 12%); }
-.back { min-height: 44px; }
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 /* gjennomsiktig glass (LiquidGlass.tsx) på PC; på mobil har panelene glasset selv, siden de ruller */
@@ -127,7 +126,7 @@
   font: inherit;
   font-size: var(--type-caption);
 }
-.filter > button:hover, .filterOn { background: var(--hub-hover) !important; }
+.filter > button:hover, .filter > [aria-pressed='true'] { background: var(--hub-hover); }
 .dock { display: grid; align-self: center; gap: 4px; width: min(100% - 32px, calc(var(--n, 7) * 140px + 20px)); padding: 10px; border-radius: 24px; }
 .tools { display: flex; gap: 4px; min-width: 0; }
 .tool {

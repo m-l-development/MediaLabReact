@@ -1381,6 +1381,17 @@ export class ThumbController {
     void this.loadInbox()
   }
 
+  /**
+   * Rett fra startsiden til en mal, eller til «Ny mal» i kategorien. Går gjennom kategorien, så tilbake-knappen virker som
+   * før. Hentet brukeren tilbake en mal som ikke var lagret, står den åpen, og da åpnes ingenting oppå den.
+   */
+  fromHome(catId: string, tpl?: Template): void {
+    this.openCat(catId)
+    if (this.s.view !== 'cat') return
+    if (tpl) this.openTpl(tpl)
+    else this.newFromBase()
+  }
+
   goHome(): void {
     this.set({ view: 'home' })
     this.location()
