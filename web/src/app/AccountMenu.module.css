@@ -2,6 +2,7 @@
 .account {
   position: relative;
 }
+a.nav { text-decoration: none; }
 .fab {
   position: relative;
   font-size: 10.5px;

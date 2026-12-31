@@ -305,5 +305,7 @@
 }
 
 /* på forsiden står knappene i linjen øverst */
-:root:has([data-ml-hub], [data-ml-start]) .panel { top: 72px; bottom: auto; }
-@media (max-width: 600px) { :root:has([data-ml-hub], [data-ml-start]) .panel { top: 0; bottom: 0; } }
+:root:has([data-ml-start]) .panel { top: 72px; bottom: auto; }
+/* forsiden: panelet åpner seg over rapportknappen nede til høyre */
+:root:has([data-ml-hub]) .panel { right: 24px; bottom: 80px; }
+@media (max-width: 600px) { :root:has([data-ml-hub], [data-ml-start]) .panel { top: 0; right: 0; bottom: 0; } }

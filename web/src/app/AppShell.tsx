@@ -73,7 +73,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
         </main>
       )}
 
-      {canAdmin(me) && !bare && (
+      {canAdmin(me) && !bare && !isHub && (
         <a className={`${styles.fab} ${styles.adminFab}`} href={hrefFor({ name: 'admin' })} title={t('nav.admin')}>
           <Icon name="shield" size={16} />
           <span className="visually-hidden">{t('nav.admin')}</span>
@@ -82,8 +82,10 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
 
       <div className={styles.dock}>
         {isHub && <LangToggle />}
+        {/* forsiden: Admin, konto og lys/mørk står i toppmenyen, bare rapportknappen nederst */}
+        {isHub && canAdmin(me) && <a className={styles.fab} href={hrefFor({ name: 'admin' })} title={t('nav.admin')} aria-label={t('nav.admin')}><Icon name="shield" size={16} /></a>}
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
-        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} />}
+        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
         <ThemeButton />
       </div>

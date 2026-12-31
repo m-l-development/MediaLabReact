@@ -470,20 +470,24 @@
 @media (min-width: 901px) {
   .shell:has([data-ml-hub]) .dock { right: 32px; }
   .shell:has([data-ml-hub]) .main { padding-inline: 24px; }
-  .shell:has([data-ml-hub]) .fab { border: 0; background: transparent; backdrop-filter: none; }
-  .shell:has([data-ml-hub]) .fab:hover { background: var(--glass-hover); }
-  /* rapportknappen med tekst, som i verktøyene */
-  .shell:has([data-ml-hub]) .dock [data-ch-feedback] {
-    display: inline-flex;
-    align-items: center;
-    width: auto;
-    gap: 8px;
-    padding: 0 12px;
-    border-radius: var(--radius-md);
-    color: var(--color-text-strong);
-    font-size: var(--type-caption);
-  }
-  .shell:has([data-ml-hub]) .dock [data-ch-feedback]::after { content: attr(title); }
+}
+
+/* Forsiden: Admin, konto og lys/mørk er runde knapper i toppmenyen, og rapportknappen står alene nede til høyre */
+@media (min-width: 901px) {
+  .shell:has([data-ml-hub]) .dock .fab { border: 0; background: var(--glass-hover); backdrop-filter: none; color: var(--color-text-strong); }
+}
+.shell:has([data-ml-hub]) .dock [data-ch-feedback] {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: 44px;
+  height: 44px;
+  background: var(--color-glass);
+  box-shadow: var(--glass-edge);
+  backdrop-filter: var(--glass-blur);
+}
+@media (min-width: 901px) {
+  .shell:has([data-ml-hub]) .dock [data-ch-feedback] { right: 24px; bottom: 24px; }
 }
 
 /* Forsidens bilde ligger bak alt; det som står utenfor glasset er alltid hvitt */

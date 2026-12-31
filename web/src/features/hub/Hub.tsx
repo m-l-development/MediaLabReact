@@ -108,7 +108,7 @@ export function Hub({ me }: { me: Me | null }) {
     <div className={styles.hub} data-ml-hub="">
       <div className={styles.photo} aria-hidden="true" />
       <header className={styles.top}>
-        <img className={styles.logo} src="/images/logo-symbol.png" alt="" />
+        <span className={styles.logo} aria-hidden="true" />
         <h1 className={styles.brand}>{folder === 'some' ? 'SoMe' : folder === 'tools' ? 'Tools' : t('app.name')}</h1>
       </header>
 
