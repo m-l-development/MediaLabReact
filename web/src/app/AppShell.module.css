@@ -490,24 +490,25 @@
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) {
   .shell:has([data-ml-onebar]) {
     --onebar-left: 208px;
-    --onebar-right: calc(var(--onebar-n, 1) * 32px + 20px);
-    .bar { z-index: 51; width: 200px; right: auto; height: 48px; padding: 0 0 0 8px; background: transparent; }
+    --onebar-right: calc(var(--onebar-n, 1) * 40px + 8px);
+    .bar { z-index: 51; top: 8px; left: 12px; width: 200px; right: auto; height: 48px; padding: 0 0 0 8px; background: transparent; }
     .backPill { height: 32px; border-radius: 6px; font-size: 13px; font-weight: 400; }
     .main { position: relative; padding-top: 0; }
     .main [data-ml-workspace] { min-height: min(480px, 100dvh); }
     .main > .credit { position: absolute; bottom: 0; left: 50%; z-index: 3; min-height: 32px; transform: translateX(-50%); pointer-events: none; }
-    .dock { top: 8px; right: 8px; gap: 0; }
-    .fab { width: 32px; height: 32px; border-radius: 6px; }
-    .dock [data-ch-feedback] { justify-content: center; width: 32px; padding: 0; color: var(--pro-text); }
+    &:has([data-pd-batch-empty]) .main > .credit { color: hsl(0 0% 100% / 0.86); }
+    .dock { top: 15px; right: 16px; gap: 6px; }
+    /* runde knapper som på forsiden */
+    .fab { width: 34px; height: 34px; border-radius: 50%; background: hsl(0 0% 50% / 0.22); color: var(--pro-strong); }
+    .dock [data-ch-feedback] { justify-content: center; width: 34px; padding: 0; color: var(--pro-text); }
     .dock [data-ch-feedback]::after { content: none; }
   }
-  /* «Verktøy»-menyen er samme blanke svart som flatene i redigeringssiden */
-  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) .toolMenu {
-    --color-surface-hover: hsl(0 0% 100% / 0.15);
-    --color-border: hsl(0 0% 100% / 0.14);
-    .toolList { background: linear-gradient(160deg, #2c2c2c, #161616 22%, #0a0a0a 22.4%, #060606); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.34), 0 16px 48px hsl(0 0% 0% / 0.6); }
-    .backPill:is(:hover, [aria-expanded='true']) { background: hsl(0 0% 100% / 0.14); }
-  }
+  /* «Verktøy»-menyen er samme svarte glass som resten av redigeringssiden */
+  .shell:has([data-ml-onebar]) .toolList { border: 0; background: hsl(0 0% 98% / 0.9); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.4), inset 0 0 0 1px hsl(0 0% 100% / 0.14), 0 16px 48px hsl(0 0% 0% / 0.4); backdrop-filter: blur(24px) saturate(1.5); }
+  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) { --pro-text: hsl(0 0% 80%); --pro-hover: hsl(0 0% 100% / 0.16); }
+  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) .toolList { --color-surface-hover: hsl(0 0% 100% / 0.16); --color-border: hsl(0 0% 100% / 0.14); background: hsl(0 0% 5% / 0.84); }
+  /* rett på det mørke bildet i en tom bildeserie: hvitt også i lys visning */
+  :root .shell:has([data-ml-onebar]):has([data-pd-batch-empty]) { --pro-text: hsl(0 0% 100% / 0.86); --pro-strong: hsl(0 0% 100%); --pro-hover: hsl(0 0% 100% / 0.2); }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(2)) { --onebar-n: 2; }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(3)) { --onebar-n: 3; }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(4)) { --onebar-n: 4; }

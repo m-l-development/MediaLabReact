@@ -12,7 +12,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { Icon } from '../../shared/ui/Icon'
 import { useHoverMenu } from '../../shared/ui/useHoverMenu'
 import { useRecent } from '../../shared/recent/recent'
-import { LiquidGlass } from './LiquidGlass'
+import { LiquidGlass } from '../../shared/ui/LiquidGlass'
 import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
 

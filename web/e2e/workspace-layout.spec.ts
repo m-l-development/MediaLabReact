@@ -37,7 +37,7 @@ for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720]] as const) {
           const btns = [...document.querySelectorAll('[data-ml-onebar] > header > button')].map(box)
           return { header: box(document.querySelector('[data-ml-onebar] > header')), menu: box(document.querySelector('[data-ml-tools] button')), first: Math.min(...btns.map((x) => x.left)), last: Math.max(...btns.map((x) => x.right)) }
         })
-        expect(b.header.top, `${k}: menylinjen er øverst`).toBe(0)
+        expect(b.header.top, `${k}: menylinjen er øverst, med luft rundt`).toBe(8)
         expect(r.back!.bottom <= b.header.bottom && r.dock!.bottom <= b.header.bottom, `${k}: knappene står i menylinjen`).toBe(true)
         expect(b.menu.right, `${k}: «Verktøy» dekker ikke verktøyets knapper`).toBeLessThanOrEqual(b.first)
         expect(b.last, `${k}: «Eksporter» går klar av knappene til høyre`).toBeLessThanOrEqual(r.dock!.left)

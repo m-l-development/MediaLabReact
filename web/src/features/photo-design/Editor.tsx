@@ -36,6 +36,7 @@ import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
+import { LiquidGlass } from '../../shared/ui/LiquidGlass'
 import { Icon } from '../../shared/ui/Icon'
 import s from './PhotoDesign.module.css'
 
@@ -298,16 +299,17 @@ export function Editor(p: EditorProps) {
         </div>
       ) : (
       emptyBatch ? <BatchEmpty {...p} /> : <div className={s.work} data-narrow={S.narrow ? '1' : undefined} data-batch={d.batch ? '1' : undefined}>
+        {!S.narrow && <><span className={s.pane}><LiquidGlass /></span><span className={s.pane}><LiquidGlass /></span></>}
         {d.batch ? (
           <aside className={s.left}>
             <div className={s.leftScroll}><BatchPanel {...p} /></div>
           </aside>
         ) : (
         <aside className={s.left}>
-          <div className={s.leftScroll}>
-            <div className={s.seg}>
+          <div className={s.leftTabs}><div className={s.seg}>
               {([['lag', 'Lag'], ['stil', 'Stil'], ['fx', 'Effekter']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={S.ltab === k} onClick={() => c.ui({ ltab: k })}>{tx(l)}</button>)}
-            </div>
+          </div></div>
+          <div className={s.leftScroll}>
             {S.ltab === 'lag' && <AddPanel {...p} />}
             {S.ltab === 'stil' && <StylePanel {...p} />}
             {S.ltab === 'fx' && <FxPanel {...p} />}
@@ -442,6 +444,7 @@ function BatchStrip({ c, S, tx }: EditorProps) {
   const sel = new Set(b.sel)
   return (
     <div className={s.bStrip} data-pd-batch-strip="">
+      {!S.narrow && <LiquidGlass />}
       <div className={s.bNav}>
         <button type="button" className={s.smallBtn} data-pd-batch-prev="" disabled={active <= 0} onClick={() => c.batchStep(-1)}>← {tx('Forrige bilde')}</button>
         <span data-pd-batch-pos="">{tx('Bilde {i} av {n}', { i: active + 1, n })}</span>

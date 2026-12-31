@@ -65,7 +65,11 @@ test('lys modus i hele Photo Design: tekst lesbar og ingen mørke paneler (start
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-batch-new]').click()
   await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
-  await check(page, 'bildeserie', problems)
+  const empty: string[] = []
+  await check(page, 'bildeserie', empty)
+  // krediteringen står utenfor editoren, rett på det mørke bildet. Skanneren ser ikke bildet bak, så fargen kontrolleres her
+  await expect(page.locator('main > footer')).toHaveCSS('color', 'rgba(255, 255, 255, 0.86)')
+  problems.push(...empty.filter((x) => !x.includes('«Design by')))
   console.log(problems.join('\n') || '(ingen funn)')
   expect(problems).toEqual([])
 })
