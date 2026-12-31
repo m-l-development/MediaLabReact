@@ -31,14 +31,15 @@ function status(t: Translate, j: ExportJob): string {
 /**
  * Kompakt liste over eksportjobbene (nede til venstre), med last ned, avbryt og prøv igjen. Vises bare når køen har
  * jobber. Ferdige filer er allerede lastet ned av verktøyet; «Last ned» her henter dem igjen.
+ * `flow`: på mobil står listen kompakt i sideflyten (rett over ikonlinjen, MobileDock), så den aldri dekker knappene.
  */
-export function ExportQueuePanel({ queue = exportQueue }: { queue?: ExportQueue }) {
+export function ExportQueuePanel({ queue = exportQueue, flow = false }: { queue?: ExportQueue; flow?: boolean }) {
   const t = useT()
   const jobs = useStore(queue.store)
   if (!jobs.length) return null
   const finished = jobs.some((j) => j.status === 'done' || j.status === 'error' || j.status === 'canceled')
   return (
-    <section className={s.panel} aria-label={t('export.queue.title')} data-export-queue="">
+    <section className={flow ? `${s.panel} ${s.flow}` : s.panel} aria-label={t('export.queue.title')} data-export-queue="">
       <div className={s.head}>
         <span>{t('export.queue.title')}</span>
         {finished && <button type="button" className={s.btn} data-export-clear="" onClick={() => queue.clearFinished()}>{t('export.queue.clear')}</button>}

@@ -226,7 +226,8 @@ test('før/etter-glideren viser originalen, også etter Farge/Fyll uten gjennoms
   await page.getByRole('button', { name: 'Svart' }).first().click()
   await run(page)
   await page.locator('[data-effect-apply]').click()
-  expect(near(await at(...RED), [0, 0, 0, 255]), 'etter: svart').toBe(true)
+  // lerretet tegnes i neste bilde etter klikket
+  await expect.poll(async () => near(await at(...RED), [0, 0, 0, 255]), { message: 'etter: svart' }).toBe(true)
   await slide(100)
   await expect.poll(() => at(...RED)).toEqual([220, 30, 30, 255])
   await slide(0)

@@ -56,13 +56,18 @@ test('D5: innlimt lag med samme ramme som et oppsettlag overlever bytte, lagring
   await page.evaluate((g) => {
     localStorage.setItem('thumbstudio.autosave', '1')
     const glow = { id: 'kopiertlys', type: 'glow', ...g, rot: 0, flipX: false, flipY: false, op: 0.4, hidden: false, lock: false, shadow: 0, role: null, name: '', color: '#5eead4', soft: 0.6 }
-    localStorage.setItem('thumbstudio.clip', JSON.stringify({ v: 1, t: Date.now(), layers: [glow] }))
+    localStorage.setItem('thumbstudio.clip', JSON.stringify({ v: 1, t: Date.now(), layers: [glow], stamp: 'e2e-d5' }))
   }, GLOW)
   await page.reload()
   await page.getByRole('button', { name: /Søndagsmøte/ }).click()
   await page.getByRole('button', { name: /Ny mal/ }).click()
   await page.getByRole('dialog', { name: 'Ny mal' }).locator('[data-layout="base:main"]').click()
   await expect(page.locator('[data-ts-view="edit"]')).toBeVisible()
+  // som når laget kopieres i appen: merket legges på utklippstavlen (ellers gjelder det en tidligere test la der)
+  await page.evaluate(() => {
+    document.addEventListener('copy', (e) => { e.clipboardData!.setData('application/x-medialab', 'e2e-d5'); e.preventDefault(); e.stopImmediatePropagation() }, { capture: true, once: true })
+    document.execCommand('copy')
+  })
   await page.keyboard.press('Control+v')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Lagre mal' }).click()

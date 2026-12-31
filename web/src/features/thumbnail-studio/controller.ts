@@ -1,3 +1,6 @@
+import { CancelledError } from '../isolate-subject/engine/segment-client'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { wasCut } from '../../shared/lib/paste-text'
 import { createStore, type Store } from '../../shared/lib/store'
 import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import { snapActive } from '../../shared/lib/snap'
@@ -204,6 +207,8 @@ export interface Deps {
     select(image: HTMLCanvasElement, x: number, y: number): Promise<Uint8ClampedArray | null>
   }
   cutout(src: string, kind: 'person' | 'object', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<string>
+  /** Avbryter AI-utklippet som pågår (cutout avvises med CancelledError). */
+  cancelAi?(): void
   /** Henter et bilde fra en annen kilde (f.eks. menighetens filer, ch:) inn i Dine medier (m:), så AI-utklipp og finjustering virker. */
   toLocal?(src: string): Promise<string | null>
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */
@@ -233,6 +238,8 @@ export interface Deps {
   }
   storage: { get(k: string): string | null; set(k: string, v: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
   prompt(p: Phrase, def: string): string | null
   /** Oversatt tekst (navn på grunnoppsett o.l. som lagres). */
   t(p: Phrase, v?: Vars): string
@@ -296,6 +303,17 @@ export function validLayout(Lx: unknown): ColumnLayout | null {
   return { cols, tabs: cols.map((_, i) => !!tabs[i]) }
 }
 
+/** Nye gruppemerker for kopierte lag: lag som var i samme gruppe, havner i samme nye gruppe. */
+function regroup(): (g: string | null | undefined) => string | null {
+  const m = new Map<string, string>()
+  return (g) => {
+    if (!g) return null
+    const n = m.get(g) ?? uid()
+    m.set(g, n)
+    return n
+  }
+}
+
 export function gbox(ls: readonly { x: number; y: number; w: number; h: number }[]): { x: number; y: number; w: number; h: number } {
   let x0 = Infinity
   let y0 = Infinity
@@ -336,6 +354,8 @@ interface Drag {
   snap: string
   /** Malens forløp ved starten av skaleringen (formen skaleres fra det, uten avrundingsfeil). */
   paint: Paint[] | null
+  /** Alt+dra: originalene blir liggende, og kopiene dras. */
+  copy: boolean
 }
 
 /**
@@ -362,7 +382,9 @@ export class ThumbController {
   private lastAt = 0
   private pendLink: string | null = null
   private drag: Drag | null = null
-  private clip: { layers: Layer[] } | null = null
+  private clip: { layers: Layer[]; stamp?: string } | null = null
+  /** Hvor mange ganger det samme er limt inn i det som er åpent (hver kopi forskyves litt mer). */
+  private pasted = { key: '-', n: 0 }
   private msgTimer: ReturnType<typeof setTimeout> | undefined
   private autoTimer: ReturnType<typeof setTimeout> | undefined
   private autoBusy = false
@@ -1473,7 +1495,10 @@ export class ThumbController {
   // ---------- maler ----------
 
   enterEdit(doc: Doc, tplId: string | null, name: string, baseEdit = false, noOffer = false): void {
+    // et utklipp som pågår, hører til malen som forlates (en kopi har samme lag-id-er)
+    if (this.s.ai) this.cancelAi()
     this.bmCat = null
+    this.pasted = { key: '-', n: 0 }
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
     // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
     if (!baseEdit && !noOffer) this.offerRescue(tplId)
@@ -1644,6 +1669,11 @@ export class ThumbController {
   }
 
   /** Skissen i valgt tema; mens den lages vises forrige skisse av samme mal (ingen blinking ved fargebytte). */
+  /** Bilde av kategoriens standardoppsett til startsiden (tomt ved feil). */
+  catPicture(c: Category): Promise<string> {
+    return this.d.renderer.snapshot(this.layoutDoc(c, this.defaultLayoutId(c)), 480, false).catch(() => '')
+  }
+
   readyPreviewOf(x: { key: string }): string | undefined {
     return this.s.previews[x.key + '|' + this.themeKey()] ?? this.lastPrev.get(x.key)
   }
@@ -1921,7 +1951,20 @@ export class ThumbController {
     clearTimeout(this.autoTimer)
     if (this.s.dirty && this.s.autoSave && this.autoOk() && !this.autoBusy) await this.autoRun()
     if (!this.alive) return
-    if (this.s.dirty && !this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?')) return
+    if (this.s.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?') ? 'discard' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        // menighetens mal: brukeren velger selv mellom «Oppdater for menigheten» og en egen kopi
+        if (this.s.sharedEdit) {
+          this.set({ save: true })
+          return
+        }
+        if ((await this.saveForUpdate()) === false) this.flash('Maks 5 maler per kategori.')
+        // ikke lagret (full kategori eller feil): bli i editoren, så ingenting går tapt
+        if (!this.alive || this.s.dirty) return
+      }
+    }
     this.set({ view: 'cat', baseEdit: false, doc: null, hist: [], fut: [], sel: null, dirty: false, exp: false, save: false, sharedEdit: null })
     this.location()
     void this.loadSharedTpls()
@@ -2181,12 +2224,23 @@ export class ThumbController {
     this.edit((d) => Object.assign(d.vig, patch), 'vig:' + Object.keys(patch).join(','))
   }
 
+  /** Valget uten lag som ikke finnes lenger (etter Angre, Gjør om og Escape). */
+  private keepSel(): void {
+    this.set((s) => {
+      const has = (id: string | null) => !!id && !!s.doc?.layers.some((l) => l.id === id)
+      if ((!s.sel || has(s.sel)) && s.multi.every(has)) return null
+      const m = s.multi.filter(has)
+      return { sel: has(s.sel) ? s.sel : (m[m.length - 1] ?? null), multi: m.length > 1 ? m : [], barSel: null }
+    })
+  }
+
   undo(): void {
     this.lastKey = null
     this.set((s) => {
       const last = s.hist[s.hist.length - 1]
       return last && s.doc ? { doc: JSON.parse(last) as Doc, hist: s.hist.slice(0, -1), fut: [JSON.stringify(s.doc), ...s.fut].slice(0, 60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   redo(): void {
@@ -2195,6 +2249,7 @@ export class ThumbController {
       const next = s.fut[0]
       return next && s.doc ? { doc: JSON.parse(next) as Doc, fut: s.fut.slice(1), hist: [...s.hist, JSON.stringify(s.doc)].slice(-60), dirty: true } : null
     })
+    this.keepSel()
   }
 
   select(id: string | null, shift = false): void {
@@ -2250,6 +2305,15 @@ export class ThumbController {
     const l = { ...l0, textStyle: thumbTextStyle(l0) }
     this.addLayer(l)
     return l.id
+  }
+
+  /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag; teksten krympes så den får plass. */
+  addPastedText(text: string): void {
+    const n = Math.max(text.split('\n').length, Math.ceil(text.length / 45))
+    const h = Math.min(920, Math.max(160, n * 105))
+    const l0 = L('text', { text, x: 260, y: Math.round((H - h) / 2), w: 1400, h })
+    this.addLayer({ ...l0, textStyle: thumbTextStyle(l0) })
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addGlow(): void {
@@ -2378,6 +2442,28 @@ export class ThumbController {
     this.set({ sel: null, multi: [] })
   }
 
+  /** Velger alle lag som kan endres (ikke låste eller skjulte). */
+  selectAll(): void {
+    const ids = (this.s.doc?.layers ?? []).filter((l) => !l.lock && !l.hidden).map((l) => l.id)
+    this.set({ sel: ids[ids.length - 1] ?? null, multi: ids.length > 1 ? ids : [], barSel: null })
+  }
+
+  /** Dupliserer det som er valgt (ett eller flere lag). */
+  dupSel(): void {
+    const ids = this.selIds()
+    if (ids.length < 2) {
+      if (ids[0]) this.dupLayer(ids[0])
+      return
+    }
+    const map = new Map(ids.map((id) => [id, uid()]))
+    const grp = regroup()
+    this.edit((d) => {
+      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: map.get(l.id) ?? uid(), x: l.x + 40, y: l.y + 40, role: null, link: l.link ? (map.get(l.link) ?? l.link) : null, grp: grp(l.grp) })))
+    })
+    const out = [...map.values()]
+    this.set({ sel: out[out.length - 1] ?? null, multi: out, barSel: null })
+  }
+
   dupLayer(id: string): void {
     const nid = uid()
     this.edit((d) => {
@@ -2389,9 +2475,10 @@ export class ThumbController {
       c.x += 40
       c.y += 40
       c.role = null
+      c.grp = null
       d.layers.splice(i + 1, 0, c)
     })
-    this.set({ sel: nid })
+    this.set({ sel: nid, multi: [] })
   }
 
   moveZ(id: string, dir: 1 | -1): void {
@@ -2408,14 +2495,23 @@ export class ThumbController {
 
   // ---------- kopier og lim inn (også mellom maler og faner) ----------
 
-  getClip(): Layer[] {
-    let c: { layers?: unknown } | null = null
+  /** Merket på utklippstavlen for lagene som kan limes inn (null = ingen). */
+  clipStamp(): string | null {
+    return this.getClip().length ? this.readClip()?.stamp || 'thumb' : null
+  }
+
+  private readClip(): { layers?: unknown; stamp?: string } | null {
+    let c: { layers?: unknown; stamp?: string } | null = null
     try {
-      c = JSON.parse(this.d.storage.get(CLIP_KEY) ?? 'null') as { layers?: unknown } | null
+      c = JSON.parse(this.d.storage.get(CLIP_KEY) ?? 'null') as { layers?: unknown; stamp?: string } | null
     } catch {
       c = null
     }
-    if (!c || !Array.isArray(c.layers)) c = this.clip
+    return c && Array.isArray(c.layers) ? c : this.clip
+  }
+
+  getClip(): Layer[] {
+    const c = this.readClip()
     return c && Array.isArray(c.layers) ? (c.layers as Layer[]).filter((l) => l && ['text', 'image', 'shape', 'glow'].includes(l.type)).slice(0, 120) : []
   }
 
@@ -2429,9 +2525,12 @@ export class ThumbController {
     const ids = this.selIds()
     if (!d || !ids.length) return false
     const pick = d.layers.filter((l) => ids.includes(l.id) || (!!l.link && ids.includes(l.link)))
-    const clip = { v: 1, t: this.now(), layers: clone(pick) }
+    const stamp = newStamp('thumb')
+    const clip = { v: 1, t: this.now(), stamp, layers: clone(pick) }
+    this.pasted = { key: '-', n: 0 }
     this.clip = clip
     this.d.storage.set(CLIP_KEY, JSON.stringify(clip))
+    claimClipboard(stamp, pick.flatMap((l) => (l.type === 'text' && l.text ? [l.text] : [])).join('\n'))
     if (cut) {
       const gone = pick.map((l) => l.id)
       this.edit((dd) => {
@@ -2455,17 +2554,22 @@ export class ThumbController {
     for (const l of src) map[l.id] = uid()
     const b = gbox(src)
     const same = src.some((l) => d.layers.some((x) => x.id === l.id))
-    let dx = same ? 40 : 0
-    let dy = same ? 40 : 0
+    // samme lag limt inn flere ganger: hver kopi litt lenger ned til høyre, så de ikke ligger oppå hverandre
+    const key = this.readClip()?.stamp ?? ''
+    this.pasted = this.pasted.key === key ? { key, n: this.pasted.n + 1 } : { key, n: same ? 1 : 0 }
+    let dx = 40 * this.pasted.n
+    let dy = dx
     if (at) {
       dx = Math.round(at.x - (b.x + b.w / 2))
       dy = Math.round(at.y - (b.y + b.h / 2))
     }
     const roles = new Set(d.layers.map((l) => l.role).filter(Boolean))
+    const grp = regroup()
     const add = src.map((l) => {
       const c = clone(l)
       c.id = map[l.id] ?? uid()
       c.link = l.link ? (map[l.link] ?? null) : null
+      c.grp = grp(l.grp)
       c.x = Math.round(c.x + dx)
       c.y = Math.round(c.y + dy)
       if (c.role && roles.has(c.role)) c.role = null
@@ -2504,6 +2608,41 @@ export class ThumbController {
       else m.push(id)
       return { multi: m.length > 1 ? m : [], sel: m.length ? (m[m.length - 1] ?? null) : null, logoOpen: false }
     })
+  }
+
+  /** Lagene i samme gruppe (laget selv når det ikke er gruppert). */
+  grpOf(l: Layer): string[] {
+    return l.grp ? (this.s.doc?.layers ?? []).filter((x) => x.id === l.id || (x.grp === l.grp && !x.lock && !x.hidden)).map((x) => x.id) : [l.id]
+  }
+
+  private setSel(ids: readonly string[], last?: string): void {
+    const u = [...new Set(ids)]
+    this.set({ sel: last && u.includes(last) ? last : (u[u.length - 1] ?? null), multi: u.length > 1 ? u : [], logoOpen: false, shapeOpen: false, barSel: null })
+  }
+
+  /** Er det som er valgt, én hel gruppe? */
+  isGrouped(ids: readonly string[] = this.selIds()): boolean {
+    const g = this.layer(ids[0] ?? null)?.grp
+    return !!g && ids.every((id) => this.layer(id)?.grp === g)
+  }
+
+  group(): void {
+    const ids = this.selIds()
+    if (ids.length < 2) return
+    const g = uid()
+    this.edit((d) => {
+      for (const l of d.layers) if (ids.includes(l.id)) l.grp = g
+    })
+    this.flash('Lagene er gruppert. De velges, flyttes og skaleres nå sammen.')
+  }
+
+  ungroup(): void {
+    const gs = new Set(this.selIds().map((id) => this.layer(id)?.grp).filter(Boolean))
+    if (!gs.size) return
+    this.edit((d) => {
+      for (const l of d.layers) if (l.grp && gs.has(l.grp)) l.grp = null
+    })
+    this.flash('Gruppen er delt opp.')
   }
 
   moveGroup(dx: number, dy: number): void {
@@ -2639,14 +2778,20 @@ export class ThumbController {
   // ---------- dra og endre størrelse på lerretet ----------
 
   /** Trykk på lerretet (p i 1920 × 1080). */
-  pointerDown(p: { x: number; y: number }, shift: boolean): boolean {
+  pointerDown(p: { x: number; y: number }, shift: boolean, alt = false): boolean {
     const d = this.s.doc
     if (!d) return false
     const cur = this.layer(this.s.sel)
     const m = this.s.multi
     if (shift) {
       const t = hit(d.layers, p)
-      if (t) this.toggleMulti(t.id)
+      if (!t) return false
+      const g = this.grpOf(t)
+      if (g.length < 2) this.toggleMulti(t.id)
+      else {
+        const now = this.selIds()
+        this.setSel(g.every((id) => now.includes(id)) ? now.filter((id) => !g.includes(id)) : [...now, ...g])
+      }
       return false
     }
     const gm = m.length > 1 ? hit(d.layers.filter((x) => m.includes(x.id)), p) : null
@@ -2655,7 +2800,12 @@ export class ThumbController {
       this.set({ sel: null, multi: [], logoOpen: false, shapeOpen: false, barSel: null })
       return false
     }
-    this.begin('move', target, p, null)
+    // et lag i en gruppe: hele gruppen velges (ett lag alene: dobbeltklikk eller laglisten)
+    if (!gm && target !== cur) {
+      const g = this.grpOf(target)
+      if (g.length > 1) this.setSel(g, target.id)
+    }
+    this.begin('move', target, p, null, alt)
     return true
   }
 
@@ -2666,7 +2816,7 @@ export class ThumbController {
     return true
   }
 
-  private begin(mode: 'move' | 'resize', l: Layer, p: { x: number; y: number }, h: string | null) {
+  private begin(mode: 'move' | 'resize', l: Layer, p: { x: number; y: number }, h: string | null, copy = false) {
     const d = this.s.doc
     if (!d) return
     const m = this.s.multi
@@ -2676,12 +2826,29 @@ export class ThumbController {
     const mv = gb && gl ? gl.map((x) => x.id) : [l.id]
     const kids = mode === 'move' ? d.layers.filter((x) => x.link && mv.includes(x.link) && !mv.includes(x.id) && !x.lock).map((x) => ({ id: x.id, x: x.x, y: x.y })) : []
     this.drag = {
-      kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
+      copy, kids, mode, id: l.id, p0: p, h, keep: l.type === 'image', moved: false, snap: JSON.stringify(d),
       paint: mode === 'resize' && l.type === 'shape' && l.paint?.length ? clone(l.paint) : null,
       l0: gb ? { ...gb, rot: 0 } : { x: l.x, y: l.y, w: l.w, h: l.h, rot: l.rot || 0, type: l.type },
       group: gb && gl ? gl.map((x) => ({ id: x.id, x: x.x, y: x.y })) : null,
     }
     if (!inG && (this.s.sel !== l.id || m.length)) this.set({ sel: l.id, multi: [], logoOpen: false, shapeOpen: false, barSel: null })
+  }
+
+  /** Alt+dra er i gang: kopier (med koblede lag) legges øverst på samme sted, og draingen fortsetter med dem. */
+  private cloneDragged(g: Drag) {
+    const map = new Map([g.id, ...(g.group ?? []).map((q) => q.id), ...g.kids.map((q) => q.id)].map((id) => [id, uid()]))
+    const to = (id: string) => map.get(id) ?? id
+    const grp = regroup()
+    const single = !g.group
+    this.set((s) => {
+      if (!s.doc) return null
+      const d = clone(s.doc)
+      d.layers.push(...d.layers.filter((l) => map.has(l.id)).map((l) => ({ ...clone(l), id: to(l.id), role: null, link: l.link ? to(l.link) : null, grp: single ? null : grp(l.grp) })))
+      return { doc: d, sel: s.sel ? to(s.sel) : null, multi: s.multi.map(to), barSel: null }
+    })
+    g.id = to(g.id)
+    g.group = g.group?.map((q) => ({ ...q, id: to(q.id) })) ?? null
+    g.kids = g.kids.map((q) => ({ ...q, id: to(q.id) }))
   }
 
   /** k = antall bildepunkter per skjermpunkt (terskel for hjelpelinjer og for når et trykk blir et drag). */
@@ -2698,6 +2865,7 @@ export class ThumbController {
       const snap = g.snap
       this.lastKey = null
       this.set((s) => ({ hist: [...s.hist, snap].slice(-60), fut: [], dirty: true }))
+      if (g.copy) this.cloneDragged(g)
     }
     let patch: { x: number; y: number; w?: number; h?: number }
     let gx: number[] = []
@@ -2706,7 +2874,7 @@ export class ThumbController {
       let x = L0.x + dx
       let y = L0.y + dy
       const th = 8 * k
-      if (snapActive(alt)) {
+      if (snapActive(alt && !g.copy)) {
         const xs = [0, W / 2, W]
         const ys = [0, H / 2, H]
         for (const o of doc.layers) {
@@ -2790,10 +2958,10 @@ export class ThumbController {
     return this.s.doc ? hit(this.s.doc.layers, p) : null
   }
 
-  /** Høyreklikkmenyen på lerretet (kopier, lim inn, speil, dupliser, slett). */
-  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null): void {
+  /** Høyreklikkmenyen (kopier, lim inn, speil, dupliser, slett). `one` (laglisten): bare laget, ikke hele gruppen. */
+  openContext(x: number, y: number, p: { x: number; y: number }, t: Layer | null, one = false): void {
     const m = this.s.multi
-    if (t && !(m.length > 1 && m.includes(t.id))) this.set({ sel: t.id, multi: [], barSel: null })
+    if (t && !(m.length > 1 && m.includes(t.id)) && this.s.sel !== t.id) this.setSel(one ? [t.id] : this.grpOf(t), t.id)
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1920
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080
     this.set({ ctx: { x: Math.min(x, vw - 220), y: Math.min(y, vh - 260), p, on: !!t || this.selIds().length > 0, id: t?.id ?? null } })
@@ -2829,10 +2997,19 @@ export class ThumbController {
     this.pointerUp()
     if (!g) return
     this.set((s) => ({ doc: JSON.parse(g.doc) as Doc, hist: s.hist.slice(0, g.n), fut: g.fut }))
+    this.keepSel()
   }
 
   pointerUp(): void {
+    const g = this.drag
     this.drag = null
+    // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+    const at = g?.copy && g.moved ? this.layer(g.id) : null
+    const from = g?.group?.find((q) => q.id === g.id) ?? g?.l0
+    if (g && at && from && at.x === from.x && at.y === from.y) {
+      this.set((s) => ({ doc: JSON.parse(g.snap) as Doc, hist: s.hist.slice(0, -1) }))
+      this.keepSel()
+    }
     this.lastKey = null
     if (this.s.gx.length || this.s.gy.length) this.set({ gx: [], gy: [] })
   }
@@ -2935,27 +3112,43 @@ export class ThumbController {
     return !!this.d.isolate
   }
 
+  /** Øker ved hver kjøring og ved avbrudd: et resultat fra en eldre kjøring brukes aldri. */
+  private aiGen = 0
+
   async runAI(id: string, kind: 'person' | 'object'): Promise<void> {
     if (this.s.ai) return
     const l = this.layer(id)
     if (!l || l.type !== 'image' || !l.src || !this.canCutout(l.src)) return
+    const gen = ++this.aiGen
+    const old = () => !this.alive || gen !== this.aiGen
     this.set({ ai: { id, phase: 'model', pct: 0 } })
     try {
       // bilder fra menighetens filer o.l. hentes først inn i Dine medier (TB-7EB53A: valget manglet for slike bilder)
       const from = l.src.startsWith('m:') ? l.src : await this.d.toLocal?.(l.src)
+      if (old()) return
       if (!from) throw new Error('src')
-      const src = await this.d.cutout(from, kind, (phase, pct) => this.alive && this.set({ ai: { id, phase, pct } }))
+      const src = await this.d.cutout(from, kind, (phase, pct) => !old() && this.set({ ai: { id, phase, pct } }))
       await this.d.images.load(src)
-      if (!this.alive) return
+      if (old()) return
       const cur = this.layer(id)
-      this.setL(id, { src, orig: (cur?.type === 'image' && cur.orig?.startsWith('m:') && cur.orig) || from })
+      // bildet i laget er byttet eller laget er slettet mens AI-en jobbet: utklippet hører ikke til her
+      if (cur?.type !== 'image' || cur.src !== l.src) return this.set({ ai: null })
+      this.setL(id, { src, orig: (cur.orig?.startsWith('m:') && cur.orig) || from })
       this.set({ ai: null })
       this.flash('Bakgrunnen er fjernet. Under «Beskjær» kan du kutte bildet.')
-    } catch {
-      if (!this.alive) return
+    } catch (e) {
+      if (old()) return
       this.set({ ai: null })
-      this.flash(typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.')
+      if (e instanceof CancelledError) return
+      this.flash(e instanceof Error && e.name === 'StallError' ? 'AI-en stoppet opp. Prøv igjen.' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å fjerne bakgrunnen. Prøv et annet bilde eller en nyere nettleser.')
     }
+  }
+
+  /** «Avbryt» mens bakgrunnen fjernes. */
+  cancelAi(): void {
+    this.aiGen++
+    if (this.s.ai) this.set({ ai: null })
+    this.d.cancelAi?.()
   }
 
   /** Kan bakgrunnen fjernes? Egne bilder (m:) alltid; andre bilder når de kan hentes inn i Dine medier. */

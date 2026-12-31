@@ -30,6 +30,8 @@ export type Field =
   | { k: 'area'; label: Phrase; val: string; on: (v: string) => void; typo?: Typo }
   | { k: 'curve'; c: Grade; on: (o: Partial<Grade>) => void }
   | { k: 'bg'; label: Phrase; val: string; def: string; note?: Phrase; on: (v: string) => void }
+  /** Én markør: tid (klikk = gå dit), navn og slett. */
+  | { k: 'marker'; id: string; time: string; val: string; beat: boolean; focus: boolean; go: () => void; on: (v: string) => void; del: () => void }
   | { k: 'qr'; val: QrSpec; on: (p: Partial<QrSpec>) => void }
 
 type P<T> = (o: Partial<T>) => void
@@ -327,7 +329,8 @@ export function projectFields(c: MotionController, p: Project, T: number): Field
   if (mx.duck) out.push(range('Demping', mx.duckAmt, 0.1, 0.95, 0.01, `−${pct(mx.duckAmt)}`, (v) => c.setMix('duckAmt', v)), note('Musikken senkes automatisk når videoklipp eller overlegg har lyd.'))
   out.push(head('Markører'))
   if (!p.markers.length) out.push(note('Trykk M eller knappen under for å sette en markør ved spillehodet.'))
-  for (const k of p.markers) out.push({ k: 'acts', label: '', acts: [{ l: fmtT(k.t), raw: true, click: () => c.seek(k.t) }, act('Slett', () => c.delMarker(k.id), true)] })
+  else out.push({ k: 'acts', label: '', acts: [act('Forrige markør', () => c.jumpMarker(-1)), act('Neste markør', () => c.jumpMarker(1)), act('Kopier som kapitler til YouTube', () => void c.copyChapters())] })
+  for (const k of p.markers) out.push({ k: 'marker', id: k.id, time: fmtT(k.t), val: k.label === 'Takt' ? '' : k.label, beat: k.label === 'Takt', focus: c.s.markFocus === k.id, go: () => c.seek(k.t), on: (v) => c.renameMarker(k.id, v), del: () => c.delMarker(k.id) })
   return out
 }
 

@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
-import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickKey, planPages, tplFormat, type TplPick } from './compose'
+import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickFonts, pickKey, planPages, tplFormat, type TplPick } from './compose'
 import type { CampaignController } from './controller'
-import { FNS, LAYOUTS, layoutById, themeFonts, TPL_LAYOUT, type Fn } from './layouts'
+import { FNS, LAYOUTS, layoutById, TPL_LAYOUT, type Fn } from './layouts'
 import { MAX_PAGES, type EventInfo } from './model'
 import { TemplateGallery } from './TemplateGallery'
 import type { Phrase, Tx } from './texts'
@@ -43,7 +43,7 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
   useEffect(() => {
     if (!tpl) return
     let live = true
-    void loadFonts(themeFonts(tpl.theme)).then(() => live && setTick((x) => x + 1), () => undefined)
+    void loadFonts(pickFonts(tpl)).then(() => live && setTick((x) => x + 1), () => undefined)
     return () => {
       live = false
     }

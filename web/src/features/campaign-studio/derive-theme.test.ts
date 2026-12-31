@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, type PdDoc, type TextLayer } from '../photo-design/engine/model'
-import lib from '../photo-design/engine/templates/photos.json'
+import lib from '../../test/gamle-maler/photos.json'
 import { choiceFor, makePage, planPages, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'
 import { buildPageFull, CONTENT_ROLES, LAYOUTS, roleOf, TPL_LAYOUT } from './layouts'

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { dock } from './dock'
 import { png } from './png'
+import { oldTemplates } from './gamle-maler'
 
 /**
  * Kritisk feil 2026-12-03: den valgte Photo-malen skal bli den samme siden i Campaign Studio. For ti maler som dekker
@@ -21,6 +22,9 @@ const CASES: [string, string][] = [
   ['008', 'mange separate tekstfelt'],
   ['004', 'bakgrunn, pynt og bilde'],
   ['057', 'kombinasjon'],
+  ['F-001', 'fotomal: tittelen bak motivet'],
+  ['F-012', 'fotomal: liggende'],
+  ['F-100', 'fotomal: program'],
 ]
 
 async function save(page: Page, info: TestInfo, name: string, click: () => Promise<void>) {
@@ -59,6 +63,7 @@ for (const [id, what] of CASES) {
     test.setTimeout(240_000)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
+    if (!id.startsWith('F-')) await oldTemplates(page)
 
     // originalen: Photo Design åpner malen og eksporterer den
     await page.goto('/app/photo-design')
@@ -109,6 +114,7 @@ for (const [id, what] of CASES) {
 test('mal 001 i Campaign Studio: bytt bilde og tekst, lagre, åpne igjen og eksporter', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(240_000)
+  await oldTemplates(page)
   await page.goto('/app/campaign-studio')
   await page.locator('[data-cs-new]').click()
   const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })

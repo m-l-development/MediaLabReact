@@ -30,6 +30,14 @@ export interface DropboxService {
   download(path: string): Promise<Blob>
   /** Lagrer en fil (bilde, eksport eller prosjektfil) i app-mappen. Finnes navnet, lager Dropbox et nytt navn. */
   upload(blob: Blob, name: string, folder?: string): Promise<{ path: string }>
+  /** Finnes navnet fra før, feiler det med dropbox_conflict (ingenting overskrives). */
+  createFolder(name: string, folder: string): Promise<{ path: string }>
+  /** Flytter en fil eller mappe inn i `folder` med samme navn. Overskriver aldri. */
+  move(path: string, folder: string): Promise<{ path: string }>
+  /** Nytt navn i samme mappe. Overskriver aldri. */
+  rename(path: string, name: string): Promise<{ path: string }>
+  /** Sletter en fil eller mappe med alt innhold. Spør alltid brukeren først. */
+  remove(path: string): Promise<void>
 }
 
 export const DBX_PREFIX = 'dbx:'
@@ -98,7 +106,7 @@ export function createDropboxService(token: () => Promise<string | null>, deps: 
       const r = await call<{ url: string; state: string }>('dropbox.start')
       const s = storage()
       s?.setItem(STATE_KEY, r.state)
-      s?.setItem(RETURN_KEY, safeReturn(returnTo ?? window.location.pathname + window.location.search))
+      s?.setItem(RETURN_KEY, safeReturn(returnTo ?? window.location.pathname + window.location.search + window.location.hash))
       cached = null
       go(r.url)
     },
@@ -140,6 +148,12 @@ export function createDropboxService(token: () => Promise<string | null>, deps: 
       if (res.status === 404 || res.status === 409) throw new ServiceError('dropbox_not_found')
       if (!res.ok) throw new ServiceError('dropbox_error')
       return res.blob()
+    },
+    createFolder: (name, folder) => call<{ path: string }>('dropbox.createFolder', { name, folder }),
+    move: (path, folder) => call<{ path: string }>('dropbox.move', { path, folder }),
+    rename: (path, name) => call<{ path: string }>('dropbox.move', { path, folder: path.slice(0, path.lastIndexOf('/')), name }),
+    async remove(path) {
+      await call('dropbox.remove', { path })
     },
     async upload(blob, name, folder = '') {
       const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? '').toLowerCase()

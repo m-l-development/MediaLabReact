@@ -3,7 +3,8 @@ import { collectAssetRefs } from '../../services/projects/asset-refs'
 import type { ProjectSchema } from '../../services/projects/project-service'
 import type { Validation } from '../../domain/validation'
 import { bounds } from '../photo-design/engine/layout'
-import { FORMATS, textBox, uid, type Format, type PdDoc, type TextLayer } from '../photo-design/engine/model'
+import { FORMATS, textBox, uid, type Format, type PdDoc, type ShapeLayer, type TextLayer } from '../photo-design/engine/model'
+import type { RoleStyles } from './identity'
 import { fitText, marginOf } from './layouts'
 import { PROJECT_SCHEMA as PD_SCHEMA, validDoc, type PdStored } from '../photo-design/repo'
 import { inlineAll } from './version-chunks'
@@ -23,7 +24,7 @@ export interface EventInfo { title: string; date: string; time: string; place: s
 export const EMPTY_EVENT: EventInfo = { title: '', date: '', time: '', place: '', desc: '', contact: '' }
 
 /** Verdiene temaet/layouten satte på et lag da det ble laget (endrer brukeren dem, er det en egen overstyring). */
-export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number }
+export interface SlotBase { font: string | null; color: string | null; size: number; weight: number; x?: number; y?: number; /** layoutens egen tekst (etiketter og eksempeltekster) */ text?: string; /** F-09: eksempeltekstens formatering (textFmt i layouts.ts) */ fmt?: string; /** F-09: rollen innholdet opprinnelig hadde (`rolle:nummer`), når det står i et felt med en annen rolle */ home?: string; /** F-09: eksempeltekst som kom med et layoutbytte (ikke en side brukeren laget) */ fresh?: boolean; /** F-09: bildets egen dekkevne, mens det er dempet bak teksten */ op?: number; /** fargen på bakgrunnsboksen (`hl`) en parkert tekst fikk fordi den ligger på et bildefelt */ plate?: string }
 
 /**
  * Hvordan siden ble laget: tema og layout (themes.ts, layouts.ts), en annen mal, blank eller kopi. `slots` knytter lagene
@@ -38,6 +39,10 @@ export interface PageLayout {
   base: Record<string, SlotBase>
   /** Identitet brukt bare på denne siden (en annen mal enn gruppens); ellers hentes temaet fra gruppen. */
   theme?: Theme | null
+  /** Siden er bygd med malens eget underlag (F-04, `deco:mal:*`-lag). Mangler = som før. */
+  under?: 'own' | null
+  /** Malens rollestiler (overskrift, flate, strek) for sider med underlag, så de følger siden også når gruppen har en annen mal. */
+  roles?: RoleStyles | null
 }
 
 export interface Page {
@@ -407,6 +412,22 @@ function cleanPage(x: unknown): Page | null {
 
 const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 
+/** Lagrede rollestiler (se slimRoles): en stil uten gyldig lag faller bort. */
+function cleanRoles(x: unknown): RoleStyles | null {
+  if (!isRec(x)) return null
+  const one = (v: unknown, type: 'text' | 'shape', nums: readonly string[]) => (isRec(v) && isRec(v.layer) && v.layer.type === type && nums.every((k) => num((v.layer as Record<string, unknown>)[k]) != null) ? v : null)
+  const shape = (v: unknown): RoleStyles['panel'] => {
+    const r = one(v, 'shape', ['w', 'h', 'radius', 'strokeW'])
+    return r && typeof (r.layer as { fill?: unknown }).fill === 'string' ? { layer: r.layer as unknown as ShapeLayer, src: num(r.src) ?? 0, w: num(r.w) ?? 0, h: num(r.h) ?? 0 } : null
+  }
+  const h = one(x.heading, 'text', ['size', 'weight'])
+  const hl = h?.layer as unknown as TextLayer | undefined
+  return {
+    heading: h && hl && typeof hl.font === 'string' && typeof hl.color === 'string' ? { layer: hl, src: num(h.src) ?? 0, size: num(h.size) ?? 0 } : null,
+    display: [], panel: shape(x.panel), rule: shape(x.rule), frame: null,
+  }
+}
+
 function cleanLayout(x: unknown): PageLayout | null {
   if (!isRec(x)) return null
   const id = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 60) : null)
@@ -428,11 +449,13 @@ function cleanLayout(x: unknown): PageLayout | null {
       if (typeof v.fmt === 'string') b.fmt = v.fmt.slice(0, 200)
       const bo = num(v.op)
       if (bo != null) b.op = Math.min(1, Math.max(0, bo))
+      if (typeof v.plate === 'string' && /^#[0-9a-f]{6}$/i.test(v.plate)) b.plate = v.plate
       base[k.slice(0, 40)] = b
     }
   }
   const theme = cleanTheme(x.theme)
-  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base, ...(theme ? { theme } : {}) }
+  const roles = x.under === 'own' ? cleanRoles(x.roles) : null
+  return { themeId: id(x.themeId), layoutId: id(x.layoutId), source, slots, base, ...(theme ? { theme } : {}), ...(x.under === 'own' ? { under: 'own' as const } : {}), ...(roles ? { roles } : {}) }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -533,8 +556,9 @@ export function validateCampaign(input: unknown): Validation<Campaign> {
 
 export const CAMPAIGN_SCHEMA: ProjectSchema<Campaign> = {
   tool: 'campaign-studio',
-  version: 1,
-  migrations: {},
+  // 2: malunderlag og rollestiler på siden (F-04). En eldre fane skal ikke kunne åpne og lagre bort de nye feltene (B-13).
+  version: 2,
+  migrations: { 1: (doc) => doc },
   validate: validateCampaign,
   // S-P-08: alle bilder kampanjen trenger: sidene, gruppenes maler, versjonene i dokumentet og versjonene i
   // versjonslageret (deres bilder står i `assets`), så gjenoppretting aldri gir tom bildeplass

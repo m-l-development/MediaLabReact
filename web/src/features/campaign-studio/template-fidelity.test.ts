@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PdDoc, PdLayer } from '../photo-design/engine/model'
-import { loadLibrary } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
 import { libraryEntries } from './catalog'
 import { choiceFor, defaultsFor, makePage, planPages, tplFormat, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'

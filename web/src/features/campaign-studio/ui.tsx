@@ -5,6 +5,7 @@ import type { AssetService } from '../../services/assets/asset-service'
 import { closePic, type Pic } from '../../shared/lib/blob-image'
 import { freeCanvas } from '../../shared/lib/free-canvas'
 import type { PdDoc } from '../photo-design/engine/model'
+import { isBundled, openBundled } from '../photo-design/engine/bundled'
 import { docFonts, dropCaches, loadImg, render, type MediaEntry } from '../photo-design/engine/render'
 import s from './CampaignStudio.module.css'
 
@@ -40,7 +41,7 @@ export class MediaCache {
     for (const d of docs) {
       for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
         const src = L.type === 'image' ? L.src : L.type === 'text' ? (L.fillSrc ?? null) : null
-        if (src?.startsWith('m:') && !this.media.has(src) && !this.pending.has(src) && !this.failed.has(src)) void this.load(src)
+        if (src && (src.startsWith('m:') || isBundled(src)) && !this.media.has(src) && !this.pending.has(src) && !this.failed.has(src)) void this.load(src)
       }
     }
   }
@@ -48,7 +49,9 @@ export class MediaCache {
   private async load(src: string): Promise<void> {
     this.pending.add(src)
     try {
-      const E = await loadImg(await this.assets.open(src.slice(2) as AssetId))
+      const b = isBundled(src) ? await openBundled(src) : await this.assets.open(src.slice(2) as AssetId)
+      if (!b) throw new Error('media')
+      const E = await loadImg(b)
       if (this.dead) release(E)
       else {
         this.media.set(src, E)

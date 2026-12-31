@@ -55,6 +55,8 @@ export interface Asset {
   /** Sist åpnet eller brukt (for «nylig brukt»). */
   lastUsedAt?: number
   thumb?: ContentHash
+  /** Mappen i «Dine medier» (navnet; mangler = ikke i en mappe). Bare i nettleseren. */
+  folder?: string
   /** Kilde ved import fra dagens app, f.eks. { source: 'medialab-share', id: 's-…' }. */
   legacy?: { source: string; id: string }
 }
@@ -139,6 +141,7 @@ const baseAsset = object({
   createdAt: number,
   lastUsedAt: optional(number),
   thumb: optional(contentHash),
+  folder: optional(string),
   legacy: optional(object({ source: string, id: string })),
 })
 

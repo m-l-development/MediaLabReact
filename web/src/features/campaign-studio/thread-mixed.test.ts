@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMATS, type PdDoc, type TextLayer } from '../photo-design/engine/model'
-import { loadLibrary } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
 import { planPages, tplFormat, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'
 import { CONTENT_ROLES, roleOf, TPL_LAYOUT } from './layouts'
@@ -69,7 +69,8 @@ describe('sluttkontroll: rød tråd i en blandet kampanje', () => {
       const b = pages[i]!
       // hovedmalens egne sider er uendret (de er identiteten); de andre får hovedmalens skrift
       if (p.groupId === lead) expect(p.stored.doc).toEqual(b.stored.doc)
-      else for (const T of texts(p.stored.doc)) expect(fonts.has(T.font), `${p.name}: ${T.font}`).toBe(true)
+      // (ornamenter i malens egen grafikk er pynt, ikke tekst, og beholder malens skrift)
+      else for (const T of texts(p.stored.doc).filter((x) => !p.layout?.slots[x.id]?.startsWith('deco:mal:'))) expect(fonts.has(T.font), `${p.name}: ${T.font}`).toBe(true)
       // egen identitet: bakgrunnen er malens (eller den egne sidens) – ikke hovedmalens
       expect(p.stored.doc.bg, p.name).toBe(b.stored.doc.bg)
       // samme layout: like mange lag av hver type, og samme layout-ID

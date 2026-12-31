@@ -10,7 +10,8 @@ import type { MessageKey } from '../shared/i18n/messages'
 import { WipeLocalData } from './LocalData'
 import { useServices } from './services'
 import { TestRoleBox } from './TestRole'
-import { dropboxErrorKey, useDropboxStatus } from '../features/dropbox/useDropbox'
+import { DropboxConnect } from '../features/dropbox/DropboxConnect'
+import { useDropboxStatus } from '../features/dropbox/useDropbox'
 import s from './AccountMenu.module.css'
 
 /**
@@ -33,12 +34,16 @@ interface Props {
   testRole: string | null
   testAllowed: boolean
   onSignOut: (() => Promise<void> | void) | null
+  /** Uten å lagre det åpne verktøyet først (etter sletting). */
+  onSignOutNow?: () => Promise<void> | void
   open: boolean
   setOpen: (v: boolean) => void
   fabClass: string | undefined
+  /** Adressen til Admin, for dem som har tilgang. */
+  adminHref?: string | undefined
 }
 
-export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open, setOpen, fabClass }: Props) {
+export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, open, setOpen, fabClass, adminHref }: Props) {
   const t = useT()
   const { account } = useServices()
   const box = useRef<HTMLDivElement>(null)
@@ -90,8 +95,8 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open
   if (view === 'notifications') body = <Notifications list={list} refresh={refresh} back={back()} close={() => setOpen(false)} />
   else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} />
   else if (view === 'password' || view === 'password-done') body = <Password realMe={realMe} done={view === 'password-done'} back={back('account')} go={setView} />
-  else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOut} />
-  else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOut} />
+  else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
+  else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
   else {
     // rollene er de ekte (som i dagens app), også i testmodus
     const roles = [...new Set(realMe.roles.map((r) => ROLE[r.role] ?? r.role))].join(', ') || t('acc.user')
@@ -113,6 +118,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, open
         {staff && <EmailPrefsBlock realMe={realMe} />}
         {onSignOut && <button type="button" className={s.btn} data-ch-logout="" onClick={() => void onSignOut()}>{t('auth.signOut')}</button>}
         <Nav label={t('acc.security')} onClick={() => setView('account')} />
+        {adminHref && <a className={s.nav} href={adminHref} data-ch-admin-link=""><span className={s.navLabel}>{t('nav.admin')}</span><span className={s.chev} aria-hidden="true">›</span></a>}
       </>
     )
   }
@@ -327,54 +333,10 @@ function Security({ back, go, parish = false }: { back: ReactNode; go: (v: View)
   )
 }
 
-/** Dropbox (L9): koble til eller fra brukerens egen Dropbox. Vises bare når serveren er satt opp. */
+/** Dropbox (L9): samme tilkobling som i Filer. */
 function DropboxBlock() {
-  const t = useT()
-  const { dropbox } = useServices()
   const { status, refresh } = useDropboxStatus()
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<{ text: string; err?: boolean } | null>(null)
-  if (!dropbox || !status?.configured || !status.allowed) return null
-  const connect = async () => {
-    setBusy(true)
-    setNote(null)
-    try {
-      await dropbox.connect()
-    } catch {
-      setNote({ text: t('dbx.callback.failed'), err: true })
-      setBusy(false)
-    }
-  }
-  const disconnect = async () => {
-    if (!window.confirm(t('dbx.confirmDisconnect'))) return
-    setBusy(true)
-    try {
-      const r = await dropbox.disconnect()
-      setNote({ text: t(r.revoked ? 'dbx.disconnected' : 'dbx.disconnectedLocal') })
-      refresh()
-    } catch (e) {
-      const k = dropboxErrorKey(e)
-      setNote({ text: t(k.key, k.vars), err: true })
-    }
-    setBusy(false)
-  }
-  return (
-    <div data-dbx-settings={status.connected ? 'connected' : 'off'}>
-      {status.connected ? (
-        <>
-          <p className={`${s.note} ${s.small}`}>{status.accountName ? t('dbx.connectedAs', { name: status.accountName }) : t('dbx.connected')}</p>
-          <button type="button" className={`${s.btn} ${s.light}`} disabled={busy} onClick={() => void disconnect()}>{t('dbx.disconnect')}</button>
-          <p className={`${s.note} ${s.small}`}>{t('dbx.disconnectHint')}</p>
-        </>
-      ) : (
-        <>
-          <button type="button" className={`${s.btn} ${s.light}`} disabled={busy} onClick={() => void connect()}>{t('dbx.connect')}</button>
-          <p className={`${s.note} ${s.small}`}>{t('dbx.hint')}</p>
-        </>
-      )}
-      {note && <span className={note.err ? s.err : `${s.note} ${s.small}`} role={note.err ? 'alert' : 'status'}>{note.text}</span>}
-    </div>
-  )
+  return <DropboxConnect status={status} refresh={refresh} classes={{ button: `${s.btn} ${s.light}`, note: `${s.note} ${s.small}`, error: s.err ?? '' }} />
 }
 
 function PwInput({ label, value, set, auto }: { label: string; value: string; set: (v: string) => void; auto: string }) {

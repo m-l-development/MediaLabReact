@@ -15,6 +15,10 @@ import { AssetPicker } from '../media-library/AssetPicker'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import { COLORS, IsolateController, type Aspect, type CropRect, type FillMode, type ImagePoint, type Target, type UiState } from './controller'
 import { aiCapable } from './engine/fill'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon } from '../../shared/ui/Icon'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './IsolateSubject.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
 
@@ -49,6 +53,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   const [dragOver, setDragOver] = useState(false)
   const [savedId, setSavedId] = useState<AssetId | null>(null)
   const source = useRef<{ blob: Blob; name: string; assetId: AssetId | null } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -72,7 +77,8 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   function cancel() {
-    if (!embed || s.busy) return
+    if (!embed) return
+    if (s.busy) ctl.cancelRun()
     if (s.historySize > 0 && !window.confirm(t('isolate.embed.discard'))) return
     embed.onCancel()
   }
@@ -168,12 +174,12 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   const targets = embed ? [] : TOOLS.filter((tool) => tool.id !== 'isolate-subject' && tool.load && tool.accepts.includes('image'))
-  const busyLabel = s.busy === 'model' ? t('isolate.busy.model', { pct: s.pct })
+  const busyLabel = s.busy === 'model' ? (s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
     : s.busy === 'analyze' ? t('isolate.busy.analyze') : s.busy === 'fill' ? t('isolate.busy.fill')
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
   return (
-    <div className={styles.tool} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+    <div ref={root} className={styles.tool} data-ml-workspace={!embed && s.phase === 'work' ? 'pro' : undefined} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
       <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp" onChange={(e) => {
         const f = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
@@ -183,7 +189,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       {embed && (
         <div className={styles.embedBar} data-isolate-embed="">
           <h2>{t('isolate.embed.title')}</h2>
-          <Button variant="ghost" disabled={!!s.busy} onClick={cancel} data-embed-cancel="">{t('isolate.embed.cancel')}</Button>
+          <Button variant="ghost" onClick={cancel} data-embed-cancel="">{t('isolate.embed.cancel')}</Button>
           <Button variant="primary" disabled={!s.ready || !!s.busy || s.editing} onClick={() => void insert()} data-embed-insert="">{t('isolate.embed.insert')}</Button>
         </div>
       )}
@@ -194,17 +200,19 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {s.phase === 'empty' && (
-        <section className={styles.empty}>
-          <h1 className={styles.title} data-ml-title="">{t('tool.isolate-subject.title')}</h1>
+        <section className={embed ? styles.empty : st.page}>
+          {!embed && <StartHead title={t('tool.isolate-subject.title')} lead={t('isolate.privacy')}>
+            <button type="button" className={st.button} onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</button>
+            <button type="button" className={st.primary} onClick={() => fileInput.current?.click()}>{t('isolate.choose')}</button>
+          </StartHead>}
           <button type="button" className={styles.drop} data-active={dragOver} onClick={() => fileInput.current?.click()}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
+            <Icon name="upload" size={48} />
             <span className={styles.dropTitle}>{t('isolate.drop')}</span>
             <span className={styles.dropHint}>{t('isolate.dropHint')}</span>
-            <span className={styles.dropButton}>{t('isolate.choose')}</span>
           </button>
-          <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>
+          {embed && <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>}
           {s.error && <p className={styles.error} role="alert">{t(s.error)}</p>}
-          <p className={styles.privacy}>{t('isolate.privacy')}</p>
+          {embed && <p className={styles.privacy}>{t('isolate.privacy')}</p>}
         </section>
       )}
 
@@ -307,6 +315,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
             {s.mode && s.mode !== 'point' && <p className={styles.note}>{t(`isolate.kind.${s.mode}.note`)}</p>}
             {s.note && <p className={styles.note} role="status" data-run-note="">{t(s.note)}</p>}
             {s.error && <p className={styles.error} role="alert">{t(s.error)}</p>}
+            {s.error && s.retry && <Button size="small" disabled={!ctl.canRun()} onClick={() => void ctl.run()} data-run-retry="">{t('isolate.retry')}</Button>}
 
             <h2 className={styles.step}>{t('isolate.step2')}</h2>
             <div className={styles.segmented} role="group">
@@ -365,6 +374,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {picking && <AssetPicker kinds={['image']} onPick={pickAsset} onClose={() => setPicking(false)} />}
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
     </div>
   )
 }
@@ -448,7 +458,7 @@ function EditStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
   return (
     <div className={styles.editStage} data-isolate-edit="">
       <MaskEditor key={`${target.image.width}x${target.image.height}-${s.historySize}`} image={target.image} mask={target.mask} onChange={() => ctl.maskChanged()} selectObject={(x, y) => ctl.selectObject(x, y)} />
-      {s.busy && <div className={styles.busy} role="status"><span>{busyLabel}</span>{s.busy === 'model' && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}</div>}
+      {s.busy && <div className={styles.busy} role="status"><span>{busyLabel}</span>{s.busy === 'model' && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}<Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button></div>}
       {/* det som fjernes i redigeringen: fyll med omgivelser (standard), gjennomsiktig eller farge – brukes ved «Ferdig» */}
       <div className={styles.markBox} data-edit-fill="">
         <p className={styles.sub}>{t('isolate.edit.after')}</p>
@@ -484,7 +494,9 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
   useEffect(() => {
     paint()
     return () => cancelAnimationFrame(raf.current)
-  })
+    // bare når bildet eller valgene som vises er endret: fremdriften i prosent tegnet før hele bildet på nytt for hvert steg
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctl, s.frame, s.mode, s.marks, s.markKeep, s.cmp, s.soft, s.tight, s.cropToSubject, s.bgType, s.bg])
 
   const toImage = (e: ReactPointerEvent): ImagePoint | null => {
     const c = view.current
@@ -504,6 +516,7 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
       <div className={styles.checker}>
         <canvas
           ref={view}
+          data-ml-artboard=""
           className={styles.view}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
@@ -541,6 +554,8 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
           {/* AI-utfyllingen gir ingen fremdrift underveis: en stripe som går viser at bildet behandles */}
           {s.busy === 'fill' && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
           <small>{s.busy === 'model' ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
+          {ctl.canQuickFill() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
+          <Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button>
         </div>
       )}
     </div>

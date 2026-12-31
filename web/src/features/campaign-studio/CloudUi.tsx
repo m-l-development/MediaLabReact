@@ -9,6 +9,7 @@ import type { CampaignCloud, CloudState, CloudStatus } from './cloud'
 import type { CampaignController } from './controller'
 import type { Phrase, Tx } from './texts'
 import { Modal } from './ui'
+import { Icon } from '../../shared/ui/Icon'
 import s from './CampaignStudio.module.css'
 
 const LABEL: Record<CloudStatus, Phrase> = {
@@ -32,7 +33,7 @@ export function CloudButton({ c, cloud, tx }: { c: CampaignController; cloud: Ca
   const st: CloudStatus = C.link ? C.status : 'none'
   return (
     <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'cloud' } })} data-cs-cloud={C.link ? (st === 'none' ? 'waiting' : st) : 'none'}>
-      ☁ {tx(C.link && st === 'none' ? 'Venter på opplasting' : LABEL[st])}
+      <Icon name="cloud" size={16} /> {tx(C.link && st === 'none' ? 'Venter på opplasting' : LABEL[st])}
     </button>
   )
 }
@@ -158,7 +159,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
   const free = peers.filter((p) => p.id !== meta?.owner && !members.some((m) => m.user_id === p.id))
   return (
     <Modal label={tx('Kampanjen i skyen')} onClose={onClose} wide>
-      <p className={s.note} data-cs-cloud-status={C.status}>☁ {tx(LABEL[C.status])}{meta ? ` · ${tx('Eier: {name}', { name: meta.owner_name })}` : ''}</p>
+      <p className={s.note} data-cs-cloud-status={C.status}><Icon name="cloud" size={16} className={s.inlineIcon ?? ''} /> {tx(LABEL[C.status])}{meta ? ` · ${tx('Eier: {name}', { name: meta.owner_name })}` : ''}</p>
       {C.listError && <p role="alert" data-cs-cloud-msg="">{C.listError}</p>}
 
       <h3>{tx('Deling')}</h3>

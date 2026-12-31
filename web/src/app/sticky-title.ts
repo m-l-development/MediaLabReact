@@ -32,7 +32,8 @@ export function stickyTitle(root: HTMLElement): () => void {
     if (h1) { h1.style.opacity = prog > 0 ? String(1 - prog) : ''; faded = h1 }
     const show = prog > 0.55
     // startsidene (med stor tittel) får aldri noe felt bak linjen; visninger uten stor tittel får det så snart siden er rullet
-    const bandOn = !h1 && !!bar && (document.scrollingElement ?? document.documentElement).scrollTop > 4
+    // startsidene har glasslinje: innholdet skal kunne gli under den uten et eget felt bak
+    const bandOn = !h1 && !!bar && getComputedStyle(bar).borderTopLeftRadius === '0px' && (document.scrollingElement ?? document.documentElement).scrollTop > 4
     if (bandOn && bar) {
       Object.assign(band.style, {
         height: Math.round(bar.getBoundingClientRect().bottom) + 'px',
@@ -48,17 +49,14 @@ export function stickyTitle(root: HTMLElement): () => void {
       Object.assign(title.style, {
         left: left + 'px', top: bk.top + bk.height / 2 + 'px',
         maxWidth: Math.max(0, (right.length ? Math.min(...right) : innerWidth) - left - 16) + 'px',
-        fontSize: small ? '14px' : '18px', fontFamily: cs.fontFamily, fontWeight: cs.fontWeight, fontStretch: cs.fontStretch,
-        letterSpacing: small ? '0.06em' : '0.08em', textTransform: cs.textTransform, color: cs.color,
-        // svak skygge rundt bokstavene (ingen boks), så tittelen kan leses over bilder
-        textShadow: light() ? '0 0 10px rgba(228,225,218,0.9)' : '0 1px 10px rgba(0,0,0,0.75)',
+        fontSize: small ? '13px' : '15px', fontFamily: cs.fontFamily, fontWeight: cs.fontWeight, fontStretch: cs.fontStretch,
+        letterSpacing: '0', textTransform: cs.textTransform, color: cs.color,
       })
       const t = (h1.textContent ?? '').trim()
       if (title.textContent !== t) title.textContent = t
       // krymp ned til 11 px før teksten forkortes med … (smale skjermer med knapper til høyre)
-      for (let fs = small ? 14 : 18; fs > 11 && title.scrollWidth > title.clientWidth; fs--) {
+      for (let fs = small ? 13 : 15; fs > 11 && title.scrollWidth > title.clientWidth; fs--) {
         title.style.fontSize = fs - 1 + 'px'
-        title.style.letterSpacing = '0.04em'
       }
       title.style.marginTop = -parseFloat(title.style.fontSize) / 2 + 'px'
     }

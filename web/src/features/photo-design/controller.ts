@@ -1,6 +1,10 @@
+import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
 import { createStore, type Store } from '../../shared/lib/store'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { fitPasted, wasCut } from '../../shared/lib/paste-text'
+import { intoView, layerClip, nextOffset, setLayerClip, type LayerClip } from './layer-clip'
 import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
@@ -8,7 +12,7 @@ import { ZipWriter } from '../../shared/lib/zip'
 import { replaceCrop } from '../../shared/image/focus'
 import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
-import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
+import { bounds, changeFormat, formatKey, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
@@ -25,8 +29,12 @@ import { defaultGrow } from '../isolate-subject/engine/inpaint'
 import { readExif, type Exif } from './engine/exif'
 import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
+import { isBundled } from './engine/bundled'
+import { frontOf, isFront, solid, reid, syncFront } from './engine/front'
+import { refit, titleOver } from './engine/readable'
+import { inkOf, probeOf } from './engine/probe'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
-import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
+import { isPhotoTpl, LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
 import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
@@ -185,9 +193,15 @@ export interface PDeps {
    * «Fjern objekt»: fyller området (mask 255 = fjern) med AI (LaMa, rekonstruerer det som er bak) eller, når AI ikke
    * kan brukes, innholdsbevisst utfylling. Samme motor som Isolate Subject.
    */
-  aiFill?(rgba: Uint8ClampedArray, W: number, H: number, mask: Uint8ClampedArray, opt: { grow: number; seed: number; ai: boolean }, onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<{ rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' }>
+  aiFill?(rgba: Uint8ClampedArray, W: number, H: number, mask: Uint8ClampedArray, opt: { grow: number; seed: number; ai: boolean }, onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<{ rgba: Uint8ClampedArray; method: 'ai' | 'patch'; why?: 'device' | 'failed' | 'quick' }>
+  /** Avbryter AI-arbeid som pågår (cutout, selectObject og aiFill avvises med CancelledError). */
+  cancelAi?(): void
   storage: { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
   confirm(p: Phrase, v?: Vars): boolean
+  /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm` (Avbryt = bli). */
+  askLeave?(): Promise<'save' | 'discard' | 'stay'>
+  /** Hvem de kopierte lagene tilhører (innlogget bruker). */
+  owner?(): string
   prompt(p: Phrase, def?: string): string | null
   t(p: Phrase, v?: Vars): string
   now?: () => number
@@ -196,6 +210,7 @@ export interface PDeps {
 }
 
 interface Snapshot { doc: PdDoc; masks: Map<string, MaskCanvas> }
+interface KeptHistory { past: Snapshot[]; future: Snapshot[]; sig: string }
 
 const HEX = /^#[0-9a-f]{6}$/i
 const SHAPE_AR: Record<string, number> = { rect: 0.625, rounded: 0.625, arrow: 0.625, parallelogram: 0.6, trapezoid: 0.65, bubble: 0.8, half: 0.5 }
@@ -245,6 +260,11 @@ export class PhotoController {
   private alive = true
   private past: Snapshot[] = []
   private future: Snapshot[] = []
+  /** Innebygd i Campaign: angre-historikken for sidene som er besøkt (side → historikk), se keepHistory. */
+  private get kept(): Map<string, KeptHistory> {
+    return (this.d.repo?.history ?? this.ownKept) as Map<string, KeptHistory>
+  }
+  private ownKept = new Map<string, KeptHistory>()
   private hk: string | null = null
   private ht = 0
   dirty = false
@@ -297,6 +317,8 @@ export class PhotoController {
     this.unwatch?.()
     clearTimeout(this.svT)
     clearTimeout(this.tt)
+    // Campaign lukker editoren når man går til «Alle sider»: verten holder på historikken (repo.history)
+    this.keepHistory()
     this.dropMedia()
     this.past = []
     this.future = []
@@ -364,6 +386,7 @@ export class PhotoController {
     const d = this.s.doc
     if (!d) return
     this.setDoc((x) => applyScheme(x, sc), 'scheme')
+    this.refitFormat(true)
     if (d.tplK && d.tplK !== 'blank') {
       const t = { ...this.s.tplSchemes, [d.tplK]: sc }
       this.d.storage.set('photodesign.tplschemes', JSON.stringify(t))
@@ -554,13 +577,22 @@ export class PhotoController {
   createLib(t: LibPhoto): void {
     const now = this.now()
     const base = structuredClone(t.doc)
-    const d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: base.layers.map((L) => ({ ...L, id: uid(L.type[0]) })) }
+    const d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: reid(base.layers) }
+    const photo = isPhotoTpl(d)
     const sc = this.s.scheme
     const out = sc ? applyScheme(d, sc) : d
     const pc = this.s.projCat
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
-    this.openDoc(out, null, true)
+    if (!photo) return this.openDoc(out, null, true)
+    this.set({ busy: 'load' })
+    void this.loadMedia(out, {}).then(() => {
+      if (!this.alive) return
+      this.set({ busy: '' })
+      this.openDoc(out, null, true)
+      // valgte farger står bare der de er lette å lese mot bildet
+      if (sc) this.refitFormat(true)
+    })
   }
 
   /** Designforslag (L8) fra startsiden: nytt prosjekt fra forslaget (ferdig kopi med format, farger og fonter). */
@@ -570,12 +602,32 @@ export class PhotoController {
     const pc = this.s.projCat
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
-    this.openDoc(out, null, true)
+    if (!isPhotoTpl(out)) return this.openDoc(out, null, true)
+    this.set({ busy: 'load' })
+    void this.loadMedia(out, {}).then(() => {
+      if (!this.alive) return
+      this.set({ busy: '' })
+      this.openDoc(out, null, true)
+      this.refitSuggested()
+    })
+  }
+
+  /** Forslag i et annet format enn malens: utklippet er tømt, så farger og toning måles på nytt med teksten foran. */
+  private refitSuggested(): void {
+    const d = this.s.doc
+    if (!d) return
+    if (d.layers.some((q) => isFront(q) && !q.src)) this.refitFormat()
+    else if (d.scheme) this.refitFormat(true)
   }
 
   /** Designforslag i editoren: «Bruk hele forslaget» bytter innholdet (samme prosjekt), som ett angresteg. */
   applySuggestion(next: PdDoc): void {
     this.setDoc((d) => replaceWith(d, next))
+    if (isPhotoTpl(next)) void this.loadMedia(next, {}).then(() => {
+      if (!this.alive || this.s.doc?.layers[0]?.id !== next.layers[0]?.id) return
+      this.refitSuggested()
+      this.set((s) => ({ hist: s.hist + 1 }))
+    })
     this.set({ sel: null, multi: [], zoom: 1 })
   }
 
@@ -587,8 +639,10 @@ export class PhotoController {
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
     // et annet prosjekt enn det som ble åpnet fra en delt mal (useSharedTpl setter den igjen etterpå)
     if (this.s.sharedFrom) this.set({ sharedFrom: null })
+    this.keepHistory()
     this.past = []
     this.future = []
+    this.takeHistory(doc, projectId)
     this.hk = null
     this.dirty = isNew
     this.fmtBase = null
@@ -605,8 +659,22 @@ export class PhotoController {
       clearTimeout(this.svT)
       this.svT = undefined
       await this.saveNow()
-    } else if (this.dirty && this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?')) await this.saveNow()
+    }
+    // i Campaign tar kampanjen vare på siden: den lagres alltid uten spørsmål
+    if (this.dirty && !this.standalone) await this.saveNow()
+    if (this.dirty) {
+      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
+      if (a === 'save') {
+        await this.saveNow()
+        // lagringen feilet: bli i editoren, så ingenting går tapt
+        if (this.dirty) return
+      }
+    }
+    // «Bli her» i konfliktdialogen som lagringen åpnet, eller en ny endring: ikke gå ut
+    if (this.s.pdConflict) return
     this.dirty = false
+    this.keepHistory()
     this.set({ view: 'home', doc: null, projectId: null, sel: null, multi: [], expOpen: false })
     void this.refresh()
   }
@@ -662,7 +730,8 @@ export class PhotoController {
       const stored: PdStored = { doc, masks: await this.masksOf(doc), thumb: this.thumbOf(doc), tpl: null }
       const before = this.s.projectId
       const id = await this.d.repo.save(this.s.projectId, stored)
-      this.dirty = false
+      // endret mens lagringen pågikk: fortsatt ulagret
+      this.dirty = this.s.doc !== d && !!this.s.doc && this.s.view === 'edit'
       // QL-01: nødlagringen fjernes bare når nøyaktig dette innholdet nå er lagret
       // bare denne fanens egne oppføringer (QL-05), og bare når det er nøyaktig dette innholdet (QL-01)
       // Er hele tilstanden denne fanen viser, nå lagret, er fanens egen oppføring overflødig (den inneholdt bare det
@@ -673,7 +742,7 @@ export class PhotoController {
         else rescueClearIf(k, sig)
       }
       const out = this.d.repo.outcome?.() ?? null
-      if (this.alive) this.set({ projectId: id, saved: { kind: 'saved', at: this.now() } })
+      if (this.alive) this.set({ projectId: id, saved: this.dirty ? { kind: 'unsaved' } : { kind: 'saved', at: this.now() } })
       if (out && this.alive) await this.afterSave(out, d, stored)
     } catch {
       // S-P-04: lagringen feilet – endringene tas vare på i nødlageret og tilbys neste gang
@@ -904,9 +973,10 @@ export class PhotoController {
     // den delte malen er ikke selv en kopi (opprinnelsen gjelder bare egne kopier)
     delete d.from
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
-      if (L.type !== 'image' || !L.src || L.src.startsWith('ch:')) continue
+      if (L.type !== 'image' || !L.src || L.src.startsWith('ch:') || isBundled(L.src)) continue
       const src = L.src
       L.src = (await up(src, () => this.d.openMedia(src), 'Delt mal.png')) ?? null
+      for (const F of d.layers) if (isFront(F) && F.cutOf === L.id && F.cutSrc === src) F.cutSrc = L.src
     }
     const mo: Record<string, string> = {}
     for (const [k, v] of Object.entries(masks)) {
@@ -1088,6 +1158,45 @@ export class PhotoController {
   }
 
   /**
+   * Campaign: tar vare på angre-historikken for siden som forlates, så Ctrl+Z virker når brukeren kommer tilbake til den.
+   * De siste sidene holder, færre når det er malt mye på masker (historikken har masker i full størrelse i minnet).
+   */
+  private keepHistory(): void {
+    const { doc, projectId, view } = this.s
+    if (this.standalone || !doc || !projectId || view !== 'edit') return
+    this.kept.delete(projectId)
+    if (this.past.length || this.future.length) this.kept.set(projectId, { past: this.past, future: this.future, sig: pdSig(syncBatch(doc)) })
+    const masks = () => new Set([...this.kept.values()].flatMap((h) => [...h.past, ...h.future].flatMap((x) => [...x.masks.values()].map((m) => m.c)))).size
+    while (this.kept.size > 6 || (this.kept.size > 1 && masks() > 16)) {
+      const [k, old] = this.kept.entries().next().value as [string, { past: Snapshot[]; future: Snapshot[] }]
+      this.kept.delete(k)
+      this.freeDropped([...old.past, ...old.future])
+    }
+  }
+
+  /** Henter historikken for siden igjen – bare når innholdet er nøyaktig det historikken gjelder (ikke byttet layout e.l.). */
+  private takeHistory(doc: PdDoc, id: string | null): void {
+    const h = id ? this.kept.get(id) : undefined
+    if (!id || !h) return
+    this.kept.delete(id)
+    if (h.sig !== pdSig(syncBatch(doc))) {
+      this.freeDropped([...h.past, ...h.future])
+      return
+    }
+    this.past = h.past
+    this.future = h.future
+    // bilder som bare finnes i angrestegene (f.eks. et bilde som ble slettet), må lastes på nytt
+    const seen = new Set<string>()
+    const layers = [...h.past, ...h.future].flatMap((s) => [...s.doc.layers, ...(s.doc.back?.layers ?? [])]).filter((L) => {
+      const k = L.type === 'image' ? L.src : L.type === 'text' ? `${L.fillSrc ?? ''}|${imageRefOf(L.textStyle) ?? ''}` : ''
+      if (!k || k === '|' || seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+    if (layers.length) void this.loadMedia({ ...doc, layers, back: null }, {}).then(() => this.alive && this.set((s) => ({ hist: s.hist + 1 })))
+  }
+
+  /**
    * Masker (lerreter i bildets størrelse, ett nytt per penselstrøk) i angresteg som faller ut av historikken, frigjøres
    * straks når ingen annen tilstand bruker dem – Safari gir dem ellers først tilbake ved søppeltømming.
    */
@@ -1102,7 +1211,7 @@ export class PhotoController {
   setDoc(fn: (d: PdDoc) => PdDoc, key?: string | false): void {
     if (!this.s.doc) return
     if (key !== false) this.push(key)
-    this.set((s) => (s.doc ? { doc: { ...fn(s.doc), updated: this.now() }, hist: s.hist + 1 } : null))
+    this.set((s) => (s.doc ? { doc: { ...syncFront(fn(s.doc)), updated: this.now() }, hist: s.hist + 1 } : null))
     this.queueSave()
   }
 
@@ -1265,6 +1374,17 @@ export class PhotoController {
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
+  }
+
+  /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag som får plass i bildet. */
+  addPastedText(text: string, o: { font?: string | null } = {}): void {
+    const d = this.s.doc
+    if (!d || d.batch) return
+    const f = fitPasted(text, d.w, d.h)
+    const tl = textLayer({ x: d.w / 2, y: d.h / 2, text: f.text, size: f.size, color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
+    if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
+    this.addLayer(tl)
+    this.flash(wasCut(text) ? 'Teksten var lang, så bare de første 2000 tegnene er limt inn.' : 'Teksten er limt inn som et tekstlag.')
   }
 
   addShape(kind: string): void {
@@ -1462,12 +1582,124 @@ export class PhotoController {
       if (ph.src && ph.src !== key) dropCaches(oldE)
       this.patchL(ph.id, { src: key, ...crop, name: ph.src ? ph.name : nm, mask: null })
       this.M.masks.delete(ph.id)
+      void this.refitImage(ph.id)
       // har brukeren valgt et annet lag mens bildet ble behandlet, beholdes det valget (før forsvant f.eks. tekstfeltet)
       if (this.s.sel === sel0) this.set({ sel: ph.id })
       return
     }
     const s = Math.min((doc.w * 0.8) / E.w, (doc.h * 0.8) / E.h, 1e9)
     this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s, srcW: E.w, srcH: E.h }))
+  }
+
+  /** Måler bildet på nytt og velger utsnitt, tekstfarge og toning (samme angresteg). true = tittelen står bak motivet. */
+  private fitText(id: string, cut: MediaEntry | null, crop: boolean, keep = false): boolean | null {
+    const d = this.s.doc
+    const L = d?.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    const E = L?.src ? this.M.media.get(L.src) : undefined
+    if (!d || !E) return null
+    try {
+      const T = titleOver(d, id)
+      const r = refit(d, id, probeOf(E, cut), T ? inkOf(d, T) : null, { crop, keep })
+      this.setDoc(() => r.doc, false)
+      return r.behind
+    } catch {
+      // målingen feilet (minne): bildet står, og malens farger beholdes
+      return null
+    }
+  }
+
+  /** Nytt format eller nye farger (`keep`) i en fotomal: teksten måles mot bildet på nytt, så den alltid er lett å lese. */
+  private refitFormat(keep = false): void {
+    const d = this.s.doc
+    if (!d || !d.layers.some((q) => (q.type === 'shape' && !!q.tone) || (q.type === 'text' && !!q.autoC))) return
+    const L = d.layers.find((q): q is ImageLayer => q.type === 'image' && !isFront(q) && !!q.src && !!titleOver(d, q.id))
+    if (!L) return
+    const F = frontOf(d, L.id)
+    const cut = F?.cutSrc === L.src && F.src ? this.M.media.get(F.src) ?? null : null
+    this.fitText(L.id, cut, !keep, keep)
+  }
+
+  /**
+   * Nytt bilde i en mal: utsnittet, tekstfargen og toningen velges på nytt, og motivet klippes ut med AI når malen har
+   * tittelen bak det. Hører til samme angresteg som byttet. Uten utklipp står teksten foran bildet.
+   */
+  private async refitImage(id: string, make = false): Promise<void> {
+    const get = () => this.s.doc?.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    const L = get()
+    const E = L?.src ? this.M.media.get(L.src) : undefined
+    const d0 = this.s.doc
+    if (!L || !E || !d0) return
+    const smart = d0.layers.some((q) => (q.type === 'shape' && !!q.tone) || (q.type === 'text' && !!q.autoC))
+    const wants = make || !!frontOf(d0, id)
+    if (!smart && !wants) return
+    const src = L.src
+    if (smart) this.fitText(id, null, true)
+    if (!wants) return
+    if (this.s.busy || !this.d.cutout) return
+    const gen = this.aiGen
+    this.set({ busy: 'model', pct: 0 })
+    try {
+      const b = baseOf(E, 2048)
+      const m = await this.d.cutout(b, 'object', (phase, pct) => this.alive && this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen || !this.alive || get()?.src !== src) return
+      if (!m) {
+        this.flash('Fant ikke noe tydelig motiv i bildet. Teksten står foran.')
+        return
+      }
+      const c = mk(b.width, b.height)
+      const g = c.getContext('2d')
+      if (!g) return
+      g.drawImage(b, 0, 0)
+      g.globalCompositeOperation = 'destination-in'
+      g.drawImage(solid(m), 0, 0, c.width, c.height)
+      const blob = await encode(c, { type: 'png', transparent: true })
+      const cut = await loadImg(blob)
+      const key = await this.d.putImage(blob, this.d.t('Motiv') + '.png')
+      if (gen !== this.aiGen || !this.alive || get()?.src !== src) return
+      this.M.media.set(key, cut)
+      this.setDoc((d) => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id ? { ...q, src: key, cutSrc: src } : q)) }), false)
+      // slått på med knappen: utsnittet beholdes når det passer, ellers finnes et der motivet når tittelen
+      let ok = this.fitText(id, cut, !make && smart)
+      if (ok === false && make) {
+        this.setDoc((d) => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id ? { ...q, src: key, cutSrc: src } : q)) }), false)
+        ok = this.fitText(id, cut, true)
+      }
+      if (ok === false) this.flash('Motivet dekker for mye av ordet, så teksten står foran bildet.')
+    } catch (e) {
+      if (e instanceof CancelledError) return
+      this.flash('Motivet kunne ikke klippes ut nå. Teksten står foran bildet.')
+    } finally {
+      if (this.alive) this.set({ busy: '', pct: 0 })
+    }
+  }
+
+  /** Står tittelen bak motivet i dette bildet? */
+  isBehind(id: string): boolean {
+    const d = this.s.doc
+    return !!d && !!frontOf(d, id)?.src
+  }
+
+  /** «Tekst bak motivet» av/på for et bildelag. På: motivet klippes ut og legges over teksten. */
+  async setBehind(id: string, on: boolean): Promise<void> {
+    const d = this.s.doc
+    if (!d || this.s.busy) return
+    const L = d.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    if (!L?.src) return
+    if (!on) {
+      this.setDoc((q) => ({ ...q, layers: q.layers.filter((x) => !(isFront(x) && x.cutOf === id)) }))
+      return
+    }
+    if (!titleOver(d, id)) {
+      this.flash('Legg til en tekst over bildet først.')
+      return
+    }
+    this.setDoc((q) => {
+      const layers = q.layers.filter((x) => !(isFront(x) && x.cutOf === id))
+      const T = titleOver({ ...q, layers }, id)
+      const at = layers.findIndex((x) => x.id === T?.id) + 1
+      return { ...q, layers: [...layers.slice(0, at), imageLayer({ name: this.d.t('Motiv foran teksten'), src: null, cutOf: id, cutSrc: null, locked: true }), ...layers.slice(at)] }
+    })
+    await this.refitImage(id, true)
   }
 
   /** Et bilde som deles inn når ingen prosjekt er åpent: lag et tomt prosjekt først. */
@@ -1512,16 +1744,17 @@ export class PhotoController {
     return n
   }
 
-/** Utklipp for lag (Ctrl/⌘+C, X, V – som i Thumbnail Studio, Figma og Canva). Bare i denne fanen. */
-  private clip: { L: PdLayer; mask: HTMLCanvasElement | null }[] = []
-  private pastes = 0
+/** Utklipp for lag (Ctrl/⌘+C, X, V – som i Thumbnail Studio, Figma og Canva). Se layer-clip.ts. */
+  private get clip(): LayerClip | null {
+    return layerClip(this.d.owner?.() ?? '')
+  }
 
   /** Kopierer (eller klipper ut) de valgte lagene. Gir false når ingenting er valgt. */
   copyLayers(cut: boolean): boolean {
     const set = new Set(this.selIds())
     const ls = (this.s.doc?.layers ?? []).filter((L) => set.has(L.id))
     if (!ls.length) return false
-    this.clip = ls.map((L) => {
+    const items = ls.map((L) => {
       const m = this.M.masks.get(L.id)
       let mask: HTMLCanvasElement | null = null
       if (m && L.type === 'image') {
@@ -1530,22 +1763,33 @@ export class PhotoController {
       }
       return { L: structuredClone(L), mask }
     })
-    this.pastes = 0
-    if (cut) this.del()
+    const stamp = newStamp('photo')
+    setLayerClip({ owner: this.d.owner?.() ?? '', stamp, items, into: null, n: 0 })
+    claimClipboard(stamp, ls.flatMap((L) => (L.type === 'text' && L.text ? [L.text] : [])).join('\n'))
+    // bildeserien: bildet hører til serien og klippes ikke ut
+    if (cut && !this.s.doc?.batch) this.del()
     return true
   }
 
   hasClip(): boolean {
-    return this.clip.length > 0
+    return !!this.clip && !this.s.doc?.batch
   }
 
-  /** Limer inn kopierte lag, litt forskjøvet for hver innliming, og velger dem. */
+  /** Merket på utklippstavlen for lagene som kan limes inn (null = ingen). */
+  clipStamp(): string | null {
+    return this.hasClip() ? (this.clip?.stamp ?? null) : null
+  }
+
+  /** Limer inn kopierte lag (samme sted på en annen side, ellers litt forskjøvet) og velger dem. */
   pasteLayers(): void {
-    if (!this.clip.length || !this.s.doc) return
-    const off = 30 * ++this.pastes
+    const clip = this.clip
+    const doc = this.s.doc
+    if (!clip || !doc || doc.batch) return
+    const off = nextOffset(clip, doc.id, new Set(doc.layers.map((L) => L.id)))
+    const { dx, dy } = intoView(clip.items.map(({ L }) => ({ x: L.x + off, y: L.y + off })), doc.w, doc.h)
     const gm: Record<string, string> = {}
-    const out = this.clip.map(({ L, mask }) => {
-      const n = { ...structuredClone(L), id: uid(L.type[0]), x: L.x + off, y: L.y + off, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null } as PdLayer
+    const out = clip.items.map(({ L, mask }) => {
+      const n = { ...structuredClone(L), id: uid(L.type[0]), x: L.x + off + dx, y: L.y + off + dy, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null } as PdLayer
       if (mask && n.type === 'image') {
         const c = mk(mask.width, mask.height)
         c.getContext('2d')?.drawImage(mask, 0, 0)
@@ -1556,6 +1800,8 @@ export class PhotoController {
     })
     this.setDoc((d) => ({ ...d, layers: [...d.layers, ...out] }))
     this.setSel(out.map((n) => n.id))
+    // fra et annet prosjekt eller en annen side: bildene er ikke lastet her ennå
+    void this.loadMedia({ ...doc, layers: out, back: null }, {}).then(() => this.alive && this.set({ hist: this.s.hist + 1 }))
   }
 
   dup(): void {
@@ -1764,16 +2010,18 @@ export class PhotoController {
     }
   }
 
-  private dragMany(ids: string[], p0: Pt): Interaction | null {
+  /** `copy` (Alt+dra): originalene blir liggende, og kopiene dras. Kopiene lages først når dragningen er i gang. */
+  private dragMany(ids: string[], p0: Pt, copy = false): Interaction | null {
     const d = this.s.doc
     if (!d) return null
     const set = new Set(ids)
-    const orig = new Map<string, Pt>()
+    let orig = new Map<string, Pt>()
     for (const L of d.layers) if (set.has(L.id) && !L.locked) orig.set(L.id, [L.x, L.y])
     if (!orig.size) return null
     const b0 = bounds(d.layers.filter((L) => orig.has(L.id)))
-    const P = snapPrep(d, [...orig.keys()])
+    const P = snapPrep(d, copy ? [] : [...orig.keys()])
     let moved = false
+    let still = false
     return {
       move: (p, ev) => {
         let dx = p[0] - p0[0]
@@ -1782,10 +2030,12 @@ export class PhotoController {
         if (!moved) {
           moved = true
           this.push()
+          if (copy) orig = this.cloneInPlace(new Set(orig.keys()))
         }
-        const sn = snapAt(d, P, { x0: b0.x0 + dx, x1: b0.x1 + dx, y0: b0.y0 + dy, y1: b0.y1 + dy }, 7 / this.sc(), 2 / this.sc(), !snapActive(ev.altKey))
+        const sn = snapAt(d, P, { x0: b0.x0 + dx, x1: b0.x1 + dx, y0: b0.y0 + dy, y1: b0.y1 + dy }, 7 / this.sc(), 2 / this.sc(), !snapActive(!copy && ev.altKey))
         dx += sn.dx
         dy += sn.dy
+        still = Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05
         this.set((s) => (s.doc ? {
           doc: { ...s.doc, layers: s.doc.layers.map((q) => {
             const o = orig.get(q.id)
@@ -1797,9 +2047,24 @@ export class PhotoController {
       },
       up: () => {
         this.set({ guides: null })
-        if (moved) this.queueSave()
+        // kopien havnet nøyaktig oppå originalen (skjelven Alt+klikk): ingen usynlig dobbel
+        const back = copy && moved && still ? this.past.pop() : null
+        if (back) {
+          this.restore(back)
+          this.hk = null
+          this.setSel(ids)
+        } else if (moved) this.queueSave()
       },
     }
+  }
+
+  /** Kopier av lagene på samme sted (Alt+dra), valgt og øverst. Gir plasseringen til kopiene. Angresteget er lagt av den som kaller. */
+  private cloneInPlace(ids: ReadonlySet<string>): Map<string, Pt> {
+    const gm: Record<string, string> = {}
+    const out = (this.s.doc?.layers ?? []).filter((L) => ids.has(L.id)).map((L) => ({ ...this.copyOf(L), x: L.x, y: L.y, grp: L.grp ? (gm[L.grp] ?? (gm[L.grp] = uid('g'))) : null }) as PdLayer)
+    this.set((s) => (s.doc ? { doc: { ...s.doc, layers: [...s.doc.layers, ...out] } } : null))
+    this.setSel(out.map((L) => L.id))
+    return new Map(out.map((L) => [L.id, [L.x, L.y] as Pt]))
   }
 
   /** Trykk utenfor dokumentet: ramme for å velge (eller fjern valget). */
@@ -1833,12 +2098,13 @@ export class PhotoController {
     const inSel = g.every((id) => cur.includes(id))
     if (add) return this.marquee(p, cur, () => this.setSel(inSel ? cur.filter((id) => !g.includes(id)) : [...cur, ...g]))
     const ids = inSel && cur.length > 1 ? cur : g
+    const copy = alt && !d.batch
     if (ids.length === 1) {
       if (L.id !== S.sel) this.setSel([L.id])
-      return this.dragMany([L.id], p)
+      return this.dragMany([L.id], p, copy)
     }
     this.setSel(ids)
-    return this.dragMany(ids, p)
+    return this.dragMany(ids, p, copy)
   }
 
   /** Effektlaget dras i markøren sin. */
@@ -2255,8 +2521,20 @@ export class PhotoController {
     this.set({ maskEdit: null })
   }
 
+  /** Øker ved avbrudd: et resultat som blir ferdig etterpå, brukes ikke. */
+  private aiGen = 0
+
+  /** «Avbryt» mens AI-en jobber. */
+  cancelAi(): void {
+    this.aiGen++
+    this.d.cancelAi?.()
+  }
+
   closeMaskEdit(): void {
-    if (this.s.fillBusy) return
+    if (this.s.fillBusy) {
+      this.cancelAi()
+      return
+    }
     this.set({ maskEdit: null })
   }
 
@@ -2312,6 +2590,7 @@ export class PhotoController {
     const remove = new Uint8ClampedArray(W * H)
     for (let i = 0; i < remove.length; i++) remove[i] = (md[i * 4 + 3] ?? 0) > 127 ? 255 : 0
     const rgba = g.getImageData(0, 0, W, H).data
+    const gen = this.aiGen
     this.set({ fillBusy: { phase: 'run', pct: 0 } })
     try {
       let out: Uint8ClampedArray = rgba
@@ -2329,11 +2608,12 @@ export class PhotoController {
       if (!blob) throw new Error('blob')
       const src = await this.d.putImage(blob, `${L.name || 'bilde'}-fjernet.${blob.type === 'image/png' ? 'png' : 'jpg'}`)
       this.M.media.set(src, await loadImg(blob))
+      if (gen !== this.aiGen) return
       this.patchL(L.id, { src })
       this.set({ maskEdit: null })
       this.flash(note ?? (mode === 'blur' ? 'Området er gjort uskarpt. Angre henter originalen tilbake.' : 'Objektet er fjernet og bakgrunnen fylt inn med AI. Angre henter originalen tilbake.'))
-    } catch {
-      this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
+    } catch (e) {
+      if (!(e instanceof CancelledError)) this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
     } finally {
       this.set({ fillBusy: null })
     }
@@ -2391,9 +2671,11 @@ export class PhotoController {
     const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
     if (!L || L.type !== 'image' || !E || this.s.busy) return
     const src = baseOf(E, 1024)
+    const gen = this.aiGen
     this.set({ busy: 'model' })
     try {
-      const m = await this.d.cutout(src, 'object', (phase) => this.set({ busy: phase }))
+      const m = await this.d.cutout(src, 'object', (phase, pct) => this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen || !this.s.doc?.layers.some((q) => q.id === id && q.type === 'image' && q.src === L.src)) return
       const g = m?.getContext('2d', { willReadFrequently: true })
       if (!m || !g) {
         this.flash('Fant ikke noe tydelig motiv i bildet.')
@@ -2404,10 +2686,10 @@ export class PhotoController {
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] ?? 0
       this.addPxLoc(id, encodeMask(a, m.width, m.height))
       this.flash('Motivet er valgt med AI. Juster eksponering, kontrast, metning eller temperatur – «Snu» justerer alt unntatt motivet.')
-    } catch {
-      this.flash('AI-modellen kunne ikke lastes. Prøv igjen, eller mal masken selv.')
+    } catch (e) {
+      if (!(e instanceof CancelledError)) this.flash('AI-modellen kunne ikke lastes. Prøv igjen, eller mal masken selv.')
     } finally {
-      this.set({ busy: '' })
+      this.set({ busy: '', pct: 0 })
     }
   }
 
@@ -2443,18 +2725,23 @@ export class PhotoController {
     if (!L || L.type !== 'image' || !L.src || this.s.busy) return
     const E = this.M.media.get(L.src)
     if (!E) return
+    const gen = this.aiGen
     this.set({ busy: 'model', pct: 0 })
     try {
       const b = baseOf(E, 2048)
       const m = await this.d.cutout(b, kind, (phase, pct) => this.alive && this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen) return
       if (!m) {
         this.flash('Fant ikke noe tydelig motiv. Prøv den andre modellen eller bruk penselen.')
         return
       }
+      // laget kan være slettet, ha fått et annet bilde, eller et annet prosjekt åpnet mens AI-en jobbet
+      if (!this.s.doc?.layers.some((q) => q.id === L.id && q.type === 'image' && q.src === L.src)) return
       this.commitMask(L, { c: m, v: (this.M.masks.get(L.id)?.v ?? 0) + 1 })
       this.flash('Motivet er klippet ut. Bruk penselen for å rette opp.')
-    } catch {
-      this.flash(typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å klippe ut motivet i denne nettleseren.')
+    } catch (e) {
+      if (e instanceof CancelledError) return
+      this.flash(e instanceof Error && e.name === 'StallError' ? 'AI-en stoppet opp. Prøv igjen.' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Du er frakoblet. Første gang må AI-modellen lastes ned.' : 'Klarte ikke å klippe ut motivet i denne nettleseren.')
     } finally {
       if (this.alive) this.set({ busy: '', pct: 0 })
     }
@@ -2723,6 +3010,11 @@ export class PhotoController {
     const r = changeFormat(d, f, this.fmtBase, rename)
     this.fmtBase = r.base
     this.setDoc(() => r.doc)
+    const same = r.doc.w === r.base.w && r.doc.h === r.base.h
+    if (!same) {
+      this.refitFormat()
+      if (this.s.doc) this.fmtBase = { ...r.base, after: formatKey(this.s.doc) }
+    }
     this.set({ zoom: 1 })
   }
 

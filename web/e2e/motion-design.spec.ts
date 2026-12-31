@@ -148,6 +148,7 @@ test('undertekster (.srt) og prosjektfil (.motion) fram og tilbake', async ({ pa
   expect(head).toBe('VFY1')
 
   await page.getByRole('button', { name: /Prosjekter/ }).first().click()
+  await page.locator('[data-ml-leave-pick="discard"]').click()
   const pick = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Åpne prosjektfil' }).click()
   await (await pick).setFiles(file)

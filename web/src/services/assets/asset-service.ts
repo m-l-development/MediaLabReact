@@ -48,6 +48,8 @@ export interface AssetService {
   lineage(id: AssetId): Promise<Asset[]>
   touch(id: AssetId): Promise<void>
   rename(id: AssetId, name: string): Promise<void>
+  /** Legger filen i en mappe i «Dine medier» (null = ut av mappen). Innholdet og prosjektene som bruker filen, røres ikke. */
+  setFolder(id: AssetId, folder: string | null): Promise<void>
   release(id: AssetId): Promise<'deleted' | 'in-use'>
   /**
    * Registrerer en fil som allerede ligger et annet sted enn i nettleseren (f.eks. en prosjektmappe på PC-en).
@@ -293,6 +295,15 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       const asset = await repo.getAsset(id)
       if (!asset) throw new ServiceError('not_found')
       await repo.putAsset({ ...asset, name: safeName(name, asset.name) })
+      bump()
+    },
+
+    async setFolder(id, folder) {
+      const asset = await repo.getAsset(id)
+      if (!asset) throw new ServiceError('not_found')
+      if ((asset.folder ?? null) === folder) return
+      const { folder: _old, ...rest } = asset
+      await repo.putAsset(folder ? { ...rest, folder } : rest)
       bump()
     },
 

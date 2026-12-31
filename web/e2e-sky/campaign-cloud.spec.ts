@@ -123,6 +123,26 @@ test('kan se: ingen redigering, men egen kopi', async ({ browser }) => {
   await b.locator('[data-cs-edit]').first().click()
   await expect(b.locator('[data-cs-view="campaign"]')).toBeVisible()
   await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
+  // slett, klipp ut, dupliser og lim inn er sperret både med tastene, knappene og høyreklikkmenyen; kopiering virker
+  await b.locator('[data-cs-all]').check()
+  for (const k of ['Delete', 'Control+x', 'Control+d']) {
+    await b.keyboard.press(k)
+    await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
+    await expect(b.locator('[data-cs-page]')).toHaveCount(2)
+  }
+  await expect(b.locator('[data-cs-paste]')).toHaveCount(0)
+  await b.keyboard.press('Control+c')
+  await expect(b.locator('[data-cs-toast]')).toContainText('Kopiert')
+  await b.keyboard.press('Control+v')
+  await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
+  for (const x of ['paste', 'bulk-cut', 'bulk-dup', 'bulk-del']) await expect(b.locator(`[data-cs-${x}]`)).toBeDisabled()
+  await b.locator('[data-cs-all]').uncheck()
+  await b.locator('[data-cs-page]').first().click({ button: 'right' })
+  for (const n of [/^Klipp ut/, /^Lim inn etter/, /^Dupliser/, /^Slett/, /^Bytt layout/, /^Gi nytt navn/]) {
+    await expect(b.getByRole('menuitem', { name: n })).toHaveAttribute('aria-disabled', 'true')
+  }
+  await b.keyboard.press('Escape')
+  await expect(b.locator('[data-cs-page]')).toHaveCount(2)
   await b.locator('[data-cs-cloud-copy]').click()
   await expect(b.locator('[data-cs-readonly]')).toHaveCount(0)
   await rename(b, 0, 'Min egen')

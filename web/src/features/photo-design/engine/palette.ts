@@ -320,7 +320,13 @@ export function applyScheme(d: PdDoc, s: Scheme | null): PdDoc {
   const prev = d.scheme ?? null
   const bg0 = d.bg0 === undefined ? d.bg : d.bg0
   const front = applySide(d.layers, d.bg, bg0, prev, s, d)
-  const out: PdDoc = { ...d, bg: front.bg, bg0, layers: front.layers, scheme: s }
+  // fotomaler: teksten med malens egen farge (`autoC`) følger valget og er fortsatt malens, så den kan måles mot bildet på nytt
+  const col = (L: PdLayer) => (L.type === 'text' ? L.color : L.type === 'shape' ? L.fill : null)
+  const layers = front.layers.map((L, i) => {
+    const o = d.layers[i]
+    return o && (o.type === 'text' || o.type === 'shape') && (L.type === 'text' || L.type === 'shape') && o.autoC && o.autoC === col(o) && L.autoC !== col(L) ? ({ ...L, autoC: col(L) } as PdLayer) : L
+  })
+  const out: PdDoc = { ...d, bg: front.bg, bg0, layers, scheme: s }
   if (d.bg2 != null || d.bg20 != null) {
     const bg20 = d.bg20 === undefined ? d.bg2 : d.bg20
     out.bg20 = bg20 ?? null

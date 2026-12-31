@@ -73,6 +73,8 @@ export type PdRemote = { type: 'saved' | 'removed'; id: string; rev: number } | 
 
 /** Prosjektlageret Photo-editoren bruker: Photo Designs egne prosjekter (PdRepo) eller et innebygd lager (Campaign Studio). */
 export interface PdStore {
+  /** Verten (Campaign) holder på angre-historikken per side, også når editoren lukkes. Innholdet eies av PhotoController. */
+  history?: Map<string, unknown>
   list(): Promise<PdEntry[]>
   open(id: string): Promise<PdStored>
   save(projectId: string | null, s: PdStored, opts?: { legacy?: { source: string; id: string }; createdAt?: number }): Promise<string>

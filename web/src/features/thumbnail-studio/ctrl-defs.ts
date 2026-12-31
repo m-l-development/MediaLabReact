@@ -338,6 +338,6 @@ export function ctrlsGroup(c: ThumbController, gl: Layer[]): Ctrl[] {
     BT([{ label: '−10 %', on: () => c.scaleGroup(0.9) }, { label: '−5 %', on: () => c.scaleGroup(0.95) }, { label: '+5 %', on: () => c.scaleGroup(1.05) }, { label: '+10 %', on: () => c.scaleGroup(1.1) }]),
     HD('Plassering'),
     BT([{ label: 'Midtstill vannrett', on: () => c.moveGroup(Math.round(960 - (b.x + b.w / 2)), 0) }, { label: 'Midtstill loddrett', on: () => c.moveGroup(0, Math.round(540 - (b.y + b.h / 2))) }]),
-    BT([{ label: 'Opphev gruppe', on: () => c.ui({ multi: [], sel: null }) }, { label: 'Slett alle', on: () => c.delGroup(), kind: 'd' }]),
+    BT([c.isGrouped() ? { label: 'Opphev gruppe', on: () => c.ungroup() } : { label: 'Grupper', on: () => c.group() }, { label: 'Slett alle', on: () => c.delGroup(), kind: 'd' }]),
   ]
 }

@@ -5,11 +5,16 @@
   flex-direction: column;
   max-height: 50%;
   min-height: 0;
-  border-top: 1px solid #2b2b2b;
+  border-top: 1px solid var(--color-border);
   border-radius: 16px 16px 0 0;
-  background: #101010;
+  background: var(--color-surface-raised);
   box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
   animation: up 0.18s ease-out;
+}
+
+/* eksportkøen står over panelet: panelet gir fra seg plassen, så ikonlinjen alltid er synlig */
+[data-export-queue] ~ .sheet {
+  flex-shrink: 1;
 }
 
 @keyframes up {
@@ -33,7 +38,7 @@
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: inherit;
 }
@@ -51,8 +56,8 @@
   gap: 8px;
   padding: 8px 10px;
   overflow-x: auto;
-  border-top: 1px solid #1c1c1c;
-  background: #0b0b0b;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
   scrollbar-width: none;
 }
 
@@ -65,8 +70,8 @@
   flex: 0 0 auto;
   justify-content: space-around;
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-  border-top: 1px solid #1c1c1c;
-  background: #0b0b0b;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .tab {
@@ -78,17 +83,17 @@
   min-height: 52px;
   padding: 6px 2px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
 }
 
 .tab[aria-pressed='true'] {
-  background: #1d1d1d;
-  color: #f3f1ec;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
 }
 
 .icon {
@@ -98,23 +103,23 @@
 
 .tab:focus-visible,
 .close:focus-visible {
-  outline: 2px solid #f3f1ec;
+  outline: 2px solid var(--color-border-strong);
   outline-offset: -2px;
 }
 
 :root[data-theme='light'] .sheet,
 :root[data-theme='light'] .bar,
 :root[data-theme='light'] .dock {
-  border-color: #d6d1c7;
-  background: #f4f1eb;
-  color: #1d1b18;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
 }
 
 :root[data-theme='light'] .tab {
-  color: #6b665d;
+  color: var(--color-text-muted);
 }
 
 :root[data-theme='light'] .tab[aria-pressed='true'] {
-  background: #e4dfd5;
-  color: #1d1b18;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
 }

@@ -1,6 +1,9 @@
 import type { ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { ProjectService } from '../../services/projects/project-service'
+import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
+import { formatKeys } from '../../shared/ui/shortcuts'
+import { insertClip, pageClip, setPageClip } from './page-clipboard'
 import { createStore, type Store } from '../../shared/lib/store'
 import { FORMATS, newDoc, uid, type Format, type PdDoc } from '../photo-design/engine/model'
 import type { PdEntry, PdStore, PdStored } from '../photo-design/repo'
@@ -225,6 +228,7 @@ export class CampaignController {
   }
 
   async open(id: string): Promise<void> {
+    this.editHistory = new Map()
     this.set({ busy: 'load' })
     try {
       // alltid lest på nytt (listen kan være eldre enn det en annen fane har lagret)
@@ -254,6 +258,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     await this.refresh()
     void this.sweep()
@@ -302,6 +307,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], hist: { undo: 0, redo: 0 } })
     if (id) await this.remove(id)
   }
@@ -379,13 +385,21 @@ export class CampaignController {
     this.set({ readOnly: on, ...(on && this.s.view === 'edit' ? { view: 'campaign' as const, active: null } : {}) })
   }
 
-  private denied(): boolean {
+  /** «Kan se»: sier fra og gir true når kampanjen ikke kan endres. */
+  denied(): boolean {
     if (!this.s.readOnly) return false
     this.flash('Du kan bare se denne kampanjen. Lagre en kopi for å redigere.')
     return true
   }
 
   /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */
+  /** Siste lagring feilet, og endringene er fortsatt ulagret. */
+  get failed(): boolean {
+    return this.dirty && this.saveFailed
+  }
+
+  private saveFailed = false
+
   get unsaved(): boolean {
     return this.dirty || !!this.pending
   }
@@ -452,6 +466,7 @@ export class CampaignController {
       const env = this.baseRev === null && cloud ? { ...rest, cloud } : rest
       try {
         const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
+        this.saveFailed = false
         this.env = saved
         this.base = saved.doc
         this.baseRev = revOf(saved)
@@ -466,6 +481,7 @@ export class CampaignController {
         return
       } catch (e) {
         if (!isProjectConflict(e)) {
+          this.saveFailed = true
           // S-P-04: lagringen feilet (IndexedDB, kvote): endringene tas vare på i nødlageret og tilbys neste gang
           if (this.rescueNow()) this.flash('Kunne ikke lagre. Endringene er tatt vare på i nettleseren og tilbys neste gang du åpner kampanjen. Prøv igjen, eller eksporter.')
           else this.flash('Kunne ikke lagre. Nettleseren kan være full.')
@@ -766,6 +782,7 @@ export class CampaignController {
     this.env = null
     this.base = null
     this.dirty = false
+    this.editHistory = new Map()
     this.set({ cur: null, view: 'home', active: null, sel: [], dialog: null, hist: { undo: 0, redo: 0 } })
     this.flash('Kampanjen ble slettet i en annen fane.')
     void this.refresh()
@@ -887,6 +904,7 @@ export class CampaignController {
   }
 
   undo(): void {
+    if (this.denied()) return
     // S-P-07: er sidene steget gjelder, redigert etterpå (i editoren), tas tilstanden vare på som beskyttet versjon før
     // angringen – ellers kunne redigeringen gått tapt for godt når en ny endring tømmer «gjør om»
     const last = this.history.undo.at(-1)
@@ -899,6 +917,7 @@ export class CampaignController {
   }
 
   redo(): void {
+    if (this.denied()) return
     const r = this.history.forward(this.snap())
     if (!r) return
     this.restoreTo(r.snap)
@@ -1079,7 +1098,7 @@ export class CampaignController {
         ...next,
         pages: c.pages.map((p) => {
           if (!ids.has(p.id)) return p
-          const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
+          const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p), { under: pick.doc })
           kept.push(...r.kept)
           const own = themeIn(next, t.id) ? null : t
           return { ...p, stored: { ...p.stored, doc: r.doc, thumb: '' }, layout: { ...r.layout, ...(own ? { theme: own } : {}) } }
@@ -1100,7 +1119,7 @@ export class CampaignController {
       const moving = c.pages.filter((p) => ids.includes(p.id)).map((p) => {
         const q: Page = { ...p, groupId }
         if (!t || p.layout?.themeId === t.id) return q
-        const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p))
+        const r = applyTheme(p.stored.doc, p.layout, t, themeOfPage(c, p), { under: g.tplDoc ?? null })
         return { ...q, stored: { ...q.stored, doc: r.doc, thumb: '' }, layout: r.layout }
       })
       return { ...c, pages: [...c.pages.filter((p) => !ids.includes(p.id)), ...moving] }
@@ -1168,9 +1187,54 @@ export class CampaignController {
     this.flash('Lagt til: {name}', { name: np.name })
   }
 
+  // ---------- kopier, klipp ut og lim inn sider (se page-clipboard.ts) ----------
+
+  /** Kopierer sidene til utklippstavlen. Ingenting i kampanjen endres. */
+  copyPages(ids: readonly string[], quiet = false): boolean {
+    const cur = this.s.cur
+    const pages = cur?.pages.filter((p) => ids.includes(p.id)) ?? []
+    if (!cur || !pages.length) return false
+    const stamp = newStamp('page')
+    setPageClip({ owner: this.projects, stamp, campaignId: cur.id, pages: structuredClone(pages), groups: cur.groups })
+    claimClipboard(stamp)
+    if (!quiet) this.flash(pages.length === 1 ? 'Kopiert: {name}. Lim inn med {k}.' : 'Kopiert: {n} sider. Lim inn med {k}.', { name: pages[0]?.name ?? '', n: pages.length, k: formatKeys('Mod+V') })
+    return true
+  }
+
+  cutPages(ids: readonly string[]): void {
+    if (this.denied()) return
+    if (!this.copyPages(ids, true)) return
+    this.removePages(ids)
+    this.flash('Klippet ut. Lim inn med {k}, eller angre med {z}.', { k: formatKeys('Mod+V'), z: formatKeys('Mod+Z') })
+  }
+
+  hasPageClip(): boolean {
+    return !!pageClip(this.projects)
+  }
+
+  pageStamp(): string | null {
+    return pageClip(this.projects)?.stamp ?? null
+  }
+
+  /** Limer inn de kopierte sidene etter `after` (uten: etter den siste valgte siden, ellers sist) og velger dem. */
+  pastePages(after?: string | null): void {
+    const cur = this.s.cur
+    const k = pageClip(this.projects)
+    if (!cur || !k || this.denied()) return
+    if (cur.pages.length + k.pages.length > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje. Sidene er ikke limt inn.', { n: MAX_PAGES })
+      return
+    }
+    const at = after ?? cur.pages.filter((p) => this.s.sel.includes(p.id)).at(-1)?.id ?? null
+    const r = insertClip(cur, k, at)
+    this.commit('limt inn', r.ids, () => r.doc)
+    this.set({ sel: r.ids })
+    this.flash(r.ids.length === 1 ? 'Siden er limt inn.' : '{n} sider er limt inn.', { n: r.ids.length })
+  }
+
   duplicatePages(ids: readonly string[]): void {
     const cur = this.s.cur
-    if (!cur) return
+    if (!cur || this.denied()) return
     // S-P-06: kopier bare når alle kopiene får plass; ellers avvises det med melding (eksisterende sider røres aldri)
     const n = cur.pages.filter((p) => ids.includes(p.id)).length
     if (cur.pages.length + n > MAX_PAGES) {
@@ -1188,6 +1252,7 @@ export class CampaignController {
   }
 
   removePages(ids: readonly string[]): void {
+    if (this.denied()) return
     this.commit('slettet', ids, (c) => ({ ...c, pages: c.pages.filter((p) => !ids.includes(p.id)) }))
     this.set({ sel: this.s.sel.filter((x) => !ids.includes(x)), active: ids.includes(this.s.active ?? '') ? null : this.s.active })
   }
@@ -1289,8 +1354,12 @@ export class CampaignController {
   // ---------- editoren ----------
 
   /** Prosjektlageret den innebygde Photo-editoren bruker: siden leses fra og skrives til kampanjen. */
+  /** Angre-historikken for sidene editoren har vært på i den åpne kampanjen (bare i minnet). */
+  private editHistory = new Map<string, unknown>()
+
   pageStore(): PdStore {
     return {
+      history: this.editHistory,
       list: async (): Promise<PdEntry[]> => [],
       open: async (id: string): Promise<PdStored> => {
         const p = this.page(id)

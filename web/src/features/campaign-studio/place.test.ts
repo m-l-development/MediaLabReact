@@ -3,7 +3,7 @@ import { bounds } from '../photo-design/engine/layout'
 import { FORMATS, textBox, textLayer, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { buildPageFull, LAYOUTS, layoutById, marginOf } from './layouts'
 import { adaptFormat } from './adapt'
-import { EMPTY_EVENT, eventContent, type PageLayout } from './model'
+import { EMPTY_EVENT, eventContent, newCampaign, newPage, validateCampaign, type PageLayout } from './model'
 import { fitRect, freeRect, MIN_IMG, occupancy, overlap, placeImage, type Rect } from './place'
 import { applyTheme, isParked, rebaseFormat, remapLayout, type RemapResult } from './remap'
 import { themeById } from './themes'
@@ -419,5 +419,68 @@ describe('F-09: funn fra uavhengig kontroll', () => {
       expect(parked.length).toBeGreaterThan(0)
       for (const L of parked) expect(Math.abs(lum(L.color) - lum(t.doc.bg as string)), `${from} → ${to}`).toBeGreaterThan(85)
     }
+  })
+})
+
+describe('parkert tekst på bildefelt (Galleri og Bildemosaikk)', () => {
+  const lum = (c: string) => [1, 3, 5].reduce((a, i, k) => a + parseInt(c.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][k]!, 0)
+  const parkedOn = (r: { doc: PdDoc; info: PageLayout }) => r.doc.layers.filter((L): L is TextLayer => L.type === 'text' && isParked(r.info.slots[L.id]) && r.doc.layers.some((I) => I.type === 'image' && overlap(rectOf(L), rectOf(I)) > 0))
+  const next = (r: RemapResult, id: string, f: Format) => remapLayout({ stored: { doc: r.doc }, layout: r.info }, T, id, f)
+
+  it('datoen får en boks bak seg med god kontrast til teksten, uansett hvor mørkt bildet er', () => {
+    let n = 0
+    for (const f of FMTS) for (const from of ['forside-bilde', 'forside-typo', 'sentrert']) for (const to of ['galleri', 'mosaikk']) {
+      for (const L of parkedOn(remapLayout(full(from, f), T, to, f))) {
+        n++
+        expect(L.hl, `${f.k} ${from} → ${to}`).toBeTruthy()
+        expect(Math.abs(lum(L.color) - lum(L.hl!.c))).toBeGreaterThanOrEqual(70)
+      }
+    }
+    expect(n).toBeGreaterThan(10)
+  })
+
+  it('boksen forsvinner når teksten flyttes bort fra bildet; en boks brukeren har farget, beholdes', () => {
+    const f = fmt('sq')
+    const r = remapLayout(full('forside-bilde', f), T, 'mosaikk', f)
+    const on = parkedOn(r)
+    expect(on.length).toBeGreaterThan(0)
+    const back = next(r, 'forside-bilde', f)
+    const typo = next(r, 'sitat', f)
+    for (const L of on) for (const d of [back.doc, typo.doc]) expect((d.layers.find((x) => x.id === L.id) as TextLayer).hl ?? null).toBeNull()
+    expect(Object.values(back.info.base).some((b) => b.plate)).toBe(false)
+    const mine = { ...r, doc: { ...r.doc, layers: r.doc.layers.map((L) => (L.id === on[0]!.id ? ({ ...L, hl: { c: '#ff0000', px: 4, py: 4, r: 0 } } as PdLayer) : L)) } }
+    expect((next(mine, 'forside-bilde', f).doc.layers.find((L) => L.id === on[0]!.id) as TextLayer).hl?.c).toBe('#ff0000')
+  })
+
+  it('temabytte: teksten er fortsatt lesbar på boksen, og boksen følger skriftstørrelsen ved formatbytte', () => {
+    const f = fmt('sq')
+    const r = remapLayout(full('forside-bilde', f), T, 'mosaikk', f)
+    const t = applyTheme(r.doc, r.info, themeById('natt')!, T)
+    const on = parkedOn({ doc: t.doc, info: t.layout })
+    expect(on.length).toBeGreaterThan(0)
+    for (const L of on) expect(Math.abs(lum(L.color) - lum(L.hl!.c))).toBeGreaterThanOrEqual(70)
+    const s = adaptFormat(r.doc, fmt('a3'))
+    for (const L of parkedOn(r)) {
+      const S = s.layers.find((x) => x.id === L.id) as TextLayer
+      expect(S.hl!.px / S.size).toBeCloseTo(L.hl!.px / L.size, 5)
+    }
+  })
+
+  it('eksempeltekster på bildefelt ryddes fortsatt ved neste layoutbytte', () => {
+    const f = fmt('sq')
+    const a = remapLayout(full('sitat', f), T, 'forside-bilde', f)
+    const samples = a.doc.layers.filter((L) => a.info.base[L.id]?.fresh)
+    expect(samples.length).toBeGreaterThan(0)
+    const b = next(a, 'mosaikk', f)
+    const c = next(b, 'sitat', f)
+    for (const S of samples) expect(c.doc.layers.some((L) => L.id === S.id)).toBe(false)
+  })
+  it('merket for boksen overlever lagring', () => {
+    const f = fmt('sq')
+    const r = remapLayout(full('forside-bilde', f), T, 'mosaikk', f)
+    const v = validateCampaign(JSON.parse(JSON.stringify({ ...newCampaign('Boks'), pages: [newPage(r.doc, 'Side', { layout: r.info })] })))
+    if (!v.ok) throw new Error('ugyldig')
+    const L = parkedOn(r)[0]!
+    expect(v.value.pages[0]!.layout?.base[L.id]?.plate).toBe(L.hl!.c)
   })
 })

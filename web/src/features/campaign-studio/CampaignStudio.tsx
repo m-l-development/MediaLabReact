@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
+import { useServices } from '../../app/services'
 import { createStore, useStore, type Store } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
 import { MissingNotice } from '../../shared/export/MissingNotice'
@@ -10,6 +11,7 @@ import type { AssetService } from '../../services/assets/asset-service'
 import { exportMissing, useLostSrcs } from './export-missing'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
+import { TplThumb } from '../photo-design/TplThumb'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
@@ -25,9 +27,13 @@ import { NewPages } from './NewPages'
 import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
 import { groupTplName } from './GroupDialogs'
+import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
+import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
+import { pasteStamp, readPaste } from '../../shared/lib/app-clipboard'
+import { popupOpen } from '../../shared/lib/popup'
+import type { AssetId } from '../../domain/ids'
 import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
 import { exportBase } from './export-names'
-import { useServices } from '../../app/services'
 import { fitUpload } from '../../shared/media/upload-fit'
 import { CloudSync } from '../../services/projects/cloud-sync'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
@@ -35,6 +41,9 @@ import { CAMPAIGN_SCHEMA } from './model'
 import { CAMPAIGN_CLOUD } from './cloud-codec'
 import { CampaignCloud, type CloudState } from './cloud'
 import { CloudButton, CloudDialog, CloudListDialog, CloudNotices } from './CloudUi'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
+import { Icon } from '../../shared/ui/Icon'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -122,7 +131,7 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
   return (
     <TemplatePicker title={tx('Velg mal')} lead={tx('Malen blir første side. Flere formater legger du til etterpå.')} onClose={onClose}
       libLabel={tx('Ferdige maler')} cancelLabel={tx('Avbryt')}
-      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <DocPreview doc={x.t.doc} max={160} label={tx('Bilde')} />, onPick: (x) => onPick(x.t) }} />
+      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <TplThumb id={x.id} w={x.t.doc.w} h={x.t.doc.h} />, onPick: (x) => onPick(x.t) }} />
   )
 }
 
@@ -426,10 +435,17 @@ function useCloudState(cloud: CampaignCloud | null): CloudState | null {
 }
 const useCloudFlag = (cloud: CampaignCloud | null): boolean => !!useCloudState(cloud)?.on
 
+/** Spør før sletting (kan angres, men sidene forsvinner fra oversikten). */
+function confirmDelete(c: CampaignController, tx: Tx, ids: readonly string[]): boolean {
+  if (c.denied()) return false
+  const one = ids.length === 1 ? c.page(ids[0] ?? null) : null
+  return ids.length > 0 && window.confirm(one ? tx('Slette «{name}»?', { name: one.name }) : tx('Slette {n} sider?', { n: ids.length }))
+}
+
 export default function CampaignStudio({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
   const { projects, assets, settings } = useWorkspace()
-  const { cloudProjects, files } = useServices()
+  const { cloudProjects, files, router } = useServices()
   const [c] = useState(() => new CampaignController(projects))
   // skyprosjekter: for alle, men vises bare når databasen har dem (probe)
   const [cloud] = useState(() => (cloudProjects
@@ -463,14 +479,36 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     void cloud.open(id).then(() => { if (cloud.s.listError) c.set({ dialog: { kind: 'cloudList' } }) })
   }, [cloud, cloudOn, query.cloud, c])
 
-  // angre/gjør om på kampanjenivå (editoren har sin egen)
+  // tastene i sideoversikten: angre/gjør om, og de vanlige for det som er valgt (editoren har sine egne)
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (c.s.view !== 'campaign' || c.s.dialog || !(e.ctrlKey || e.metaKey)) return
+      if (c.s.view !== 'campaign' || c.s.dialog || c.s.busy || e.altKey || popupOpen() || document.querySelector('[data-ctx-menu]')) return
       const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'))) return
       const key = e.key.toLowerCase()
-      if (key === 'z' && !e.shiftKey) {
+      // de valgte sidene, ellers siden som har fokus
+      const at = document.activeElement?.closest<HTMLElement>('[data-cs-id]')?.dataset.csId
+      const ids = c.s.sel.length ? c.s.sel : at ? [at] : []
+      if (!(e.ctrlKey || e.metaKey)) {
+        if ((key === 'delete' || key === 'backspace') && ids.length) {
+          e.preventDefault()
+          if (confirmDelete(c, tx, ids)) c.removePages(ids)
+        } else if (key === 'escape' && c.s.sel.length) c.selectAll(false)
+        return
+      }
+      if (key === 'c' || key === 'x') {
+        // markert tekst kopieres som vanlig
+        if (!ids.length || String(window.getSelection?.() ?? '')) return
+        e.preventDefault()
+        if (key === 'c') c.copyPages(ids)
+        else c.cutPages(ids)
+      } else if (key === 'd' && ids.length) {
+        e.preventDefault()
+        c.duplicatePages(ids)
+      } else if (key === 'a') {
+        e.preventDefault()
+        c.selectAll(true)
+      } else if (key === 'z' && !e.shiftKey) {
         e.preventDefault()
         c.undo()
       } else if ((key === 'z' && e.shiftKey) || key === 'y') {
@@ -478,11 +516,30 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         c.redo()
       }
     }
+    const paste = (e: ClipboardEvent) => {
+      if (c.s.dialog || c.s.busy || popupOpen() || document.querySelector('[data-ctx-menu]')) return
+      // i editoren gjelder innlimingen lagene, bortsett fra når en side var det siste som ble kopiert
+      const edit = c.s.view === 'edit'
+      if (c.s.view !== 'campaign' && !(edit && c.hasPageClip() && pasteStamp(e) === c.pageStamp())) return
+      const got = readPaste(e, c.pageStamp())
+      if (!got) return
+      e.preventDefault()
+      if (got === 'own') c.pastePages(edit ? c.s.active : null)
+      else c.flash('Åpne siden du vil ha bildet på, og lim inn der.')
+    }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [c])
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', k)
+      window.removeEventListener('paste', paste)
+    }
+  }, [c, tx])
+  // høyreklikkmenyen for en side (oversikten og sidelisten i editoren)
+  const [ctx, setCtx] = useState<{ x: number; y: number; id: string } | null>(null)
   const [photo, setPhoto] = useState<PhotoController | null>(null)
   const photoRef = useRef<PhotoController | null>(null)
+  /** Bildet som venter på at en side åpnes (?asset=…). */
+  const asset = useRef<AssetId | null>(null)
   useEffect(() => {
     photoRef.current = photo
   }, [photo])
@@ -501,7 +558,10 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       await c.flush()
     }
     registerLifecycle({
-      save: saveAll, isBusy: () => !!c.s.busy,
+      save: async () => {
+        await saveAll()
+        if (c.failed) throw new Error('unsaved')
+      }, isBusy: () => !!c.s.busy,
       // QL-07: lukkes verktøyet uten at vakten har lagret (f.eks. annen vei ut), tas editorens og kampanjens ulagrede
       // endringer vare på i nødlageret før opprydding
       dispose: () => {
@@ -530,8 +590,43 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     void (async () => {
       if (photo.s.view === 'edit' && photo.dirty) await photo.saveNow()
       await photo.open(S.active as string)
+      // «Åpne i Campaign» fra Dine medier: bildet legges på siden som ble åpnet
+      const id = asset.current
+      if (!id || photo.s.view !== 'edit' || c.s.busy) return
+      asset.current = null
+      try {
+        const [a, b] = await Promise.all([assets.get(id), assets.open(id)])
+        photo.receive(b, a?.name ?? 'bilde')
+        // bildet er tatt imot: adressen skal ikke legge det inn en gang til ved omlasting
+        const r = router.route.get()
+        if (r.name === 'tool' && r.tool === 'campaign-studio' && r.query.asset === id) {
+          const { asset: _a, ...rest } = r.query
+          router.navigate({ ...r, query: rest }, { replace: true })
+        }
+      } catch {
+        c.flash('Bildet kunne ikke åpnes.')
+      }
     })()
-  }, [photo, S.active, S.view])
+  }, [photo, S.active, S.view, assets, c, router])
+
+  // «Åpne i Campaign» (?asset=…): det finnes ingen side å legge bildet på ennå, så brukeren velger den først
+  const assetParam = query?.asset
+  useEffect(() => {
+    if (!assetParam) return
+    asset.current = assetParam as AssetId
+    c.flash('Åpne en kampanje og en side, så legges bildet inn.')
+  }, [assetParam, c])
+
+  // «Fortsett» på forsiden (?p=…): kampanjen åpnes, og adressen ryddes så omlasting ikke åpner den en gang til
+  const projectParam = query?.p
+  useEffect(() => {
+    if (!projectParam) return
+    const r = router.route.get()
+    if (r.name !== 'tool' || r.query.p !== projectParam) return
+    const { p: _p, ...rest } = r.query
+    router.navigate({ ...r, query: rest }, { replace: true })
+    if (!c.s.cur) void c.open(projectParam)
+  }, [projectParam, router, c])
 
   // et layoutbytte, malbytte eller angre/gjør om som endret den åpne siden: editoren leser siden på nytt
   const seen = useRef(0)
@@ -561,6 +656,45 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   async function openAdd(groupId: string) {
     await saveEditor()
     c.set({ dialog: { kind: 'picker', mode: 'add', groupId } })
+  }
+
+  /** Fjerner sider (slett eller klipp ut). Er siden åpen i editoren, åpnes nabosiden først. */
+  async function dropPages(ids: readonly string[], drop: (ids: readonly string[]) => void) {
+    await saveEditor()
+    const act = c.s.active
+    if (c.s.view === 'edit' && act && ids.includes(act)) {
+      const all = c.s.cur?.pages ?? []
+      const i = all.findIndex((p) => p.id === act)
+      const next = all.slice(i + 1).find((p) => !ids.includes(p.id)) ?? all.slice(0, i).reverse().find((p) => !ids.includes(p.id))
+      if (next) c.set({ active: next.id })
+      else c.backToPages()
+    }
+    drop(ids)
+  }
+
+  /** Vanlig høyreklikkmeny for en side. Høyreklikk på en av flere valgte sider gjelder alle de valgte. */
+  function pageMenu(id: string): MenuItem[] {
+    const edit = S.view === 'edit'
+    const ids = !edit && S.sel.includes(id) ? S.sel : [id]
+    const one = ids.length === 1
+    // «Kan se»: bare kopiering, alt som endrer kampanjen er av
+    const ro = S.readOnly
+    return [
+      ...(one ? [{ label: tx('Rediger'), disabled: ro || S.active === id, onSelect: () => void saveEditor().then(() => c.edit(id)) }] : []),
+      { label: tx('Kopier'), keys: edit ? '' : formatKeys('Mod+C'), separator: true, onSelect: () => (edit ? void saveEditor().then(() => c.copyPages(ids)) : c.copyPages(ids)) },
+      { label: tx('Klipp ut'), disabled: ro, keys: edit ? '' : formatKeys('Mod+X'), onSelect: () => (edit ? void dropPages(ids, (x) => c.cutPages(x)) : c.cutPages(ids)) },
+      { label: tx('Lim inn etter'), keys: edit ? '' : formatKeys('Mod+V'), disabled: ro || !c.hasPageClip(), onSelect: () => void saveEditor().then(() => c.pastePages(id)) },
+      { label: tx('Dupliser'), disabled: ro, keys: edit ? '' : formatKeys('Mod+D'), onSelect: () => void saveEditor().then(() => c.duplicatePages(ids)) },
+      ...(one ? [
+        { label: tx('Bytt layout …'), disabled: ro, separator: true, onSelect: () => void openLayout(id) },
+        { label: tx('Gi nytt navn'), disabled: ro, onSelect: () => renamePage(id) },
+      ] : []),
+      { label: tx('Slett'), disabled: ro, keys: edit ? '' : 'Delete', separator: true, onSelect: () => { if (confirmDelete(c, tx, ids)) void dropPages(ids, (x) => c.removePages(x)) } },
+    ]
+  }
+  function renamePage(id: string) {
+    const v = window.prompt(tx('Navn på siden'), c.page(id)?.name ?? '')
+    if (v) c.renamePage(id, v)
   }
 
   // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
@@ -617,9 +751,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     const cc = cur as Campaign
     const i = o.at - 1
     return (
-      <li key={p.id} className={s.page} data-cs-page={p.name} aria-selected={S.sel.includes(p.id)} onContextMenu={(e) => { e.preventDefault(); void openLayout(p.id) }}>
+      <li key={p.id} className={s.page} data-cs-page={p.name} data-cs-id={p.id} aria-selected={S.sel.includes(p.id)} onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, id: p.id }) }}>
         <label className={s.pageSel}><input type="checkbox" checked={S.sel.includes(p.id)} onChange={() => c.toggleSel(p.id)} aria-label={tx('Velg «{name}»', { name: p.name })} /></label>
-        <button type="button" className={s.pageThumb} onClick={() => c.edit(p.id)} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} media={media} /></button>
+        <button type="button" className={s.pageThumb} onClick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey ? c.toggleSel(p.id) : c.edit(p.id))} aria-label={tx('Rediger «{name}»', { name: p.name })}><Thumb p={p} tx={tx} media={media} /></button>
         <div className={s.cardText}>
           <b title={p.name}>{i + 1}. {p.name}</b>
           <span data-cs-page-kind="" title={pageKind(tx, cc, p)}>{pageKind(tx, cc, p)}</span>
@@ -639,11 +773,14 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
             <div className={s.menu} role="menu">
               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'theme', pageIds: [p.id], groupId: null } }) }} data-cs-theme="">{tx('Bytt mal …')}</button>
               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.set({ dialog: { kind: 'moveGroup', pageIds: [p.id] } }) }} data-cs-movegroup="">{tx('Flytt til gruppe …')}</button>
-              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); const v = window.prompt(tx('Navn på siden'), p.name); if (v) c.renamePage(p.id, v) }}>{tx('Gi nytt navn')}</button>
-              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.duplicatePages([p.id]) }} data-cs-dup1="">{tx('Kopier')}</button>
+              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); renamePage(p.id) }}>{tx('Gi nytt navn')}</button>
+              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.copyPages([p.id]) }} data-cs-copy1="">{tx('Kopier')}</button>
+              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.cutPages([p.id]) }} data-cs-cut1="">{tx('Klipp ut')}</button>
+              <button type="button" role="menuitem" disabled={!c.hasPageClip()} onClick={(e) => { closeMenu(e); c.pastePages(p.id) }} data-cs-paste1="">{tx('Lim inn etter')}</button>
+              <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.duplicatePages([p.id]) }} data-cs-dup1="">{tx('Dupliser')}</button>
               <button type="button" role="menuitem" disabled={!o.up} onClick={(e) => { closeMenu(e); c.movePages([p.id], -1) }}>↑ {tx('Flytt opp')}</button>
               <button type="button" role="menuitem" disabled={!o.down} onClick={(e) => { closeMenu(e); c.movePages([p.id], 1) }}>↓ {tx('Flytt ned')}</button>
-              <button type="button" role="menuitem" className={s.menuDanger} onClick={(e) => { closeMenu(e); if (window.confirm(tx('Slette «{name}»?', { name: p.name }))) c.removePages([p.id]) }} data-cs-del="">{tx('Slett')}</button>
+              <button type="button" role="menuitem" className={s.menuDanger} onClick={(e) => { closeMenu(e); if (confirmDelete(c, tx, [p.id])) c.removePages([p.id]) }} data-cs-del="">{tx('Slett')}</button>
             </div>
           </details>
         </div>
@@ -666,31 +803,34 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   return (
     <div className={s.tool} data-cs-view={S.ready ? S.view : 'loading'}>
       {S.view === 'home' && (
-        <div className={s.home}>
-          <header className={s.head}>
-            <div><h1>{tx('Campaign Studio')}</h1><p className={s.lead}>{tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}</p></div>
-            <div className={s.rowWrap}>
-              {C?.on && <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'cloudList' } })} data-cs-cloud-list-open="">☁ {tx('Kampanjer i skyen')}</button>}
-              <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={[]} buttonClassName={s.ghost} onImported={() => void c.refresh()} />
-              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
-            </div>
-          </header>
-          <div className={s.rowWrap} role="group" aria-label={tx('Mapper')}>
-            <button type="button" className={s.chip} aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
-            {c.folders().map((f) => <button key={f} type="button" className={s.chip} aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
-          </div>
+        <div className={st.page}>
+          <StartHead title={tx('Campaign Studio')} lead={tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}>
+            {C?.on && <button type="button" className={st.button} onClick={() => c.set({ dialog: { kind: 'cloudList' } })} data-cs-cloud-list-open=""><Icon name="cloud" size={16} /> {tx('Kampanjer i skyen')}</button>}
+            <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={[]} buttonClassName={st.button} onImported={() => void c.refresh()} />
+            <button type="button" className={st.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+          </StartHead>
+          {c.folders().length > 0 && <div className={st.filter} role="group" aria-label={tx('Mapper')}>
+            <button type="button" aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
+            {c.folders().map((f) => <button key={f} type="button" aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
+          </div>}
           {!S.ready && <p className={s.note}>{tx('Laster …')}</p>}
-          {S.ready && !list.length && <p className={s.note}>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>}
-          <div className={s.grid}>
+          {S.ready && !list.length && (
+            <div className={st.empty}>
+              <svg width="200" height="112" viewBox="0 0 200 112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="2" width="108" height="62" rx="4" /><path d="M14 38h52M14 50h30" /><rect x="122" y="2" width="34" height="62" rx="4" /><path d="M130 44h18M130 52h10" /><rect x="168" y="22" width="30" height="42" rx="4" /><path d="M175 48h16M175 55h9M56 64v14h127V64M139 64v14M120 78v10" /><path d="M96 88h48v22H96zM106 99h28" /></svg>
+              <h2 className={st.h2}>{tx('Lag ett budskap i alle formater')}</h2>
+              <p>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>
+            </div>
+          )}
+          <div className={st.grid} data-size="l">
             {list.map((e) => (
-              <div key={e.id} className={s.card} data-cs-campaign={e.name}>
-                <button type="button" className={s.cardThumb} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
-                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}{C?.on && e.cloud ? ` · ☁ ${tx('I skyen')}` : ''}</span></div>
+              <div key={e.id} className={st.tile} data-cs-campaign={e.name}>
+                <button type="button" className={st.pic} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
+                <span className={st.name}>{e.name}</span><span className={st.meta}>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}{C?.on && e.cloud ? ` · ${tx('I skyen')}` : ''}</span>
                 <div className={s.cardActions}>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Nytt navn'), e.name); if (v) void c.organize(e.id, { name: v }) }}>{tx('Gi nytt navn')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
                   <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Kategori (tomt = ingen)'), e.cat ?? ''); if (v != null) void c.organize(e.id, { cat: v }) }}>{tx('Kategori')}</button>
-                  <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Kopier')}</button>
+                  <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Dupliser')}</button>
                   <button type="button" className={s.danger} onClick={() => { void removeCampaign(e) }}>{tx('Slett')}</button>
                 </div>
               </div>
@@ -703,34 +843,37 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         <div className={s.home}>
           <header className={s.head}>
             <div>
-              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back="">← {tx('Alle kampanjer')}</button>
+              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back=""><Icon name="back" size={16} /> {tx('Alle kampanjer')}</button>
               <h1 data-cs-title="">{cur.name}</h1>
               <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
             </div>
-            <div className={s.rowWrap}>
-              <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={tx('Angre (Ctrl+Z)')} data-cs-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-redo="">↷ {tx('Gjør om')}</button>
-              {cloud && <CloudButton c={c} cloud={cloud} tx={tx} />}
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
-              <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
-              <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
-              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
-            </div>
+            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
           </header>
+          <div className={`${s.rowWrap} ${s.tools}`}>
+            <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={osKeys(tx('Angre (Ctrl+Z)'))} data-cs-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+            <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} data-cs-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
+            {cloud && <CloudButton c={c} cloud={cloud} tx={tx} />}
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
+            <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
+            <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
+          </div>
           {cloud && <CloudNotices c={c} cloud={cloud} tx={tx} readOnly={S.readOnly} />}
-          {cur.pages.length > 0 && (
+          {(cur.pages.length > 0 || c.hasPageClip()) && (
             <div className={s.bulk} role="toolbar" aria-label={tx('Valgte sider')}>
-              <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>
+              {cur.pages.length > 0 && <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>}
+              {c.hasPageClip() && <button type="button" className={s.ghost} disabled={S.readOnly} onClick={() => c.pastePages()} title={formatKeys('Mod+V')} data-cs-paste="">{tx('Lim inn')}</button>}
               {S.sel.length > 0 && <>
                 <span className={s.note}>{tx('{n} valgt', { n: S.sel.length })}</span>
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, -1)}>↑ {tx('Flytt opp')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.movePages(S.sel, 1)}>↓ {tx('Flytt ned')}</button>
-                <button type="button" className={s.ghost} onClick={() => c.duplicatePages(S.sel)} data-cs-bulk-dup="">{tx('Kopier')}</button>
+                <button type="button" className={s.ghost} onClick={() => c.copyPages(S.sel)} title={formatKeys('Mod+C')} data-cs-bulk-copy="">{tx('Kopier')}</button>
+                <button type="button" className={s.ghost} disabled={S.readOnly} onClick={() => c.cutPages(S.sel)} title={formatKeys('Mod+X')} data-cs-bulk-cut="">{tx('Klipp ut')}</button>
+                <button type="button" className={s.ghost} disabled={S.readOnly} onClick={() => c.duplicatePages(S.sel)} title={formatKeys('Mod+D')} data-cs-bulk-dup="">{tx('Dupliser')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: S.sel, groupId: null } })} data-cs-bulk-theme="">{tx('Bytt mal …')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'moveGroup', pageIds: S.sel } })} data-cs-bulk-move="">{tx('Flytt til gruppe …')}</button>
-                <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette {n} sider?', { n: S.sel.length }))) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
+                <button type="button" className={s.danger} disabled={S.readOnly} onClick={() => { if (confirmDelete(c, tx, S.sel)) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
               </>}
             </div>
           )}
@@ -789,11 +932,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.view === 'edit' && cur && (
         <div className={s.editWrap}>
           <aside className={s.rail} aria-label={tx('Sider')}>
-            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages="">← {tx('Alle sider')}</button>
+            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages=""><Icon name="back" size={16} /> {tx('Alle sider')}</button>
             <ol className={s.railList}>
               {cur.pages.map((p) => (
-                <li key={p.id} className={s.railLi} onContextMenu={(e) => { e.preventDefault(); void openLayout(p.id) }}>
-                  <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => void saveEditor().then(() => c.set({ active: p.id }))} title={tx('Høyreklikk for å bytte layout')} data-cs-rail={p.name}>
+                <li key={p.id} className={s.railLi} onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, id: p.id }) }}>
+                  <button type="button" className={s.railItem} aria-current={p.id === S.active} onClick={() => void saveEditor().then(() => c.set({ active: p.id }))} title={tx('Høyreklikk for flere valg')} data-cs-rail={p.name}>
                     <Thumb p={p} tx={tx} max={96} media={media} /><span>{p.name}</span>
                   </button>
                   <button type="button" className={s.railLay} onClick={() => void openLayout(p.id)} aria-label={tx('Bytt layout for «{name}»', { name: p.name })} title={tx('Bytt layout …')} data-cs-rail-layout={p.name}>{tx('Layout')}</button>
@@ -806,8 +949,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
               </li>
             </ol>
             <div className={s.rowWrap}>
-              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={tx('Angre (Ctrl+Z)')} data-cs-rail-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={tx('Gjør om (Ctrl+Shift+Z)')} data-cs-rail-redo="">↷ {tx('Gjør om')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre i kampanjen')} data-cs-rail-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om i kampanjen')} data-cs-rail-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
             </div>
             {photo && active && <BindBox c={c} photo={photo} tx={tx} page={active} />}
           </aside>
@@ -827,6 +970,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         </div>
       )}
 
+      {ctx && c.page(ctx.id) && <ContextMenu x={ctx.x} y={ctx.y} label={tx('Sidemeny')} items={() => pageMenu(ctx.id)} onClose={() => setCtx(null)} />}
       {S.dialog?.kind === 'new' && <NewDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'picker' && <LayoutPicker key={S.dialog.mode === 'add' ? `a${S.dialog.groupId}` : `c${S.dialog.pageId}`} c={c} tx={tx} media={media} dlg={S.dialog.mode === 'add' ? { mode: 'add', groupId: S.dialog.groupId, ...(S.dialog.at != null ? { at: S.dialog.at } : {}) } : { mode: 'change', pageId: S.dialog.pageId, quick: !!S.dialog.quick }} />}
       {S.dialog?.kind === 'theme' && <ThemeDialog c={c} tx={tx} media={media} pageIds={S.dialog.pageIds} groupId={S.dialog.groupId} />}

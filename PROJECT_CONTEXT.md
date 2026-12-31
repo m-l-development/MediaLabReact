@@ -29,6 +29,13 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tester: `src/services/projects/cloud-sync.test.ts` (ekte SQL i PGlite) og `npx playwright test -c e2e-sky/playwright.config.ts` (to brukere, flere «PC-er», uten ekte database).
 
 ## Status
+- **Krasj og tap av arbeid (web/, på egen gren, ikke publisert):** bygger på kopier/lim inn-rettelsene.
+  - Lagring: `written()` venter til skrivingen er fullført (full lagring), `liveDatabase`/`onLive` åpner databasen på nytt når nettleseren har brutt forbindelsen (`infrastructure/idb/idb.ts`).
+  - Video og Loop: nødlager i localStorage (`features/cloud-projects/rescue.ts`, merket med bruker), revisjonskontroll mellom faner (andres versjon overskrives aldri: «… (min versjon)» / «… (fra en annen fane)» på Disk), oppdatering ved fokus. Editoren bruker `LoopRepo.putDisk`, ikke `setDisk` med en gammel liste.
+  - Skallet: feilet lagring stopper utgang, utlogging og «Oppdater nå» til brukeren har svart. `lifecycle.save` skal kaste når arbeidet fortsatt er ulagret.
+  - `app/heal.ts`: en del som ikke lar seg hente, laster aldri siden på nytt over åpent arbeid; det innebygde skriptet slås av når appen har startet.
+  - Tester: `e2e/krasj.spec.ts`, `samtid.test.ts`, `controller-samtid.test.ts`, `idb.test.ts`, `heal.test.ts`. Safari/iPhone ikke verifisert.
+- **Dropbox og mapper (web/, på egen gren, ikke publisert):** «Dine medier» har mapper (`Asset.folder`, navnelisten i `settings`-nøkkelen `media.folders`; bare i nettleseren, ingen ny databaseversjon) og visningen «Dropbox». Filer har `#/filer/dropbox`. Begge bruker `features/dropbox/DropboxPanel.tsx`. Serveren har fått `dropbox.createFolder`, `dropbox.move` og `dropbox.remove`: overskriver aldri, og appen spør før sletting. Testet med falske svar, ikke mot ekte Dropbox.
 **Ferdig (i produksjon via PR #35, b43d1de):** miniatyr av siden (TB-53E3CF), global markering, delte maler i Photo Design.
 **I produksjon via PR #36 (merge de4eeba, 2026-11-08; Release verify grønn, version.json = de4eeba):**
 - TB-7D30CC: skjemaet kan scrolles under markering.
@@ -85,3 +92,5 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 ## Siste commit / neste steg
 - `main` og `connecthub` = de4eeba (merge av PR #36), pluss denne statuscommiten på `connecthub`.
 - Neste: kjør `item_shares` på dev når Supabase godtar CLI-innlogging igjen (`npx supabase@latest db push --project-ref uatpdmhnwwjgzlxaucsx --dry-run`, så uten --dry-run). Ikke tilbakestill databasepassordet uten godkjenning.
+- 2026-12-31, `claude/project-thread-wayl16` (ikke slått sammen, ikke publisert): 200 fotomaler (`F-001` …) erstatter de 165 Photo-malene i Photo og Campaign. Eksempelbilder i `web/public/maler/` (`t:<navn>`, slettes aldri når de er tatt i bruk, kilder i `docs/malbilder.md`), verktøy i `web/tools/maler/foto/`. Eget bilde: motivet klippes ut og tittelen legger seg bak (`engine/front.ts`, `engine/readable.ts`). De gamle malene ligger i `web/src/test/gamle-maler/` for testene av lagrede prosjekter.
+- 2026-12-30, `feat/malidentitet` (ikke slått sammen, ikke publisert): malgrafikken i Campaign Studio tar vare på brukerens endringer (grafikk, kort, bakgrunn, etiketter, egne lag) gjennom bytte av layout, mal og rød tråd. `CAMPAIGN_SCHEMA.version` er 2 med tom migrering, så eldre faner ikke lagrer bort nye felt. Tester: `malgrafikk-endringer.test.ts`, `e2e/campaign-malgrafikk.spec.ts`.

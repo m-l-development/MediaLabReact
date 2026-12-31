@@ -27,10 +27,9 @@ test('oversikten vises uten konsollfeil, i dagens visuelle uttrykk', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Dine medier/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(0, 0, 0)')
-  // Archivo (selvdrevet font) må faktisk være lastet, ellers ser appen ikke ut som Media Lab.
-  const archivo = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Archivo' && f.status === 'loaded') })
-  expect(archivo).toBe(true)
+  expect(bg).toBe('rgb(20, 20, 20)')
+  // det store bildet følger med appen
+  expect((await page.request.get('/images/hub/fjord.webp')).headers()['content-type']).toBe('image/webp')
   await page.waitForTimeout(600)
   await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
   expect(errors).toEqual([])
@@ -43,7 +42,7 @@ test('lys modus og engelsk huskes etter ny innlasting', async ({ page }, info) =
   await page.reload()
   await expect(page.getByRole('link', { name: /Your media/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(228, 225, 218)')
+  expect(bg).toBe('rgb(236, 236, 238)')
   await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
 })
 
@@ -143,7 +142,11 @@ test('et verktøy som ikke kunne lastes, repareres ved å hente filene på nytt 
   await expect(page.getByRole('heading', { level: 1, name: 'Mockups' })).toBeVisible({ timeout: 15000 })
   expect(n).toBeGreaterThan(1)
   expect(await page.evaluate(() => sessionStorage.getItem('medialab.heal'))).toBe('1')
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('medialab.heal')), { timeout: 6000 }).toBeNull()
+  // bare i denne siden: ingenting er lagret, så neste sidelasting kan reparere seg selv
+  expect(await page.evaluate(() => Object.keys(sessionStorage))).not.toContain('medialab.heal')
+  await page.route('**/app/tom-side.html', (r) => r.fulfill({ contentType: 'text/html', body: '<p>tom</p>' }))
+  await page.goto('/app/tom-side.html')
+  expect(await page.evaluate(() => sessionStorage.getItem('medialab.heal'))).toBeNull()
 })
 
 test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» i 14 dager (PLT-07)', async ({ page, request }, info) => {

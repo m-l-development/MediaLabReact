@@ -42,6 +42,11 @@ export class PhotoCutout {
     return this.seg.samMask(image, { points: [{ x: x / image.width, y: y / image.height, label: 1 }] }, [], () => undefined, () => undefined, true)
   }
 
+  /** Avbryter det som pågår (run/select avvises med CancelledError). */
+  cancel(): void {
+    this.seg.cancel()
+  }
+
   dispose(): void {
     this.seg.dispose()
   }

@@ -1,3 +1,4 @@
+import { syncFront } from './front'
 import { blobBitmap } from '../../../shared/lib/blob-image'
 import { freeCanvas } from '../../../shared/lib/free-canvas'
 import { drawFill, fillOn } from '../../../shared/fill/fill'
@@ -601,7 +602,8 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
     const w = dm.w
     const h = dm.h
     if (!E) {
-      if (!o.noPh) {
+      // et utklipp som ikke er klart (eller mangler), tegnes ikke: teksten står foran bildet
+      if (!o.noPh && !L.cutOf) {
         g.fillStyle = '#2a2a2a'
         g.fillRect(-w / 2, -h / 2, w, h)
         g.strokeStyle = '#555'
@@ -1034,7 +1036,9 @@ export function docFonts(d: PdDoc): Promise<unknown> {
 }
 
 /** Tegner dokumentet i skala `scale` (bakgrunn, fyll, lag og vignett). */
-export function render(g: G, doc: PdDoc, scale: number, M: Media, oIn: RenderOptions = {}): void {
+export function render(g: G, docIn: PdDoc, scale: number, M: Media, oIn: RenderOptions = {}): void {
+  // «Tekst bak motivet»: utklippet følger alltid bildet under (også i dokumenter endret utenfor editoren)
+  const doc = syncFront(docIn)
   const o = { ...oIn, scale }
   const bl = o.bleed || 0
   g.save()

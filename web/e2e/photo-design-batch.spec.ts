@@ -201,15 +201,15 @@ test('bildeserie med 120 bilder: import i bakgrunnen, grensesnittet svarer, navi
   await expect(pos(page)).toHaveText('Bilde 119 av 120')
 })
 
-test('startsiden: «Mange bilder» står over malene og åpner bildeserien', async ({ page }) => {
+test('startsiden: bildeserien står ved siden av «Tomt» og åpner', async ({ page }) => {
   await page.goto('/app/photo-design')
   const sec = page.locator('[data-pd-batch-home]')
   await expect(sec).toContainText('Mange bilder')
-  await expect(sec).toContainText('Rediger mange separate bilder i én serie')
+  await expect(sec).toContainText('Ny bildeserie')
   await expect(page.locator('[data-pd-batch-new]')).toHaveCount(1)
   const a = await sec.boundingBox()
   const t = await page.locator('[data-tpl]').first().boundingBox()
-  expect(a && t && a.y + a.height <= t.y, 'før den første malen').toBe(true)
+  expect(a && t && Math.abs(a.y - t.y) < 400, 'i samme gruppe som «Tomt»').toBe(true)
   // på startsiden: «Tomt»; de ferdige malene står i den felles malpopupen («Ny mal …»)
   await expect(page.locator('[data-tpl]')).toHaveCount(1)
   await expect(page.locator('[data-pd-lib-open]')).toBeVisible()

@@ -3,10 +3,10 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid #2b2b2b;
-  border-radius: 10px;
-  background: #101010;
-  color: #f3f1ec;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
 }
 
 .head {
@@ -35,19 +35,19 @@
   flex: 0 0 auto;
   width: 28px;
   height: 20px;
-  border: 1px solid #2b2b2b;
+  border: 1px solid var(--color-border);
   border-radius: 5px;
 }
 
 .title {
-  color: #e9e7e2;
+  color: var(--color-text-strong);
   font-size: 12px;
   font-weight: 600;
 }
 
 .summary {
   overflow: hidden;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -55,17 +55,17 @@
 
 .arrow {
   flex: 0 0 auto;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 13px;
 }
 
 .label {
   padding-top: 4px;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .modes {
@@ -78,10 +78,10 @@
   height: 30px;
   padding: 0 8px;
   overflow: hidden;
-  border: 1px solid #2b2b2b;
-  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #c9c5bc;
+  color: var(--color-text);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -91,13 +91,13 @@
 }
 
 .modes button[aria-pressed='true'] {
-  background: #f3f1ec;
-  color: #000;
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .preview {
   height: 44px;
-  border: 1px solid #2b2b2b;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
@@ -113,7 +113,7 @@
   width: 30px;
   height: 30px;
   overflow: hidden;
-  border: 1px solid #3a3a3a;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   cursor: pointer;
 }
@@ -130,7 +130,7 @@
 }
 
 .hint {
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 12px;
 }
 
@@ -143,8 +143,8 @@
   height: 30px;
   margin-left: auto;
   padding: 0;
-  border: 1px solid #2b2b2b;
-  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
   background: transparent;
   cursor: pointer;
 }
@@ -170,7 +170,7 @@
   flex-direction: column;
   gap: 6px;
   padding-top: 10px;
-  border-top: 1px solid #262626;
+  border-top: 1px solid var(--color-border);
 }
 
 .stopRow {
@@ -192,8 +192,8 @@
   padding: 0;
   border: 0;
   border-radius: 4px;
-  background: #1a1a1a;
-  color: #f3f1ec;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
   font: inherit;
   font-size: 9px;
   line-height: 1;
@@ -205,7 +205,7 @@
 }
 
 .num {
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -216,9 +216,9 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font: inherit;
   font-size: 15px;
   cursor: pointer;
@@ -230,7 +230,7 @@
   align-items: center;
   gap: 8px;
   margin: -2px 0 6px 30px;
-  color: #6f6b64;
+  color: var(--color-text-muted);
   font-size: 11px;
 }
 
@@ -242,10 +242,10 @@
 .hardRow button {
   height: 24px;
   padding: 0 10px;
-  border: 1px solid #2b2b2b;
-  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -253,8 +253,8 @@
 }
 
 .hardRow button[aria-pressed='true'] {
-  background: #f3f1ec;
-  color: #000;
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 
 .actions {
@@ -267,10 +267,10 @@
 .btn {
   height: 30px;
   padding: 0 12px;
-  border: 1px dashed #555;
-  border-radius: 999px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: #f3f1ec;
+  color: var(--color-text-strong);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -279,8 +279,8 @@
 
 .btn {
   border-style: solid;
-  border-color: #2b2b2b;
-  background: #121212;
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
 }
 
 .range {
@@ -293,7 +293,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -302,13 +302,13 @@
 .stopRow input[type='range'],
 .amount input[type='range'] {
   width: 100%;
-  accent-color: #e9e7e2;
+  accent-color: var(--color-range);
 }
 
 .ends {
   display: flex;
   justify-content: space-between;
-  color: #6f6b64;
+  color: var(--color-text-muted);
   font-size: 11px;
 }
 
@@ -317,7 +317,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #9d998f;
+  color: var(--color-text-muted);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -331,29 +331,29 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #6f6b64;
+  color: var(--color-text-muted);
   font-size: 11.5px;
   line-height: 1.5;
 }
 
 :root[data-theme='light'] .box {
-  border-color: rgba(0, 0, 0, 0.16);
-  background: #ebe8e2;
-  color: #141414;
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
 }
 
 :root[data-theme='light'] .title {
-  color: #141414;
+  color: var(--color-text-strong);
 }
 
 /* lys modus (TB-905D74): fyllredigeringen hadde bare mørke farger og ble uleselig (1,4–2,3:1) på lyse paneler */
 :root[data-theme='light'] .box {
   border-color: var(--color-border);
-  background: #ffffff;
-  color: #1f1d1a;
+  background: var(--color-surface);
+  color: var(--color-text-strong);
 }
 :root[data-theme='light'] .title {
-  color: #1f1d1a;
+  color: var(--color-text-strong);
 }
 :root[data-theme='light'] .summary,
 :root[data-theme='light'] .arrow,
@@ -363,25 +363,25 @@
 :root[data-theme='light'] .del,
 :root[data-theme='light'] .amount,
 :root[data-theme='light'] .hardRow button {
-  color: #57534c;
+  color: var(--color-text);
 }
 :root[data-theme='light'] .modes button {
-  color: #3b3833;
+  color: var(--color-text);
 }
 :root[data-theme='light'] .modes button[aria-pressed='true'],
 :root[data-theme='light'] .hardRow button[aria-pressed='true'] {
-  background: #1f1d1a;
-  color: #ffffff;
+  background: var(--color-chip-on);
+  color: var(--color-text-strong);
 }
 :root[data-theme='light'] .updown button,
 :root[data-theme='light'] .btn {
   border-color: var(--color-border);
-  background: #ece9e3;
-  color: #1f1d1a;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
 }
 :root[data-theme='light'] .add {
-  border-color: #8a867e;
-  color: #1f1d1a;
+  border-color: var(--color-border-strong);
+  color: var(--color-text-strong);
 }
 
 /* berøringsmål ~44 px på berøringsskjerm (PC med mus er uendret) */

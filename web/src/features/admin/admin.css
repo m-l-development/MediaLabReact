@@ -1,16 +1,16 @@
 /* ConnectHub admin – felles design. Alle regler er avgrenset til [data-ml-theme="admin"], så theme.js ikke regner om
    fargene; lys modus styres med egne variabler under :root[data-theme="light"]. */
 [data-ml-theme="admin"] {
-  --bg: #050505; --panel: #111111; --panel2: #181818; --line: rgba(255,255,255,.10); --line2: rgba(255,255,255,.18);
-  --text: #f3f1ec; --muted: #9d998f; --accent: #9b1c3c; --accent-text: #ffb4c4; --ok: #2a9d8f; --ok-text: #bdf0e7;
-  --warn: #c98a1b; --warn-text: #f5d38f; --inv: #f3f1ec; --inv-text: #0b0b0b; --shadow: 0 18px 50px rgba(0,0,0,.45);
+  --bg: #141414; --panel: #212121; --panel2: #303030; --line: #343434; --line2: #555555;
+  --text: #f2f2f2; --muted: #a0a0a0; --accent: #d93a2a; --accent-text: #ffb3a8; --ok: #2a9d8f; --ok-text: #bdf0e7;
+  --warn: #c98a1b; --warn-text: #f5d38f; --inv: #d93a2a; --inv-text: #ffffff; --shadow: 0 18px 50px rgba(0,0,0,.45);
   min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text);
-  font: 500 14px/1.45 Archivo, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font: 500 14px/1.45 var(--font-sans);
 }
 :root[data-theme="light"] [data-ml-theme="admin"] {
-  --bg: #e9e6df; --panel: #f7f5f0; --panel2: #efece5; --line: rgba(0,0,0,.16); --line2: rgba(0,0,0,.28);
-  --text: #141414; --muted: #4f4b44; --accent: #9b1c3c; --accent-text: #8a1534; --ok: #1f7a6f; --ok-text: #155e55;
-  --warn: #a8700f; --warn-text: #7a520b; --inv: #141414; --inv-text: #f7f5f0; --shadow: 0 18px 50px rgba(0,0,0,.18);
+  --bg: #dedee2; --panel: #f7f7f9; --panel2: #ececef; --line: rgba(0,0,0,.16); --line2: rgba(0,0,0,.28);
+  --text: #141414; --muted: #4b4b53; --accent: #c4301f; --accent-text: #96210f; --ok: #1f7a6f; --ok-text: #155e55;
+  --warn: #a8700f; --warn-text: #6a460a; --inv: #c4301f; --inv-text: #ffffff; --shadow: 0 18px 50px rgba(0,0,0,.18);
 }
 [data-ml-theme="admin"] * { box-sizing: border-box; }
 [data-ml-theme="admin"] button, [data-ml-theme="admin"] input, [data-ml-theme="admin"] select, [data-ml-theme="admin"] textarea { font: inherit; color: inherit; }
@@ -20,20 +20,20 @@
 /* Ramme: topplinje, sidemeny, innhold */
 [data-ml-theme="admin"] .ch-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-top a.ch-back { text-decoration: none; font-weight: 700; font-size: 14px; white-space: nowrap; }
-[data-ml-theme="admin"] .ch-brand { font-size: 12px; font-weight: 800; letter-spacing: .14em; color: var(--muted); }
+[data-ml-theme="admin"] .ch-brand { font-size: 12px; font-weight: 650; letter-spacing: 0; color: var(--muted); }
 /* Tydelig merke i utviklingsmiljøet (aldri i produksjon), så dev og produksjon ikke forveksles. */
-[data-ml-theme="admin"] .ch-env { font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 3px 8px; border-radius: 999px; background: #f5b301; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+[data-ml-theme="admin"] .ch-env { font-size: 11px; font-weight: 650; letter-spacing: 0; padding: 3px 8px; border-radius: var(--radius-pill); background: #f5b301; color: #141414; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
 [data-ml-theme="admin"] .ch-top .ch-spacer { flex: 1; }
 [data-ml-theme="admin"] .ch-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1320px; margin: 0 auto; }
 [data-ml-theme="admin"] .ch-nav { position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); height: calc(100dvh - 56px); overflow: auto; padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); }
-[data-ml-theme="admin"] .ch-nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-weight: 600; }
+[data-ml-theme="admin"] .ch-nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-md); text-decoration: none; color: var(--muted); font-weight: 600; }
 [data-ml-theme="admin"] .ch-nav a:hover { background: var(--panel2); color: var(--text); }
 [data-ml-theme="admin"] .ch-nav a.on { background: var(--panel); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
-[data-ml-theme="admin"] .ch-nav .ch-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 18px; }
+[data-ml-theme="admin"] .ch-nav .ch-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent); color: #ffffff; font-size: 11px; font-weight: 700; text-align: center; line-height: 18px; }
 [data-ml-theme="admin"] .ch-nav .ch-navfoot { margin-top: auto; padding: 12px; font-size: 12px; color: var(--muted); }
 [data-ml-theme="admin"] .ch-main { min-width: 0; padding: 20px 24px 80px; display: flex; flex-direction: column; gap: 16px; }
 [data-ml-theme="admin"] .ch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-[data-ml-theme="admin"] .ch-head h1 { margin: 0; font-size: 22px; font-weight: 800; }
+[data-ml-theme="admin"] .ch-head h1 { margin: 0; font-size: 22px; font-weight: 650; }
 [data-ml-theme="admin"] .ch-head .ch-sub { color: var(--muted); font-size: 13px; }
 [data-ml-theme="admin"] .ch-head .ch-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 [data-ml-theme="admin"] .ch-crumb { font-size: 12.5px; color: var(--muted); }
@@ -41,45 +41,45 @@
 [data-ml-theme="admin"] .ch-crumb a:hover { text-decoration: underline; }
 
 /* Byggeklosser */
-[data-ml-theme="admin"] .ch-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-[data-ml-theme="admin"] .ch-card h2 { margin: 0; font-size: 15px; font-weight: 800; }
+[data-ml-theme="admin"] .ch-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+[data-ml-theme="admin"] .ch-card h2 { margin: 0; font-size: 15px; font-weight: 650; }
 [data-ml-theme="admin"] .ch-card h2 small { font-weight: 600; color: var(--muted); font-size: 12.5px; margin-left: 6px; }
 [data-ml-theme="admin"] .ch-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 [data-ml-theme="admin"] .ch-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-[data-ml-theme="admin"] .ch-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-decoration: none; }
-[data-ml-theme="admin"] .ch-stat b { display: block; font-size: 26px; font-weight: 800; }
+[data-ml-theme="admin"] .ch-stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px; text-decoration: none; }
+[data-ml-theme="admin"] .ch-stat b { display: block; font-size: 26px; font-weight: 650; }
 [data-ml-theme="admin"] .ch-stat span { color: var(--muted); font-size: 12.5px; }
 [data-ml-theme="admin"] .ch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 [data-ml-theme="admin"] .ch-muted { color: var(--muted); font-size: 12.5px; margin: 0; }
-[data-ml-theme="admin"] .ch-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; text-decoration: none; }
-[data-ml-theme="admin"] .ch-btn:hover { background: var(--panel2); }
+[data-ml-theme="admin"] .ch-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid transparent; background: var(--panel2); font-weight: 600; font-size: 12.5px; cursor: pointer; white-space: nowrap; text-decoration: none; }
+[data-ml-theme="admin"] .ch-btn:hover { background: var(--color-surface-hover); }
 [data-ml-theme="admin"] .ch-btn:disabled { opacity: .5; cursor: default; }
 [data-ml-theme="admin"] .ch-btn.primary { background: var(--inv); color: var(--inv-text); border-color: var(--inv); }
 [data-ml-theme="admin"] .ch-btn.danger { border-color: var(--accent); color: var(--accent-text); }
 [data-ml-theme="admin"] .ch-btn.small { height: 28px; padding: 0 10px; font-size: 12px; }
-[data-ml-theme="admin"] .ch-input, [data-ml-theme="admin"] .ch-select { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2); min-width: 0; }
+[data-ml-theme="admin"] .ch-input, [data-ml-theme="admin"] .ch-select { height: 36px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--line2); background: var(--panel2); min-width: 0; }
 [data-ml-theme="admin"] .ch-search { flex: 1 1 220px; padding-left: 34px; background-image: radial-gradient(circle at 15px 16px, transparent 5px, var(--muted) 5.5px, var(--muted) 6.5px, transparent 7px); background-repeat: no-repeat; }
 [data-ml-theme="admin"] .ch-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 [data-ml-theme="admin"] .ch-field .ch-input, [data-ml-theme="admin"] .ch-field .ch-select { color: var(--text); font-weight: 500; font-size: 14px; }
 [data-ml-theme="admin"] .ch-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
-[data-ml-theme="admin"] .ch-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; }
+[data-ml-theme="admin"] .ch-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; }
 /* Statusmerker (TB-95F738): tonet bakgrunn i tillegg til kant og tekst, så de er tydelige også i lys modus; samme for alle varianter. */
 [data-ml-theme="admin"] .ch-badge.ok { border-color: var(--ok); color: var(--ok-text); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 [data-ml-theme="admin"] .ch-badge.warn { border-color: var(--warn); color: var(--warn-text); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 [data-ml-theme="admin"] .ch-badge.bad { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 [data-ml-theme="admin"] .ch-badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 [data-ml-theme="admin"] .ch-badge.role { background: var(--panel2); color: var(--text); }
-[data-ml-theme="admin"] .ch-note { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; }
+[data-ml-theme="admin"] .ch-note { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; }
 [data-ml-theme="admin"] .ch-note.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok-text); }
 [data-ml-theme="admin"] .ch-note.bad { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); }
 [data-ml-theme="admin"] .ch-note.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-text); }
-[data-ml-theme="admin"] .ch-avatar { flex: none; width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line2); font-size: 12px; font-weight: 800; }
+[data-ml-theme="admin"] .ch-avatar { flex: none; width: 34px; height: 34px; border-radius: var(--radius-pill); display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line2); font-size: 12px; font-weight: 650; }
 [data-ml-theme="admin"] .ch-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-tabs a { padding: 10px 12px; text-decoration: none; color: var(--muted); font-weight: 700; font-size: 13px; border-bottom: 2px solid transparent; white-space: nowrap; }
 [data-ml-theme="admin"] .ch-tabs a.on { color: var(--text); border-bottom-color: var(--accent); }
 
 /* Lister (tabell på PC, kort på mobil) */
-[data-ml-theme="admin"] .ch-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+[data-ml-theme="admin"] .ch-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); }
 [data-ml-theme="admin"] .ch-li { display: grid; grid-template-columns: var(--cols, 1fr); gap: 8px 14px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-li:first-child { border-top: 0; }
 [data-ml-theme="admin"] .ch-li.head { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 700; padding-top: 8px; padding-bottom: 8px; }
@@ -99,10 +99,10 @@
 [data-ml-theme="admin"] .ch-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); display: flex; justify-content: flex-end; }
 [data-ml-theme="admin"] .ch-overlay.center { justify-content: center; align-items: center; padding: 16px; }
 [data-ml-theme="admin"] .ch-drawer { width: min(520px, 100%); height: 100%; overflow: auto; background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-[data-ml-theme="admin"] .ch-dialog { width: min(520px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+[data-ml-theme="admin"] .ch-dialog { width: min(520px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 [data-ml-theme="admin"] .ch-drawer header, [data-ml-theme="admin"] .ch-dialog header { display: flex; align-items: flex-start; gap: 12px; }
-[data-ml-theme="admin"] .ch-drawer header h2, [data-ml-theme="admin"] .ch-dialog header h2 { margin: 0; font-size: 18px; font-weight: 800; }
-[data-ml-theme="admin"] .ch-x { margin-left: auto; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; cursor: pointer; font-size: 16px; }
+[data-ml-theme="admin"] .ch-drawer header h2, [data-ml-theme="admin"] .ch-dialog header h2 { margin: 0; font-size: 18px; font-weight: 650; }
+[data-ml-theme="admin"] .ch-x { margin-left: auto; width: 34px; height: 34px; border-radius: var(--radius-pill); border: 1px solid var(--line2); background: transparent; cursor: pointer; font-size: 16px; }
 [data-ml-theme="admin"] .ch-kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
 [data-ml-theme="admin"] .ch-kv dt { color: var(--muted); }
 [data-ml-theme="admin"] .ch-kv dd { margin: 0; word-break: break-word; }
@@ -111,9 +111,9 @@
 [data-ml-theme="admin"] .ch-thumbs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 [data-ml-theme="admin"] .ch-thumb { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 [data-ml-theme="admin"] .ch-thumb .ch-img { aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2) center / contain no-repeat; }
-[data-ml-theme="admin"] .ch-drop { border: 1.5px dashed var(--line2); border-radius: 14px; padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
+[data-ml-theme="admin"] .ch-drop { border: 1.5px dashed var(--line2); border-radius: var(--radius-lg); padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
 [data-ml-theme="admin"] .ch-drop.over { border-color: var(--text); color: var(--text); }
-[data-ml-theme="admin"] .ch-meter { height: 8px; border-radius: 999px; background: var(--panel2); overflow: hidden; }
+[data-ml-theme="admin"] .ch-meter { height: 8px; border-radius: var(--radius-pill); background: var(--panel2); overflow: hidden; }
 [data-ml-theme="admin"] .ch-meter i { display: block; height: 100%; background: var(--ok); }
 [data-ml-theme="admin"] .ch-thumb .ch-img { contain: content; }
 
@@ -161,12 +161,12 @@
 [data-ml-theme="admin"] .ch-plan-edit > .ch-list, [data-ml-theme="admin"] .ch-plan-edit > p, [data-ml-theme="admin"] .ch-plan-edit > .ch-row, [data-ml-theme="admin"] .ch-plan-edit > label { grid-column: 1 / -1; }
 
 /* Velkomstområdet øverst på oversikten: navn, rolle og menighet med logo (PC og mobil). */
-[data-ml-theme="admin"] .ch-welcome { display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
-[data-ml-theme="admin"] .ch-welcome-kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+[data-ml-theme="admin"] .ch-welcome { display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+[data-ml-theme="admin"] .ch-welcome-kicker { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--muted); }
 [data-ml-theme="admin"] .ch-welcome h1 { margin: 0; font-size: clamp(22px, 4.6vw, 30px); line-height: 1.15; overflow-wrap: anywhere; }
 [data-ml-theme="admin"] .ch-welcome-role { margin: 0; font-weight: 700; color: var(--accent-text); }
 [data-ml-theme="admin"] .ch-welcome-churches { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-[data-ml-theme="admin"] .ch-welcome-church { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 12px 6px 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); text-decoration: none; }
+[data-ml-theme="admin"] .ch-welcome-church { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 12px 6px 6px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--panel2); color: var(--text); text-decoration: none; }
 [data-ml-theme="admin"] .ch-welcome-church b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) { [data-ml-theme="admin"] .ch-welcome { padding: 16px; } [data-ml-theme="admin"] .ch-welcome-church { flex: 1 1 100%; } }
 /* Logo i menighetens innstillinger */
@@ -177,7 +177,7 @@
 [data-ml-theme="admin"] .ch-mail { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 1100px) { [data-ml-theme="admin"] .ch-mail { grid-template-columns: minmax(0, 1fr); } }
 [data-ml-theme="admin"] .ch-blocks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-[data-ml-theme="admin"] .ch-block { border: 1px solid var(--line2); border-radius: 12px; padding: 8px 10px; background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
+[data-ml-theme="admin"] .ch-block { border: 1px solid var(--line2); border-radius: var(--radius-md); padding: 8px 10px; background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
 [data-ml-theme="admin"] .ch-block.link { border-style: dashed; }
 [data-ml-theme="admin"] .ch-block-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 [data-ml-theme="admin"] .ch-block-head .ch-end { margin-left: auto; display: flex; gap: 4px; }
@@ -194,8 +194,12 @@
 [data-ml-theme="admin"] .ch-area-felles, [data-ml-theme="admin"] .ch-folder-btn.felles { --area: var(--felles); }
 [data-ml-theme="admin"] .ch-area-samarbeid, [data-ml-theme="admin"] .ch-folder-btn.samarbeid { --area: var(--samarbeid); }
 [data-ml-theme="admin"] .ch-area-faste { --area: var(--faste); }
+[data-ml-theme="admin"] .ch-area-dropbox { --area: var(--text); }
 [data-ml-theme="admin"] .ch-area { display: flex; flex-direction: column; gap: 16px; }
 [data-ml-theme="admin"] .ch-folder-tabs a { display: inline-flex; align-items: center; gap: 6px; }
+[data-ml-theme="admin"] .ch-folder-tabs svg { flex: none; }
+/* mobil: alle mappene synlige samtidig, ikke skjult utenfor kanten */
+@media (max-width: 720px) { [data-ml-theme="admin"] .ch-folder-tabs { flex-wrap: wrap; overflow-x: visible; } }
 [data-ml-theme="admin"] .ch-folder-tabs a.tab-felles svg { color: var(--felles); }
 [data-ml-theme="admin"] .ch-folder-tabs a.tab-samarbeid svg { color: var(--samarbeid); }
 [data-ml-theme="admin"] .ch-folder-tabs a.on { border-bottom-color: var(--area); }
@@ -203,40 +207,40 @@
 [data-ml-theme="admin"] .ch-folder-head { display: flex; gap: 14px; align-items: flex-start; }
 [data-ml-theme="admin"] .ch-folder-head h2 { margin: 0 0 4px; }
 [data-ml-theme="admin"] .ch-folder-head p { margin: 0; }
-[data-ml-theme="admin"] .ch-folder-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: var(--area); background: color-mix(in srgb, var(--area) 16%, transparent); }
+[data-ml-theme="admin"] .ch-folder-icon { flex: none; width: 48px; height: 48px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; color: var(--area); background: color-mix(in srgb, var(--area) 16%, transparent); }
 /* Verktøylinje for valg og tilbakemelding: står fast under topplinjen ved rulling. */
 [data-ml-theme="admin"] .ch-folder-bar { position: sticky; top: 56px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 2px; background: var(--bg); border-bottom: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-folder-bar .ch-spacer { flex: 1; }
-[data-ml-theme="admin"] .ch-folder-msg { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--panel2); overflow-wrap: anywhere; }
+[data-ml-theme="admin"] .ch-folder-msg { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: var(--radius-md); font-size: 13px; background: var(--panel2); overflow-wrap: anywhere; }
 [data-ml-theme="admin"] .ch-folder-msg.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok-text); }
 [data-ml-theme="admin"] .ch-folder-msg.bad { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); }
 [data-ml-theme="admin"] .ch-file { position: relative; }
-[data-ml-theme="admin"] .ch-file-check { position: absolute; top: 6px; left: 6px; z-index: 2; display: flex; padding: 6px; border-radius: 9px; background: rgba(0,0,0,.55); cursor: pointer; }
+[data-ml-theme="admin"] .ch-file-check { position: absolute; top: 6px; left: 6px; z-index: 2; display: flex; padding: 6px; border-radius: var(--radius-md); background: rgba(0,0,0,.55); cursor: pointer; }
 [data-ml-theme="admin"] .ch-file-check input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
-[data-ml-theme="admin"] .ch-file-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; background: none; cursor: zoom-in; }
+[data-ml-theme="admin"] .ch-file-open { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-md); background: none; cursor: zoom-in; }
 [data-ml-theme="admin"] .ch-file.sel .ch-img { outline: 3px solid var(--area, var(--text)); outline-offset: -3px; }
 [data-ml-theme="admin"] .ch-file-name { font-weight: 600; word-break: break-all; }
 /* Forhåndsvisning */
-[data-ml-theme="admin"] .ch-lightbox { background: rgba(0,0,0,.8); }
-[data-ml-theme="admin"] .ch-lightbox-box { width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+[data-ml-theme="admin"] .ch-lightbox { background: var(--color-surface); }
+[data-ml-theme="admin"] .ch-lightbox-box { width: min(1100px, 100%); height: min(92vh, 100%); display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); }
 [data-ml-theme="admin"] .ch-lightbox-box header, [data-ml-theme="admin"] .ch-lightbox-box footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; }
 [data-ml-theme="admin"] .ch-lightbox-box header b { flex: 1; min-width: 0; }
 [data-ml-theme="admin"] .ch-lightbox-box footer { justify-content: space-between; border-top: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-lightbox-img { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #0b0b0b; }
 [data-ml-theme="admin"] .ch-lightbox-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
-[data-ml-theme="admin"] .ch-lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.55); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+[data-ml-theme="admin"] .ch-lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: var(--radius-pill); border: 1px solid var(--color-border); background: rgba(0,0,0,.55); color: var(--color-text-strong); font-size: 26px; line-height: 1; cursor: pointer; }
 [data-ml-theme="admin"] .ch-lightbox-nav.prev { left: 10px; }
 [data-ml-theme="admin"] .ch-lightbox-nav.next { right: 10px; }
 /* Snarveier til mappene på oversikten */
 [data-ml-theme="admin"] .ch-folder-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-[data-ml-theme="admin"] .ch-folder-btn { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--area); border-radius: 16px; background: var(--panel); text-decoration: none; touch-action: manipulation; }
+[data-ml-theme="admin"] .ch-folder-btn { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--area); border-radius: var(--radius-lg); background: var(--panel); text-decoration: none; touch-action: manipulation; }
 [data-ml-theme="admin"] .ch-folder-btn:hover { background: var(--panel2); }
 [data-ml-theme="admin"] .ch-folder-btn svg { flex: none; color: var(--area); }
 [data-ml-theme="admin"] .ch-folder-btn b { display: block; font-size: 16px; }
 [data-ml-theme="admin"] .ch-folder-btn small { display: block; color: var(--muted); font-size: 12.5px; }
 @media (max-width: 600px) {
   [data-ml-theme="admin"] .ch-thumbs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-  [data-ml-theme="admin"] .ch-lightbox-box { height: 100%; border-radius: 12px; }
+  [data-ml-theme="admin"] .ch-lightbox-box { height: 100%; border-radius: var(--radius-md); }
   [data-ml-theme="admin"] .ch-folder-head .ch-folder-icon { width: 40px; height: 40px; }
 }
 /* På smal skjerm står menyen fast under topplinjen; verktøylinjen legger seg under den. */
@@ -245,22 +249,22 @@
 /* Midlertidig Admin-tilgang og ny menighet med logo (ChurchAccess.tsx) */
 [data-ml-theme="admin"] .ch-btn.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok-text); }
 [data-ml-theme="admin"] .ch-btn.ok:disabled { opacity: 0.5; cursor: not-allowed; }
-[data-ml-theme="admin"] .ch-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+[data-ml-theme="admin"] .ch-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); margin-top: 6px; }
 [data-ml-theme="admin"] .ch-error { color: var(--accent-text); font-size: 13px; }
-[data-ml-theme="admin"] .ch-newlogo-box { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 88px; height: 88px; border: 1px dashed var(--line2); border-radius: 14px; overflow: hidden; background: var(--panel2); }
+[data-ml-theme="admin"] .ch-newlogo-box { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 88px; height: 88px; border: 1px dashed var(--line2); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel2); }
 [data-ml-theme="admin"] .ch-form.ch-newchurch { grid-template-columns: minmax(0, 1fr); align-items: start; }
 [data-ml-theme="admin"] .ch-newchurch .ch-logo-preview { align-items: flex-start; flex-wrap: wrap; }
 [data-ml-theme="admin"] .ch-newlogo-side { display: flex; flex-direction: column; gap: 8px; flex: 1 1 220px; min-width: 0; }
 [data-ml-theme="admin"] .ch-newlogo-box img { width: 100%; height: 100%; object-fit: contain; }
 [data-ml-theme="admin"] .ch-newlogo-box .ch-muted { font-size: 11px; text-align: center; padding: 4px; }
 [data-ml-theme="admin"] .ch-durations { display: flex; flex-wrap: wrap; gap: 6px; }
-[data-ml-theme="admin"] .ch-duration { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: 999px; font-size: 13px; cursor: pointer; }
+[data-ml-theme="admin"] .ch-duration { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: var(--radius-pill); font-size: 13px; cursor: pointer; }
 [data-ml-theme="admin"] .ch-duration input { position: absolute; opacity: 0; pointer-events: none; }
 [data-ml-theme="admin"] .ch-duration.on { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok-text); font-weight: 700; }
 [data-ml-theme="admin"] .ch-duration:focus-within { outline: 2px solid var(--ok); outline-offset: 2px; }
 [data-ml-theme="admin"] .ch-access-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 [data-ml-theme="admin"] .ch-access-row.small { padding: 6px 0; font-size: 13px; }
-[data-ml-theme="admin"] .ch-decide { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid; background: transparent; font-size: 18px; font-weight: 800; cursor: pointer; }
+[data-ml-theme="admin"] .ch-decide { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid; background: transparent; font-size: 18px; font-weight: 650; cursor: pointer; }
 [data-ml-theme="admin"] .ch-decide.ok { border-color: var(--ok); color: var(--ok-text); background: color-mix(in srgb, var(--ok) 18%, transparent); }
 [data-ml-theme="admin"] .ch-decide.bad { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 [data-ml-theme="admin"] .ch-decide:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

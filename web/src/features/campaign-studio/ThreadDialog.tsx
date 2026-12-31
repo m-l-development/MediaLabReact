@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import type { CampaignController } from './controller'
-import { themeFonts } from './layouts'
+import { pickFonts } from './compose'
 import { DEFAULT_THREAD, type Thread } from './model'
 import { groupTheme, threadPages } from './thread'
 import type { Phrase, Tx } from './texts'
@@ -22,8 +22,8 @@ export function ThreadDialog({ c, tx, media }: { c: CampaignController; tx: Tx; 
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let live = true
-    const ts = leads.map((g) => cur && groupTheme(cur, g.id)).filter((x): x is NonNullable<typeof x> => !!x)
-    void loadFonts(ts.flatMap(themeFonts)).then(() => live && setTick((x) => x + 1), () => undefined)
+    const fonts = leads.flatMap((g) => { const theme = cur && groupTheme(cur, g.id); return theme ? pickFonts({ theme, doc: g.tplDoc ?? null }) : [] })
+    void loadFonts(fonts).then(() => live && setTick((x) => x + 1), () => undefined)
     return () => {
       live = false
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import catalog from './photo-catalog.json'
+import catalog from '../../test/gamle-maler/katalog.json'
 import { MAX_SUGGESTIONS, MIN_SUGGESTIONS, POINTS, sameAspect, suggest } from './rank'
 import { deriveTags, type CatalogEntry, type TemplateTags } from './tags'
 

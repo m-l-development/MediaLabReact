@@ -71,6 +71,21 @@ describe('mediebiblioteket', () => {
     w.close()
   })
 
+  it('mapper: flytting endrer bare mappen, og overlever at appen åpnes på nytt', async () => {
+    const w = await workspace()
+    const a = await w.assets.register(png('i mappe'))
+    await w.assets.setFolder(a.id, 'Påske')
+    await w.assets.touch(a.id)
+    w.close()
+    const again = await createWorkspace(w.userId, { probe, blobCloneable: false })
+    const b = await again.workspace.assets.get(a.id)
+    expect(b).toMatchObject({ id: a.id, name: a.name, content: a.content, folder: 'Påske' })
+    expect(await (await again.workspace.assets.open(a.id)).text()).toBe('i mappe')
+    await again.workspace.assets.setFolder(a.id, null)
+    expect(await again.workspace.assets.get(a.id)).not.toHaveProperty('folder')
+    again.close()
+  })
+
   it('filtrerer og søker', async () => {
     const w = await workspace()
     await w.assets.register(png('a'))

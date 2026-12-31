@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { oldTemplates } from './gamle-maler'
 import { diff, pop, settled, watchErrors } from './fontpopup-kit'
 import { dock } from './dock'
 
@@ -53,6 +54,7 @@ test('Photo: ingen falsk fet/kursiv etter fontbytte; lagret og lastet inn på ny
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(240_000)
   const errors = watchErrors(page)
+  await oldTemplates(page)
   await page.goto('/app/photo-design')
   await page.getByRole('button', { name: /Instagram 4:5/ }).first().click()
   if (!(await page.locator('[data-tpl*="001"]:visible').count())) await page.locator('[data-pd-lib-open]').click()
@@ -75,6 +77,7 @@ test('Campaign: ingen falsk fet/kursiv etter fontbytte; lukket og åpnet igjen',
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(240_000)
   const errors = watchErrors(page)
+  await oldTemplates(page)
   await page.goto('/app/campaign-studio')
   await page.locator('[data-cs-new]').click()
   const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })

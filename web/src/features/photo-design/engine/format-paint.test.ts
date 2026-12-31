@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { scalePaint, scalePaintXY, scalePaintsXY, type Paint } from '../../thumbnail-studio/engine/paint'
 import { changeFormat } from './layout'
 import { shapeLayer, textLayer, imageLayer, type PdDoc, type PdLayer } from './model'
-import photos from './templates/photos.json'
+import photos from '../../../test/gamle-maler/photos.json'
 import type { LibPhoto } from './templates'
 
 /**
