@@ -567,6 +567,17 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     c.flash('Åpne en kampanje og en side, så legges bildet inn.')
   }, [assetParam, c])
 
+  // «Fortsett» på forsiden (?p=…): kampanjen åpnes, og adressen ryddes så omlasting ikke åpner den en gang til
+  const projectParam = query?.p
+  useEffect(() => {
+    if (!projectParam) return
+    const r = router.route.get()
+    if (r.name !== 'tool' || r.query.p !== projectParam) return
+    const { p: _p, ...rest } = r.query
+    router.navigate({ ...r, query: rest }, { replace: true })
+    if (!c.s.cur) void c.open(projectParam)
+  }, [projectParam, router, c])
+
   // et layoutbytte, malbytte eller angre/gjør om som endret den åpne siden: editoren leser siden på nytt
   const seen = useRef(0)
   useEffect(() => {

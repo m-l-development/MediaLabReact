@@ -53,13 +53,9 @@ export function readHomeData(kv: { get(k: string): string | null }): HomeData {
 export class HomeController {
   deps: HomeDeps
   state = { editing: false, data: DEFAULTS, diskOpen: false, disk: [] as DiskEntry[], canL: false, canR: false }
-  meshRef: { current: HTMLCanvasElement | null } = { current: null }
   diskScrollRef: { current: HTMLDivElement | null } = { current: null }
   private rerender: (() => void) | null = null
   private alive = false
-  private raf = 0
-  private still = false
-  private maxDpr = 2
   private hooked: HTMLElement | null = null
   private wAnim = 0
   private wt = 0
@@ -103,33 +99,12 @@ export class HomeController {
   mount() {
     this.alive = true
     this.setState({ data: this.load(), disk: this.loadDisk() })
-    this.still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const t0 = performance.now()
-    /* svake enheter: færre bilder i sekundet og litt lavere oppløsning på bakgrunnen; stopper i skjult fane */
-    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } }
-    const low = (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4 || !!nav.connection?.saveData
-    this.maxDpr = low ? 1.5 : 2
-    const step = low ? 50 : 32
-    let last = -1
-    const tick = (now: number) => {
-      this.raf = 0
-      if (!this.alive || this.still || document.hidden) return
-      this.raf = requestAnimationFrame(tick)
-      if (now - last < step) return
-      last = now
-      this.draw((now - t0) / 1000)
-    }
-    const startBg = () => { if (!this.raf && this.alive && !this.still && !document.hidden) this.raf = requestAnimationFrame(tick) }
-    this.draw(0)
-    startBg()
-    const onResize = () => { if (this.still) this.draw(0); this.updArrows() }
-    document.addEventListener('visibilitychange', startBg)
+    const onResize = () => this.updArrows()
     window.addEventListener('resize', onResize)
-    this.off.push(() => document.removeEventListener('visibilitychange', startBg), () => window.removeEventListener('resize', onResize))
+    this.off.push(() => window.removeEventListener('resize', onResize))
   }
   unmount() {
     this.alive = false
-    cancelAnimationFrame(this.raf)
     this.off.forEach((f) => f())
     this.off = []
   }
@@ -141,7 +116,6 @@ export class HomeController {
   /** Tema byttet: tegn bakgrunnen på nytt med riktig farge. */
   themeChanged(light: boolean) {
     this.deps = { ...this.deps, light: () => light }
-    if (this.still) this.draw(0)
   }
   updArrows() {
     const el = this.diskScrollRef.current
@@ -187,51 +161,6 @@ export class HomeController {
     this.off.push(() => window.removeEventListener('pointermove', pm), () => window.removeEventListener('pointerup', pu))
     this.updArrows()
   }
-  /** Det animerte nettet nederst på siden (samme som i dagens app). */
-  draw(t: number) {
-    const c = this.meshRef.current
-    if (!c) return
-    const d = Math.min(this.maxDpr || 2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight
-    if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d) }
-    const g = c.getContext('2d')
-    if (!g) return
-    g.setTransform(d, 0, 0, d, 0, 0)
-    g.clearRect(0, 0, W, H)
-    const NX = 44, NZ = 30, pts: [number, number][][] = []
-    for (let j = 0; j < NZ; j++) {
-      const z = 1 + j * 0.2, row: [number, number][] = []
-      for (let i = 0; i < NX; i++) {
-        const x = -3.2 + i * (6.4 / (NX - 1))
-        const y = 0.34 * Math.sin(x * 1.3 + t * 0.35) * Math.cos(z * 0.9 - t * 0.22) + 0.2 * Math.sin((x - z) * 1.7 + t * 0.28)
-        row.push([W / 2 + (x / z) * W * 0.42, H * 0.12 + ((1.1 - y) / z) * H * 0.78])
-      }
-      pts.push(row)
-    }
-    g.lineWidth = 1
-    const lt = this.deps.light(), ink = lt ? '60,54,44' : '255,255,255', ka = lt ? 0.8 : 1
-    for (let j = 0; j < NZ; j++) {
-      g.strokeStyle = 'rgba(' + ink + ',' + ((0.05 + 0.2 * (1 - j / NZ)) * ka).toFixed(3) + ')'
-      g.beginPath()
-      ;(pts[j] ?? []).forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])))
-      g.stroke()
-    }
-    const gr = g.createLinearGradient(0, H, 0, 0)
-    gr.addColorStop(0, 'rgba(' + ink + ',' + (0.22 * ka).toFixed(3) + ')')
-    gr.addColorStop(1, 'rgba(' + ink + ',0.03)')
-    g.strokeStyle = gr
-    for (let i = 0; i < NX; i++) {
-      g.beginPath()
-      for (let j = 0; j < NZ; j++) { const p = pts[j]?.[i]; if (p) { if (j) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]) } }
-      g.stroke()
-    }
-    const fade = g.createLinearGradient(0, 0, 0, H * 0.45)
-    fade.addColorStop(0, 'rgba(0,0,0,1)')
-    fade.addColorStop(1, 'rgba(0,0,0,0)')
-    g.globalCompositeOperation = 'destination-out'
-    g.fillStyle = fade
-    g.fillRect(0, 0, W, H * 0.45)
-    g.globalCompositeOperation = 'source-over'
-  }
 
   /** Vanlig klikk navigerer uten sideinnlasting; Ctrl/Cmd-klikk åpner i ny fane som en vanlig lenke. */
   private nav(q: Record<string, string>) {
@@ -250,7 +179,7 @@ export class HomeController {
     const writeDisk = (l: DiskEntry[]) => { void this.deps.repo.setDisk(l); this.setState({ disk: l }) }
     const demoQ = { mal: 'week', demo: '1' }
     return {
-      meshRef: this.meshRef, editing, notEditing: !editing,
+      editing, notEditing: !editing,
       hubHref: this.deps.hubHref, goHub: (e: Nav) => { if ((e.button ?? 0) !== 0 || e.metaKey || e.ctrlKey) return; e.preventDefault(); this.deps.goHub() },
       demoHref: this.deps.editorHref(demoQ), openDemo: this.nav(demoQ),
       diskScrollRef: this.diskScrollRef, onDiskScroll: () => this.updArrows(),

@@ -1,5 +1,5 @@
 'use no memo'
-/* oxlint-disable react/refs -- meshRef og diskScrollRef eies av startsiden og leses bare i effekter og hendelser. */
+/* oxlint-disable react/refs -- diskScrollRef eies av startsiden og leses bare i effekter og hendelser. */
 /* Konvertert fra media-lab/src/pages/loop-studio/template.jsx (samme elementer og stiler, altså samme utseende). */
 import React from 'react'
 import { css, interp, list, val } from './dc'
@@ -162,6 +162,7 @@ export function HomeView({ v, tx, allTemplates }: { v: HomeVals; tx: (s: unknown
                   <span className={st.pic}><LoopPreview title={tx(v1.c?.title)} tone={$i1} theme={null} /></span>
                   <span className={st.name}>{I(v1.c?.title)}</span>
                   <span className={st.meta}>{I(v1.c?.desc)}</span>
+                  <span className={st.meta} data-loop-card-foot=""><span>{I(v1.c?.cat)}</span><b>{I(v1.c?.btn)}</b></span>
                 </a>
                 {"\n        "}
               </> : null}

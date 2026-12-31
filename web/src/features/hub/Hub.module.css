@@ -1,15 +1,45 @@
-/* Forsiden. Fire tekststiler, 8-punkts avstander, én rød knapp. Glass bare på linjen øverst og filteret. */
+/* Forsiden: ett stort naturbilde, og alt annet på glass over det. */
 .hub {
+  --hub-glass: linear-gradient(hsl(0 0% 100% / 0.13), hsl(0 0% 100% / 0.05)), hsl(215 22% 9% / 0.46);
+  --hub-edge: inset 0 1px 0 hsl(0 0% 100% / 0.38), inset 0 0 0 1px hsl(0 0% 100% / 0.12), inset 0 -1px 0 hsl(0 0% 100% / 0.1);
+  --hub-hover: hsl(0 0% 100% / 0.16);
+  --hub-text: hsl(0 0% 100%);
+  --hub-soft: hsl(0 0% 100% / 0.86);
   display: flex;
+  flex: 1;
   flex-direction: column;
+  gap: 24px;
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  color: var(--color-text);
+  color: var(--hub-text);
   font-size: var(--type-body);
-  line-height: 1.5;
+  line-height: 1.4;
+}
+:root[data-theme='light'] .hub {
+  --hub-glass: linear-gradient(hsl(0 0% 100% / 0.4), hsl(0 0% 100% / 0.15)), hsl(210 25% 96% / 0.62);
+  --hub-edge: inset 0 1px 0 hsl(0 0% 100% / 0.9), inset 0 0 0 1px hsl(0 0% 100% / 0.45);
+  --hub-hover: hsl(0 0% 100% / 0.6);
+  --hub-text: hsl(220 12% 8%);
+  --hub-soft: hsl(220 10% 22%);
 }
 .hub :is(h1, h2, p) { margin: 0; }
+.hub > :not(.photo, .top, .folders) { position: relative; z-index: 1; }
+
+.photo { position: fixed; inset: 0; overflow: hidden; background: hsl(210 20% 14%); }
+.photo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/images/hub/fjord.webp') center 62% / cover;
+  animation: drift 50s ease-in-out infinite alternate;
+}
+/* teksten står på bildet i begge modusene, så venstre side og bunnen er alltid mørkere */
+.photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, hsl(216 27% 7% / 0.62), hsl(216 27% 7% / 0) 60%), linear-gradient(hsl(216 27% 7% / 0.28), hsl(216 27% 7% / 0) 35%, hsl(216 27% 7% / 0.1) 55%, hsl(216 27% 7% / 0.72));
+}
+@keyframes drift { to { transform: scale(1.07) translate(-1%, -1%); } }
 
 .top {
   position: absolute;
@@ -22,7 +52,7 @@
   height: 48px;
 }
 .logo { width: 24px; height: 24px; object-fit: contain; }
-.brand { color: var(--color-text-strong); font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
+.brand { font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 
 .folders { display: flex; }
 .folderLink {
@@ -32,21 +62,21 @@
   min-height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-md);
-  color: var(--color-text);
+  color: var(--hub-text);
   text-decoration: none;
   white-space: nowrap;
 }
-.folderLink:hover { background: var(--glass-hover); color: var(--color-text-strong); }
+.folderLink:hover { background: var(--hub-hover); }
 
-.intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.introText { display: grid; gap: 8px; min-width: 0; }
-.who { display: flex; align-items: center; gap: 16px; color: var(--color-text-muted); font-size: var(--type-caption); }
-.church { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+.stage { display: flex; flex: 1; align-items: flex-start; justify-content: space-between; gap: 32px; }
+.intro { display: grid; align-self: flex-end; justify-items: start; gap: 16px; min-width: 0; max-width: 720px; color: hsl(0 0% 100%); }
+.title { color: hsl(0 0% 100%); font-size: clamp(34px, 3.7vw, 56px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.church { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .church > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.churchLogo, .churchInitials { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 4px; }
+.churchLogo, .churchInitials { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; }
 .churchLogo { object-fit: contain; }
-.churchInitials { display: grid; place-items: center; background: var(--color-surface-raised); font-size: 11px; }
-.title { color: var(--color-text-strong); font-size: var(--type-title); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.churchInitials { display: grid; place-items: center; background: hsl(0 0% 100% / 0.2); font-size: 12px; font-weight: 600; }
 
 .cta {
   display: inline-flex;
@@ -56,7 +86,7 @@
   max-width: 360px;
   height: 48px;
   padding: 0 24px;
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-size: var(--type-body);
@@ -66,72 +96,54 @@
 }
 .cta > span { overflow: hidden; text-overflow: ellipsis; }
 .cta:hover { background: color-mix(in srgb, var(--color-accent), #000 12%); }
-.back { flex: 0 0 auto; }
+.back { min-height: 44px; }
 
-.filter {
-  display: flex;
-  align-self: flex-start;
-  margin-bottom: 16px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--color-glass);
-  box-shadow: var(--glass-edge);
-}
+.recent, .dock, .filter { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
+
+.recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
+.recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
+.recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
+.recentRow:hover { background: var(--hub-hover); }
+.recentRow img { flex: 0 0 auto; width: 72px; height: 44px; border-radius: 8px; object-fit: cover; }
+.recentRow > span { display: grid; min-width: 0; }
+.recentRow strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.recentRow small { color: var(--hub-soft); font-size: var(--type-caption); }
+
+.dockWrap { display: grid; justify-items: center; gap: 12px; }
+.filter { display: flex; padding: 4px; border-radius: 14px; }
 .filter > * {
   display: inline-flex;
   align-items: center;
   height: 32px;
   padding: 0 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--color-text);
+  color: var(--hub-text);
   font: inherit;
   font-size: var(--type-caption);
 }
-.filter > button:hover { background: var(--glass-hover); color: var(--color-text-strong); }
-.filterOn { background: var(--color-chip-on) !important; color: var(--color-text-strong) !important; }
-
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
-.card {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  grid-column: span 3;
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  color: var(--color-text-strong);
-  overflow: hidden;
+.filter > button:hover, .filterOn { background: var(--hub-hover) !important; }
+.dock { display: flex; gap: 4px; width: min(100%, calc(var(--n, 7) * 140px + 28px)); padding: 10px 14px; border-radius: 28px; }
+.tool {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 6px;
+  border-radius: 20px;
+  color: var(--hub-text);
+  font-size: var(--type-caption);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
-  transition: background-color var(--duration) ease;
 }
-.card[data-big], .grid[data-folder] .card { grid-column: span 4; }
-.card:hover { background: var(--color-surface-hover); }
-.art { display: block; height: 144px; }
-.card[data-big] .art, .grid[data-folder] .art { height: 216px; }
-.cardText { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 16px; row-gap: 4px; align-items: center; padding: 16px 24px 24px; }
-.cardText > svg { color: var(--color-text-muted); transition: color var(--duration) ease; }
-.card:hover .cardText > svg { color: var(--color-text-strong); }
-.cardTitle { font-size: var(--type-headline); font-weight: 600; line-height: 1.2; }
-.desc { grid-column: 2; color: var(--color-text-muted); font-size: var(--type-caption); line-height: 1.4; }
-
-.recent { margin-top: 48px; }
-.recentHead { margin-bottom: 16px !important; color: var(--color-text-strong); font-size: var(--type-headline); font-weight: 600; line-height: 1.2; }
-.recentRow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
-.recentCard { display: grid; color: var(--color-text-strong); font-size: var(--type-body); text-decoration: none; }
-.recentCard img {
-  width: 100%;
-  margin-bottom: 8px;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-md);
-  background: #000;
-  object-fit: cover;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-}
-.recentCard:hover img, .recentCard:focus-visible img { outline-color: var(--color-text-strong); }
-.recentCard strong { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.recentCard span { color: var(--color-text-muted); font-size: var(--type-caption); }
+.tool > :first-child { transition: transform var(--duration) var(--ease); }
+.tool:hover { background: var(--hub-hover); }
+.tool:hover > :first-child { transform: translateY(-3px); }
 
 /* PC: snarveiene står i glasslinjen øverst, ved siden av navnet */
 @media (min-width: 901px) {
@@ -144,28 +156,33 @@
     z-index: 10;
     align-items: center;
     height: 48px;
-    padding: 0 4px 0 144px;
-    border-radius: var(--radius-lg);
-    background: var(--color-glass);
-    box-shadow: var(--glass-edge);
-    backdrop-filter: var(--glass-blur);
+    padding: 0 380px 0 144px;
+    border-radius: 16px;
+    background: var(--hub-glass);
+    box-shadow: var(--hub-edge);
+    backdrop-filter: blur(26px) saturate(1.7);
+    overflow: hidden;
   }
+  .stage, .dockWrap { margin-inline: 16px; }
+}
+/* smale PC-er: fire snarveier får ikke plass med tekst ved siden av knappene til høyre */
+@media (min-width: 901px) and (max-width: 1280px) {
+  .folders:has(:nth-child(3)) .folderLink { gap: 0; padding: 0 12px; font-size: 0; }
 }
 @media (max-width: 900px) {
-  .folders { order: 9; flex-direction: column; margin-top: 32px; }
-  .folderLink { min-height: 48px; padding: 0; border-top: 1px solid var(--color-border); border-radius: 0; }
-  .intro { flex-direction: column; align-items: stretch; }
-  .cta { justify-content: center; max-width: none; }
-  .back { align-self: flex-start; }
+  .photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }
+  .stage { flex: 0 0 auto; flex-direction: column; gap: 24px; }
+  .intro { align-self: stretch; padding-top: 72px; }
+  .cta { justify-content: center; width: 100%; max-width: none; }
+  .brand { color: hsl(0 0% 100%); }
+  .recent { flex: none; grid-template-columns: repeat(4, 60%); gap: 4px; width: 100%; padding: 12px 8px; overflow-x: auto; scroll-snap-type: x proximity; }
+  .recentHead { position: sticky; left: 0; grid-column: 1 / -1; justify-self: start; }
+  .recentRow { scroll-snap-align: start; }
+  .dockWrap { justify-items: stretch; }
+  .filter { justify-self: start; }
   .filter > * { height: 44px; }
-  .card, .card[data-big], .grid[data-folder] .card { grid-column: span 6; }
-  .grid { gap: 8px; }
-  .card[data-big]:first-child { grid-column: 1 / -1; }
-  .art, .card[data-big] .art, .grid[data-folder] .art { height: 120px; }
-  .card[data-big]:first-child .art { height: 176px; }
-  .cardText { padding: 16px; grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
-  .desc { grid-column: 1; }
-  .recent { margin-top: 32px; }
-  .recentRow { grid-template-columns: repeat(5, 48%); gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; }
-  .recentCard { scroll-snap-align: start; }
+  .dock { flex-wrap: wrap; width: 100%; gap: 4px 0; padding: 10px 6px; }
+  .tool { flex: 0 0 25%; }
+  .folders { position: relative; z-index: 1; order: 9; flex-direction: column; padding: 4px 16px; border-radius: 24px; background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
+  .folderLink { min-height: 48px; padding: 0; }
 }

@@ -144,6 +144,10 @@
   position: relative;
   z-index: 1;
 }
+/* åpne dialoger skal ligge over linjen øverst */
+.page[data-ml-workspace='pro'] .editor:has([role='dialog']) {
+  z-index: 60;
+}
 .page[data-ml-workspace='pro'] [data-loop-foot] {
   display: none !important;
 }

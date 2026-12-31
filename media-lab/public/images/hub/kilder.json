@@ -3,28 +3,9 @@
  "lisens": "https://www.pexels.com/license/",
  "bilder": [
   {
-   "side": "https://www.pexels.com/photo/11883638/",
-   "fotograf": "hello aesthe"
-  },
-  {
-   "side": "https://www.pexels.com/photo/1058920/",
-   "fotograf": "Elle Hughes"
-  },
-  {
-   "side": "https://www.pexels.com/photo/15681829/",
-   "fotograf": "Maria Loznevaya"
-  },
-  {
-   "side": "https://www.pexels.com/photo/64057/",
-   "fotograf": "freestocks.org"
-  },
-  {
-   "side": "https://www.pexels.com/photo/6341403/",
-   "fotograf": "Marta Dzedyshko"
-  },
-  {
-   "side": "https://www.pexels.com/photo/30563252/",
-   "fotograf": "pixelman Dapha"
+   "fil": "fjord.webp, fjord-mobil.webp",
+   "side": "https://www.pexels.com/photo/35918800/",
+   "fotograf": "Stefan de Vries"
   }
  ]
 }

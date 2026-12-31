@@ -27,12 +27,14 @@ export function toRecent(tool: ToolId, r: Row): Recent | null {
   } else if (tool === 'photo-design') {
     if (d.tpl) return null // egne maler er ikke påbegynt arbeid
     thumb = img(d.thumb)
+    query = { p: r.id }
   } else if (tool === 'thumbnail-studio') {
     thumb = img(d.thumb)
     if (typeof d.catId === 'string') query = { cat: d.catId, tpl: r.id }
   } else if (tool === 'campaign-studio') {
     const pages = Array.isArray(d.pages) ? d.pages : []
     thumb = pages.map((p) => img(rec(rec(p).stored).thumb)).find(Boolean) ?? ''
+    query = { p: r.id }
   }
   return thumb ? { id: r.id, tool, name: r.name, updated: r.updatedAt, thumb, query } : null
 }
@@ -49,7 +51,7 @@ export function useRecent(limit: number, active = true): Recent[] {
     let live = true
     void Promise.all(TOOLS.map(async (tool) => {
       const rows = await projects.list(tool).catch(() => [])
-      return rows.slice(0, limit).map((r) => toRecent(tool, r)).filter((x): x is Recent => !!x)
+      return rows.map((r) => toRecent(tool, r)).filter((x): x is Recent => !!x).slice(0, limit)
     })).then((all) => {
       if (live) setList(all.flat().sort((a, b) => b.updated - a.updated).slice(0, limit))
     })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from '../../app/Link'
 import { useServices } from '../../app/services'
 import { preloadTool } from '../../app/tool-loader'
@@ -7,12 +7,12 @@ import { displayName, type Me } from '../../domain/account'
 import type { ToolId } from '../../domain/tool'
 import { useT } from '../../shared/i18n/i18n'
 import { cachedChurchLogo, churchLogo } from '../../shared/media/church-logo'
-import { toolDescKey, toolTitleKey } from '../../shared/i18n/messages'
+import { toolTitleKey } from '../../shared/i18n/messages'
 import { activeChurch } from '../../services/shared-setup'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
 import { useRecent } from '../../shared/recent/recent'
-import { ToolArt } from './ToolArt'
+import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
 
 type Folder = 'some' | 'tools' | null
@@ -97,7 +97,8 @@ export function Hub({ me }: { me: Me | null }) {
     }
   }
 
-  const recent = useRecent(5)
+  const recent = useRecent(4)
+  const [greeting] = useState(() => greetingKey(new Date().getHours()))
   const firstName = me ? (displayName(me).split(' ')[0] ?? '') : ''
 
   const last = recent[0]
@@ -105,6 +106,7 @@ export function Hub({ me }: { me: Me | null }) {
 
   return (
     <div className={styles.hub} data-ml-hub="">
+      <div className={styles.photo} aria-hidden="true" />
       <header className={styles.top}>
         <img className={styles.logo} src="/images/logo-symbol.png" alt="" />
         <h1 className={styles.brand}>{folder === 'some' ? 'SoMe' : folder === 'tools' ? 'Tools' : t('app.name')}</h1>
@@ -129,73 +131,69 @@ export function Hub({ me }: { me: Me | null }) {
         </nav>
       )}
 
-      <div className={styles.intro}>
-        <div className={styles.introText}>
-          {!folder && (me || church) && (
-            <div className={styles.who}>
-              {church && (
-                <p className={styles.church} data-ch-hub-church={church.id}>
-                  {logoUrl
-                    ? <img className={styles.churchLogo} src={logoUrl} alt="" />
-                    : <span className={styles.churchInitials} aria-hidden="true">{church.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}</span>}
-                  <span>{church.name}</span>
-                </p>
-              )}
-              {me && <p>{t('hub.greeting', { name: firstName })}</p>}
-            </div>
+      <div className={styles.stage}>
+        <div className={styles.intro}>
+          {!folder && church && (
+            <p className={styles.church} data-ch-hub-church={church.id}>
+              {logoUrl
+                ? <img className={styles.churchLogo} src={logoUrl} alt="" />
+                : <span className={styles.churchInitials} aria-hidden="true">{church.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}</span>}
+              <span>{church.name}</span>
+            </p>
           )}
-          <h2 className={styles.title}>{folder ? t(folder === 'some' ? 'folder.some.desc' : 'folder.tools.desc') : t('hub.ask')}</h2>
+          <h2 className={styles.title}>{folder ? t(folder === 'some' ? 'folder.some.desc' : 'folder.tools.desc') : firstName ? t(greeting, { name: firstName }) : t('hub.greetingAnon')}</h2>
+          {folder
+            ? <Button className={styles.back} onClick={() => openFolder(null)}><Icon name="back" size={20} /> {t('nav.back')}</Button>
+            : last
+              ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} data-hub-continue=""><span>{t('hub.continue', { name: last.name })}</span></Link>
+              : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
         </div>
-        {folder
-          ? <Button className={styles.back} onClick={() => openFolder(null)}><Icon name="back" size={20} /> {t('nav.back')}</Button>
-          : last
-            ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} data-hub-continue=""><span>{t('hub.continue', { name: last.name })}</span></Link>
-            : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
-      </div>
 
-      {!folder && (
-        <div className={styles.filter}>
-          <span className={styles.filterOn}>{t('hub.all')}</span>
-          <button type="button" onClick={() => openFolder('some')}>SoMe</button>
-          <button type="button" onClick={() => openFolder('tools')}>Tools</button>
-        </div>
-      )}
-
-      <div className={styles.grid} data-folder={folder ?? undefined}>
-        {tools.map((id) => <ToolCard key={id} id={id} big={!folder && BIG.includes(id)} />)}
-      </div>
-
-      {folder === null && recent.length > 0 && (
-        <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
-          <h2 className={styles.recentHead}>{t('hub.recent')}</h2>
-          <div className={styles.recentRow}>
+        {folder === null && recent.length > 0 && (
+          <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
+            <h2 className={styles.recentHead}>{t('hub.recent')}</h2>
             {recent.map((r) => (
-              <Link key={r.id} to={{ name: 'tool', tool: r.tool, query: r.query }} className={styles.recentCard}>
+              <Link key={r.id} to={{ name: 'tool', tool: r.tool, query: r.query }} className={styles.recentRow}>
                 <img src={r.thumb} alt="" />
-                <strong>{r.name}</strong>
-                <span>{t(toolTitleKey(r.tool))}</span>
+                <span><strong>{r.name}</strong><small>{t(toolTitleKey(r.tool))}</small></span>
               </Link>
             ))}
+          </section>
+        )}
+      </div>
+
+      <div className={styles.dockWrap}>
+        {!folder && (
+          <div className={styles.filter}>
+            <span className={styles.filterOn}>{t('hub.all')}</span>
+            <button type="button" onClick={() => openFolder('some')}>SoMe</button>
+            <button type="button" onClick={() => openFolder('tools')}>Tools</button>
           </div>
-        </section>
-      )}
+        )}
+        <div className={styles.dock} style={{ '--n': tools.length } as CSSProperties}>
+          {tools.map((id) => <ToolLink key={id} id={id} />)}
+        </div>
+      </div>
     </div>
   )
 }
 
-/** Alle verktøyene: de tre man bruker mest først og størst (video, bilde, ukens program). */
-const BIG: readonly ToolId[] = ['motion-design', 'photo-design', 'loop-studio']
-const ALL_TOOLS: readonly ToolId[] = [...BIG, 'thumbnail-studio', 'campaign-studio', 'isolate-subject', 'mockups']
+/** Hilsenen følger klokken på brukerens enhet. */
+export function greetingKey(hour: number): 'hub.morning' | 'hub.day' | 'hub.evening' {
+  return hour >= 5 && hour < 10 ? 'hub.morning' : hour >= 10 && hour < 18 ? 'hub.day' : 'hub.evening'
+}
 
-function ToolCard({ id, big }: { id: ToolId; big: boolean }) {
+/** Alle verktøyene: de man bruker mest først (video, bilde, ukens program). */
+const ALL_TOOLS: readonly ToolId[] = ['motion-design', 'photo-design', 'loop-studio', 'thumbnail-studio', 'campaign-studio', 'isolate-subject', 'mockups']
+
+function ToolLink({ id }: { id: ToolId }) {
   const t = useT()
   const tool = toolById(id)
   return (
     <Link
       to={{ name: 'tool', tool: id, query: {} }}
-      className={styles.card}
-      data-big={big ? '' : undefined}
-      title={t(toolDescKey(id))}
+      className={styles.tool}
+      title={t(`hub.do.${id}`)}
       // forhåndslasting: når pekeren kommer inn eller beveger seg over kortet (kortet kan dukke opp under en stillestående
       // peker når en mappe åpnes), ved trykk og ved fokus
       onPointerEnter={() => preloadTool(tool)}
@@ -203,13 +201,9 @@ function ToolCard({ id, big }: { id: ToolId; big: boolean }) {
       onPointerDown={() => preloadTool(tool)}
       onFocus={() => preloadTool(tool)}
     >
-      <span className={styles.art}><ToolArt id={id} /></span>
-      <span className={styles.cardText}>
-        <Icon name={id} size={24} />
-        <span className={styles.cardTitle}>{t(toolTitleKey(id))}</span>
-        <span className={styles.desc}>{t(`hub.do.${id}`)}</span>
-        {!tool.load && <span className={styles.desc}>{t('tool.notBuilt.badge')}</span>}
-      </span>
+      <ToolGlyph id={id} />
+      <span>{t(toolTitleKey(id))}</span>
+      {!tool.load && <small>{t('tool.notBuilt.badge')}</small>}
     </Link>
   )
 }

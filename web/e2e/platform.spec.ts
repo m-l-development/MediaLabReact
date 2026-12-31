@@ -28,9 +28,8 @@ test('oversikten vises uten konsollfeil, i dagens visuelle uttrykk', async ({ pa
   await expect(page.getByRole('link', { name: /Dine medier/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
   expect(bg).toBe('rgb(20, 20, 20)')
-  // bildene på verktøykortene følger med appen (ingen døde lenker)
-  await page.locator('[data-art] img').evaluateAll((l) => l.forEach((x) => { (x as HTMLImageElement).loading = 'eager' }))
-  await expect.poll(() => page.locator('[data-art] img').evaluateAll((l) => l.length > 6 && l.every((x) => (x as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  // det store bildet følger med appen
+  expect((await page.request.get('/images/hub/fjord.webp')).headers()['content-type']).toBe('image/webp')
   await page.waitForTimeout(600)
   await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
   expect(errors).toEqual([])

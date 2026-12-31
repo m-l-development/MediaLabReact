@@ -368,7 +368,7 @@
     --pro-text: #a5a5ad;
     --pro-strong: #f4f4f6;
     --pro-hover: #3a3a41;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    font-family: var(--font-sans);
   }
   :root[data-theme='light'] .shell:has([data-ml-workspace='pro']) {
     --pro-bar: #dedee2;
@@ -484,6 +484,15 @@
     font-size: var(--type-caption);
   }
   .shell:has([data-ml-hub]) .dock [data-ch-feedback]::after { content: attr(title); }
+}
+
+/* Forsidens bilde ligger bak alt; det som står utenfor glasset er alltid hvitt */
+.shell:has([data-ml-hub]) .credit { position: relative; z-index: 1; padding-top: 16px; color: hsl(0 0% 100% / 0.9); }
+.shell:has([data-ml-hub]) .dock { --color-text: var(--color-text-strong); --color-text-dim: var(--color-text-strong); --color-chip-on: var(--glass-hover); }
+
+@media (max-width: 900px) {
+  .shell:has([data-ml-hub]) .lang button { color: hsl(0 0% 100%); }
+  .shell:has([data-ml-hub]) .lang button[aria-pressed='true'] { background: hsl(0 0% 100% / 0.22); }
 }
 
 /* Startsidene: samme flytende linje øverst som på forsiden. Tilbake til venstre, rapport, konto, taster og tema til høyre.

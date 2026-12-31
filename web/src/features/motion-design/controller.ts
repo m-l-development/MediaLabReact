@@ -1354,8 +1354,9 @@ export class MotionController {
   /** Uskarp bakgrunn bak panelene (PC): en bitte liten kopi av bildet, høyst fem ganger i sekundet. */
   private drawBackdrop(src: HTMLCanvasElement, now: number): void {
     const b = this.els.backdrop
-    if (this.s.full || !b?.offsetParent || now - this.backdropAt < 200) return
+    if (!b || this.s.full || now - this.backdropAt < 200) return
     this.backdropAt = now
+    if (!b.offsetParent) return
     softCopy(b, src)
   }
 
@@ -4613,7 +4614,7 @@ export class MotionController {
       this.mi('Neste markør', 'Shift+M', () => this.jumpMarker(1)),
       this.mi('Forrige markør', 'Shift+N', () => this.jumpMarker(-1)),
       'sep',
-      this.mi('Gi markøren navn', '', () => this.set((q) => ({ sel: null, multi: [], markFocus: id, secOpen: { ...q.secOpen, Markører: true } }))),
+      this.mi('Gi markøren navn', '', () => this.set((q) => ({ sel: null, multi: [], markFocus: id, drawer: 'r', secOpen: { ...q.secOpen, Markører: true } }))),
       this.mi('Kopier som kapitler til YouTube', '', () => void this.copyChapters()),
       'sep',
       this.mi('Fjern markør', '', () => this.delMarker(id), true),

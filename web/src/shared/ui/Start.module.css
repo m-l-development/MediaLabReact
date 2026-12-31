@@ -119,6 +119,8 @@ button.pic { cursor: pointer; }
 .tile:focus-visible { outline: 0; }
 .name { overflow: hidden; color: var(--color-text-strong); font-size: var(--type-body); font-weight: 600; text-overflow: ellipsis; }
 .meta { color: var(--color-text-muted); font-size: var(--type-caption); line-height: 1.4; }
+[data-loop-card-foot] { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+[data-loop-card-foot] b { color: var(--color-text-strong); font-weight: 600; }
 .tileRow { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .tileRow > :first-child { display: grid; flex: 1; min-width: 0; }
 .tileRow .name { white-space: nowrap; }

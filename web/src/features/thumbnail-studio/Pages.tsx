@@ -116,7 +116,7 @@ function CatPicture({ c, cat }: { c: ThumbController; cat: Category }) {
     return () => { live = false }
   }, [c, cat, last])
   const src = last || base
-  return <span className={`${st.pic} ${s.catPic}`}>{src && <img src={src} alt="" />}</span>
+  return <span className={st.pic}>{src && <img src={src} alt="" />}</span>
 }
 
 /** «Ny versjon finnes» (L6): malen er hentet fra menigheten, og den delte malen har en nyere versjon. Overskriver aldri. */

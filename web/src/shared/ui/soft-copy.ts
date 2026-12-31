@@ -15,6 +15,8 @@ export function softCopy(to: HTMLCanvasElement, src: CanvasImageSource): void {
   const W = to.width
   const H = to.height
   g.imageSmoothingEnabled = true
+  // gjennomsiktige bilder skal ikke vise rester av forrige bilde
+  g.clearRect(0, 0, W, H)
   let n = 0
   for (let y = -2; y <= 2; y++)
     for (let x = -2; x <= 2; x++) {

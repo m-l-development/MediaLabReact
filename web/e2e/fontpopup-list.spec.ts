@@ -36,6 +36,8 @@ for (const [w, h] of [[1280, 640], [1440, 900]] as const) {
     await page.setViewportSize({ width: w, height: h })
     await openPicker(page)
     await expect.poll(async () => (await state(page)).rows).toBeGreaterThanOrEqual(3)
+    // åpningsanimasjonen må være ferdig før plasseringen måles
+    await page.locator('.fp-pop').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
     const s0 = await state(page)
     expect(s0).toMatchObject({ covered: false, fixed: true })
     // rulling i listen: fortsatt tre, verktøylinjen står fast, og listen når bunnen

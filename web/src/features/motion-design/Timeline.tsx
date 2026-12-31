@@ -76,7 +76,7 @@ function NewLayer({ c, tx }: { c: MotionController; tx: Tx }) {
 
 /** Tomt spor: en knapp som sier hva sporet er til, og åpner fanen der innholdet hentes. */
 function EmptyRow({ c, tx, tab, label }: { c: MotionController; tx: Tx; tab: Tab; label: Phrase }) {
-  return <button type="button" className={s.emptyRow} data-md-empty={tab} onPointerDown={(e) => { if (e.button === 0) e.stopPropagation() }} onClick={() => c.set({ tab, replaceFor: null })}>{tx(label)}</button>
+  return <button type="button" className={s.emptyRow} data-md-empty={tab} onPointerDown={(e) => { if (e.button === 0) e.stopPropagation() }} onClick={() => c.set({ tab, replaceFor: null, drawer: 'l' })}>{tx(label)}</button>
 }
 
 /** Demp lydsporet (Avansert): klippene beholdes, men høres ikke i avspilling eller eksport. */

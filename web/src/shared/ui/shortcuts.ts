@@ -38,7 +38,8 @@ const pointer = g('Med musen', 'With the mouse', [
   s('Klikk', 'Velg et lag', 'Select a layer'),
   s('Dobbeltklikk på et bilde', 'Beskjær', 'Crop'),
   s('Shift + klikk', 'Velg flere lag og flytt eller skaler dem sammen', 'Select several layers and move or scale them together'),
-  s('Dra (hold Alt)', 'Flytt (uten hjelpelinjer)', 'Move (without guides)'),
+  s('Dra', 'Flytt', 'Move'),
+  s('Alt + dra', 'Lag en kopi', 'Make a copy'),
   s('Hjørner (hold Shift)', 'Endre størrelse (fritt forhold)', 'Resize (free ratio)'),
   s('Dra inn et bilde', 'Legg bildet til', 'Add the image'),
 ])
