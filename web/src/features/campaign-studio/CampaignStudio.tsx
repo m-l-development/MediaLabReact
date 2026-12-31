@@ -726,11 +726,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   /** Brukeren gikk ut av editoren eller verktøyet (eller åpnet siden på nytt i en ny editor) mens eksporten gikk. */
   const leftEditor = (p: PhotoController | null) => !mounted.current || c.s.view !== 'edit' || !!p?.closed
 
-  /** Åpner en side i editoren. Det brukeren har rukket å endre på siden som står der (editoren kan brukes under eksporten), lagres først; lar det seg ikke lagre, blir siden stående. */
-  async function openSaved(p: PhotoController, id: string): Promise<void> {
+  /** Åpner en side i editoren. Det brukeren har rukket å endre på siden som står der (editoren kan brukes under eksporten), lagres først; lar det seg ikke lagre, blir siden stående (`false`). Er siden slettet, finnes det ingenting å lagre til. */
+  async function openSaved(p: PhotoController, id: string): Promise<boolean> {
     if (p.s.view === 'edit' && p.dirty) await p.saveNow()
-    if (p.s.view === 'edit' && p.dirty) return
+    if (p.s.view === 'edit' && p.dirty && p.s.busy !== 'load' && p.s.projectId && c.page(p.s.projectId)) return false
     await p.open(id)
+    return true
   }
 
   /**
@@ -742,9 +743,10 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       for (let i = 0; i < 3; i++) {
         // åpnes siden en gang til samtidig (editoren og eksporten hver for seg), tømmes bildene under tegningen
         const n = p.opens + 1
-        await openSaved(p, id)
+        const ok = await openSaved(p, id)
         if (leftEditor(p)) return null
-        if (p.s.projectId !== id) continue
+        if (!ok && i === 2) return { b: null, why: 'Siden som er åpen i editoren, kunne ikke lagres.' }
+        if (p.s.projectId !== id || p.opens !== n) continue
         p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false }, toast: null })
         const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
         if (leftEditor(p)) return null

@@ -8,6 +8,7 @@ import { EN as PHOTO_EN } from '../photo-design/texts'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  'Siden som er åpen i editoren, kunne ikke lagres.': 'The page open in the editor could not be saved.',
   'Bilde': 'Image',
   'Formater': 'Formats',
   'Lag ett budskap i alle formater': 'Make one message in every format',

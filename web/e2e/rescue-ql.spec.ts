@@ -136,6 +136,8 @@ test.describe('Photo', () => {
     await photoOpenFirst(c)
     await expect.poll(() => pdShown(c)).toEqual(['text:Fra fane B', 'shape:'])
     await pdSave(c)
+    // omlasting midt i lagringen er en egen sak (da tas arbeidet vare på i nødlageret)
+    await expect.poll(() => c.evaluate(`${PD}.dirty`)).toBe(false)
     await c.reload()
     await photoOpenFirst(c)
     const shown = await pdShown(c)

@@ -466,16 +466,25 @@ export class PhotoController {
 
   /** Antall åpninger: en ny åpning tømmer bildene, så det som tegnes imens, kan mangle dem. */
   opens = 0
+  /** Bildene og maskene til siden som står i editoren, er sluppet mens den neste lastes: da kan ingenting lagres. */
+  private swapping = false
+  /** Den nyeste åpningen; en eldre som blir ferdig senere, gjelder ikke. */
+  private token = 0
 
   async open(id: string): Promise<void> {
     this.opens++
+    const n = ++this.token
     this.set({ busy: 'load' })
     try {
       const s = await this.d.repo.open(id)
+      // en nyere åpning gjelder: den gamle skal aldri bli stående i editoren
+      if (n !== this.token) return
+      this.swapping = true
       this.dropMedia()
       this.savedMasks.clear()
       await this.loadMedia(s.doc, s.masks)
-      if (!this.alive) return
+      if (!this.alive || n !== this.token) return
+      this.swapping = false
       this.set({ busy: '' })
       if (s.tpl) {
         // Mal: åpnes som et nytt prosjekt (malen endres ikke)
@@ -487,8 +496,16 @@ export class PhotoController {
         await this.offerRescue(`pd.${id}`, s)
       }
     } catch {
+      if (n !== this.token) return
       if (this.alive) {
         this.set({ busy: '' })
+        if (this.swapping) {
+          // bildene til siden i editoren er alt sluppet (en annen åpning var i gang): hent den på nytt, aldri lagre den uten masker
+          const cur = this.s.projectId
+          if (cur && cur !== id) await this.open(cur)
+          else this.set({ view: 'home', doc: null, projectId: null, sel: null, multi: [] })
+          this.swapping = false
+        }
         this.flash('Prosjektet kunne ikke åpnes.')
       }
     }
@@ -507,7 +524,7 @@ export class PhotoController {
    */
   rescueNow(force = false): boolean {
     const d = this.s.doc
-    if (!this.standalone || !d || this.s.view !== 'edit' || (!this.dirty && !force)) return false
+    if (!this.standalone || !d || this.swapping || this.s.view !== 'edit' || (!this.dirty && !force)) return false
     // QL-05: egen nøkkel per fane; grunnlaget (det fanen bygde på) følger med, så endringene kan slås sammen senere
     const id = this.s.projectId
     const base = id ? (this.d.repo.baseOf?.(id)?.doc ?? null) : null
@@ -517,7 +534,7 @@ export class PhotoController {
   /** Det som er åpent i editoren, synkront (for nødlagring i Campaign ved pagehide). */
   currentStored(): PdStored | null {
     const d = this.s.doc
-    if (!d || this.s.view !== 'edit') return null
+    if (!d || this.s.view !== 'edit' || this.swapping) return null
     return { doc: d, masks: this.masksSync(d), thumb: '', tpl: null }
   }
 
@@ -654,6 +671,10 @@ export class PhotoController {
   }
 
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
+    // en åpning som fortsatt laster, skal ikke legge seg over dette
+    this.token++
+    this.swapping = false
+    if (this.s.busy === 'load') this.set({ busy: '' })
     // et annet prosjekt enn det som ble åpnet fra en delt mal (useSharedTpl setter den igjen etterpå)
     if (this.s.sharedFrom) this.set({ sharedFrom: null })
     this.keepHistory()
@@ -738,7 +759,7 @@ export class PhotoController {
 
   async saveNow(): Promise<void> {
     const d = this.s.doc
-    if (!d) return
+    if (!d || this.swapping) return
     clearTimeout(this.svT)
     this.svT = undefined
     try {

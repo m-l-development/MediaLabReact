@@ -4520,8 +4520,8 @@ export class LoopController {
       hexAdjReset: () => { const P = this.state.hexPop; if (!P) return; this.applyHex(P.base); this.setState({ hexPop: { ...P, tone: 0, warm: 0, val: P.base, draft: P.base.toUpperCase() } }) },
       onHexKey: (ev: KeyEv) => {
         if (ev.key === 'Enter') { ev.preventDefault(); const n = normHex(this.state.hexPop?.draft); if (n) this.applyHex(n); this.setState({ hexPop: null }) }
-        else if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ hexPop: null }) }
       },
+      onHexEsc: (ev: KeyEv) => { if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ hexPop: null }) } },
       hexWheel: () => {
         const t = this.hexTarget as (HTMLInputElement & { nativeOk?: boolean }) | null
         this.setState({ hexPop: null })

@@ -5241,7 +5241,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
       {"\n\n  "}
       {v.hexOpen ? <>
         {"\n    "}
-        <div id="hex-pop" role="dialog" aria-label={tx("Velg farge")} style={css(`position:fixed; left:${v.hexX ?? ""}; top:${v.hexY ?? ""}; z-index:9600; width:260px; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface); box-shadow:0 18px 40px rgba(0,0,0,0.6);`)}>
+        <div id="hex-pop" role="dialog" aria-label={tx("Velg farge")} onKeyDown={v.onHexEsc} style={css(`position:fixed; left:${v.hexX ?? ""}; top:${v.hexY ?? ""}; z-index:9600; width:260px; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface); box-shadow:0 18px 40px rgba(0,0,0,0.6);`)}>
           {"\n      "}
           <div data-keep-color="1" onPointerDown={v.onPickSV} aria-label={tx("Metning og lysstyrke")} style={css(`position:relative; height:140px; border-radius:var(--radius-sm); background-color:${v.pickHueColor ?? ""}; background-image:linear-gradient(to top, #000000, rgba(0,0,0,0)), linear-gradient(to right, #ffffff, rgba(255,255,255,0)); cursor:crosshair; touch-action:none;`)}>
             {"\n        "}

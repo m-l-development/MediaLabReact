@@ -289,7 +289,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
   // Tastatur og innliming
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (popupOpen()) return
+      if (popupOpen() || (c.s.view === 'edit' && c.s.busy === 'load')) return
       // maskedialogen («Finjuster masken») og menyer har egne taster: dokumentet bak skal ikke angre/slette samtidig
       if (c.s.view !== 'edit' || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
       const t = e.target as HTMLElement | null
@@ -388,7 +388,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }
     }
     const paste = (e: ClipboardEvent) => {
-      if (popupOpen() || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
+      if (popupOpen() || (c.s.view === 'edit' && c.s.busy === 'load') || c.s.picker || c.s.maskEdit || document.querySelector('[data-ctx-menu]')) return
       const got = c.s.view === 'edit' && !c.s.doc?.batch ? readPasteText(e, c.clipStamp()) : readPaste(e, null)
       if (!got) return
       e.preventDefault()
@@ -482,7 +482,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     return [(e.clientX - r.left) / c.sc(), (e.clientY - r.top) / c.sc()]
   }
   return (
-    <div className={s.tool} data-pd-view={S.ready ? S.view : 'loading'}
+    // mens en annen side lastes, tar editoren ikke imot endringer (de ville hørt til siden som er på vei ut)
+    <div className={s.tool} data-pd-view={S.ready ? S.view : 'loading'} inert={S.view === 'edit' && S.busy === 'load'}
       onDragOver={(e) => {
         if (![...(e.dataTransfer.types || [])].includes('Files')) return
         e.preventDefault()

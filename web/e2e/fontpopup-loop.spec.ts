@@ -104,4 +104,10 @@ test('Loop: Esc i fargevelgeren over fontpopupen lukker bare fargevelgeren', asy
   await page.keyboard.press('Escape')
   await expect(hex).toHaveCount(0)
   await expect(P).toBeVisible()
+  // også fra glidebryterne
+  await P.locator('input[type="color"]').first().click()
+  await hex.locator('input[type="range"]').first().focus()
+  await page.keyboard.press('Escape')
+  await expect(hex).toHaveCount(0)
+  await expect(P).toBeVisible()
 })
