@@ -202,7 +202,8 @@
 .page[data-ml-workspace='pro'] [data-loop-side] > header {
   background: var(--color-surface-raised) !important;
 }
-.page[data-ml-workspace='pro'] [data-loop-side] :is(button, a, label)[style*='1px solid var(--color-border)'][style*='background: transparent'] {
+/* nyere Chrome (159) skriver «none» der eldre skriver «transparent» */
+.page[data-ml-workspace='pro'] [data-loop-side] :is(button, a, label)[style*='1px solid var(--color-border)']:is([style*='background: transparent'], [style*='background: none']) {
   border-color: transparent !important;
   border-radius: var(--radius-md) !important;
   background: var(--glass-hover) !important;
@@ -213,8 +214,9 @@
   background: transparent !important;
 }
 .page[data-ml-workspace='pro'] [data-loop-side] > header :is(button, a):hover,
-.page[data-ml-workspace='pro'] [data-loop-side] :is(button, a, label)[style*='1px solid var(--color-border)'][style*='background: transparent']:hover {
-  background: var(--color-chip-on) !important;
+.page[data-ml-workspace='pro'] [data-loop-side] :is(button, a, label)[style*='1px solid var(--color-border)']:is([style*='background: transparent'], [style*='background: none']):hover {
+  /* ikke fargen for «på»: da så en bryter man nettopp slo av, fortsatt ut som den var på */
+  background: var(--color-surface-hover) !important;
 }
 
 /* Startsiden er en vanlig side i skallet, som i de andre verktøyene. */
