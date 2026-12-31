@@ -3446,6 +3446,32 @@ button:disabled {
   --color-chip-on: #333333;
   --color-border: #262626;
 }
+/* Blank, metallisk svart, som billakk: et mykt gjenskinn øverst og på skrå over flaten, en lys kant der flaten møter lyset, og et
+   svakt korn. Nøytrale farger, så bildet ikke får et fargestikk av det som står rundt. Bare i mørk visning. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  :root:not([data-theme='light']) .editor.editor[data-ml-onebar][data-ml-onebar]:not([data-narrow]) {
+    --color-surface: #080808;
+    --color-border: hsl(0 0% 100% / 0.11);
+    --color-text-muted: hsl(0 0% 74%);
+    --color-text-dim: hsl(0 0% 68%);
+    --flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.78'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.1'/%3E%3C/svg%3E");
+    --gloss-edge: inset 0 1px 0 hsl(0 0% 100% / 0.34);
+
+    /* glasstoner bare på det som ligger i flatene; det som svever over (menyer og dialoger) er tett */
+    .bar, .left, .right, .bStrip { --color-surface-raised: hsl(0 0% 100% / 0.09); --color-surface-hover: hsl(0 0% 100% / 0.15); --color-chip-on: hsl(0 0% 100% / 0.17); }
+    :is(.expMenu, .palMenu, .schemePop, [data-ml-pop], [role='dialog'], [role='menu'], [role='listbox']) { --color-surface-raised: #1f1f1f; --color-surface-hover: #2b2b2b; --color-chip-on: #333; }
+    .expMenu { background: linear-gradient(160deg, #2c2c2c, #161616 22%, #0a0a0a 22.4%, #060606); box-shadow: var(--gloss-edge), 0 16px 48px hsl(0 0% 0% / 0.6); }
+
+    .bar { border-bottom-color: #000; background: var(--flake), linear-gradient(#454545, #232323 47%, #090909 49%, #050505 80%, #141414); box-shadow: var(--gloss-edge), inset 0 -1px 0 hsl(0 0% 100% / 0.1); }
+    .left, .right { background-color: #080808; }
+    .left { background-image: var(--flake), linear-gradient(112deg, #303030, #1e1e1e 17%, #151515 25%, #080808 25.4%, #050505 58%, #0b0b0b 74%, #181818 74.4%, #101010 88%, #060606); box-shadow: var(--gloss-edge), inset -1px 0 0 hsl(0 0% 100% / 0.1); }
+    .right { background-image: var(--flake), linear-gradient(248deg, #303030, #1e1e1e 17%, #151515 25%, #080808 25.4%, #050505 58%, #0b0b0b 74%, #181818 74.4%, #101010 88%, #060606); box-shadow: var(--gloss-edge), inset 1px 0 0 hsl(0 0% 100% / 0.1); }
+    .left { border-right-color: #000; }
+    .right { border-left-color: #000; }
+    .leftScroll > .seg { background: hsl(0 0% 6% / 0.72); backdrop-filter: blur(16px); }
+    .bStrip, .status { border-top-color: #000; background: var(--flake), linear-gradient(#2e2e2e, #181818 46%, #070707 49%, #0c0c0c); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.2); }
+  }
+}
 @media (max-width: 979px) {
   .bEmpty { background-image: url('/images/hub/fjord-mobil.webp'); }
   .bEmpty::before { background: linear-gradient(hsl(0 0% 0% / 0.15) 20%, hsl(0 0% 0% / 0.75)); }

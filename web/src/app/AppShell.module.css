@@ -501,6 +501,13 @@
     .dock [data-ch-feedback] { justify-content: center; width: 32px; padding: 0; color: var(--pro-text); }
     .dock [data-ch-feedback]::after { content: none; }
   }
+  /* «Verktøy»-menyen er samme blanke svart som flatene i redigeringssiden */
+  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) .toolMenu {
+    --color-surface-hover: hsl(0 0% 100% / 0.15);
+    --color-border: hsl(0 0% 100% / 0.14);
+    .toolList { background: linear-gradient(160deg, #2c2c2c, #161616 22%, #0a0a0a 22.4%, #060606); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.34), 0 16px 48px hsl(0 0% 0% / 0.6); }
+    .backPill:is(:hover, [aria-expanded='true']) { background: hsl(0 0% 100% / 0.14); }
+  }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(2)) { --onebar-n: 2; }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(3)) { --onebar-n: 3; }
   .shell:has([data-ml-onebar]):has(.dock > :nth-child(4)) { --onebar-n: 4; }
