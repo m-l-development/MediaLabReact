@@ -148,7 +148,7 @@
 .tool:hover { background: var(--hub-hover); }
 .tool:hover > svg { transform: translateY(-3px); }
 
-/* PC: snarveiene står i glasslinjen øverst, ved siden av navnet */
+/* PC: snarveiene står midt i glasslinjen øverst, bare med tekst */
 @media (min-width: 901px) {
   .top { left: 40px; padding: 0 16px; }
   .folders {
@@ -158,19 +158,27 @@
     left: 24px;
     z-index: 10;
     align-items: center;
+    justify-content: center;
+    gap: 8px;
     height: 48px;
-    padding: 0 260px 0 160px;
+    padding: 0 240px 0 160px;
     border-radius: 16px;
     background: var(--hub-glass);
     box-shadow: var(--hub-edge);
     backdrop-filter: blur(26px) saturate(1.7);
     overflow: hidden;
   }
+  .folderLink { min-height: 36px; font-weight: 500; }
+  .folderLink > svg { display: none; }
   .stage { margin-inline: 16px; }
 }
-/* smale PC-er: fire snarveier får ikke plass med tekst ved siden av knappene til høyre */
+@media (min-width: 1281px) {
+  .folders { padding-inline: 240px; }
+}
+/* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
 @media (min-width: 901px) and (max-width: 1280px) {
-  .folders:has(:nth-child(3)) .folderLink { gap: 0; padding: 0 12px; font-size: 0; }
+  .folders { gap: 0; }
+  .folderLink { padding: 0 8px; font-size: var(--type-caption); }
 }
 @media (max-width: 900px) {
   .photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }

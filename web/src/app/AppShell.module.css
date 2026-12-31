@@ -469,6 +469,9 @@
 .shell:has([data-ml-hub]) .dock > .lang { border: 0; background: transparent; backdrop-filter: none; }
 @media (min-width: 901px) {
   .shell:has([data-ml-hub]) .dock { right: 32px; }
+  /* språkvalget har samme høyde som de runde knappene ved siden av */
+  .shell:has([data-ml-hub]) .lang { padding: 0; }
+  .shell:has([data-ml-hub]) .lang button { height: 34px; min-width: 36px; font-size: 12px; }
   .shell:has([data-ml-hub]) .main { padding-inline: 24px; }
 }
 
