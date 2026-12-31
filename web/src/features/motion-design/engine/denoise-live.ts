@@ -57,6 +57,7 @@ export class LiveDenoise {
       src.connect(node)
       node.connect(gain)
       gain.connect(ac.destination)
+      if (el.dataset.m) node.port.postMessage({ file: el.dataset.m })
       node.port.postMessage(strength)
       this.nodes.set(el, { src, node, gain, v: strength })
     } catch {

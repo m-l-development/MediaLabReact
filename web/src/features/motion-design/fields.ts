@@ -154,7 +154,8 @@ export function clipFields(c: MotionController, p: Project, it: Clip, l: Placed 
       range('Utsnitt vannrett', it.fx, 0, 1, 0.01, pct(it.fx), (v) => set({ fx: v })),
       range('Utsnitt loddrett', it.fy, 0, 1, 0.01, pct(it.fy), (v) => set({ fy: v })))
     if (it.kind === 'image') out.push(toggle('Langsom zoom', it.kb, (v) => set({ kb: v })))
-    if (it.kind === 'video') out.push(head('Lyd'), toggle('Demp lyden', it.muted, (v) => set({ muted: v })), range('Volum', it.vol, 0, 1, 0.01, pct(it.vol), (v) => set({ vol: v })), ...cleanFields(it.dn, set))
+    if (it.kind === 'video') out.push(head('Lyd'), toggle('Demp lyden', it.muted, (v) => set({ muted: v })), range('Volum', it.vol, 0, 1, 0.01, pct(it.vol), (v) => set({ vol: v })), ...cleanFields(it.dn, set),
+      { k: 'acts', label: '', acts: [act('Fjern pauser …', () => void c.openPauses('clip', it.id))] })
     moreClipFields(it, set as P<MediaClip>, out)
   }
   out.push(head('Farge og lys'),
@@ -317,7 +318,8 @@ export function musicFields(c: MotionController, m: Music): Field[] {
     range('Ton inn', m.fadeIn, 0, 10, 0.1, `${m.fadeIn.toFixed(1)} s`, (v) => set({ fadeIn: v })),
     range('Ton ut', m.fadeOut, 0, 10, 0.1, `${m.fadeOut.toFixed(1)} s`, (v) => set({ fadeOut: v })),
     toggle('Gjenta til videoen er slutt', m.loop, (v) => set({ loop: v })),
-    ...cleanFields(m.dn, set)]
+    ...cleanFields(m.dn, set),
+    { k: 'acts', label: '', acts: [act('Fjern pauser …', () => void c.openPauses('music', m.id))] }]
 }
 
 export function subFields(c: MotionController, s: Sub): Field[] {

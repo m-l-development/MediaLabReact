@@ -2,8 +2,9 @@
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { TRSTD, type ExpState, type Insp, type MotionController, type MState, realFullscreen } from './controller'
+import { TRSTD, type ExpState, type Insp, type MotionController, type MState, type PauseState, realFullscreen } from './controller'
 import { audioDur, contentDur, exportSize, fmtT, layout, totalDur, type Project } from './engine/model'
+import { pauseSum } from './engine/pauses'
 import { FullBar } from './FullBar'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { clipFields, collapse, musicFields, ovFields, projectFields, subFields, textFields, type Field } from './fields'
@@ -483,6 +484,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
             </div>
         </Modal>
       )}
+      {S.pause && <PauseDialog c={c} st={S.pause} p={p} tx={tx} />}
       {/* prosjektmappe: bare informasjon og valg – klikk utenfor, «Lukk» og Escape lukker */}
       {S.folderDlg && (
         <Modal label={tx('Prosjektmappe')} data="folder" wide z={200} onEsc={() => c.set({ folderDlg: false })} onBack={() => c.set({ folderDlg: false })}>
@@ -506,6 +508,46 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         </Modal>
       )}
     </div>
+  )
+}
+
+/** «Fjern pauser»: viser hva som blir borte før noe endres. */
+function PauseDialog({ c, st, p, tx }: { c: MotionController; st: PauseState; p: Project; tx: Tx }) {
+  const close = () => c.set({ pause: null })
+  const sp = st.kind === 'clip' ? p.clips.find((x) => x.id === st.id) : null
+  const speed = sp?.kind === 'video' ? sp.speed || 1 : 1
+  const n = st.list?.length ?? 0
+  return (
+    <Modal label={tx('Fjern pauser')} data="pauses" onEsc={close}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h2 className={s.modalTitle}>{tx('Fjern pauser')}</h2>
+        <p className={s.modalLead}>{tx(st.kind === 'clip' ? 'Finner stille partier i talen og klipper dem bort. Tekster, undertekster, overlegg og markører flytter seg med. Egne lydspor klippes ikke.' : 'Finner stille partier i lydsporet og klipper dem bort. Andre spor klippes ikke.')}</p>
+      </div>
+      {st.busy ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className={s.bar6}><div style={{ width: `${st.pct}%` }} /></div>
+          <span className={s.dim} role="status">{tx('Lytter gjennom opptaket …')}</span>
+        </div>
+      ) : st.msg ? <span className={s.err} role="alert">{tx(st.msg)}</span> : (
+        <>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <span>{tx('Fjern pauser lengre enn {n} s', { n: st.opts.min.toFixed(1) })}</span>
+            <input type="range" className={s.range} min={0.5} max={4} step={0.1} value={st.opts.min} aria-label={tx('Korteste pause som fjernes')} data-md-pause="min" onChange={(e) => c.setPause({ min: Number(e.target.value) })} />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <span>{tx('Hvor stille det må være')}</span>
+            <input type="range" className={s.range} min={0} max={1} step={0.05} value={1 - st.opts.sens} aria-label={tx('Hvor stille det må være')} data-md-pause="sens" onChange={(e) => c.setPause({ sens: 1 - Number(e.target.value) })} />
+          </label>
+          <span className={n ? s.ok : s.dim} role="status" data-md-pause-sum="">{st.list === null
+            ? tx('Fant ingen tydelig forskjell på tale og stillhet i opptaket.')
+            : n ? tx(n === 1 ? '1 pause blir borte, {len} til sammen.' : '{n} pauser blir borte, {len} til sammen.', { n, len: fmtT(pauseSum(st.list) / speed) }) : tx('Fant ingen pauser med disse innstillingene.')}</span>
+        </>
+      )}
+      <div className={s.modalBtns}>
+        <button type="button" className={s.mBtn} onClick={close}>{tx('Avbryt')}</button>
+        <button type="button" className={s.mBtnLight} disabled={st.busy || !n} onClick={() => c.applyPauses()}>{tx('Fjern pausene')}</button>
+      </div>
+    </Modal>
   )
 }
 

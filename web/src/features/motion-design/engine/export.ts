@@ -13,15 +13,17 @@ const MUXER_SRI = 'sha384-SujebcgqCNlLMRSnVkLD+3eWOzsxobv30Bct+0lV+fc1EHHEuvcePw
 
 interface Muxer {
   addVideoChunk(c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata): void
+  addAudioChunkRaw(data: Uint8Array, type: 'key' | 'delta', timestamp: number, duration: number, m?: EncodedAudioChunkMetadata): void
   addAudioChunk(c: EncodedAudioChunk, m?: EncodedAudioChunkMetadata): void
   finalize(): void
 }
 interface MuxerLib {
   ArrayBufferTarget: new () => { buffer: ArrayBuffer }
+  StreamTarget: new (o: { onData: (data: Uint8Array, position: number) => void }) => object
   Muxer: new (o: {
-    target: { buffer: ArrayBuffer }
-    fastStart: 'in-memory'
-    firstTimestampBehavior: 'offset'
+    target: object
+    fastStart: 'in-memory' | false
+    firstTimestampBehavior: 'offset' | 'cross-track-offset'
     video?: { codec: string; width: number; height: number; frameRate: number }
     audio?: { codec: string; numberOfChannels: number; sampleRate: number }
   }) => Muxer
@@ -44,6 +46,56 @@ export function loadMuxer(): Promise<MuxerLib> {
     document.head.appendChild(sc)
   })
   return MUX
+}
+
+/**
+ * Tar imot filen i biter som legges i Blob-er: en lang video får ikke plass i ett minneområde (grensen er rundt 2 GB).
+ * Mukseren skriver fortløpende, og går bare tilbake for å fylle inn størrelsen helt i starten.
+ */
+export function pieces(): { onData: (d: Uint8Array, pos: number) => void; blob: () => Blob } {
+  const HEAD = 1 << 16
+  const parts: BlobPart[] = []
+  let head: Uint8Array<ArrayBuffer> | null = null
+  let cur: Uint8Array<ArrayBuffer>[] = []
+  let have = 0
+  let end = 0
+  const cut = () => {
+    if (!cur.length) return
+    parts.push(new Blob(cur))
+    cur = []
+    have = 0
+  }
+  return {
+    onData(d, pos) {
+      if (pos === end) {
+        const x = d.slice()
+        end += x.length
+        if (!head) {
+          head = x
+          return
+        }
+        cur.push(x)
+        have += x.length
+        if (have > 8e6) cut()
+      } else if (head && pos + d.length <= head.length) head.set(d, pos)
+      else {
+        // en rettelse rett etter hodet, før noe er lagt i en Blob
+        let o = head?.length ?? 0
+        for (const c of parts.length ? [] : cur) {
+          if (pos >= o && pos + d.length <= o + c.length && pos < HEAD) {
+            c.set(d, pos - o)
+            return
+          }
+          o += c.length
+        }
+        throw new Error('Filen kunne ikke skrives.')
+      }
+    },
+    blob() {
+      cut()
+      return new Blob([...(head ? [head] : []), ...parts], { type: 'video/mp4' })
+    },
+  }
 }
 
 function seek(v: HTMLVideoElement, tt: number): Promise<void> {
@@ -72,6 +124,8 @@ export interface ExportOpts {
   audio?: boolean
   M: MediaEls
   getBlob: GetBlob
+  /** Gjør medieelementene ved tiden `t` klare (prosjekter med svært mange klipp har dem ikke alle samtidig). */
+  need?: (t: number) => Promise<void> | void
   aborted: () => boolean
   /** Fremdrift: prosent og en norsk tekstmal med variabler ({pct}, {eta}), som oversettes i grensesnittet. */
   onProgress: (pct: number, phase: string, vars?: Record<string, string | number>) => void
@@ -175,6 +229,7 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
       if (Math.abs(v.currentTime - tt) > 0.25) v.currentTime = tt
     }
     drawFrame(ctx, W, H, p, o.M, t, null)
+    void o.need?.(t)
     const pct = Math.round(((t - from) / total) * 100)
     o.onProgress(pct, 'Tar opp video i sanntid … {pct} %', { pct })
     await new Promise((r) => setTimeout(r, 1000 / fps / 2))
@@ -275,10 +330,11 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
   const ab = acfg ? await renderAudio(p, o.getBlob, 48000, to, cleanHooks(o)) : null
   const s0 = Math.round(from * 48000)
   if (!ab) acfg = null
-  const target = new Mx.ArrayBufferTarget()
+  const sink = (br / 8) * total > 400e6 ? pieces() : null
+  const buf = sink ? null : new Mx.ArrayBufferTarget()
   let err: unknown = null
   const muxer = new Mx.Muxer({
-    target, fastStart: 'in-memory', firstTimestampBehavior: 'offset',
+    target: sink ? new Mx.StreamTarget({ onData: sink.onData }) : buf ?? {}, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset',
     video: { codec: vcodec, width: W, height: H, frameRate: fps },
     ...(acfg && acodec ? { audio: { codec: acodec, numberOfChannels: 2, sampleRate: 48000 } } : {}),
   })
@@ -312,6 +368,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
       if (o.aborted()) throw new Error('abort')
       if (err) throw err instanceof Error ? err : new Error(String(err))
       const t = from + f / fps
+      await o.need?.(t)
       for (const l of L) {
         if (l.c.kind !== 'video' || t < l.start || t >= l.end) continue
         const v = o.M.vids[l.c.id]
@@ -352,7 +409,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
       // allerede lukket
     }
   }
-  const blob = new Blob([target.buffer], { type: 'video/mp4' })
+  const blob = sink ? sink.blob() : new Blob(buf ? [buf.buffer] : [], { type: 'video/mp4' })
   if (blob.size < 1024) throw new Error('Filen ble tom. Prøv igjen.')
   return { blob, audio: acfg ? acodec : null, video: vcodec === 'avc' ? 'H.264' : vcodec === 'vp9' ? 'VP9' : 'AV1', dur: nF / fps }
 }

@@ -3,6 +3,7 @@
  * Typet port av motion-engine.js (lyd). All lyd behandles i nettleseren.
  */
 import { denoiseInPlace } from './denoise'
+import { BIG_BYTES, envelope, longWindow, soundless, type Envelope } from './long'
 import { DUCK_A, DUCK_R, hidden, layout, mixOf, ovDur, voiced, type Project } from './model'
 
 export type GetBlob = (mediaId: string) => Promise<Blob | null>
@@ -12,7 +13,13 @@ const audioCtor = (): AC => (window.AudioContext ?? (window as unknown as { webk
 
 /** Bølgeform som PNG (data-URL) til lydspor og videoklipp på tidslinjen. */
 export async function wave(blob: Blob | null): Promise<{ url: string; dur: number } | null> {
-  if (!blob || blob.size > 450e6) return null
+  if (!blob) return null
+  // lange opptak leses bit for bit; hele filen dekodet på én gang ville tatt gigabyte
+  if (blob.size > BIG_BYTES) {
+    const e = await envelope(blob).catch(() => null)
+    if (e) return { url: waveImage(e), dur: e.dur }
+  }
+  if (blob.size > 450e6) return null
   try {
     const ac = new (audioCtor())()
     const buf = await ac.decodeAudioData(await blob.arrayBuffer())
@@ -67,6 +74,24 @@ export async function hasSound(b: Blob): Promise<boolean> {
   return false
 }
 
+function waveImage(e: Envelope): string {
+  const N = Math.min(6000, Math.max(200, Math.round(e.dur * 40)))
+  const c = document.createElement('canvas')
+  c.width = N
+  c.height = 48
+  const g = c.getContext('2d')
+  if (!g) return ''
+  const mx = e.peak.reduce((a, b) => Math.max(a, b), 0) || 1
+  g.fillStyle = 'rgba(255,255,255,0.55)'
+  for (let k = 0; k < N; k++) {
+    let m = 0
+    for (let i = Math.floor((k / N) * e.peak.length); i < ((k + 1) / N) * e.peak.length; i++) m = Math.max(m, e.peak[i] ?? 0)
+    const h = Math.max(1, (m / mx) * 46)
+    g.fillRect(k, 24 - h / 2, 1, h)
+  }
+  return c.toDataURL('image/png')
+}
+
 const DEC = new Map<string, Promise<AudioBuffer | null>>()
 function decode(ctx: BaseAudioContext, getBlob: GetBlob, id: string, sr: number): Promise<AudioBuffer | null> {
   const key = `${id}@${sr}`
@@ -106,6 +131,7 @@ function decode(ctx: BaseAudioContext, getBlob: GetBlob, id: string, sr: number)
 export function clearAudioCache(): void {
   DEC.clear()
   CLEAN.clear()
+  PART.clear()
   WHY.clear()
   REV.clear()
   LONG.clear()
@@ -120,14 +146,15 @@ export function freeLong(): void {
   for (const k of LONG) DEC.delete(k)
   LONG.clear()
   for (const M of [CLEAN, REV]) for (const [k, b] of M) if (b.duration > LONG_S) M.delete(k)
+  for (const [k, b] of PART) if (b.buf.duration > LONG_S) PART.delete(k)
 }
 
 /** Området av en fil som prosjektet bruker med denne styrken (bare det renses). */
-function usedRange(p: Project, id: string, dn: number): [number, number] {
+function usedRange(p: Project, id: string, dn: number | null): [number, number] {
   let a = Infinity
   let b = 0
   for (const x of [...p.clips, ...p.ov, ...p.music]) {
-    if (!('media' in x) || x.media !== id || (x.dn ?? 0) !== dn) continue
+    if (!('media' in x) || x.media !== id || (dn !== null && (x.dn ?? 0) !== dn)) continue
     a = Math.min(a, x.in)
     b = Math.max(b, x.out)
   }
@@ -142,18 +169,52 @@ export interface RenderHooks {
   onGap?: (mediaId: string, why: AudioGap) => void
 }
 
-async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: string, sr: number, dn: number, o: RenderHooks): Promise<{ buf: AudioBuffer; key: string } | null> {
+/** Bare den delen av en stor fil som prosjektet bruker: hele filen får ikke alltid plass i minnet, og over 2 GB kan den ikke leses på én gang. */
+const PART = new Map<string, { buf: AudioBuffer; t0: number }>()
+async function sourcePart(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: string, sr: number, dn: number, o: RenderHooks & { mono?: boolean; raw?: boolean }): Promise<{ buf: AudioBuffer; key: string; t0: number } | null> {
+  const blob = await getBlob(id)
+  if (!blob || blob.size < BIG_BYTES) return null
+  const [a, b] = usedRange(p, id, o.raw ? null : dn)
+  const key = `${id}@${sr}~${o.mono ? 1 : 2}#${dn}:${a.toFixed(2)}-${b.toFixed(2)}`
+  const hit = PART.get(key)
+  if (hit) return { ...hit, key }
+  let w: { buf: AudioBuffer; t0: number } | null
+  try {
+    w = await longWindow(oc, blob, a - 0.5, b + 0.5, !!o.mono, o.aborted)
+  } catch (e) {
+    if (e instanceof Error && e.message === 'abort') throw e
+    return null // prøv nettleserens vanlige vei
+  }
+  if (!w) return null
+  if (dn) {
+    const { buf } = w
+    const chs = Array.from({ length: buf.numberOfChannels }, (_, ch) => buf.getChannelData(ch))
+    await denoiseInPlace(chs, buf.sampleRate, dn, 0, buf.length, { ...(o.aborted ? { aborted: o.aborted } : {}), ...(o.onClean ? { onPct: o.onClean } : {}) })
+  }
+  PART.set(key, w)
+  if (PART.size > 12) PART.delete(PART.keys().next().value as string)
+  return { ...w, key }
+}
+
+async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: string, sr: number, dn: number, o: RenderHooks & { mono?: boolean; raw?: boolean }): Promise<{ buf: AudioBuffer; key: string; t0: number } | null> {
   if (o.aborted?.()) throw new Error('abort')
+  const big = await getBlob(id)
+  if (big && big.size > BIG_BYTES && await soundless(big)) {
+    o.onGap?.(id, 'silent')
+    return null
+  }
+  const part = await sourcePart(oc, getBlob, p, id, sr, dn, o)
+  if (part) return part
   const raw = `${id}@${sr}`
   if (!dn) {
     const buf = await decode(oc, getBlob, id, sr)
     if (!buf) o.onGap?.(id, WHY.get(id) ?? 'silent')
-    return buf ? { buf, key: raw } : null
+    return buf ? { buf, key: raw, t0: 0 } : null
   }
   const [a, b] = usedRange(p, id, dn)
   const key = `${raw}#${dn}:${a.toFixed(2)}-${b.toFixed(2)}`
   const hit = CLEAN.get(key)
-  if (hit) return { buf: hit, key }
+  if (hit) return { buf: hit, key, t0: 0 }
   const had = DEC.has(raw)
   const org = await decode(oc, getBlob, id, sr)
   if (!org) {
@@ -174,7 +235,7 @@ async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: st
   for (const k of [...CLEAN.keys()]) if (k.startsWith(`${raw}#${dn}:`)) CLEAN.delete(k)
   CLEAN.set(key, buf)
   if (CLEAN.size > 12) CLEAN.delete(CLEAN.keys().next().value as string)
-  return { buf, key }
+  return { buf, key, t0: 0 }
 }
 
 const REV = new Map<string, AudioBuffer>()
@@ -194,17 +255,17 @@ function reversed(oc: BaseAudioContext, buf: AudioBuffer, key: string): AudioBuf
 }
 
 interface Timed { speed: number; rev: boolean; in: number; out: number }
-function schedule(oc: BaseAudioContext, buf: AudioBuffer, key: string, c: Timed, start: number, dur: number, v: number, fi0: number, fo0: number): void {
+function schedule(oc: BaseAudioContext, { buf, key, t0 }: { buf: AudioBuffer; key: string; t0: number }, c: Timed, start: number, dur: number, v: number, fi0: number, fo0: number): void {
   const sp = c.speed || 1
   const src = oc.createBufferSource()
   const g = oc.createGain()
   let off: number
   if (c.rev) {
     src.buffer = reversed(oc, buf, key)
-    off = Math.max(0, buf.duration - Math.min(c.out, buf.duration))
+    off = Math.max(0, buf.duration - Math.min(c.out - t0, buf.duration))
   } else {
     src.buffer = buf
-    off = Math.min(c.in, buf.duration)
+    off = Math.max(0, Math.min(c.in - t0, buf.duration))
   }
   src.playbackRate.value = sp
   const fi = Math.min(fi0 || 0, dur / 2)
@@ -220,14 +281,26 @@ function schedule(oc: BaseAudioContext, buf: AudioBuffer, key: string, c: Timed,
   src.start(start, off, dur * sp)
 }
 
+/** Lyden i [a, b) av en fil: bare den delen for store filer, ellers hele filen. `t0` = hvor bufferen starter i filen. */
+async function range(getBlob: GetBlob, id: string, sr: number, a: number, b: number | null, mono: boolean): Promise<{ buf: AudioBuffer; t0: number } | null> {
+  const oc = new OfflineAudioContext(1, 1, sr)
+  const blob = await getBlob(id)
+  if (blob && blob.size > BIG_BYTES) {
+    const w = await longWindow(oc, blob, a, b ?? Infinity, mono).catch(() => null)
+    if (w) return w
+  }
+  const buf = await decode(oc, getBlob, id, sr)
+  return buf ? { buf, t0: 0 } : null
+}
+
 /** Volum og varighet i [a, b) av en lydfil (for «Utjevn lyd»). */
 export async function audioStats(getBlob: GetBlob, id: string, a: number, b: number | null): Promise<{ peak: number; rms: number } | null> {
-  const oc = new OfflineAudioContext(1, 1, 44100)
-  const buf = await decode(oc, getBlob, id, 44100)
-  if (!buf) return null
+  const w = await range(getBlob, id, 44100, a || 0, b, false)
+  if (!w) return null
+  const { buf, t0 } = w
   const sr = buf.sampleRate
-  const s0 = Math.max(0, Math.floor((a || 0) * sr))
-  const s1 = Math.min(buf.length, b === null ? buf.length : Math.ceil(b * sr))
+  const s0 = Math.max(0, Math.floor(((a || 0) - t0) * sr))
+  const s1 = Math.min(buf.length, b === null ? buf.length : Math.ceil((b - t0) * sr))
   let pk = 0
   let sum = 0
   let n = 0
@@ -246,13 +319,13 @@ export async function audioStats(getBlob: GetBlob, id: string, a: number, b: num
 
 /** Finner takten i et lydspor (autokorrelasjon av energiøkninger). */
 export async function beats(getBlob: GetBlob, id: string, a: number, b: number | null): Promise<{ period: number; t0: number; bpm: number } | null> {
-  const oc = new OfflineAudioContext(1, 1, 44100)
-  const buf = await decode(oc, getBlob, id, 44100)
-  if (!buf) return null
+  const w = await range(getBlob, id, 44100, a || 0, Math.min(b ?? 1e9, (a || 0) + 240), true)
+  if (!w) return null
+  const { buf, t0 } = w
   const sr = buf.sampleRate
   const x = buf.getChannelData(0)
-  const s0 = Math.max(0, Math.floor((a || 0) * sr))
-  const s1 = Math.min(x.length, Math.ceil(Math.min(b ?? 1e9, (a || 0) + 240) * sr))
+  const s0 = Math.max(0, Math.floor(((a || 0) - t0) * sr))
+  const s1 = Math.min(x.length, Math.ceil((Math.min(b ?? 1e9, (a || 0) + 240) - t0) * sr))
   const hop = 512
   const n = Math.floor((s1 - s0) / hop)
   if (n < 200) return null
@@ -375,7 +448,7 @@ async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt:
       if (!src) continue
       any = true
       const nx = L[i + 1]
-      schedule(oc, src.buf, src.key, c, l.start, l.dur, opt.raw ? 1 : c.vol * MX.video,
+      schedule(oc, src, c, l.start, l.dur, opt.raw ? 1 : c.vol * MX.video,
         Math.max(l.tr, c.afi || 0, i === 0 && p.tin.type !== 'none' ? Math.min(p.tin.dur, l.dur / 2) : 0),
         Math.max(nx?.tr ?? 0, c.afo || 0, !nx && p.tout.type !== 'none' ? Math.min(p.tout.dur, l.dur / 2) : 0))
     }
@@ -386,7 +459,7 @@ async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt:
       const src = await source(oc, getBlob, p, o.media, sr, opt.raw ? 0 : o.dn ?? 0, opt)
       if (!src) continue
       any = true
-      schedule(oc, src.buf, src.key, o, o.start, ovDur(o), opt.raw ? 1 : o.vol * o.opacity * MX.ov, o.fadeIn, o.fadeOut)
+      schedule(oc, src, o, o.start, ovDur(o), opt.raw ? 1 : o.vol * o.opacity * MX.ov, o.fadeIn, o.fadeOut)
     }
   }
   let mbus: AudioNode = oc.destination
@@ -409,8 +482,9 @@ async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt:
     for (const m of p.music) {
       // dempet lydspor (Avansert) kommer ikke med i miksen
       if (p.muteA?.includes(m.lane || 0)) continue
-      const mb = (await source(oc, getBlob, p, m.media, sr, opt.raw ? 0 : m.dn ?? 0, opt))?.buf
-      if (!mb) continue
+      const ms = await source(oc, getBlob, p, m.media, sr, opt.raw ? 0 : m.dn ?? 0, opt)
+      const mb = ms?.buf
+      if (!ms || !mb) continue
       any = true
       const len = m.loop ? Math.max(0, total - m.start) : Math.min(m.out - m.in, total - m.start)
       if (len <= 0) continue
@@ -419,8 +493,8 @@ async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt:
       s2.buffer = mb
       if (m.loop) {
         s2.loop = true
-        s2.loopStart = m.in
-        s2.loopEnd = Math.min(m.out, mb.duration)
+        s2.loopStart = Math.max(0, m.in - ms.t0)
+        s2.loopEnd = Math.min(m.out - ms.t0, mb.duration)
       }
       const fi = Math.min(m.fadeIn, len / 2)
       const fo = Math.min(m.fadeOut, len / 2)
@@ -432,7 +506,7 @@ async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt:
       }
       s2.connect(g2)
       g2.connect(mbus)
-      s2.start(m.start, Math.min(m.in, mb.duration))
+      s2.start(m.start, Math.max(0, Math.min(m.in - ms.t0, mb.duration)))
       s2.stop(m.start + len)
     }
   }
