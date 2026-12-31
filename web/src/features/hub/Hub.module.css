@@ -103,13 +103,8 @@
 .back { min-height: 44px; }
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
-
-/* mørk visning: toppmenyen, begge panelene og «Filer»-listen er samme glass, i toppmenyens farge. Lysskjæret har faste
-   mål, så de ser like ut selv om de har ulik form, og uansett hva bildet viser bak */
-:root:not([data-theme='light']) .hub {
-  --hub-panel: linear-gradient(hsl(0 0% 100% / 0.07), hsl(0 0% 100% / 0) 48px), linear-gradient(90deg, hsl(201 21% 32%), hsl(201 22% 36%));
-}
-:root:not([data-theme='light']) :is(.recent, .dock) { background: var(--hub-panel); }
+/* gjennomsiktig glass (LiquidGlass.tsx) på PC; på mobil har panelene glasset selv, siden de ruller */
+.glass, .lens { display: none; }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
@@ -155,6 +150,38 @@
 .tool:hover { background: var(--hub-hover); }
 .tool:hover > svg { transform: translateY(-3px); }
 
+@media (min-width: 901px) {
+  .hub { --glass-tint: hsl(0 0% 8% / 0.2); --glass-soft: 5px; --glass-dim: 0.8; --glass-rim: 0.75; }
+  :root[data-theme='light'] .hub { --glass-tint: hsl(0 0% 100% / 0.5); --glass-dim: 1.15; --glass-rim: 1; }
+  .recent, .dock, .folders, .filesList { isolation: isolate; background: none; box-shadow: none; backdrop-filter: none; }
+  .recent, .dock { position: relative; }
+  .lens { position: absolute; display: block; }
+  .glass {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    border-radius: inherit;
+    background: linear-gradient(hsl(0 0% 100% / 0.12), hsl(0 0% 100% / 0) 40px), var(--glass-tint);
+    box-shadow: inset 0 0 14px hsl(0 0% 100% / 0.14), 0 8px 28px hsl(0 0% 0% / 0.16);
+    backdrop-filter: blur(var(--glass-soft)) saturate(1.5) brightness(var(--glass-dim));
+  }
+  /* lyset i randen: sterkest øverst til venstre og nederst til høyre */
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    background: linear-gradient(135deg, hsl(0 0% 100% / var(--glass-rim)), hsl(0 0% 100% / 0.12) 32%, hsl(0 0% 100% / 0.12) 68%, hsl(0 0% 100% / calc(var(--glass-rim) * 0.7)));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  /* vannet bak er nesten svart: litt lys i glasset, så de svarte ikonene står tydelig */
+  :root:not([data-theme='light']) .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
+  :root:not([data-theme='light']) .recent { --glass-dim: 0.68; --hub-soft: hsl(0 0% 100% / 0.95); }
+  :root:not([data-theme='light']) .filesList { --glass-dim: 0.62; }
+  .filesList { --glass-soft: 14px; }
+}
 /* PC: snarveiene står midt i glasslinjen øverst, bare med tekst */
 @media (min-width: 901px) {
   .top { left: 40px; padding: 0 16px; }
@@ -170,9 +197,6 @@
     height: 48px;
     padding: 0 240px 0 160px;
     border-radius: 16px;
-    background: var(--hub-glass);
-    box-shadow: var(--hub-edge);
-    backdrop-filter: blur(26px) saturate(1.7);
   }
   .folderLink { min-height: 36px; font-weight: 500; }
   .folders > a > svg { display: none; }
@@ -189,8 +213,6 @@
     min-width: 224px;
     padding: 8px;
     border-radius: 16px;
-    background: var(--hub-panel, hsl(205 22% 95%));
-    box-shadow: var(--hub-edge);
   }
   .filesOpen { display: grid; }
   .filesList .folderLink { gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: var(--type-body); }
@@ -198,9 +220,6 @@
 }
 @media (min-width: 1281px) {
   .folders { padding-inline: 240px; }
-}
-@media (min-width: 901px) {
-  :root:not([data-theme='light']) .folders { background: var(--hub-panel); }
 }
 /* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
 @media (min-width: 901px) and (max-width: 1280px) {

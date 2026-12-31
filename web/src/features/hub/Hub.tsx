@@ -12,6 +12,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { Button } from '../../shared/ui/Button'
 import { Icon } from '../../shared/ui/Icon'
 import { useRecent } from '../../shared/recent/recent'
+import { LiquidGlass } from './LiquidGlass'
 import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
 
@@ -114,6 +115,7 @@ export function Hub({ me }: { me: Me | null }) {
 
       {!folder && (
         <nav className={styles.folders} aria-label={t('hub.foldersHeading')}>
+          <LiquidGlass />
           {/* uten menighet finnes bare «Dine medier», så da trengs ingen meny */}
           {member ? <FilesMenu collab={collab} /> : <LibraryLink />}
           {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} data-ch-inbox-link="">
@@ -142,6 +144,7 @@ export function Hub({ me }: { me: Me | null }) {
 
         {folder === null && recent.length > 0 && (
           <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
+            <LiquidGlass />
             <h2 className={styles.recentHead}>{t('hub.recent')}</h2>
             {recent.map((r) => (
               <Link key={r.id} to={{ name: 'tool', tool: r.tool, query: r.query }} className={styles.recentRow}>
@@ -154,6 +157,7 @@ export function Hub({ me }: { me: Me | null }) {
       </div>
 
       <section className={styles.dock} style={{ '--n': tools.length } as CSSProperties} aria-label={t('hub.tools')}>
+        <LiquidGlass />
         {!folder && (
           <div className={styles.filter}>
             <span className={styles.filterOn}>{t('hub.all')}</span>
@@ -204,6 +208,7 @@ function FilesMenu({ collab }: { collab: boolean }) {
         <svg className={styles.chevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
       </button>
       <div id="hub-files" className={open ? `${styles.filesList} ${styles.filesOpen}` : styles.filesList}>
+        <LiquidGlass />
         <LibraryLink />
         <a className={styles.folderLink} href="/fellesmappe"><Icon name="folder" size={20} /> {t('nav.sharedFolder')}</a>
         {collab && <a className={styles.folderLink} href="/samarbeidsmappe"><Icon name="collab" size={20} /> {t('nav.collabFolder')}</a>}
