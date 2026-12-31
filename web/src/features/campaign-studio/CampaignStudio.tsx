@@ -506,6 +506,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   // høyreklikkmenyen for en side (oversikten og sidelisten i editoren)
   const [ctx, setCtx] = useState<{ x: number; y: number; id: string } | null>(null)
   const [photo, setPhoto] = useState<PhotoController | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const photoRef = useRef<PhotoController | null>(null)
   /** Bildet som venter på at en side åpnes (?asset=…). */
   const asset = useRef<AssetId | null>(null)
@@ -670,6 +675,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     let open: { tool: ToolId; id: AssetId } | null = null
     const back = S.view === 'edit' ? S.active : null
     c.set({ dialog: null, busy: 'exp' })
+    // brukeren gikk ut av editoren eller verktøyet mens eksporten gikk: den stopper (editoren tegner ikke sidene lenger)
+    const left = () => !mounted.current || c.s.view !== 'edit'
     try {
       const p = photo && S.view === 'edit' ? photo : await new Promise<PhotoController>((res) => {
         pending.current = res
@@ -680,9 +687,16 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       for (const id of ids) {
         const pg = c.page(id)
         if (!pg) continue
-        await p.open(id)
-        p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
-        const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+        let b: Blob | null = null
+        // åpnes en annen side i editoren imens, gjelder ikke bildet denne siden: prøv igjen, og lagre aldri feil bilde
+        for (let i = 0; i < 3 && !b; i++) {
+          await p.open(id)
+          if (left()) return c.flash('Eksporten ble avbrutt.')
+          p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
+          const x = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+          if (left()) return c.flash('Eksporten ble avbrutt.')
+          if (p.s.projectId === id && p.s.busy !== 'load') b = x
+        }
         // samme navn som eksport fra editoren (exportBases: unikt i kampanjen; PDF som editorens «-trykk.pdf»)
         const base = exportBase(c.s.cur?.pages ?? [], id) ?? 'side'
         if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${fmt}`, blob: b })
@@ -708,15 +722,15 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
       }
       if (out.length && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
-      if (back) await p.open(back)
+      if (left()) open = null
+      else if (back) await p.open(back)
       else c.backToPages()
     } catch {
       c.flash('Eksporten feilet.')
     } finally {
       c.set({ busy: '' })
     }
-    // først når eksporten ikke er i gang lenger (ellers stoppes navigeringen)
-    if (open) router.navigate({ name: 'tool', tool: open.tool, query: { asset: open.id } })
+    if (open && mounted.current) router.navigate({ name: 'tool', tool: open.tool, query: { asset: open.id } })
   }
 
   /** Tilbake til sideoversikten: endringer i editoren lagres først (oversikten og layoutvelgeren viser dem straks). */

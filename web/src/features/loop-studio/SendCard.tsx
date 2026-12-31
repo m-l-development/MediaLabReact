@@ -8,6 +8,8 @@ import P from './LoopStudio.module.css'
 export interface LoopSend {
   /** Navnet på den siste ferdige videoen (null før noe er eksportert). */
   video: string | null
+  /** Loopen er endret etter at videoen ble laget. */
+  stale: boolean
   hasSlides: boolean
   disabled: boolean
   sendVideo(to?: ToolId): void
@@ -33,7 +35,7 @@ export function SendCard({ s, tx }: { s: LoopSend; tx: (x: unknown) => string })
       <div style={{ fontSize: '15px', fontWeight: 700 }}>{tx('Bruk i et annet studio')}</div>
       <div style={{ fontSize: '13px', fontWeight: 600 }}>{tx('Videoen')}</div>
       {s.video
-        ? <><div style={{ fontSize: '12px', color: 'var(--color-text-muted)', overflowWrap: 'anywhere' }}>{s.video}</div>{list('video', s.sendVideo)}</>
+        ? <><div style={{ fontSize: '12px', color: 'var(--color-text-muted)', overflowWrap: 'anywhere' }}>{s.video}</div>{s.stale && <div role="status" data-loop-send-stale="" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>{tx('Loopen er endret etter at videoen ble laget. Lag videoen på nytt for å få med endringene.')}</div>}{list('video', s.sendVideo)}</>
         : <div style={{ fontSize: '13px', color: 'var(--color-text-muted)', lineHeight: 1.5 }}>{tx('Lag en MP4 eller ta opp videoen først. Da kan den sendes videre herfra.')}</div>}
       <div style={{ fontSize: '13px', fontWeight: 600 }}>{tx('Stillbilde av forhåndsvisningen')}</div>
       {s.hasSlides ? list('image', s.sendStill) : <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>{tx('Legg til en slide først.')}</div>}

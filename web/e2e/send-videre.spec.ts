@@ -54,6 +54,24 @@ test('Campaign: alle sider til Dine medier, og én side rett inn i Mockups', asy
   expect(errors).toEqual([])
 })
 
+test('Campaign: går man ut av editoren mens sidene lagres, stopper det uten feil bilder i Dine medier', async ({ page }) => {
+  test.slow()
+  await campaign(page)
+  for (const n of [4, 8]) {
+    await page.locator('[data-cs-all]').check()
+    await page.locator('[data-cs-bulk-dup]').click()
+    await expect(page.locator('[data-cs-page]')).toHaveCount(n)
+  }
+  await page.locator('[data-cs-all]').check()
+  await page.locator('[data-cs-export]').click()
+  await page.locator('[data-cs-send-to="media"]').click()
+  await page.locator('[data-cs-pages]').click()
+  await expect(page.locator('[data-cs-toast]')).toHaveText('Eksporten ble avbrutt.', { timeout: 20_000 })
+  await expect(page.locator('[data-cs-view="campaign"]')).toBeVisible()
+  await expect(page.locator('[data-cs-page]')).toHaveCount(8)
+  await expect(page.locator('[data-cs-export]')).toBeEnabled()
+})
+
 test('Loop: stillbildet rett inn i Isolate Subject, og videoen rett inn i Motion design', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'Videoeksporten testes på PC')
   test.setTimeout(240_000)
@@ -86,6 +104,10 @@ test('Loop: stillbildet rett inn i Isolate Subject, og videoen rett inn i Motion
   await page.getByRole('button', { name: '1080p', exact: true }).click()
   const file = (await dl).suggestedFilename()
   await expect(card.getByText(file)).toBeVisible()
+  await expect(card.locator('[data-loop-send-stale]')).toHaveCount(0)
+  // endres loopen etterpå, sier kortet fra (videoen kan fortsatt sendes)
+  await page.getByRole('button', { name: 'Stående', exact: true }).click()
+  await expect(card.locator('[data-loop-send-stale]')).toBeVisible()
   await card.locator('[data-loop-send="video-motion-design"]').click()
   await expect(page).toHaveURL(/\/app\/motion-design\?/, { timeout: 20_000 })
   await page.getByRole('button', { name: 'Nytt prosjekt' }).click()

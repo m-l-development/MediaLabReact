@@ -12,6 +12,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Lagre i Dine medier': 'Save to Your media',
   'Lag en MP4 eller ta opp videoen først. Da kan den sendes videre herfra.': 'Make an MP4 or record the video first. Then you can send it on from here.',
   'Stillbilde av forhåndsvisningen': 'Still image of the preview',
+  'Loopen er endret etter at videoen ble laget. Lag videoen på nytt for å få med endringene.': 'The loop has changed since the video was made. Make the video again to include the changes.',
   'Videoen er lagret i Dine medier.': 'The video has been saved in Your media.',
   'Stillbildet er lagret i Dine medier.': 'The still image has been saved in Your media.',
   'Kunne ikke lagre i Dine medier.': 'Could not save to Your media.',

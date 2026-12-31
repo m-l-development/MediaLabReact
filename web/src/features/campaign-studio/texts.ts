@@ -41,6 +41,7 @@ export const EN = {
   '{n} sider': '{n} pages',
   'Gjenopprett': 'Restore',
   'Ingen versjoner ennå.': 'No versions yet.',
+  'Eksporten ble avbrutt.': 'The export was cancelled.',
   'Lagre i Dine medier': 'Save to Your media',
   'Velg én side for å åpne den rett i et annet studio.': 'Choose one page to open it straight in another studio.',
   'Lagret i Dine medier: {n} sider.': 'Saved in Your media: {n} pages.',
