@@ -343,7 +343,8 @@ export const EN = {
   'Drømmeslør': 'Dream veil',
   'Du er frakoblet. Første gang må AI-modellen lastes ned.': 'You\'re offline. The AI model has to be downloaded the first time.',
   'Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?': 'You have unsaved changes. Save them before going back?',
-  'Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text comes from a template and has properties (for example position, worn texture, gradient, shadows or background box) that change or cannot be kept with this change. Continue? You can undo afterwards.',
+  'Vis i mockup …': 'Show in a mockup …',
+  'Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.': 'This text comes from a template and has properties (for example worn texture, gradient, shadows or background box) that change or cannot be kept with this change. Continue? You can undo afterwards.',
   'Du har ingen egne forhåndsvalg ennå.': 'You have no custom presets yet.',
   'Dupliser': 'Duplicate',
   'Effekter': 'Effects',
@@ -1081,6 +1082,10 @@ export const EN = {
   'Nettleseren tillot ikke kopiering til utklippstavlen. Gi siden tilgang, eller bruk «Last ned som PNG».': 'The browser did not allow copying to the clipboard. Grant the page access, or use “Download as PNG”.',
   'Laget har ingen synlige piksler å eksportere.': 'The layer has no visible pixels to export.',
   'Laget kunne ikke gjøres om til bilde. Det kan være for stort for denne enheten.': 'The layer could not be turned into an image. It may be too large for this device.',
+  'Avstand i mønsteret': 'Pattern spacing',
+  'Lengde på strekene': 'Dash length',
+  'Mellomrom mellom strekene': 'Gap between dashes',
+  'Strekene vises når konturen er bredere enn 0.': 'The dashes show when the outline is wider than 0.',
 } as const satisfies Record<string, string>
 
 export type Phrase = keyof typeof EN

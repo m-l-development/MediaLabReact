@@ -36,6 +36,11 @@ export class MediaCache {
 
   version = (): number => this.v
 
+  /** Er det bilder som ikke lot seg laste? */
+  get lost(): boolean {
+    return this.failed.size > 0
+  }
+
   /** Laster bildene dokumentene trenger (de som ikke alt er lastet). */
   need(docs: readonly PdDoc[]): void {
     for (const d of docs) {
@@ -63,6 +68,13 @@ export class MediaCache {
     } finally {
       this.pending.delete(src)
     }
+  }
+
+  /** Bilder som manglet, er kommet på plass: prøv dem på nytt. */
+  retry(): void {
+    this.failed.clear()
+    this.v++
+    for (const f of this.subs) f()
   }
 
   release(): void {
@@ -125,7 +137,7 @@ export function DocPreview({ doc, max = 180, maxH, label, media, lazy }: { doc: 
   const v = useSyncExternalStore(media?.subscribe ?? noSub, media?.version ?? zero)
   useEffect(() => {
     media?.need([doc])
-  }, [doc, media])
+  }, [doc, media, v])
   useEffect(() => {
     const c = ref.current
     if (!c) return
@@ -175,6 +187,32 @@ export function Modal({ label, onClose, children, wide, xl, locked }: { label: s
         {children}
       </div>
     </div>
+  )
+}
+
+/** Et spørsmål med ett tekstfelt (navn, mappe, kategori). `optional`: tomt svar er også et svar. */
+export interface Ask { title: string; label: string; value: string; optional?: boolean; hints?: readonly string[]; save: (v: string) => void }
+
+/** Dialogen for et navn: Enter lagrer, Escape lukker uten å endre noe. */
+export function AskDialog({ ask, ok, cancel, onClose }: { ask: Ask; ok: string; cancel: string; onClose: () => void }) {
+  const [v, setV] = useState(ask.value)
+  const can = ask.optional || !!v.trim()
+  return (
+    <Modal label={ask.title} onClose={onClose}>
+      <form className={s.ask} data-cs-ask="" onSubmit={(e) => {
+        e.preventDefault()
+        if (!can) return
+        onClose()
+        ask.save(v.trim())
+      }}>
+        <label className={s.field}><span>{ask.label}</span><input autoFocus value={v} maxLength={120} list={ask.hints?.length ? 'cs-ask-hints' : undefined} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} data-cs-ask-input="" /></label>
+        {!!ask.hints?.length && <datalist id="cs-ask-hints">{ask.hints.map((h) => <option key={h} value={h} />)}</datalist>}
+        <div className={s.modalFoot}>
+          <button type="button" className={s.ghost} onClick={onClose}>{cancel}</button>
+          <button type="submit" className={s.primary} disabled={!can} data-cs-ask-ok="">{ok}</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 

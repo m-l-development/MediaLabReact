@@ -12,6 +12,8 @@ import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import { useStore } from '../../shared/lib/store'
+import { MissingMedia } from '../missing-media/MissingMedia'
+import { pdUses } from './engine/missing'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
@@ -46,6 +48,8 @@ interface EditorProps {
   tx: Tx
   pickFile: (replace?: string) => void
   onExport: (kind: 'download' | 'copy' | 'media', to?: ToolId) => void
+  /** «Vis i mockup …» (Mockups i en popup). */
+  onMockup?: () => void
   /** «Bruk i …» (SHR-02): verktøy som kan ta imot bildet. */
   sendTo?: { id: ToolId; label: string }[]
   /** Bildeserie: ZIP-filen er klar til nedlasting. */
@@ -191,6 +195,7 @@ export function Editor(p: EditorProps) {
           <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
         </div>
       )}
+      {p.onMockup && !d.batch && <button type="button" className={s.pillDark} disabled={!!S.busy} onClick={p.onMockup} data-pd-mockup="">{tx('Vis i mockup …')}</button>}
       {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
         <div className={s.row2}>
           {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
@@ -240,6 +245,7 @@ export function Editor(p: EditorProps) {
       </header>
       {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
       {S.narrow && expMenu && <div className={s.expHost}>{expMenu}</div>}
+      {S.doc && <MissingMedia uses={pdUses(S.doc, tx('Bilde'))} onFound={() => void c.retryMedia()} />}
       {mobile ? (
         // Mobil: arbeidsflaten øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.work} data-narrow="1" data-mobile="1">

@@ -34,6 +34,7 @@ import { toolTitleKey } from '../../shared/i18n/messages'
 import s from './PhotoDesign.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
 import { popupOpen } from '../../shared/lib/popup'
+import { useMockupPopup } from '../mockups/useMockupPopup'
 import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 
 const M_ID = (src: string) => src.slice(2) as AssetId
@@ -88,6 +89,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
 
   // «Isoler motiv …»: popupen med hele Isolate Subject (kontrolleren når den gjennom en ref)
   const iso = useIsolatePopup()
+  const mock = useMockupPopup()
   const isoOpen = useRef(iso.open)
   useEffect(() => {
     isoOpen.current = iso.open
@@ -411,6 +413,22 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     }
   }
 
+  /** «Vis i mockup …»: designet slik det er nå, i Mockups over editoren. Resultatet kan settes inn som et nytt lag. */
+  async function showMockup() {
+    if (c.s.busy) return
+    const exp = c.s.exp
+    const docId = c.s.doc?.id
+    c.set({ busy: 'exp', expOpen: false, exp: { fmt: 'png', scale: 1, t: false } })
+    try {
+      const b = await c.outBlob()
+      if (b) mock.open(b, c.s.doc?.name || 'design', (img, name) => { if (c.s.doc?.id === docId) void c.addBlob(img, name) })
+    } catch {
+      c.flash('Eksporten feilet.')
+    } finally {
+      c.set({ busy: '', exp })
+    }
+  }
+
   async function onExport(kind: 'download' | 'copy' | 'media', to?: ToolId) {
     if (c.s.busy) return
     // kopier: utklippstavlen skrives straks i trykket (Safari), bildet lages mens den venter (shared/lib/clipboard)
@@ -468,6 +486,8 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       onDragOver={(e) => {
         if (![...(e.dataTransfer.types || [])].includes('Files')) return
         e.preventDefault()
+        // hendelser i en popup (Mockups, Isolate) når hit gjennom React, men gjelder ikke designet bak
+        if (popupOpen()) return
         if (!S.dragOver) c.ui({ dragOver: true })
       }}
       onDragLeave={(e) => {
@@ -476,6 +496,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       }}
       onDrop={(e) => {
         e.preventDefault()
+        if (popupOpen()) return
         c.ui({ dragOver: false })
         const f = [...(e.dataTransfer.files || [])].filter((x) => /^image\//.test(x.type))
         if (!f.length) return
@@ -492,6 +513,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         f.forEach((x, i) => void c.addBlob(x, x.name, i === 0 ? at : null))
       }}>
       {iso.popup}
+      {mock.popup}
       {!S.ready && <div className={s.loading}>{tx('LASTER …')}</div>}
       {S.ready && S.view === 'home' && !embedded && pdRepo && (
         <Home c={c} S={S} tx={tx}
@@ -508,7 +530,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           onRestore={() => restoreInput.current?.click()}
           onBatch={() => c.createBatch()} />
       )}
-      {S.view === 'edit' && S.doc && <Editor c={c} S={S} tx={tx} {...(embedded ? { home: 'Alle sider' as const } : {})} pickFile={pickFile} onExport={(k, to) => void onExport(k, to)} sendTo={sendTo}
+      {S.view === 'edit' && S.doc && <Editor c={c} S={S} tx={tx} {...(embedded ? { home: 'Alle sider' as const } : {})} pickFile={pickFile} onExport={(k, to) => void onExport(k, to)} onMockup={() => void showMockup()} sendTo={sendTo}
         onZip={(z) => download(z, c.fname().replace(/\.\w+$/, '') + '.zip')} />}
       {S.pano && <PanoDialog c={c} S={S} tx={tx} />}
       {picker?.kind === 'media' && (

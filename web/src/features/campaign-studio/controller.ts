@@ -37,11 +37,14 @@ export interface CEntry { id: string; name: string; folder: string | null; cat: 
 export type Dialog =
   | { kind: 'new' }
   | { kind: 'event' }
+  | { kind: 'suggest' }
   | { kind: 'update'; items: UpdateItem[]; event: EventInfo }
   | { kind: 'versions' }
   | { kind: 'addPage' }
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
+  /** Sidene som ikke kunne eksporteres, og hvorfor. */
+  | { kind: 'exportFailed'; ids: string[]; pages: { name: string; why: Phrase }[]; done: number }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
   | { kind: 'picker'; mode: 'add'; groupId: string; /** plass i kampanjen (indeks); mangler = sist */ at?: number }
   | { kind: 'thread' }
@@ -192,6 +195,10 @@ export class CampaignController {
     if (this.alive) this.set({ list, ready: true })
   }
 
+  cats(): string[] {
+    return [...new Set(this.s.list.map((e) => e.cat).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
+  }
+
   folders(): string[] {
     return [...new Set(this.s.list.map((e) => e.folder).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
   }
@@ -335,6 +342,10 @@ export class CampaignController {
     this.versioned = false
     this.pending = null
     this.lastAuto = Date.now()
+  }
+
+  get openId(): ProjectId | null {
+    return this.env?.id ?? null
   }
 
   /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */

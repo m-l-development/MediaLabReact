@@ -158,7 +158,7 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
 
   test('Campaign: lagringen feiler → varsel og nødlager → tilbys ved neste åpning', async ({ page }) => {
     test.setTimeout(120_000)
-    page.on('dialog', (d) => void d.accept('Reddet side'))
+    page.on('dialog', (d) => void d.accept())
     await page.goto('/app/campaign-studio')
     await page.locator('[data-cs-new]').click()
     const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
@@ -171,6 +171,8 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
     const card = page.locator('[data-cs-page]').first()
     await card.locator('[data-cs-more]').click()
     await card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+    await page.locator('[data-cs-ask-input]').fill('Reddet side')
+    await page.locator('[data-cs-ask-ok]').click()
     await expect(page.locator('[data-cs-toast]')).toContainText('tatt vare på i nettleseren')
     await page.reload()
     await page.locator('[data-cs-campaign="Feiltest"] button').first().click()

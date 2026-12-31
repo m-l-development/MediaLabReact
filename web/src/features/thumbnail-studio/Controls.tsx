@@ -11,9 +11,14 @@ import TextLiveField from '../../components/text/TextLiveField'
 import { typoOf } from '../../components/text/typo'
 import { QrFields } from '../../shared/qr/QrFields'
 import { PicThumb } from '../../shared/ui/PicThumb'
+import { PaintEditor } from '../../shared/paint/PaintEditor'
+import { ShadowFields } from '../../shared/paint/ShadowFields'
+import { ClipPresets, GradPresets, ShapePresets } from '../photo-design/MalControls'
+import type { PdLayer, ShapeLayer } from '../photo-design/engine/model'
+import { tr as photoTr, type Tx as PhotoTx } from '../photo-design/texts'
 import type { Pic } from '../../shared/lib/blob-image'
 import { localStore } from '../../shared/lib/storage'
-import type { ThumbController } from './controller'
+import type { LayerPatch, ThumbController } from './controller'
 import type { Ctrl, Unit } from './ctrl-defs'
 import { PALETTE, type TextLayer } from './engine/model'
 import { applyListAction, bakeList, listKey, type ListAction } from './engine/text-list'
@@ -101,6 +106,12 @@ export function Controls({ ctrls, c, tx, profileColors, imageUrl, imagePic }: { 
                 ))}
               </div>
             )
+          case 'paint':
+            return <PaintEditor key={i} value={x.val} w={x.w} h={x.h} color={x.color} onChange={x.set} />
+          case 'shadow':
+            return <ShadowFields key={i} value={x.val} shape={x.shape} onChange={x.set} />
+          case 'presets':
+            return <Presets key={i} ctrl={x} />
           case 'qr':
             return <QrFields key={i} value={x.val} onChange={x.set} />
           case 'img':
@@ -108,6 +119,24 @@ export function Controls({ ctrls, c, tx, profileColors, imageUrl, imagePic }: { 
         }
       })}
     </>
+  )
+}
+
+/** Malenes overganger, former og klippformer: samme lister som i Photo Design. */
+function Presets({ ctrl }: { ctrl: Extract<Ctrl, { k: 'presets' }> }) {
+  const lang = useLang()
+  const ptx: PhotoTx = (p, v) => photoTr(lang, p, v)
+  // Photo-feltene laget også har her (paint, path, poly, fill, w, h); Photos eget mønsternavn brukes ikke i Thumbnail
+  const L = ctrl.layer as unknown as PdLayer
+  const put = (o: Partial<PdLayer>) => {
+    const { pat: _pat, ...rest } = o as Partial<ShapeLayer>
+    ctrl.set(rest as LayerPatch)
+  }
+  return (
+    <div className={s.ctrl} data-ts-presets="">
+      {L.type === 'shape' && <><GradPresets L={L} tx={ptx} P={put} /><ShapePresets L={L} tx={ptx} P={put} /></>}
+      <ClipPresets L={L} tx={ptx} P={put} />
+    </div>
   )
 }
 

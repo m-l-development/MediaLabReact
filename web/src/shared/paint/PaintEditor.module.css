@@ -1,0 +1,106 @@
+.root,
+.group {
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.root > summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.group {
+  display: grid;
+  gap: 8px;
+}
+
+.layer {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0 16px;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.layer legend {
+  padding: 0 0 8px;
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.line,
+.slide > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.line {
+  min-height: 32px;
+}
+
+.line select {
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
+}
+
+.slide {
+  display: grid;
+  gap: 4px;
+}
+
+.slide > input {
+  width: 100%;
+  accent-color: var(--color-range);
+}
+
+.stop {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: start;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.color,
+.stop input[type='color'] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.root button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.root button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.add {
+  justify-self: start;
+}

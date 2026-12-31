@@ -26,6 +26,8 @@ export const PACKAGE_EXT = '.mlproj'
 export const PACKAGE_MIME = 'application/x-medialab-project'
 /** Pakker over denne størrelsen lages/leses ikke. */
 export const PACKAGE_MAX_BYTES = 2 * 1024 ** 3
+/** Største prosjektbeskrivelse (manifest.json) i en pakke. Samme grense når pakken lages, så en fil som er laget, alltid kan åpnes. */
+export const MANIFEST_MAX_BYTES = 256 * 1024 ** 2
 /** Over denne størrelsen varsles brukeren (filen blir stor å flytte). */
 export const PACKAGE_WARN_BYTES = 500 * 1024 ** 2
 
@@ -38,13 +40,26 @@ export const PACKAGE_ERRORS = {
   pakke_feil_verktoy: 'Prosjektpakken hører til et annet verktøy.',
   pakke_ugyldig_prosjekt: 'Prosjektet i pakken kunne ikke leses.',
   pakke_for_stor: 'Prosjektpakken er for stor (over 2 GB).',
+  pakke_historikk: 'Prosjektet er for stort for én prosjektfil. Slett noen eldre versjoner i historikken, og prøv igjen.',
   pakke_lagring: 'Kunne ikke lagre prosjektet. Nettleseren kan være full.',
 } as const
 export type PackageErrorCode = keyof typeof PACKAGE_ERRORS
+const PACKAGE_ERRORS_EN: Record<PackageErrorCode, string> = {
+  pakke_ikke_zip: 'The file is not a project package (.mlproj).',
+  pakke_skadet: 'The project package is damaged and cannot be read.',
+  pakke_ukjent_format: 'The file is not a project package from Media Lab.',
+  pakke_ny_versjon: 'The project package was made with a newer version of the app. Reload the page and try again.',
+  pakke_feil_verktoy: 'The project package belongs to another tool.',
+  pakke_ugyldig_prosjekt: 'The project in the package could not be read.',
+  pakke_for_stor: 'The project package is too large (over 2 GB).',
+  pakke_historikk: 'The project is too large for one project file. Delete some older versions in the history and try again.',
+  pakke_lagring: 'Could not save the project. The browser may be full.',
+}
 
-export function packageErrorText(e: unknown): string {
+export function packageErrorText(e: unknown, lang: 'no' | 'en' = 'no'): string {
   const code = e instanceof ServiceError ? e.code : ''
-  return code in PACKAGE_ERRORS ? PACKAGE_ERRORS[code as PackageErrorCode] : PACKAGE_ERRORS.pakke_lagring
+  const text = lang === 'en' ? PACKAGE_ERRORS_EN : PACKAGE_ERRORS
+  return code in PACKAGE_ERRORS ? text[code as PackageErrorCode] : text.pakke_lagring
 }
 
 const fail = (code: PackageErrorCode, detail?: string) => new ServiceError(code, detail ? `${PACKAGE_ERRORS[code]} (${detail})` : PACKAGE_ERRORS[code])
@@ -189,13 +204,15 @@ export interface PackResult {
   bytes: number
   /** Over 500 MB: brukeren bør varsles. */
   warn: boolean
+  /** Eldre versjoner som ikke kunne leses her, og derfor ikke er med. */
+  versionsLeftOut?: number
 }
 
 export interface PackOptions {
   schema?: ProjectSchema<unknown>
   now?: Date
   /** For tester. */
-  limits?: { max: number; warn: number }
+  limits?: { max: number; warn: number; manifest?: number }
 }
 
 /** Lager pakken for et prosjekt som allerede er åpnet. Kaster `pakke_for_stor` over 2 GB. */
@@ -240,6 +257,7 @@ export async function packProject<TDoc>(project: ProjectEnvelope<TDoc>, assets: 
     missing,
   }
   const json = new Blob([JSON.stringify(manifest)], { type: 'application/json' })
+  if (json.size > (opts.limits?.manifest ?? MANIFEST_MAX_BYTES)) throw fail('pakke_historikk')
   const bytes = json.size + blobs.reduce((n, b) => n + b.size, 0)
   if (bytes > max) throw fail('pakke_for_stor')
   const zip = new ZipWriter()
@@ -249,15 +267,20 @@ export async function packProject<TDoc>(project: ProjectEnvelope<TDoc>, assets: 
   return { blob, fileName: packageFileName(project.name), manifest, bytes: blob.size, warn: blob.size > warnAt }
 }
 
+const versionCount = (doc: unknown): number => (isRec(doc) && Array.isArray(doc.versions) ? doc.versions.length : 0)
+
 /** Åpner prosjektet (med migrering og kontroll) og lager pakken. */
 export async function exportProjectPackage<TDoc>(
-  deps: { projects: Pick<ProjectService, 'open'>; assets: PackAssets },
+  deps: { projects: Pick<ProjectService, 'open' | 'chunks'>; assets: PackAssets },
   schema: ProjectSchema<TDoc>,
   id: ProjectId,
   opts: Omit<PackOptions, 'schema'> = {},
 ): Promise<PackResult> {
-  const project = await deps.projects.open(schema, id)
-  return packProject(project, deps.assets, { ...opts, schema: schema as ProjectSchema<unknown> })
+  // en pakke er en løs kopi: skykobling og lagringsrevisjon hører til originalen
+  const { cloud: _cloud, rev: _rev, ...opened } = await deps.projects.open(schema, id)
+  const project: ProjectEnvelope<TDoc> = schema.forPackage ? { ...opened, doc: await schema.forPackage(opened.doc, deps.projects.chunks) } : opened
+  const r = await packProject(project, deps.assets, { ...opts, schema: schema as ProjectSchema<unknown> })
+  return { ...r, versionsLeftOut: versionCount(opened.doc) - versionCount(project.doc) }
 }
 
 // ---------- import ----------
@@ -282,7 +305,7 @@ export async function readPackage(file: Blob, opts: { limits?: { max: number } }
   const entries = new Map(list.map((e) => [e.name, e]))
   const me = entries.get('manifest.json')
   if (!me) throw fail('pakke_ukjent_format')
-  if (me.size > 64 * 1024 * 1024) throw fail('pakke_skadet', 'manifest')
+  if (me.size > MANIFEST_MAX_BYTES) throw fail('pakke_skadet', 'manifest')
   let raw: unknown
   try {
     raw = JSON.parse(await (await readEntry(file, me)).text())
@@ -388,6 +411,7 @@ export async function importProjectPackage<TDoc>(
   const checked = schema.validate(doc)
   if (!checked.ok) throw fail('pakke_ugyldig_prosjekt')
   doc = checked.value
+  if (schema.reidentify) doc = schema.reidentify(doc)
   if (opts.adjust) doc = opts.adjust(doc)
   let created: ProjectEnvelope<TDoc>
   try {

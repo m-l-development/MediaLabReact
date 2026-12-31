@@ -87,6 +87,9 @@ export const EN = {
   'Slett': 'Delete',
   'Alle kampanjer': 'All campaigns',
   'Ingen arrangementsinformasjon ennå.': 'No event details yet.',
+  'Vis i mockup …': 'Show in a mockup …',
+  'Designforslag …': 'Design suggestions …',
+  'Bruk menighetens farger og fonter': 'Use the church’s colours and fonts',
   'Arrangement …': 'Event …',
   'Versjoner …': 'Versions …',
   'Eksporter …': 'Export …',
@@ -410,6 +413,16 @@ export const EN = {
   'Kvadrat': 'Square',
   'Stående': 'Portrait',
   'Liggende': 'Landscape',
+  'Prosjektfil': 'Project file',
+  'Noen sider ble ikke eksportert': 'Some pages were not exported',
+  '{n} sider er lastet ned. Disse kom ikke med:': '{n} pages were downloaded. These were not included:',
+  'Ingen fil er lastet ned. Kampanjen er ikke endret.': 'No file was downloaded. The campaign is unchanged.',
+  'Prøv igjen med 1× eller JPG, og lukk andre faner hvis enheten har lite minne.': 'Try again with 1× or JPG, and close other tabs if the device is low on memory.',
+  'Prøv disse igjen …': 'Try these again …',
+  'Noe gikk galt under eksporten.': 'Something went wrong during the export.',
+  'Eksporten ble avbrutt.': 'The export was cancelled.',
+  'Eksporten feilet. Prøv igjen, eller velg lavere oppløsning eller et annet format.': 'The export failed. Try again, or choose a lower resolution or another format.',
+  'Bildet ble for stort for minnet på denne enheten. Prøv lavere oppløsning eller JPG.': 'The image was too large for the memory on this device. Try a lower resolution or JPG.',
 } as const
 
 export type Phrase = keyof typeof EN

@@ -747,3 +747,14 @@
     backdrop-filter: none;
   }
 }
+
+/* popupen på mobil: knappene (også «Lukk») skal synes uten å sveipe */
+@media (max-width: 760px) {
+  .editor[data-ml-workspace] .editorBar[data-embed] {
+    flex-wrap: wrap;
+  }
+
+  .editorBar[data-embed] .selName {
+    display: none;
+  }
+}

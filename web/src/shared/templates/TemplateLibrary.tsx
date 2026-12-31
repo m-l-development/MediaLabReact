@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useT } from '../i18n/i18n'
+import { FAV, useFavs } from './favorites'
+import { FavStar } from './FavStar'
 import { ALL, filterTemplates, type TplItem } from './filter'
 import type { TplSort } from './theme'
 import s from './Templates.module.css'
@@ -9,7 +11,7 @@ import s from './Templates.module.css'
  * Appen tegner forhåndsvisningen (`preview`) og får vite hvilke maler som vises (`onShow`), så den bare lager skisser
  * for dem. `head` = innhold i verktøylinjen (f.eks. fargevelgeren).
  */
-export function TemplateLibrary<T extends TplItem>({ items, cats, catLabel, preview, onPick, onShow, aspect = '16 / 9', minW, loading, head, initialCat, attr }: {
+export function TemplateLibrary<T extends TplItem>({ items, cats, catLabel, preview, onPick, onShow, aspect = '16 / 9', minW, loading, head, initialCat, attr, favKey }: {
   items: readonly T[]
   cats: readonly string[]
   catLabel?: (c: string) => string
@@ -23,12 +25,16 @@ export function TemplateLibrary<T extends TplItem>({ items, cats, catLabel, prev
   initialCat?: string
   /** ekstra data-attributt med malens id på kortet (for appens egne tester og stiler) */
   attr?: string
+  /** favoritter: der de lagres (uten = ingen stjerner) */
+  favKey?: string
 }) {
   const t = useT()
   const [cat, setCat] = useState(initialCat && cats.includes(initialCat) ? initialCat : ALL)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<TplSort>('std')
-  const list = useMemo(() => filterTemplates(items, { cat, q, sort, cats }), [items, cat, q, sort, cats])
+  const { favs, toggle } = useFavs(favKey)
+  const nFav = favKey ? items.filter((x) => favs.has(x.id)).length : 0
+  const list = useMemo(() => filterTemplates(items, { cat, q, sort, cats, favs }), [items, cat, q, sort, cats, favs])
   const key = list.map((x) => x.id).join('|')
   // bare kortene som er på (eller nær) skjermen meldes, så appen ikke lager skisser for hele biblioteket (151+ maler)
   // ved hvert fargebytte; nye kort meldes når man ruller
@@ -103,20 +109,22 @@ export function TemplateLibrary<T extends TplItem>({ items, cats, catLabel, prev
       </div>
       <div className={s.tabs} role="group" aria-label={t('tpl.cats')} data-tpl-cats="">
         <button type="button" aria-pressed={cat === ALL} data-tpl-cat="*" onClick={() => setCat(ALL)}>{t('tpl.all')}<span>{items.length}</span></button>
+        {favKey && <button type="button" aria-pressed={cat === FAV} data-tpl-cat="fav" onClick={() => setCat(FAV)}>{t('tpl.favs')}<span>{nFav}</span></button>}
         {cats.map((c) => <button key={c} type="button" aria-pressed={cat === c} data-tpl-cat={c} onClick={() => setCat(c)}>{catLabel ? catLabel(c) : c}<span>{n(c)}</span></button>)}
       </div>
       {loading && <span className={s.note}>{t('tpl.loading')}</span>}
-      {!loading && !list.length && <span className={s.note} data-tpl-none="">{t('tpl.none')}</span>}
+      {!loading && !list.length && <span className={s.note} data-tpl-none="">{t(cat === FAV && !nFav ? 'tpl.favNone' : 'tpl.none')}</span>}
       <div ref={grid} className={s.grid} style={style} data-tpl-grid="">
-        {list.map((x) => (
-          <button key={x.id} type="button" className={s.card} data-tpl-item={x.id} data-tpl-item-cat={x.cat} {...(attr ? { [attr]: x.id } : {})} onClick={() => onPick(x)}>
+        {list.map((x) => {
+          const card = <button key={x.id} type="button" className={s.card} data-tpl-item={x.id} data-tpl-item-cat={x.cat} {...(attr ? { [attr]: x.id } : {})} onClick={() => onPick(x)}>
             <span className={s.thumb} style={{ aspectRatio: aspect }}>{!seen || seen.has(x.id) ? preview(x) : null}</span>
             <span className={s.text}>
               <b>{x.name}</b>
               {x.desc && <span>{x.desc}</span>}
             </span>
           </button>
-        ))}
+          return favKey ? <div key={x.id} className={s.cell}>{card}<FavStar id={x.id} name={x.name} on={favs.has(x.id)} onToggle={toggle} /></div> : card
+        })}
       </div>
     </div>
   )

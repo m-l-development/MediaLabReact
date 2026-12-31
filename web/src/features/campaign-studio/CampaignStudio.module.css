@@ -1460,3 +1460,9 @@
     font-size: 28px;
   }
 }
+
+/* dialogen for ett navn */
+.ask {
+  display: grid;
+  gap: 16px;
+}

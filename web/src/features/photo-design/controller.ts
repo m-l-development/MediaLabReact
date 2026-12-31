@@ -53,7 +53,8 @@ import { NO_MISSING, type FontUse, type Missing } from '../../shared/export/miss
 import { pdFonts, pdMissing } from './engine/missing'
 import { tr, type Phrase, type Vars } from './texts'
 import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
-import { pdLossy } from './engine/text-convert'
+import { resolveFontPatch } from '../../components/text/font-width'
+import { convertShift, pdLossy } from './engine/text-convert'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -404,6 +405,14 @@ export class PhotoController {
     if (pc && this.s.cats.includes(pc)) d.cat = pc
     this.dropMedia()
     this.openDoc(d, null, true)
+  }
+
+  /** ST-03: bilder som manglet, er kommet på plass. De lastes og tegnes; prosjektet er ikke endret av det. */
+  async retryMedia(): Promise<void> {
+    const d = this.s.doc
+    if (!d) return
+    await this.loadMedia(d, {})
+    if (this.alive) this.set((s) => ({ hist: s.hist + 1 }))
   }
 
   private async loadMedia(doc: PdDoc, masks: Record<string, string>) {
@@ -1303,12 +1312,13 @@ export class PhotoController {
         if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
         return
       }
-      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
     }
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
-      return { ...clear, ...styleWeight(ts), textStyle: ts } as Partial<PdLayer>
+      const by = convertShift(L, ts)
+      return { ...clear, ...styleWeight(ts), ...(by.x || by.y ? { x: L.x + by.x, y: L.y + by.y } : {}), textStyle: ts } as Partial<PdLayer>
     }, 'ts:' + id)
   }
 
@@ -1325,9 +1335,11 @@ export class PhotoController {
    * falsk fet/kursiv, og B/I viste «på» for en stil fonten ikke har. Størrelse, avstand, farge osv. urørt. Lag med stil:
    * bare font/bredde (stilens fet/kursiv tegnes bare når fonten har snittet).
    */
-  setTextFont(id: string, p: { font: string; stretch?: number }): void {
+  setTextFont(id: string, p0: { font: string; stretch?: number }): void {
     this.patchL(id, (L) => {
-      if (L.type !== 'text' || L.textStyle) return p as Partial<PdLayer>
+      if (L.type !== 'text') return {}
+      const p = resolveFontPatch(L, p0)
+      if (L.textStyle) return p as Partial<PdLayer>
       const f = pdFace({ font: p.font, weight: L.weight, italic: L.italic })
       return { ...p, ...(f.weight !== L.weight ? { weight: f.weight } : {}), ...(!!L.italic !== f.italic ? { italic: f.italic } : {}) } as Partial<PdLayer>
     })

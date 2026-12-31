@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { PHOTO_FAVS } from '../../shared/templates/favorites'
 import { useEffect, useRef, useState } from 'react'
 import { fontReady } from '../../shared/fonts/loader'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
@@ -275,7 +276,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             ...TEMPLATES.filter((t) => START_TPLS.includes(t.k)).map((t) => ({ id: t.k, name: tx(t.l as Phrase), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create(t.k) }, preview: <TplPreview k={t.k} w={w} h={h} scheme={c.schemeFor(t.k)} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k)} tx={tx} /> }))]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.')} cancelLabel={tx('Avbryt')}
           lib={{
-            items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl',
+            items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl', favKey: PHOTO_FAVS,
             preview: (x) => <TplThumb id={x.id} w={x.lib.doc.w} h={x.lib.doc.h} />,
             onPick: (x) => { setLibOpen(false); c.createLib(x.lib) },
           }} />

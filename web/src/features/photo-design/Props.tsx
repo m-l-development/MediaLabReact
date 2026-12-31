@@ -1,12 +1,16 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { widthPatch } from '../../components/text/font-width'
 import AppFontPicker from '../../components/fontpicker/AppFontPicker'
 import { fontEntry } from '../../components/fontpicker/app-fonts'
 import TextQuickBar from '../../components/text/TextQuickBar'
 import TextLiveField from '../../components/text/TextLiveField'
 import { typoOf } from '../../components/text/typo'
 import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
-import { PATTERNS, patternPaint } from './engine/patterns'
+import { DEFAULT_PATTERN, PATTERNS, patternPaint, patternSize } from './engine/patterns'
+import { PaintEditor } from '../../shared/paint/PaintEditor'
+import { ShadowFields } from '../../shared/paint/ShadowFields'
+import { hexOf, toneOf } from '../../shared/paint/paint-edit'
 import { stopGroups } from '../thumbnail-studio/engine/paint'
 import { ClipPresets, Corners, GradColors, GradPresets, ShapePresets, WeightSelect, Worn } from './MalControls'
 import { QrFields } from '../../shared/qr/QrFields'
@@ -325,9 +329,13 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
               {stopGroups(L.paint).length > 0 && <span className={s.eyebrowSm}>{tx('Farge under forløpet')}</span>}
               <ColorPick val={L.fill} label={tx('Fyllfarge')} cmyk={S.adv} set={(v) => c.setCol(L, 'fill', v, 'sfill')} />
               <Toggle label={tx('Ingen fyll')} on={L.fill === 'rgba(0,0,0,0)'} onClick={() => P({ fill: L.fill === 'rgba(0,0,0,0)' ? '#f5b82c' : 'rgba(0,0,0,0)' })} />
-              <Toggle label={tx('Toning')} on={!!L.fill2} onClick={() => P({ fill2: L.fill2 ? null : '#000000' })} />
+              <Toggle label={tx('Toning')} on={!!L.fill2} onClick={() => P({ fill2: L.fill2 ? null : toneOf(L.fill) })} />
               {L.fill2 && <label className={s.colorRow}><span>{tx('Toning til')}</span><input type="color" value={hex(L.fill2)} onChange={(e) => P({ fill2: e.target.value }, 'sf2')} /></label>}
-              <label className={s.colorRow}><span>{tx('Konturfarge')}</span><input type="color" value={hex(L.strokeC)} onChange={(e) => P({ strokeC: e.target.value }, 'ssc')} /></label>
+              <label className={s.colorRow}><span>{tx('Konturfarge')}</span><input type="color" value={hex(L.strokeC)} onChange={(e) => {
+                // mønsteret tegnes i konturfargen, så det følger med når den endres
+                const sz = L.pat ? patternSize(L.pat, L.paint) : null
+                P({ strokeC: e.target.value, ...(L.pat && sz ? { paint: patternPaint(L.pat, e.target.value, L.w, L.h, sz) } : {}) }, 'ssc')
+              }} /></label>
             </>
           )}
           {L.type === 'glow' && (
@@ -829,7 +837,7 @@ function Extras({ L, S, tx, P, pickFile }: { L: PdLayer; S: PState; tx: Tx; P: (
   const out: React.ReactNode[] = []
   if (L.type === 'text') {
     const sz = L.size
-    if (adv || keep('st', !!L.stretch && L.stretch !== 100)) out.push(<Range key="st" label={tx('Fontbredde')} min={50} max={150} step={1} val={L.stretch ?? 100} show={`${Math.round(L.stretch ?? 100)} %`} on={(x) => P({ stretch: x }, 'stretch')} def={100} reset={() => P({ stretch: 100 })} />)
+    if (adv || keep('st', !!L.stretch && L.stretch !== 100)) out.push(<Range key="st" label={tx('Fontbredde')} min={50} max={150} step={1} val={L.stretch ?? 100} show={`${Math.round(L.stretch ?? 100)} %`} on={(x) => P(widthPatch(x), 'stretch')} def={100} reset={() => P(widthPatch(100))} />)
     // eldre tekstlag (uten fontpopupens stil): bakgrunnsboks og blokkjustering som før; ellers popupens effekt «Boks»
     if (!L.textStyle && (adv || keep('hl', !!L.hl))) {
       out.push(<Toggle key="hl" label={tx('Bakgrunnsboks')} on={!!L.hl} onClick={() => P({ hl: L.hl ? null : { c: '#f5b82c', px: Math.round(sz * 0.25), py: Math.round(sz * 0.08), r: 0 } })} />)
@@ -877,18 +885,43 @@ function Extras({ L, S, tx, P, pickFile }: { L: PdLayer; S: PState; tx: Tx; P: (
           <span>{tx('Mønster')}</span>
           <select value={L.pat ?? 'none'} onChange={(e) => {
             const k = e.target.value
-            P(k === 'none' ? { pat: null, paint: null } : { pat: k, paint: patternPaint(k, L.strokeC || '#ffffff', L.w, L.h, Math.max(8, Math.round(Math.min(L.w, L.h) / 12))) })
+            P(k === 'none' ? { pat: null, paint: null } : { pat: k, paint: patternPaint(k, L.strokeC || '#ffffff', L.w, L.h, DEFAULT_PATTERN(L.w, L.h)) })
           }}>
             {PATTERNS.map(([k, l]) => <option key={k} value={k}>{tx(l as Phrase)}</option>)}
           </select>
         </label>,
       )
+      const pat = L.pat
+      const dens = pat ? patternSize(pat, L.paint) : null
+      if (pat && dens) out.push(<Range key="pd" label={tx('Avstand i mønsteret')} min={4} max={Math.max(100, Math.round(Math.min(L.w, L.h) / 2), Math.round(dens))} step={1} val={dens} show={px(dens)} on={(x) => P({ paint: patternPaint(pat, L.strokeC || '#ffffff', L.w, L.h, x) }, 'patd')} def={DEFAULT_PATTERN(L.w, L.h)} />)
       if (L.pat) out.push(<span key="pn" className={s.dimSm}>{tx('Mønsteret tegnes i konturfargen.')}</span>)
     }
     if (adv || keep('da', !!L.dash?.length)) out.push(<Toggle key="da" label={tx('Stiplet kant')} on={!!L.dash?.length} onClick={() => P({ dash: L.dash?.length ? null : [Math.max(4, L.strokeW * 3), Math.max(3, L.strokeW * 2)] })} />)
+    if (L.dash?.length) {
+      const dash = L.dash
+      const go = (i: number, x: number) => P({ dash: [i === 0 ? x : (dash[0] ?? x), i === 1 ? x : (dash[1] ?? dash[0] ?? x), ...dash.slice(2)] }, `dash${i}`)
+      const [a, b] = [dash[0] ?? 1, dash[1] ?? dash[0] ?? 1]
+      out.push(<Range key="d0" label={tx('Lengde på strekene')} min={1} max={Math.max(200, Math.ceil(a))} step={1} val={a} show={px(a)} on={(x) => go(0, x)} />)
+      out.push(<Range key="d1" label={tx('Mellomrom mellom strekene')} min={1} max={Math.max(200, Math.ceil(b))} step={1} val={b} show={px(b)} on={(x) => go(1, x)} />)
+      if (!(L.strokeW > 0)) out.push(<span key="d2" className={s.dimSm}>{tx('Strekene vises når konturen er bredere enn 0.')}</span>)
+    }
+  }
+  // fargeoverganger og korn: full redigering; mønstre styres av valgene over
+  if ((L.type === 'shape' && L.kind !== 'qr' && (!L.pat || L.pat === 'grain')) || (L.type === 'text' && !L.textStyle && !!L.paint?.length)) {
+    if (adv || keep('pe', !!L.paint?.length)) {
+      const box = L.type === 'text' ? textBox(L) : L
+      out.push(<PaintEditor key="pe" value={L.paint ?? []} w={box.w} h={box.h} color={L.type === 'text' ? hexOf(L.color) : hexOf(L.fill)} onChange={(paint, key) => P({ paint: paint.length ? paint : null, ...(L.type === 'shape' && L.pat && !paint.some((x) => x.k === 'grain') ? { pat: null } : {}) }, key)} />)
+    }
+  }
+  if (L.type !== 'fx' && L.type !== 'image' && (adv || keep('bl', (L.blur ?? 0) > 0))) {
+    const v = L.blur ?? 0
+    out.push(<Range key="bl" label={tx('Uskarphet')} min={0} max={Math.max(100, Math.ceil(v))} step={1} val={v} show={px(v)} on={(x) => P({ blur: x }, 'blur')} def={0} reset={() => P({ blur: 0 })} />)
   }
   if ((L.type === 'shape' || L.type === 'image') && (adv || keep('sh', shadowsOn))) {
     out.push(<Toggle key="sh" label={tx('Slagskygge')} on={shadowsOn} onClick={() => P({ shadows: shadowsOn ? null : [{ x: 12, y: 16, b: 36, c: 'rgba(0,0,0,0.45)' }] })} />)
+  }
+  if (L.type !== 'fx' && L.type !== 'glow' && L.shadows?.length && !(L.type === 'text' && L.textStyle)) {
+    out.push(<ShadowFields key="shf" value={L.shadows} shape={L.type === 'shape'} onChange={(shadows, key) => P({ shadows }, key)} />)
   }
   return out.length ? <div className={s.extras} data-pd-extras="">{out}</div> : null
 }

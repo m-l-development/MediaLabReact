@@ -22,6 +22,13 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Status
+- **Det som manglet fra planene (web/, 2026-12-31, på egen gren `claude/project-thread-oc4uep`, ikke publisert):**
+  - Bilder som mangler på enheten: `features/missing-media/` (liste og «Velg bilde» i Campaign, Photo og Thumbnail). Bildet legges inn igjen under samme ID (`assets.adopt`), så prosjektet ikke endres. En annen fil enn den som mangler, krever et ja.
+  - Prosjektfil (`.mlproj`) for Campaign: `CAMPAIGN_SCHEMA.forPackage` henter versjonene fra versjonslageret, `reidentify` gir kopien ny ID. Grensen for `manifest.json` er 256 MB både ved eksport og import.
+  - Eldre tekst som får ny stil, flyttes så grunnlinjen står stille: `components/text/baseline.ts`, `convertShift` (Photo), `convertPlace` (Thumbnail). Bredden brukeren selv har satt, tåler fontbytte (`stretchSrc`, `components/text/font-width.ts`).
+  - Forløp, mønster, stipling, skygge, uskarphet og bokstavhøyde kan redigeres (`shared/paint/`, `ctrl-defs.ts`, `Props.tsx`). `features/editor-skapbar.test.ts` feiler når en ny mal bruker noe editoren ikke kan lage.
+  - Mockups som popup (`features/mockups/MockupPopup.tsx`) fra Photo og Campaign. Designforslag og menighetens farger og fonter i Campaign (`brand-pick.ts`; ID-en får `BRAND_MARK` og en kort sum av profilen). Favoritter i malbiblioteket (`shared/templates/favorites.ts`, localStorage).
+  - Regresjonsporten har fasit for Linux (`chromium-linux`): `cd web && ML_CHROMIUM=/opt/pw-browsers/chromium LC_ALL=C.UTF-8 REG_BASE=origin/connecthub npx playwright test -c e2e-regresjon/regresjon.config.ts --project=chromium` (ca. 3 min). Fasiten gjelder maskiner med samme rasterisering (proben i filen sier fra), så den kjøres ikke i CI. Ny fasit lages fra umodifisert `connecthub`, aldri fra egen gren.
 - **Krasj og tap av arbeid (web/, på egen gren, ikke publisert):** bygger på kopier/lim inn-rettelsene.
   - Lagring: `written()` venter til skrivingen er fullført (full lagring), `liveDatabase`/`onLive` åpner databasen på nytt når nettleseren har brutt forbindelsen (`infrastructure/idb/idb.ts`).
   - Video og Loop: nødlager i localStorage (`features/cloud-projects/rescue.ts`, merket med bruker), revisjonskontroll mellom faner (andres versjon overskrives aldri: «… (min versjon)» / «… (fra en annen fane)» på Disk), oppdatering ved fokus. Editoren bruker `LoopRepo.putDisk`, ikke `setDisk` med en gammel liste.

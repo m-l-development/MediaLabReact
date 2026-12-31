@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
 import { choiceFor, defaultsFor, fmtByKey, makePage, ownFits, pickFonts, pickKey, planPages, tplFormat, type TplPick } from './compose'
+import { useBranded } from './BrandCheck'
 import type { CampaignController } from './controller'
 import { FNS, LAYOUTS, layoutById, TPL_LAYOUT, type Fn } from './layouts'
 import { MAX_PAGES, type EventInfo } from './model'
@@ -30,7 +31,8 @@ export const hasFn = (id: string, f: Fn): boolean => (id === TPL_LAYOUT ? f === 
  * Forhåndsvisningene lages av de samme funksjonene som lager sidene; ingenting lages før «Opprett».
  */
 export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx; name: () => string; event: EventInfo }) {
-  const [tpl, setTpl] = useState<TplPick | null>(null)
+  const [picked, setTpl] = useState<TplPick | null>(null)
+  const { pick: tpl, box: brandBox } = useBranded(tx, picked)
   const [fmtK, setFmtK] = useState('sq')
   const [total, setTotal] = useState(3)
   const [custom, setCustom] = useState(false)
@@ -81,6 +83,7 @@ export function NewPages({ c, tx, name, event }: { c: CampaignController; tx: Tx
         <h3>{tx('1. Velg mal')}</h3>
         <p className={s.note}>{tx('Malen bestemmer utseendet: farger, skrift, bakgrunn og pynt. Alle sidene får samme identitet, men ulik komposisjon.')}</p>
         <TemplateGallery tx={tx} selected={pickKey(tpl)} onPick={(p) => { setTpl(p); setPicks({}); setCmp([]); const tf = tplFormat(p); if (tf) setFmtK(tf.k) }} />
+        {brandBox}
         {tpl && <p className={s.ok} data-cs-chosen-tpl={pickKey(tpl)}>{tx('Valgt mal: {name}', { name: tpl.ref.name })}</p>}
       </section>
 

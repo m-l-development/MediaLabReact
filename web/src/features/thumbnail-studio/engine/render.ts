@@ -1,3 +1,4 @@
+import { cssBaseline, fontBox, layerShift } from '../../../components/text/baseline'
 import { rgba } from './colors'
 import { loadFonts, loadStretch, stretchFamily, stretchReady } from '../../../shared/fonts/loader'
 import { fillPaint } from './paint'
@@ -413,6 +414,28 @@ function drawText(g: G, l: TextLayer, s: number, img: Pic | null = null) {
 
 let measureCtx: G | null = null
 const mc = (): G => (measureCtx ??= ctx(canvas(4, 4)))
+
+/**
+ * T2: plasseringen et eldre tekstlag trenger når det får fontpopupens stil, så teksten blir stående. CSS regner sperringen
+ * etter den siste bokstaven med i linjebredden: teksten flyttes tilsvarende, og boksen utvides når linjen ellers ville brutt.
+ */
+export function convertPlace(l: TextLayer): { x: number; y: number; w: number } {
+  const same = { x: l.x, y: l.y, w: l.w }
+  if (l.textStyle || !String(l.text || '').trim() || typeof document === 'undefined') return same
+  const sy = l.sy && l.sy > 0 ? l.sy : 1
+  const flat = { ...l, h: l.h / sy, sy: 1 }
+  const g = (measureCtx ??= canvas(4, 4).getContext('2d'))
+  if (!g) return same
+  const r = tfit(g, flat)
+  const box = fontBox(g, fontOf(l, r.size))
+  if (!box) return same
+  const dy = textTop(flat, r) + r.cap - cssBaseline({ ...box, lh: r.lh, lines: r.lines.length, h: flat.h, valign: l.valign })
+  const more = r.ls > 0 ? Math.max(0, Math.ceil(r.max + r.ls + 1 - l.w)) : 0
+  const side = l.align === 'center' ? 0 : l.align === 'right' ? -0.5 : 0.5
+  const trail = l.align === 'center' ? r.ls / 2 : l.align === 'right' ? r.ls : 0
+  const by = layerShift(trail + side * more, dy * sy, l.rot, l.flipX, l.flipY)
+  return { x: l.x - more / 2 + by.x, y: l.y + by.y, w: l.w + more }
+}
 
 /** Tekststørrelsen som faktisk vises (mindre enn valgt når teksten må krympes for å passe). */
 export function fitSize(l: Layer | null | undefined): number {

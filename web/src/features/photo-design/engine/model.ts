@@ -186,6 +186,8 @@ export interface TextLayer extends Base {
   italic?: boolean
   /** Fontbredde i prosent (fonter med bredde-akse); mangler = 100. */
   stretch?: number
+  /** brukeren satte bredden selv (følger med ved fontbytte) */
+  stretchSrc?: 'user' | null
   /** Gradient/tekstur i bokstavene (maling, engine/paint.ts i Thumbnail Studio). */
   paint?: Paint[] | null
   /** Bilde i bokstavene (Dine medier); null = plass for et bilde. */

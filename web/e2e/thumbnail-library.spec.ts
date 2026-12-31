@@ -21,8 +21,8 @@ test('ferdig mal: velg fra kategorien, bytt bilde, lagre, åpne igjen og eksport
   await page.getByRole('button', { name: /Søndagsmøte/ }).click()
   await page.getByRole('button', { name: /Ny mal/ }).click()
   const dlg = page.getByRole('dialog', { name: 'Ny mal' })
-  // ett bibliotek: «Alle maler» + 16 felles kategorier (med «Jul», «Faste og påske», «Kirkeårets merkedager», «Kirkelige handlinger»); alle 238 ferdige maler (27 oppsett + 151 fra designsamlingen + 20 julemaler + 10 i malbølge 1 + 30 i malbølge 2)
-  await expect(dlg.locator('[data-tpl-cats] button')).toHaveCount(17)
+  // ett bibliotek: «Alle maler», «Favoritter» + 16 felles kategorier (med «Jul», «Faste og påske», «Kirkeårets merkedager», «Kirkelige handlinger»); alle 238 ferdige maler (27 oppsett + 151 fra designsamlingen + 20 julemaler + 10 i malbølge 1 + 30 i malbølge 2)
+  await expect(dlg.locator('[data-tpl-cats] button')).toHaveCount(18)
   await expect(dlg.locator('[data-tpl-item]')).toHaveCount(238)
   await dlg.locator('[data-tpl-cats] button', { hasText: 'Generell video' }).click()
   await expect(dlg.locator('[data-tpl-item]')).toHaveCount(29)
@@ -129,7 +129,7 @@ test('skisser: grunnoppsettene og alle ferdige maler får forhåndsvisning (inge
   const lib = dlg.locator('[data-tpl-lib]')
   // hver kategori: rull gjennom alle kortene; hvert kort får et bilde
   const cats = await lib.locator('[data-tpl-cats] button').evaluateAll((els) => els.map((e) => e.getAttribute('data-tpl-cat')!))
-  for (const cat of cats.filter((x) => x !== '*').slice(0, info.project.name === 'mobil' ? 4 : 12)) {
+  for (const cat of cats.filter((x) => x !== '*' && x !== 'fav').slice(0, info.project.name === 'mobil' ? 4 : 12)) {
     await lib.locator(`[data-tpl-cat="${cat}"]`).click()
     const items = lib.locator('[data-tpl-item]')
     const n = await items.count()
