@@ -13,7 +13,7 @@ export function LightCopy({ c, S, p, tx }: { c: MotionController; S: MState; p: 
     <div className={s.replace} style={{ flexWrap: 'wrap' }} data-md-light="">
       {S.light && (
         <>
-          <span role="status">{tx('Lager arbeidskopi av {name} … {pct} %', { name: making?.name ?? '', pct: S.light.pct })}</span>
+          <span>{tx('Lager arbeidskopi av {name} … {pct} %', { name: making?.name ?? '', pct: S.light.pct })}</span>
           <button type="button" className={s.linkBtn} onClick={() => c.stopLight()}>{tx('Avbryt')}</button>
         </>
       )}

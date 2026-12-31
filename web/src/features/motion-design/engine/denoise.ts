@@ -80,7 +80,7 @@ export class Denoiser {
 
   /** Tar over støyprofilen fra et tidligere utsnitt av samme fil, så et nytt klipp ikke starter med støy. */
   adopt(o: Denoiser): void {
-    if (o.n !== this.n || o.frames < 24) return
+    if (o.n !== this.n || (o.frames < 24 && !o.known)) return
     this.S.set(o.S)
     this.lo.set(o.lo)
     this.loTmp.set(o.loTmp)

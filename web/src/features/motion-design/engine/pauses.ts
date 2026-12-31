@@ -1,7 +1,8 @@
 /** Finner pauser i tale og fjerner dem fra klippet. Bare tidslinjen endres; filen er urørt, og «Angre» gir alt tilbake. */
-import { withKf } from './edit'
+import { cdBefore, withKf } from './edit'
+import type { Keys } from './kf'
 import { ENV_HZ, type Envelope } from './long'
-import { layout, uid, type MediaClip, type Music, type Project } from './model'
+import { layout, ovDur, uid, type MediaClip, type Music, type Placed, type Project } from './model'
 
 export interface PauseOpts {
   /** Korteste pause som fjernes (sekunder). */
@@ -89,51 +90,92 @@ export function cutPauses(p: Project, kind: 'clip' | 'music', id: string, cuts: 
       return r
     })
     const music = p.music.flatMap((x) => (x.id === id ? list : [x]))
-    // bare lyd i prosjektet: underteksten og markørene hører til lyden
+    // bare lyd i prosjektet: tekster, undertekster og markører hører til lyden
     if (p.clips.length) return { ...p, music }
-    const map = mapper(cuts.map(([a, b]) => [m.start + Math.max(a, m.in) - m.in, m.start + Math.min(b, m.out) - m.in]))
-    return shift({ ...p, music }, map, false)
+    const gone = cuts.map(([a, b]) => [m.start + Math.max(a, m.in) - m.in, m.start + Math.min(b, m.out) - m.in] as const)
+    const map = (t: number) => {
+      let d = 0
+      for (const [a, b] of gone) if (t > a) d += Math.min(t, b) - a
+      return Math.max(0, t - d)
+    }
+    return shift({ ...p, music }, map, m.start + m.out - m.in, at)
   }
-  const l = layout(p).find((x) => x.c.id === id)
-  if (!l || l.c.kind !== 'video' || l.c.rev) return null
-  const c: MediaClip = l.c
+  const old = layout(p).find((x) => x.c.id === id)
+  if (!old || old.c.kind !== 'video' || old.c.rev) return null
+  const c: MediaClip = old.c
   const sp = c.speed || 1
   const parts = keep(c.in, c.out, cuts)
   if (!parts.length) return null
-  const list = parts.map(([a, b], i): MediaClip => {
+  const list = parts.map(([a, b], n): MediaClip => {
+    const first = !n
+    const last = n === parts.length - 1
     const x: MediaClip = {
-      ...c, id: i ? uid('c') : c.id, in: a, out: b, afi: i ? SOFT : c.afi, afo: i < parts.length - 1 ? SOFT : c.afo,
-      trans: i ? { type: 'none', dur: 0.5 } : c.trans,
+      ...c, id: first ? c.id : uid('c'), in: a, out: b, afi: first ? c.afi : SOFT, afo: last ? c.afo : SOFT,
+      trans: first ? c.trans : { type: 'none', dur: 0.5 },
     }
+    // en gruppe har høyst ett klipp på hovedsporet: den første biten
+    if (!first) delete x.link
+    // toning inn og ut (og filmstriper som åpner seg) hører til hele klippet, ikke hver bit
+    if (c.effects) x.effects = c.effects.map((e) => (e.kind === 'fade' ? { ...e, v: first ? e.v : 0, v2: last ? e.v2 ?? 0 : 0 } : e.kind === 'bars' && !first ? { ...e, v2: 0 } : e))
     return a > c.in ? withKf(x, -(a - c.in) / sp) : x
   })
-  const gone: [number, number][] = []
-  let x = c.in
-  for (const [a, b] of [...parts, [c.out, c.out] as [number, number]]) {
-    if (a - x > 1e-6) gone.push([l.start + (x - c.in) / sp, l.start + (a - c.in) / sp])
-    x = Math.max(x, b)
+  const n: Project = { ...p, clips: p.clips.flatMap((y) => (y.id === id ? list : [y])) }
+  // tidene hentes fra den nye plasseringen: en kort bit ved en overgang kan gjøre overgangen kortere
+  const L = layout(n)
+  const placed = list.map((x) => ({ x, l: L.find((q) => q.c.id === x.id) as Placed }))
+  const end = (placed[placed.length - 1] as { l: Placed }).l.end
+  // etter klippet: følg starten på det neste (overgangen dit kan være kortere enn før)
+  const i0 = layout(p)
+  const nx = i0[old.i + 1]
+  const nx1 = nx && L.find((q) => q.c.id === nx.c.id)
+  const after = nx && nx1 ? nx1.start - nx.start : end - old.end
+  const map = (t: number) => {
+    if (t <= old.start) return t
+    if (t >= (nx ? nx.start : old.end)) return Math.max(0, t + after)
+    const src = c.in + (t - old.start) * sp
+    for (const { x, l } of placed) if (src < x.out) return Math.min(l.start + Math.max(0, src - x.in) / sp, nx1 ? nx1.start : end)
+    return nx1 ? nx1.start : end
   }
-  return shift({ ...p, clips: p.clips.flatMap((y) => (y.id === id ? list : [y])) }, mapper(gone), true)
+  const last = i0[i0.length - 1] as Placed
+  return shift(n, map, last.end, (L[L.length - 1] as Placed).end)
 }
 
-function mapper(gone: readonly (readonly [number, number])[]): (t: number) => number {
-  return (t) => {
-    let d = 0
-    for (const [a, b] of gone) {
-      if (t <= a) break
-      d += Math.min(t, b) - a
+/** Korteste visning av et lag som krymper fordi det dekker et kutt (en tittel skal fortsatt kunne leses). */
+const READ = 3
+
+/** Flytter lagene til den nye tiden. `was`/`end`: slutten av innholdet før og etter; det som var innenfor, skal fortsatt være det. */
+function shift(p: Project, map: (t: number) => number, was: number, end: number): Project {
+  const place = (start: number, dur: number, fixed: boolean): { start: number; dur: number } => {
+    let d = fixed ? dur : Math.max(map(start + dur) - map(start), Math.min(dur, READ))
+    let s = map(start)
+    if (start + dur <= was + 0.05 && s + d > end) {
+      s = Math.min(s, Math.max(0, end - Math.min(d, READ)))
+      d = Math.max(0.2, end - s)
     }
-    return Math.max(0, t - d)
+    return { start: s, dur: d }
   }
-}
-
-function shift(p: Project, map: (t: number) => number, layers: boolean): Project {
+  const keys = <T extends { kf?: Keys }>(x: T, start: number, to: number): T => (x.kf ? { ...x, kf: Object.fromEntries(Object.entries(x.kf).map(([k, l]) => [k, l.map((q) => ({ ...q, t: q.t > 0 ? map(start + q.t) - to : q.t }))])) } : x)
   return {
     ...p,
     // valgt prosjektlengde: like mye kortere, ellers ble det svart på slutten
     ...(p.dur ? { dur: Math.max(0.5, map(p.dur)) } : {}),
     subs: p.subs.map((s) => ({ ...s, start: map(s.start), end: map(s.end) })).filter((s) => s.end - s.start > 0.1),
     markers: p.markers.map((m) => ({ ...m, t: map(m.t) })),
-    ...(layers ? { texts: p.texts.map((t) => ({ ...t, start: map(t.start) })), ov: p.ov.map((o) => ({ ...o, start: map(o.start) })) } : {}),
+    texts: p.texts.map((t) => {
+      const q = place(t.start, t.dur, !!t.countdown)
+      if (Math.abs(q.dur - t.dur) < 1e-6) return { ...t, start: q.start }
+      return { ...keys(t, t.start, q.start), ...cdBefore(t), ...q }
+    }),
+    ov: p.ov.map((o) => {
+      const was0 = ovDur(o)
+      const q = place(o.start, was0, o.kind === 'video')
+      if (Math.abs(q.dur - was0) < 1e-6) return { ...o, start: q.start }
+      if (o.kind !== 'video') return { ...keys(o, o.start, q.start), ...q }
+      const len = q.dur * (o.speed || 1)
+      return { ...o, start: q.start, ...(o.rev ? { in: o.out - len } : { out: o.in + len }) }
+    }),
   }
 }
+
+/** Undertekster som ligger helt inne i en pause og forsvinner med den. */
+export const lostSubs = (p: Project, n: Project | null): number => (n ? p.subs.length - n.subs.length : 0)

@@ -13,7 +13,7 @@ import { createStore, type Store } from '../../shared/lib/store'
 import { idle } from '../../shared/lib/idle'
 import { DN_STD } from './engine/denoise'
 import { envelope, type Envelope } from './engine/long'
-import { cutPauses, findPauses, PAUSE_STD, type PauseOpts } from './engine/pauses'
+import { cutPauses, findPauses, lostSubs, PAUSE_STD, type PauseOpts } from './engine/pauses'
 import { heavy, makeProxy, ProxyNote } from './engine/proxy'
 import { proxyDbName, proxyDel, proxyGet, proxyIds, proxyPut } from '../../infrastructure/idb/proxy-db'
 import { localDataWiped } from '../../infrastructure/local-user'
@@ -146,7 +146,7 @@ export interface MState {
 }
 
 /** Dialogen «Fjern pauser». `list` = pausene som blir borte med valgte innstillinger (null = ingen tydelig forskjell på tale og stillhet). */
-export interface PauseState { kind: 'clip' | 'music'; id: string; busy: boolean; pct: number; opts: PauseOpts; list: [number, number][] | null; msg: Phrase | null }
+export interface PauseState { kind: 'clip' | 'music'; id: string; busy: boolean; pct: number; opts: PauseOpts; list: [number, number][] | null; /** Undertekster som ligger i pausene og blir borte. */ subs: number; msg: Phrase | null }
 
 export interface MDeps {
   repo: MdRepo
@@ -1211,26 +1211,29 @@ export class MotionController {
     }
     for (const l of layout(p)) if (l.c.kind === 'video' && t >= l.start - 0.1 && t < l.end) add(l.c.id, srcTime(l.c, Math.max(0, t - l.start)))
     for (const o of p.ov) if (o.kind === 'video' && t >= o.start - 0.1 && t < o.start + ovDur(o)) add(o.id, srcTime(o, Math.max(0, t - o.start)))
-    const wait = (v: HTMLVideoElement, ev: string, ok: () => boolean) => (ok() || v.error ? Promise.resolve() : new Promise<void>((r) => {
+    if (!seek && on.every(({ v }) => v.readyState >= 2 || v.error || this.stuck.has(v))) return
+    const wait = (v: HTMLVideoElement, ok: () => boolean) => (ok() || v.error || this.stuck.has(v) ? Promise.resolve() : new Promise<void>((r) => {
+      const evs = ['loadedmetadata', 'loadeddata', 'seeked', 'canplay', 'error']
       const done = () => {
         clearTimeout(to)
-        v.removeEventListener(ev, done)
-        v.removeEventListener('error', done)
+        for (const e of evs) v.removeEventListener(e, look)
         r()
       }
-      const to = setTimeout(done, 8000)
-      v.addEventListener(ev, done)
-      v.addEventListener('error', done)
+      const look = () => { if (ok() || v.error) done() }
+      const to = setTimeout(() => {
+        // en video som aldri blir klar, skal ikke stoppe hvert eneste bilde i eksporten
+        this.stuck.add(v)
+        done()
+      }, 8000)
+      for (const e of evs) v.addEventListener(e, look)
     }))
-    if (on.every(({ v }) => v.readyState >= 1) && !seek) return
     await Promise.all(on.map(async ({ v, at }) => {
-      await wait(v, 'loadedmetadata', () => v.readyState >= 1)
-      if (!seek) return
-      if (Math.abs(v.currentTime - at) > 0.02) v.currentTime = at
-      await wait(v, 'seeked', () => !v.seeking)
-      await wait(v, 'loadeddata', () => v.readyState >= 2)
+      await wait(v, () => v.readyState >= 1)
+      if (seek ? Math.abs(v.currentTime - at) > 0.02 : v.readyState < 2) v.currentTime = at
+      await wait(v, () => !v.seeking && v.readyState >= 2)
     }))
   }
+  private stuck = new WeakSet<HTMLVideoElement>()
 
   /* ---------- lett arbeidskopi ---------- */
 
@@ -1365,7 +1368,7 @@ export class MotionController {
       return
     }
     this.stop()
-    const st: PauseState = { kind, id, busy: true, pct: 0, opts: this.s.pause?.opts ?? PAUSE_STD, list: null, msg: null }
+    const st: PauseState = { kind, id, busy: true, pct: 0, opts: this.s.pause?.opts ?? PAUSE_STD, list: null, subs: 0, msg: null }
     this.set({ pause: st })
     const mine = () => this.alive && this.s.pause?.id === id && this.s.pause.busy
     try {
@@ -1398,7 +1401,9 @@ export class MotionController {
     const x = S && this.pauseItem(S.kind, S.id)
     if (!S || !x || !this.pauseEnv) return
     const opts = { ...S.opts, ...o }
-    this.set({ pause: { ...S, opts, list: findPauses(this.pauseEnv.env, x.in, x.out, opts) } })
+    const p = this.s.proj
+    const list = findPauses(this.pauseEnv.env, x.in, x.out, opts)
+    this.set({ pause: { ...S, opts, list, subs: p?.subs.length && list?.length ? lostSubs(p, cutPauses(p, S.kind, S.id, list)) : 0 } })
   }
 
   applyPauses(): void {
@@ -1417,7 +1422,7 @@ export class MotionController {
     }
     this.setProj(() => n)
     this.seek(Math.min(this.t, totalDur(n)))
-    this.flash('{n} pauser er fjernet. Angre med Ctrl+Z.', { n: S.list.length })
+    this.flash(S.list.length === 1 ? '1 pause er fjernet. Angre med Ctrl+Z.' : '{n} pauser er fjernet. Angre med Ctrl+Z.', { n: S.list.length })
   }
 
   syncMediaEls(): void {
@@ -4530,7 +4535,7 @@ export class MotionController {
     const c = l.c
     this.stop()
     const cv = await this.withOriginals(async () => {
-      if (this.orig) await this.ready(t, false)
+      if (this.orig) await this.ready(t, true)
       return this.grab(c.id, srcTime(c, t - l.start))
     })
     if (!cv) {

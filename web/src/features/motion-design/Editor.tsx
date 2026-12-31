@@ -517,11 +517,12 @@ function PauseDialog({ c, st, p, tx }: { c: MotionController; st: PauseState; p:
   const sp = st.kind === 'clip' ? p.clips.find((x) => x.id === st.id) : null
   const speed = sp?.kind === 'video' ? sp.speed || 1 : 1
   const n = st.list?.length ?? 0
+  const linked = sp?.kind === 'video' && !!sp.link && p.music.some((m) => m.link === sp.link)
   return (
     <Modal label={tx('Fjern pauser')} data="pauses" onEsc={close}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <h2 className={s.modalTitle}>{tx('Fjern pauser')}</h2>
-        <p className={s.modalLead}>{tx(st.kind === 'clip' ? 'Finner stille partier i talen og klipper dem bort. Tekster, undertekster, overlegg og markører flytter seg med. Egne lydspor klippes ikke.' : 'Finner stille partier i lydsporet og klipper dem bort. Andre spor klippes ikke.')}</p>
+        <p className={s.modalLead}>{tx(st.kind === 'clip' ? 'Finner stille partier i talen og klipper dem bort. Tekster, undertekster, overlegg og markører flytter seg med. Egne lydspor klippes ikke.' : 'Finner stille partier i lydsporet og klipper dem bort. Andre lydspor klippes ikke.')}</p>
       </div>
       {st.busy ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -541,6 +542,8 @@ function PauseDialog({ c, st, p, tx }: { c: MotionController; st: PauseState; p:
           <span className={n ? s.ok : s.dim} role="status" data-md-pause-sum="">{st.list === null
             ? tx('Fant ingen tydelig forskjell på tale og stillhet i opptaket.')
             : n ? tx(n === 1 ? '1 pause blir borte, {len} til sammen.' : '{n} pauser blir borte, {len} til sammen.', { n, len: fmtT(pauseSum(st.list) / speed) }) : tx('Fant ingen pauser med disse innstillingene.')}</span>
+          {st.subs > 0 && <span className={s.warn} data-md-pause-subs="">{tx(st.subs === 1 ? '1 undertekst ligger i en pause og blir borte.' : '{n} undertekster ligger i pausene og blir borte.', { n: st.subs })}</span>}
+          {linked && <span className={s.warn}>{tx('Lydsporet som er koblet til klippet, klippes ikke og kommer ut av takt.')}</span>}
         </>
       )}
       <div className={s.modalBtns}>

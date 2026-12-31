@@ -125,6 +125,20 @@ test('fjern pauser i et stort opptak: mange klipp, få videoelementer, riktig ly
   expect([(px[0]?.[1] ?? 0) > 90, (px[1]?.[2] ?? 0) > 150]).toEqual([true, true])
   await d.getByRole('button', { name: 'Lukk' }).click()
 
+  // eksport fra starten mens spillehodet står langt unna: første bilde er med
+  await seekTo(page, 35)
+  await expect.poll(async () => (await center(page))[2]).toBeGreaterThan(90)
+  await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
+  await d.locator('[data-md-exp-range="custom"]').click()
+  await d.locator('[data-md-field="exp-from"]').fill('0')
+  await d.locator('[data-md-field="exp-from"]').press('Enter')
+  await d.locator('[data-md-field="exp-to"]').fill('1')
+  await d.locator('[data-md-field="exp-to"]').press('Enter')
+  const dl2 = page.waitForEvent('download', { timeout: 60_000 })
+  await d.getByRole('button', { name: 'Eksporter MP4' }).click()
+  expect((await framesAt(page, readFileSync(await (await dl2).path()), [0])).px[0]?.[0]).toBeGreaterThan(150)
+  await d.getByRole('button', { name: 'Lukk' }).click()
+
   // ett steg tilbake, og kuttene står etter gjenåpning
   await saveAndReload(page)
   await expect(main(page)).toHaveCount(40)
@@ -209,6 +223,14 @@ test('lett arbeidskopi: samme bilde og lyd i forhåndsvisningen, originalen i ek
   expect(await page.evaluate(() => (window as unknown as { __w: number[] }).__w)).toEqual([1350])
   await dialog(page).getByRole('button', { name: 'Lukk' }).click()
   await expect.poll(width).toBe(540)
+
+  // frosset bilde helt i starten kommer fra originalen og er ikke svart
+  await seekTo(page, 0)
+  await page.getByRole('button', { name: /Frys/ }).first().click()
+  await expect(main(page)).toHaveCount(2)
+  await expect.poll(async () => Math.max(...(await center(page)))).toBeGreaterThan(150)
+  await page.getByRole('button', { name: 'Angre', exact: true }).click()
+  await expect(main(page)).toHaveCount(1)
 
   // kopien brukes igjen etter omlasting, og kan slettes
   await saveAndReload(page)

@@ -92,6 +92,23 @@ describe('pauser', () => {
     expect(cutPauses({ ...p, clips: [mediaClip(v, { id: 'c1', rev: true })] }, 'clip', 'c1', cuts)).toBeNull()
   })
 
+  it('en tekst over hele talen blir like lang som talen, også med overgang ved en kort bit', () => {
+    const c2 = mediaClip(v, { id: 'c2', in: 0, out: 10, trans: { type: 'fade', dur: 1 } })
+    const p = { ...base(), clips: [mediaClip(v, { id: 'c1', in: 0, out: 30, link: 'g', effects: [{ id: 'e', kind: 'fade', on: true, v: 1, v2: 1 }] }), c2],
+      texts: [text({ start: 0, dur: 39, kf: { opacity: [{ t: 0, v: 0 }, { t: 38, v: 1 }] } }), text({ start: 12, dur: 5 }), text({ start: 31, dur: 4 })] }
+    expect(totalDur(p)).toBeCloseTo(39, 6)
+    const q = cutPauses(p, 'clip', 'c1', [[10, 20], [21, 29.2]])!
+    // siste bit er 0,8 s, så overgangen blir 0,4 s
+    expect(totalDur(q)).toBeCloseTo(10 + 1 + 0.8 - 0.4 + 10, 6)
+    expect(q.texts[0]?.dur).toBeCloseTo(totalDur(q), 6)
+    expect(q.texts[0]?.kf?.opacity?.[1]?.t).toBeCloseTo(totalDur(q) - 1, 6)
+    // tittelen midt i en pause kan fortsatt leses, og teksten i neste klipp står på samme sted i klippet
+    expect([q.texts[1]?.start, q.texts[1]?.dur]).toEqual([10, 3])
+    const [o1, n1] = [layout(p)[1]!.start, layout(q)[3]!.start]
+    expect((q.texts[2]?.start ?? 0) - n1).toBeCloseTo(31 - o1, 6)
+    expect(q.clips.map((c) => [c.link, 'effects' in c ? c.effects?.map((e) => [e.v, e.v2]) : null])).toEqual([['g', [[1, 0]]], [undefined, [[0, 0]]], [undefined, [[0, 1]]], [undefined, null]])
+  })
+
   it('kutter et lydspor, og prosjektet blir like mye kortere', () => {
     const p = { ...base(), music: [music(a, { id: 'a1', start: 0, in: 0, out: 60 })] }
     const cuts: [number, number][] = [[0, 2], [10, 13], [50, 60]]

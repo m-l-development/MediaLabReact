@@ -175,7 +175,8 @@ async function sourcePart(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id
   const blob = await getBlob(id)
   if (!blob || blob.size < BIG_BYTES) return null
   const [a, b] = usedRange(p, id, o.raw ? null : dn)
-  const key = `${id}@${sr}~${o.mono ? 1 : 2}#${dn}:${a.toFixed(2)}-${b.toFixed(2)}`
+  const file = `${id}@${sr}~${o.mono ? 1 : 2}#${dn}:`
+  const key = `${file}${a.toFixed(2)}-${b.toFixed(2)}`
   const hit = PART.get(key)
   if (hit) return { ...hit, key }
   let w: { buf: AudioBuffer; t0: number } | null
@@ -191,6 +192,8 @@ async function sourcePart(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id
     const chs = Array.from({ length: buf.numberOfChannels }, (_, ch) => buf.getChannelData(ch))
     await denoiseInPlace(chs, buf.sampleRate, dn, 0, buf.length, { ...(o.aborted ? { aborted: o.aborted } : {}), ...(o.onClean ? { onPct: o.onClean } : {}) })
   }
+  // et annet utsnitt av samme fil trengs ikke lenger
+  for (const k of [...PART.keys()]) if (k.startsWith(file)) PART.delete(k)
   PART.set(key, w)
   if (PART.size > 12) PART.delete(PART.keys().next().value as string)
   return { ...w, key }

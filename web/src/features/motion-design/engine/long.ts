@@ -75,6 +75,18 @@ export async function eachPcm(blob: Blob, t: Mp4Track, a: number, b: number, on:
   }
 }
 
+/** Flere enn to kanaler (5.1): mikses til stereo som i nettleseren, så talen i midtkanalen er med. */
+function fold(chs: Float32Array[]): Float32Array[] {
+  const C = chs.length
+  if (C < 3) return chs
+  const mid = C === 4 ? null : (chs[2] as Float32Array)
+  return [0, 1].map((side) => {
+    const a = chs[side] as Float32Array
+    const back = C > 3 ? (chs[C - 2 + side] as Float32Array) : null
+    return a.map((v, i) => (C === 4 ? 0.5 * (v + (back?.[i] ?? 0)) : v + Math.SQRT1_2 * ((mid?.[i] ?? 0) + (back?.[i] ?? 0))))
+  })
+}
+
 /** Lyden i [a, b) som én buffer; `t0` er hvor i filen den starter. null = filen kan ikke leses bit for bit. */
 export async function longWindow(oc: BaseAudioContext, blob: Blob, a: number, b: number, mono: boolean, aborted?: () => boolean): Promise<{ buf: AudioBuffer; t0: number } | null> {
   const t = await longTrack(blob)
@@ -89,16 +101,17 @@ export async function longWindow(oc: BaseAudioContext, blob: Blob, a: number, b:
       out = oc.createBuffer(mono ? 1 : Math.min(2, chs.length), Math.max(1, Math.ceil((to - from) * sr)), sr)
       d = Array.from({ length: out.numberOfChannels }, (_, i) => (out as AudioBuffer).getChannelData(i))
     }
+    const st = fold(chs)
     const o = Math.round((at - from) * out.sampleRate)
     const n = chs[0]?.length ?? 0
     const s0 = Math.max(0, -o)
     const s1 = Math.min(n, out.length - o)
     if (s1 <= s0) return
-    if (d.length === 1 && chs.length > 1) {
+    if (d.length === 1 && st.length > 1) {
       const x = d[0] as Float32Array
-      const k = 1 / Math.min(2, chs.length)
-      for (const c of chs.slice(0, 2)) for (let i = s0; i < s1; i++) x[o + i] = (x[o + i] as number) + (c[i] as number) * k
-    } else d.forEach((x, c) => x.set((chs[c] as Float32Array).subarray(s0, s1), o + s0))
+      const k = 0.5
+      for (const c of st) for (let i = s0; i < s1; i++) x[o + i] = (x[o + i] as number) + (c[i] as number) * k
+    } else d.forEach((x, c) => x.set((st[c] as Float32Array).subarray(s0, s1), o + s0))
   }, aborted)
   return out ? { buf: out, t0: from } : null
 }
@@ -134,7 +147,7 @@ function meter(dur: number) {
 /** Lydstyrken gjennom filen. Store filer som ikke kan leses bit for bit, gir null. */
 export async function envelope(blob: Blob, o: { aborted?: () => boolean; onPct?: (pct: number) => void } = {}): Promise<Envelope | null> {
   const t = blob.size > BIG_BYTES || /mp4|quicktime|m4a/.test(blob.type) ? await longTrack(blob) : null
-  if (t) {
+  if (t) try {
     const dur = (t.pts[t.n - 1] as number) + (t.len[t.n - 1] as number)
     const m = meter(dur)
     let last = 0
@@ -146,6 +159,9 @@ export async function envelope(blob: Blob, o: { aborted?: () => boolean; onPct?:
       }
     }, o.aborted)
     return m.done()
+  } catch (e) {
+    // avbrutt, ellers: prøv nettleserens vanlige vei
+    if (o.aborted?.()) throw e
   }
   if (blob.size > 600e6) return null
   let buf: AudioBuffer
