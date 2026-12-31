@@ -1294,7 +1294,13 @@ export class LoopController {
       }
     }
     if (saved) saved = { ...saved, cfg: cleanLegacyCfg(saved.cfg ?? {}), slides: (saved.slides ?? []).filter(isSlide) }
-    return saved?.slides.length ? saved : null
+    if (!saved || saved.slides.length) return saved
+    /* Ingen slides ennå (eller alle slettet): tekst, bakgrunnsvideo, lyd og innstillinger er likevel brukerens arbeid.
+       Åpnes en loop fra Disk eller et grunnoppsett, brukes innholdet derfra, med mindre teksten er skrevet her. */
+    const from = this.diskData ?? this.fromBase?.data
+    const typed = !!saved.programText.trim() && saved.programText !== from?.programText
+    if (typed || (!from && (saved.video || saved.audio || Object.keys(saved.cfg).length))) return saved
+    return null
   }
   workData(): WorkData {
     const s = this.state

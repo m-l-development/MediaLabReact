@@ -52,13 +52,17 @@ export async function healChunk(error: Error, d: HealDeps = browser): Promise<bo
 
 /**
  * Appen har startet: det innebygde skriptet slås av så lenge siden er åpen, og feilede deler gir en vanlig feil der de
- * brukes.
+ * brukes. Skriptet ser flagget som satt bare i denne siden; det ligger ikke i sessionStorage. Et lagret flagg måtte vært
+ * fjernet når siden forlates, og det rekker ikke alltid fram: da ville neste side ikke kunnet reparere seg selv.
  */
 export function appStarted(win: Window = window): void {
-  const off = () => sessionStore.set(HEAL_KEY, '1')
-  off()
-  win.addEventListener('pagehide', () => sessionStore.remove(HEAL_KEY))
-  win.addEventListener('pageshow', (e) => { if (e.persisted) off() })
+  try {
+    win.sessionStorage.removeItem(HEAL_KEY)
+    const proto = Object.getPrototypeOf(win.sessionStorage) as Storage, get = proto.getItem
+    proto.getItem = function (this: Storage, key: string) { return key === HEAL_KEY ? '1' : get.call(this, key) }
+  } catch {
+    // låst nettleser: skriptet virker som før
+  }
   // Skriptets lytter ville gjort en feilet import om til «undefined» (og åpnet verktøyet uten stilark). Den er lagt til før
   // alt annet, så den kan ikke stanses med en egen lytter; hendelsen leveres derfor ikke når appen kjører.
   const dispatch = win.dispatchEvent.bind(win)

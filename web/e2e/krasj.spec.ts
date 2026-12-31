@@ -127,6 +127,18 @@ test.describe('arbeid overlever feil', () => {
     await expect.poll(() => loopText(page)).toBe('Rett før lukking')
   })
 
+  test('Loop: tekst og innstillinger uten slides er der fortsatt etter vanlig lagring', async ({ page }) => {
+    await openLoop(page)
+    await page.evaluate(`(() => { const c = ${LC}; c.setState({ programText: 'Bare tekst', slides: [], cfg: { ...c.state.cfg, accent: '#123456' } }) })()`)
+    await page.evaluate(`(${LC}).saveNow()`)
+    for (let n = 0; n < 2; n++) {
+      await page.reload()
+      await expect.poll(() => loopText(page)).toBe('Bare tekst')
+      expect(await page.evaluate(`(${LC}).state.cfg.accent`)).toBe('#123456')
+      await page.evaluate(`(${LC}).saveNow()`)
+    }
+  })
+
   test('Loop: full lagring sier fra, og endringen kommer tilbake', async ({ page }) => {
     page.on('dialog', (d) => void d.accept())
     await openLoop(page)

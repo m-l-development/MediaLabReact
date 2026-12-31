@@ -29,19 +29,19 @@ describe('selvreparasjon ved feil i lasting av et verktøy (PLT-05)', () => {
 })
 
 describe('det innebygde skriptet når appen kjører', () => {
-  it('er slått av til siden forlates, og en feilet del gir en vanlig feil i stedet for omlasting', () => {
+  it('er slått av i denne siden, uten at noe blir liggende til neste, og en feilet del gir en vanlig feil i stedet for omlasting', () => {
+    const data = new Map([[HEAL_KEY, '1'], ['annet', 'x']]) // flagget fra en reparasjon like før
+    class Store { getItem(k: string) { return data.get(k) ?? null } removeItem(k: string) { data.delete(k) } }
+    const win = Object.assign(new EventTarget(), { sessionStorage: new Store() })
     const inline = vi.fn((e: Event) => e.preventDefault())
-    window.addEventListener('vite:preloadError', inline)
-    const org = window.dispatchEvent
-    appStarted()
-    expect(sessionStorage.getItem(HEAL_KEY)).toBe('1')
+    win.addEventListener('vite:preloadError', inline)
+    appStarted(win as unknown as Window)
+    expect(win.sessionStorage.getItem(HEAL_KEY)).toBe('1')
+    expect(win.sessionStorage.getItem('annet')).toBe('x')
+    expect(data.has(HEAL_KEY)).toBe(false)
     const e = new Event('vite:preloadError', { cancelable: true })
-    window.dispatchEvent(e)
-    window.removeEventListener('vite:preloadError', inline)
+    win.dispatchEvent(e)
     expect(e.defaultPrevented).toBe(false)
     expect(inline).not.toHaveBeenCalled()
-    window.dispatchEvent(new Event('pagehide'))
-    expect(sessionStorage.getItem(HEAL_KEY)).toBeNull()
-    window.dispatchEvent = org
   })
 })

@@ -143,7 +143,11 @@ test('et verktøy som ikke kunne lastes, repareres ved å hente filene på nytt 
   await expect(page.getByRole('heading', { level: 1, name: 'Mockups' })).toBeVisible({ timeout: 15000 })
   expect(n).toBeGreaterThan(1)
   expect(await page.evaluate(() => sessionStorage.getItem('medialab.heal'))).toBe('1')
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('medialab.heal')), { timeout: 6000 }).toBeNull()
+  // bare i denne siden: ingenting er lagret, så neste sidelasting kan reparere seg selv
+  expect(await page.evaluate(() => Object.keys(sessionStorage))).not.toContain('medialab.heal')
+  await page.route('**/app/tom-side.html', (r) => r.fulfill({ contentType: 'text/html', body: '<p>tom</p>' }))
+  await page.goto('/app/tom-side.html')
+  expect(await page.evaluate(() => sessionStorage.getItem('medialab.heal'))).toBeNull()
 })
 
 test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» i 14 dager (PLT-07)', async ({ page, request }, info) => {
