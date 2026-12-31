@@ -42,11 +42,11 @@ describe('Developer/Moderator: midlertidig Admin-tilgang', () => {
     await screen.findByText('Forespørsel sendt – venter på svar.')
     expect(reload).not.toHaveBeenCalled()
     mine = [{ church_id: 'c1', state: 'active', expires_at: '2026-11-18T10:00:00Z', duration: '30d' }]
-    // siden begynner å lytte like etter at teksten vises, så hendelsen sendes til den er mottatt
+    // lytteren kan komme et øyeblikk etter teksten, så hendelsen sendes til siden er hentet på nytt
     await waitFor(() => {
       document.dispatchEvent(new Event('visibilitychange'))
       expect(reload).toHaveBeenCalled()
-    }, { timeout: 5000 })
+    })
   })
 
   it('aktiv midlertidig tilgang: utløpsdato og «Gi fra meg tilgangen» (med bekreftelse)', async () => {
