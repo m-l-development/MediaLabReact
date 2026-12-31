@@ -126,6 +126,8 @@ export interface ExportOpts {
   getBlob: GetBlob
   /** Gjør medieelementene ved tiden `t` klare (prosjekter med svært mange klipp har dem ikke alle samtidig). */
   need?: (t: number) => Promise<void> | void
+  /** Det samme uten å vente eller spole (sanntidsopptak). */
+  near?: (t: number) => void
   aborted: () => boolean
   /** Fremdrift: prosent og en norsk tekstmal med variabler ({pct}, {eta}), som oversettes i grensesnittet. */
   onProgress: (pct: number, phase: string, vars?: Record<string, string | number>) => void
@@ -202,6 +204,7 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
     drawFrame(ctx, W, H, p, o.M, tw, null)
     await mdStyledFlush()
   }
+  await o.need?.(from)
   drawFrame(ctx, W, H, p, o.M, from, null)
   rec.start(500)
   src?.start(0, from)
@@ -226,10 +229,11 @@ async function exportRealtime(p: Project, o: ExportOpts): Promise<ExportResult> 
       const v = vids[l.c.id]
       if (!v?.duration || t < l.start || t >= l.end) continue
       const tt = Math.min(v.duration - 0.02, srcTime(l.c, t - l.start))
-      if (Math.abs(v.currentTime - tt) > 0.25) v.currentTime = tt
+      // en ny spoling før den forrige er ferdig ville avbrutt den, og bildet ble aldri klart
+      if (!v.seeking && Math.abs(v.currentTime - tt) > 0.25) v.currentTime = tt
     }
     drawFrame(ctx, W, H, p, o.M, t, null)
-    void o.need?.(t)
+    o.near?.(t)
     const pct = Math.round(((t - from) / total) * 100)
     o.onProgress(pct, 'Tar opp video i sanntid … {pct} %', { pct })
     await new Promise((r) => setTimeout(r, 1000 / fps / 2))

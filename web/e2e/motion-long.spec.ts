@@ -242,3 +242,27 @@ test('lett arbeidskopi: samme bilde og lyd i forhåndsvisningen, originalen i ek
   await same()
   expect(errors).toEqual([])
 })
+
+test('uten WebCodecs: sanntidsopptaket viser videoen, ikke tomme bilder', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>
+    for (const k of ['VideoEncoder', 'VideoFrame', 'AudioEncoder', 'AudioData']) delete w[k]
+  })
+  await newAdvProject(page)
+  await importFiles(page, [{ name: 'mange-pauser.mp4', mimeType: 'video/mp4', buffer: fixture('mange-pauser.mp4') }], 1)
+  await page.locator('[data-md-to="v1"]').click()
+  await expect(main(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
+  const d = dialog(page)
+  await d.locator('[data-md-exp-res="720"]').click()
+  await d.locator('[data-md-exp-range="custom"]').click()
+  await d.locator('[data-md-field="exp-to"]').fill('23')
+  await d.locator('[data-md-field="exp-to"]').press('Enter')
+  await d.locator('[data-md-field="exp-from"]').fill('17')
+  await d.locator('[data-md-field="exp-from"]').press('Enter')
+  const dl = page.waitForEvent('download', { timeout: 60_000 })
+  await d.getByRole('button', { name: 'Eksporter MP4' }).click()
+  const { px } = await framesAt(page, readFileSync(await (await dl).path()), [0.5, 1, 1.5, 2, 4, 4.5, 5, 5.5])
+  expect(px.map((c) => c.findIndex((x) => x > 90))).toEqual([0, 0, 0, 0, 1, 1, 1, 1])
+})

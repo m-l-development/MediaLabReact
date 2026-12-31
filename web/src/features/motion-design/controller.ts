@@ -904,7 +904,9 @@ export class MotionController {
     }
     const s0 = this.s.proj
     if (!s0) return
-    const n = markFixed(s0, this.linkFollow(s0, fn(s0)), key)
+    const q = fn(s0)
+    // «Fjern pauser» har alt flyttet alt som hører til (cutPauses)
+    const n = markFixed(s0, key === 'pauses' ? q : this.linkFollow(s0, q), key)
     const had = new Set<string>()
     const pin = new Set<string>()
     for (const k of ['texts', 'ov', 'music'] as const) for (const x of s0[k]) had.add(x.id)
@@ -1229,7 +1231,7 @@ export class MotionController {
     }))
     await Promise.all(on.map(async ({ v, at }) => {
       await wait(v, () => v.readyState >= 1)
-      if (seek ? Math.abs(v.currentTime - at) > 0.02 : v.readyState < 2) v.currentTime = at
+      if (seek ? Math.abs(v.currentTime - at) > 0.02 : v.readyState < 2 && !v.seeking) v.currentTime = at
       await wait(v, () => !v.seeking && v.readyState >= 2)
     }))
   }
@@ -1420,7 +1422,8 @@ export class MotionController {
       this.flash('Det blir for mange klipp. Øk lengden på pausene som skal fjernes.')
       return
     }
-    this.setProj(() => n)
+    this.hk = null // alltid et eget steg i «Angre»
+    this.setProj(() => n, true, 'pauses')
     this.seek(Math.min(this.t, totalDur(n)))
     this.flash(S.list.length === 1 ? '1 pause er fjernet. Angre med Ctrl+Z.' : '{n} pauser er fjernet. Angre med Ctrl+Z.', { n: S.list.length })
   }
@@ -1450,6 +1453,7 @@ export class MotionController {
         v.dataset.m = c.media
         v.dataset.l = light ? '1' : ''
         // arbeidskopien kan ikke spilles likevel: bruk originalen
+        this.stuck.delete(v)
         v.onerror = light ? () => this.dropLight(c.media) : null
         v.src = url
       }
@@ -5283,6 +5287,7 @@ export class MotionController {
     const job = this.startJob()
     this.set({ exp: { ...e, busy: true, pct: 0, phase: { p: 'Forbereder …' }, msg: null, err: false } })
     this.orig++
+    this.stuck = new WeakSet()
     if (Object.keys(this.lights).length) this.syncMediaEls()
     try {
       await Promise.all(Object.values(this.M.vids).map((v) => (v.readyState >= 1 ? 0 : new Promise((r) => {
@@ -5298,7 +5303,7 @@ export class MotionController {
       }))))
       const t0 = performance.now()
       const res = await exportMp4(pe, {
-        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => job.stop, need: (t) => this.ready(t, false),
+        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => job.stop, need: (t) => this.ready(t, false), near: (t) => this.follow(t),
         ...(A ? { quality: A.quality, audio: A.audio, ...(A.range === 'custom' ? { from: A.from, to: A.to } : {}) } : {}),
         onProgress: (pct, phase, vars) => this.alive && this.job === job && !job.stop && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
       })

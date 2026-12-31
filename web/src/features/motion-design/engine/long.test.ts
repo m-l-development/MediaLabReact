@@ -109,6 +109,16 @@ describe('pauser', () => {
     expect(q.clips.map((c) => [c.link, 'effects' in c ? c.effects?.map((e) => [e.v, e.v2]) : null])).toEqual([['g', [[1, 0]]], [undefined, [[0, 0]]], [undefined, [[0, 1]]], [undefined, null]])
   })
 
+  it('en tekst inne i en pause beholder animasjonen, og et lydspor koblet til neste klipp følger det', () => {
+    const p = { ...base(), clips: [mediaClip(v, { id: 'c1', in: 0, out: 30 }), mediaClip(v, { id: 'c2', in: 0, out: 10, trans: { type: 'none', dur: 0.5 }, link: 'g' })],
+      texts: [text({ start: 12, dur: 5, kf: { opacity: [{ t: 0, v: 0 }, { t: 1, v: 1 }, { t: 4, v: 1 }, { t: 5, v: 0 }] } })],
+      music: [music(a, { id: 'a1', start: 30, in: 0, out: 10, link: 'g' }), music(a, { id: 'a2', start: 30, in: 0, out: 10 })] }
+    const q = cutPauses(p, 'clip', 'c1', [[10, 20]])!
+    expect([q.texts[0]?.start, q.texts[0]?.dur]).toEqual([10, 3])
+    expect(q.texts[0]?.kf?.opacity?.map((k) => Math.round(k.t * 10) / 10)).toEqual([0, 0.6, 2.4, 3])
+    expect(q.music.map((m) => m.start)).toEqual([20, 30])
+  })
+
   it('kutter et lydspor, og prosjektet blir like mye kortere', () => {
     const p = { ...base(), music: [music(a, { id: 'a1', start: 0, in: 0, out: 60 })] }
     const cuts: [number, number][] = [[0, 2], [10, 13], [50, 60]]

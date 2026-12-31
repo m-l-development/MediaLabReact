@@ -1,6 +1,6 @@
 /** Finner pauser i tale og fjerner dem fra klippet. Bare tidslinjen endres; filen er urørt, og «Angre» gir alt tilbake. */
 import { cdBefore, withKf } from './edit'
-import type { Keys } from './kf'
+import { scaleKeys, type Keys } from './kf'
 import { ENV_HZ, type Envelope } from './long'
 import { layout, ovDur, uid, type MediaClip, type Music, type Placed, type Project } from './model'
 
@@ -117,6 +117,7 @@ export function cutPauses(p: Project, kind: 'clip' | 'music', id: string, cuts: 
     if (!first) delete x.link
     // toning inn og ut (og filmstriper som åpner seg) hører til hele klippet, ikke hver bit
     if (c.effects) x.effects = c.effects.map((e) => (e.kind === 'fade' ? { ...e, v: first ? e.v : 0, v2: last ? e.v2 ?? 0 : 0 } : e.kind === 'bars' && !first ? { ...e, v2: 0 } : e))
+    if (!first && x.kf && c.effects) x.kf = Object.fromEntries(Object.entries(x.kf).filter(([k]) => !c.effects?.some((e) => e.kind === 'fade' && k === `fx:${e.id}`)))
     return a > c.in ? withKf(x, -(a - c.in) / sp) : x
   })
   const n: Project = { ...p, clips: p.clips.flatMap((y) => (y.id === id ? list : [y])) }
@@ -137,6 +138,12 @@ export function cutPauses(p: Project, kind: 'clip' | 'music', id: string, cuts: 
     return nx1 ? nx1.start : end
   }
   const last = i0[i0.length - 1] as Placed
+  // lydspor som er koblet til et senere klipp, følger det klippet
+  n.music = p.music.map((m) => {
+    const o = m.link ? i0.find((q) => 'link' in q.c && q.c.link === m.link) : undefined
+    const w = o && L.find((q) => q.c.id === o.c.id)
+    return o && w ? { ...m, start: Math.max(0, m.start + w.start - o.start) } : m
+  })
   return shift(n, map, last.end, (L[L.length - 1] as Placed).end)
 }
 
@@ -145,14 +152,22 @@ const READ = 3
 
 /** Flytter lagene til den nye tiden. `was`/`end`: slutten av innholdet før og etter; det som var innenfor, skal fortsatt være det. */
 function shift(p: Project, map: (t: number) => number, was: number, end: number): Project {
-  const place = (start: number, dur: number, fixed: boolean): { start: number; dur: number } => {
-    let d = fixed ? dur : Math.max(map(start + dur) - map(start), Math.min(dur, READ))
+  const place = (start: number, dur: number, fixed: boolean): { start: number; dur: number; held: boolean } => {
+    const cut = map(start + dur) - map(start)
+    const held = !fixed && cut < Math.min(dur, READ) - 1e-6
+    let d = fixed ? dur : Math.max(cut, Math.min(dur, READ))
     let s = map(start)
     if (start + dur <= was + 0.05 && s + d > end) {
       s = Math.min(s, Math.max(0, end - Math.min(d, READ)))
       d = Math.max(0.2, end - s)
     }
-    return { start: s, dur: d }
+    return { start: s, dur: d, held }
+  }
+  /** Keyframes følger innholdet. Holdes laget lengre enn kuttet tilsier, presses de sammen i stedet, ellers havnet alle på samme tid. */
+  const keyed = <T extends { kf?: Keys }>(x: T, start: number, dur: number, q: { start: number; dur: number; held: boolean }): T => {
+    if (!q.held) return keys(x, start, q.start)
+    const kf = scaleKeys(x.kf, q.dur / dur)
+    return kf ? { ...x, kf } : x
   }
   const keys = <T extends { kf?: Keys }>(x: T, start: number, to: number): T => (x.kf ? { ...x, kf: Object.fromEntries(Object.entries(x.kf).map(([k, l]) => [k, l.map((q) => ({ ...q, t: q.t > 0 ? map(start + q.t) - to : q.t }))])) } : x)
   return {
@@ -164,13 +179,13 @@ function shift(p: Project, map: (t: number) => number, was: number, end: number)
     texts: p.texts.map((t) => {
       const q = place(t.start, t.dur, !!t.countdown)
       if (Math.abs(q.dur - t.dur) < 1e-6) return { ...t, start: q.start }
-      return { ...keys(t, t.start, q.start), ...cdBefore(t), ...q }
+      return { ...keyed(t, t.start, t.dur, q), ...cdBefore(t), start: q.start, dur: q.dur }
     }),
     ov: p.ov.map((o) => {
       const was0 = ovDur(o)
       const q = place(o.start, was0, o.kind === 'video')
       if (Math.abs(q.dur - was0) < 1e-6) return { ...o, start: q.start }
-      if (o.kind !== 'video') return { ...keys(o, o.start, q.start), ...q }
+      if (o.kind !== 'video') return { ...keyed(o, o.start, was0, q), start: q.start, dur: q.dur }
       const len = q.dur * (o.speed || 1)
       return { ...o, start: q.start, ...(o.rev ? { in: o.out - len } : { out: o.in + len }) }
     }),
