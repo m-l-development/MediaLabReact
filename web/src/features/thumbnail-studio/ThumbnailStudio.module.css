@@ -858,6 +858,7 @@ button:disabled {
   border-radius: 999px;
   background: var(--color-chip-on);
   transition: background 180ms ease;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .autoSwitch i::after {
@@ -873,7 +874,7 @@ button:disabled {
 }
 
 .autoSwitch[aria-checked='true'] i {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .autoSwitch[aria-checked='true'] i::after {

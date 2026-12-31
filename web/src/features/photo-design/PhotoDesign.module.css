@@ -618,6 +618,7 @@ button:disabled {
   height: 15px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .toggle i {
@@ -645,7 +646,7 @@ button:disabled {
 
 .autoBtn[aria-checked='true'] i,
 .toggle[aria-checked='true'] i {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .autoBtn[aria-checked='true'] i::after {
@@ -2314,18 +2315,6 @@ button:disabled {
 }
 :root[data-theme='light'] .toggle {
   color: var(--color-text-strong);
-}
-:root[data-theme='light'] .autoBtn i,
-:root[data-theme='light'] .toggle i {
-  background: var(--color-surface-hover);
-}
-:root[data-theme='light'] .autoBtn i::after,
-:root[data-theme='light'] .toggle i::after {
-  background: var(--color-surface);
-}
-:root[data-theme='light'] .autoBtn[aria-checked='true'] i,
-:root[data-theme='light'] .toggle[aria-checked='true'] i {
-  background: var(--color-on-accent);
 }
 :root[data-theme='light'] .range input {
   accent-color: var(--color-range);
