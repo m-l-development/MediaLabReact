@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { importFiles, newAdvProject, saveAndReload, seekTo } from './motion-helpers'
+import { importFiles, leftTab, newAdvProject, saveAndReload, seekTo } from './motion-helpers'
 
 /** Motion design: bare lyden som fil (podkast), og støyfjerning som høres i avspilling, eksport og etter gjenåpning. */
 
@@ -114,9 +114,54 @@ test('bare lyden: WAV, område, støyfjerning og Dine medier', async ({ page }, 
   expect(Math.abs((part.buf.length - 44) / 4 / SR - 2)).toBeLessThan(0.01)
   expect(Math.abs(rms(part.buf, 2, 0.08, 0.17) - rms(cl.buf, 2, ...talk)), 'samme lyd som fra 2 s i hele filen').toBeLessThan(0.002)
 
+  // hele prosjektet på nytt gir samme fil (den rensede lyden i minnet er ikke endret)
+  await page.locator('[data-md-exp-range="all"]').click()
+  const again = await exportAudio(page)
+  expect(again.buf.equals(cl.buf), 'samme fil hver gang').toBe(true)
+
   await page.locator('[data-md-exp-aud-save]').click()
   await expect(page.getByText('Lydfilen er lagret i Dine medier.')).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('hele talen kommer med selv om bildene er kortere; en feil sies fra om og huskes ikke', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  await page.addInitScript(() => {
+    const w = window as unknown as { decodeMode?: 'fail' }
+    const org = OfflineAudioContext.prototype.decodeAudioData
+    OfflineAudioContext.prototype.decodeAudioData = function (this: OfflineAudioContext, b: ArrayBuffer) {
+      if (w.decodeMode === 'fail') return Promise.reject(new DOMException('minne', 'EncodingError'))
+      return org.call(this, b)
+    }
+  })
+  const mode = (m?: 'fail') => page.evaluate((x) => { Object.assign(window, { decodeMode: x }) }, m)
+  await start(page)
+  await seekTo(page, 0)
+  await leftTab(page, 'text')
+  await page.locator('[data-md-add-text]').click()
+  await openAudio(page)
+  await page.locator('[data-md-exp-af="wav"]').click()
+
+  await mode('fail')
+  await dialog(page).getByRole('button', { name: 'Eksporter lydfil' }).click()
+  await expect(dialog(page).getByText(/Lyden i «tale\.wav» kunne ikke leses/)).toBeVisible()
+
+  await mode()
+  const a = await exportAudio(page)
+  expect(Math.abs((a.buf.length - 44) / 4 / SR - 6), '6 s, selv om teksten er kortere').toBeLessThan(0.05)
+})
+
+test('«Avbryt eksport» svarer med en gang, også mens lyden leses inn', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  await page.addInitScript(() => {
+    OfflineAudioContext.prototype.decodeAudioData = () => new Promise<AudioBuffer>(() => undefined)
+  })
+  await start(page)
+  await openAudio(page)
+  await dialog(page).getByRole('button', { name: 'Eksporter lydfil' }).click()
+  await dialog(page).getByRole('button', { name: 'Avbryt eksport' }).click()
+  await expect(dialog(page).getByText('Eksporten ble avbrutt.')).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: 'Eksporter lydfil' })).toBeVisible()
 })
 
 test('støyfjerningen høres i avspillingen, og lyden er der når den slås av igjen', async ({ page }, info) => {

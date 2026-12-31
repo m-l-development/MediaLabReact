@@ -3,7 +3,7 @@
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import { TRSTD, type ExpState, type Insp, type MotionController, type MState, realFullscreen } from './controller'
-import { contentDur, exportSize, fmtT, layout, totalDur, type Project } from './engine/model'
+import { audioDur, contentDur, exportSize, fmtT, layout, totalDur, type Project } from './engine/model'
 import { FullBar } from './FullBar'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { clipFields, collapse, musicFields, ovFields, projectFields, subFields, textFields, type Field } from './fields'
@@ -439,7 +439,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
               })}
             </div>
             )}
-            {!(E.kind === 'audio' && E.adv?.range === 'custom') && <span className={s.dim} data-md-exp-len="">{tx('Lengde {len}', { len: fmtT(T) })}{p.dur ? ` · ${tx('følger prosjektvarigheten')}` : ''}</span>}
+            {!(E.kind === 'audio' && E.adv?.range === 'custom') && <span className={s.dim} data-md-exp-len="">{tx('Lengde {len}', { len: fmtT(E.kind === 'audio' ? audioDur(p) : T) })}{p.dur ? ` · ${tx('følger prosjektvarigheten')}` : ''}</span>}
             {!!p.dur && contentDur(p) > p.dur + 0.01 && <span className={s.warn} role="alert" data-md-exp-warn="">{tx('Innhold etter prosjektslutt ({c}) kommer ikke med. Endre prosjektvarigheten under tidslinjen for å ta det med.', { c: fmtT(contentDur(p)) })}</span>}
             {E.kind === 'video' && !!p.dur && contentDur(p) < p.dur - 0.01 && <span className={s.dim} data-md-exp-tail="">{tx('Etter innholdet ({c}) blir resten av videoen svart til prosjektslutt.', { c: fmtT(contentDur(p)) })}</span>}
             {E.busy && (

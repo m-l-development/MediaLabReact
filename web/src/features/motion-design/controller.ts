@@ -18,7 +18,7 @@ import { audioStats, beats, clearAudioCache, pcm, toWav, wave } from './engine/a
 import { canEncode, exportMp4 } from './engine/export'
 import {
   clamp, clipDur, colorClip, coverCrop, create, frameOverlay, exportSize, fixLanes, fmtEta, fmtT, FONTS, FORMATS, fromSrt, layout, mediaClip, mixOf, music, normalize,
-  contentDur, ovDur, overlay, srcTime, TEMPLATES, text, toSrt, TRANS, totalDur, uid, usedMedia, voiced, duckAt,
+  audioDur, contentDur, ovDur, overlay, srcTime, TEMPLATES, text, toSrt, TRANS, totalDur, uid, usedMedia, voiced, duckAt,
   LAYER_LABEL, LAYER_ROW, layerKey, type LayerType,
   type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type TextItem, type TrackKey,
 } from './engine/model'
@@ -663,7 +663,10 @@ export class MotionController {
     this.t = 0
     this.playing = false
     clearAudioCache()
-    this.set({ view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, xform: null, menu: null, rev: this.s.rev + 1 })
+    // resultater fra et annet prosjekt skal ikke kunne sendes videre herfra
+    this.lastExpBlob = null
+    this.lastAudBlob = null
+    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, xform: null, menu: null, rev: this.s.rev + 1 })
     void projFonts(p) // fonter fra biblioteket lastes ved bruk; tegnesløyfen bruker dem når de er klare
     this.location()
     if (missing) this.flash(fst.folder && !fst.access ? '{n} filer ligger i prosjektmappen. Gi tilgang under «Prosjektmappe».' : '{n} filer mangler og vises tomme.', { n: missing })
@@ -1434,7 +1437,7 @@ export class MotionController {
     this.pn0 = performance.now()
     this.playing = true
     // støyfjerningen trenger lydmotoren, og den får bare startes av et trykk
-    if ([...p.clips, ...p.ov, ...p.music].some((x) => 'dn' in x && x.dn)) this.dnLive.start()
+    if (this.dnLive.used || [...p.clips, ...p.ov, ...p.music].some((x) => 'dn' in x && x.dn)) this.dnLive.start()
     this.set({ playing: true })
   }
 
@@ -2639,7 +2642,15 @@ export class MotionController {
 
   private async mediaFor(id: string, f: Blob, k: Media['kind'], name: string): Promise<Media | null> {
     const exists = this.s.proj?.media.find((x) => x.id === id)
-    if (exists) return exists
+    if (exists) {
+      // filen manglet i nettleseren og er lagt inn på nytt: klippene som bruker den, virker igjen
+      if (!this.urls[id]) {
+        this.urls[id] = URL.createObjectURL(f)
+        if (exists.kind !== 'image') setTimeout(() => void this.makeWave(id, f), 50)
+        this.syncMediaEls()
+      }
+      return exists
+    }
     const url = this.urls[id] ?? URL.createObjectURL(f)
     this.urls[id] = url
     const meta = await probe(k, url)
@@ -4838,6 +4849,8 @@ export class MotionController {
   openExport(): void {
     this.stop()
     const T = this.s.proj ? totalDur(this.s.proj) : 0
+    // et område som ligger etter slutten av dette prosjektet (valgt i et annet), gjelder ikke her
+    if (this.expAdv.range === 'custom' && this.expAdv.from >= T) this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: T }
     const a = this.expAdv
     const pr = this.s.proj?.res
     this.set((s) => ({ exp: { kind: 'video', af: this.expAf, q: s.exp?.q ?? (pr === '4k' ? '4k-30' : '1080-30'), busy: false, pct: 0, phase: null, msg: null, err: false, adv: { ...a, ...(pr ? { res: pr } : {}), to: a.range === 'custom' && a.to > a.from ? Math.min(a.to, T) : T, from: a.range === 'custom' ? Math.min(a.from, T) : 0 } } }))
@@ -4858,7 +4871,16 @@ export class MotionController {
   /** Eksporter videoen eller bare lyden, og formatet på lydfilen (huskes i økten). */
   pickExport(o: { kind?: 'video' | 'audio'; af?: AudioFormat }): void {
     if (o.af) this.expAf = o.af
-    this.set((s) => (s.exp && !s.exp.busy ? { exp: { ...s.exp, ...o, msg: null, err: false } } : null))
+    const p = this.s.proj
+    if (!p) return
+    this.set((s) => {
+      if (!s.exp || s.exp.busy) return null
+      const n = { ...s.exp, ...o, msg: null, err: false }
+      // lyden kan være lengre enn bildene: et område som ikke finnes i den andre, blir «Hele prosjektet»
+      const T = n.kind === 'audio' ? audioDur(p) : totalDur(p)
+      if (n.adv && (n.adv.range === 'all' || n.adv.to > T + 0.01)) n.adv = { ...n.adv, range: 'all', from: 0, to: T }
+      return { exp: n }
+    })
   }
 
   closeExport(): void {
@@ -4908,7 +4930,7 @@ export class MotionController {
     } catch (err) {
       const ab = err instanceof Error && err.message === 'abort'
       const msg: Msg = ab ? { p: 'Eksporten ble avbrutt.' }
-        : err instanceof AudioGapError ? { p: err.why === 'size' ? 'Filen «{file}» er for stor til at nettleseren kan lese lyden i den. Del opp filen, eller bruk en mindre utgave.' : 'Filen «{file}» mangler, så lyden i den kan ikke tas med. Legg den inn på nytt og prøv igjen.', v: { file: nameOf(err.media) } }
+        : err instanceof AudioGapError ? { p: err.why === 'unreadable' ? 'Lyden i «{file}» kunne ikke leses. Den kan være for lang for minnet på denne enheten, eller i et format nettleseren ikke støtter.' : err.why === 'size' ? 'Filen «{file}» er for stor til at nettleseren kan lese lyden i den. Del opp filen, eller bruk en mindre utgave.' : 'Filen «{file}» mangler, så lyden i den kan ikke tas med. Legg den inn på nytt og prøv igjen.', v: { file: nameOf(err.media) } }
           : err instanceof AudioNote ? { p: err.message as Phrase }
             : { p: 'Noe gikk galt: {err}', v: { err: err instanceof Error ? this.d.t(err.message) : String(err) } }
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 0, phase: null, msg, err: !ab } } : null))

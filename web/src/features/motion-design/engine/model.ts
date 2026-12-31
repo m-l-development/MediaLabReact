@@ -397,6 +397,13 @@ export function totalDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> & {
   return p.dur && p.dur > 0 ? p.dur : contentDur(p)
 }
 
+/** Lengden når bare lyden eksporteres: lydspor som varer lenger enn bildene, kommer med til slutten (gjentatte og dempede teller ikke). */
+export function audioDur(p: Project): number {
+  let e = totalDur(p)
+  if (!(p.dur && p.dur > 0) && !hidden(p, 'music')) for (const m of p.music) if (!m.loop && !p.muteA?.includes(m.lane || 0)) e = Math.max(e, m.start + m.out - m.in)
+  return e
+}
+
 /** Hvor langt innholdet på sporene strekker seg (uavhengig av prosjektvarigheten). */
 export function contentDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> & { music?: Music[] }): number {
   const L = layout(p)
@@ -405,7 +412,7 @@ export function contentDur(p: Pick<Project, 'clips' | 'texts' | 'subs' | 'ov'> &
   for (const x of p.subs) e = Math.max(e, x.end)
   for (const o of p.ov) e = Math.max(e, o.start + ovDur(o))
   // bare lyd i prosjektet (f.eks. en tale som skal bli podkast): da er det lyden som bestemmer lengden
-  if (!e) for (const m of p.music ?? []) if (!m.loop) e = Math.max(e, m.start + m.out - m.in)
+  if (!e) for (const m of p.music ?? []) e = Math.max(e, m.start + m.out - m.in)
   return Math.max(0.5, e)
 }
 

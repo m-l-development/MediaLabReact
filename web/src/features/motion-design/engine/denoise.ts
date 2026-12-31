@@ -233,7 +233,15 @@ export class Denoiser {
   }
 }
 
-const breathe = () => new Promise<void>((r) => setTimeout(r, 0))
+/** Slipper siden til et øyeblikk. MessageChannel, fordi setTimeout bremses til ett kall i sekundet eller minuttet i en fane i bakgrunnen. */
+export const breathe = () => new Promise<void>((r) => {
+  const c = new MessageChannel()
+  c.port1.onmessage = () => {
+    c.port1.close()
+    r()
+  }
+  c.port2.postMessage(0)
+})
 
 /** Renser [a, b) (prøver) av lydsporene på stedet. Deler opp arbeidet, så siden svarer underveis. */
 export async function denoiseInPlace(chs: readonly Float32Array[], sr: number, strength: number, a: number, b: number, o: { aborted?: () => boolean; onPct?: (pct: number) => void } = {}): Promise<void> {

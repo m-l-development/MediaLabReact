@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { tlEnd, ZMAX, ZMIN, type ExpAdv, type MotionController, type MState } from './controller'
 import { fmtHMS, fmtTC, parseTime, spanOf, trackName } from './engine/edit'
-import { contentDur, exportSize, totalDur, type Media, type Project } from './engine/model'
+import { audioDur, contentDur, exportSize, totalDur, type Media, type Project } from './engine/model'
 import { FX_DEFS, FX_KINDS, type FxDef, type FxKind } from './engine/fx'
 import { EASES, KF_PROPS, keyAt, keysOutside, type Ease, type PropDef } from './engine/kf'
 import type { Phrase, Tx } from './texts'
@@ -447,7 +447,7 @@ function useCodec(w: number, h: number, fps: number): string | null {
 /** Området som eksporteres: hele prosjektet eller fra–til (både for video og for bare lyd). */
 export function ExpRange({ c, S, p, tx }: { c: MotionController; S: MState; p: Project; tx: Tx }) {
   const A = S.exp?.adv
-  const T = totalDur(p)
+  const T = S.exp?.kind === 'audio' ? audioDur(p) : totalDur(p)
   if (!A) return null
   const busy = !!S.exp?.busy
   return (
@@ -456,7 +456,7 @@ export function ExpRange({ c, S, p, tx }: { c: MotionController; S: MState; p: P
         <span>{tx('Område')}</span>
         <div className={s.segRow}>
           <button type="button" className={s.mini} aria-pressed={A.range === 'all'} disabled={busy} data-md-exp-range="all" onClick={() => c.setExpAdv({ range: 'all', from: 0, to: T })}>{tx('Hele prosjektet')} · 0–{fmtHMS(T)}</button>
-          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.to > A.from ? A.to : T })}>{tx('Egendefinert')}</button>
+          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.range === 'custom' ? A.to : T })}>{tx('Egendefinert')}</button>
         </div>
       </div>
       {A.range === 'custom' && (

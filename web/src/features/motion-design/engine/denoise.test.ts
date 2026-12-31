@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { create, FORMATS, mediaClip, music, normalize, overlay, text, totalDur, type Media, type MediaClip } from './model'
+import { audioDur, create, FORMATS, mediaClip, music, normalize, overlay, text, totalDur, type Media, type MediaClip } from './model'
+import { hasSound } from './audio'
 import { cleanDn, Denoiser, denoiseInPlace } from './denoise'
 
 const SR = 48000
@@ -119,7 +120,20 @@ describe('støyfjerning i prosjektet', () => {
     const a: Media = { id: 'm-a', name: 'a.wav', kind: 'audio', dur: 30, w: 0, h: 0, thumb: '' }
     const p = { ...create(FORMATS[0]!, 'blank'), clips: [], texts: [], subs: [], ov: [], music: [music(a, { start: 2, in: 5 })] }
     expect(totalDur(p)).toBe(27)
-    expect(totalDur({ ...p, music: [music(a, { loop: true })] })).toBe(0.5)
+    expect(totalDur({ ...p, music: [music(a, { loop: true })] })).toBe(30)
+    // korte bilder kutter ikke lydfilen, men en valgt prosjektvarighet gjelder
+    const q = { ...p, texts: [text({ start: 0, dur: 4 })] }
+    expect([audioDur(q), audioDur({ ...q, dur: 10 }), audioDur({ ...q, muteA: [0] })]).toEqual([27, 10, 4])
     expect(totalDur({ ...p, texts: [text({ start: 0, dur: 4 })] })).toBe(4)
+  })
+})
+
+describe('lyd som ikke kan leses', () => {
+  it('skiller en stum video fra en fil med lyd', async () => {
+    const f = (t: string, type: string) => new Blob([new Uint8Array(100), t, new Uint8Array(100)], { type })
+    expect(await hasSound(f('hdlrvide', 'video/mp4'))).toBe(false)
+    expect(await hasSound(f('hdlrsoun', 'video/mp4'))).toBe(true)
+    expect(await hasSound(f('A_OPUS', 'video/webm'))).toBe(true)
+    expect(await hasSound(f('', 'audio/mpeg'))).toBe(true)
   })
 })

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/default -- Vite lager adressen til den pakkede lydtråden
 import workletUrl from './denoise.worklet.ts?worker&url'
 
 /**
@@ -63,9 +64,9 @@ export class LiveDenoise {
     }
   }
 
-  /** Antall elementer som renses nå (for testene). */
-  get active(): number {
-    return [...this.nodes.values()].filter((x) => x.v > 0).length
+  /** Noen elementer går gjennom lydmotoren (også med støyfjerningen av): da må den være i gang for at de skal høres. */
+  get used(): boolean {
+    return this.nodes.size > 0
   }
 
   drop(el: HTMLMediaElement): void {

@@ -48,9 +48,24 @@ export async function wave(blob: Blob | null): Promise<{ url: string; dur: numbe
   }
 }
 
-/** Hvorfor lyden i en fil ikke kom med: filen mangler, er for stor for nettleseren, eller har ingen lyd som kan leses. */
-export type AudioGap = 'missing' | 'size' | 'silent'
+/** Hvorfor lyden i en fil ikke kom med: filen mangler, er for stor for nettleseren, har lyd som ikke kan leses (format eller minne), eller har ingen lyd. */
+export type AudioGap = 'missing' | 'size' | 'unreadable' | 'silent'
 const WHY = new Map<string, AudioGap>()
+
+/** Ser etter et lydspor i filen (MP4/MOV: «soun»; WebM: «A_OPUS»/«A_VORBIS»), så en feil ikke tas for en stum video. */
+export async function hasSound(b: Blob): Promise<boolean> {
+  if (b.type.startsWith('audio/')) return true
+  const marks = ['soun', 'A_OPUS', 'A_VORBIS', 'A_AAC']
+  try {
+    for (const part of [b.slice(0, 8e6), b.slice(Math.max(8e6, b.size - 16e6))]) {
+      const t = new TextDecoder('latin1').decode(await part.arrayBuffer())
+      if (marks.some((m) => t.includes(m))) return true
+    }
+  } catch {
+    return true
+  }
+  return false
+}
 
 const DEC = new Map<string, Promise<AudioBuffer | null>>()
 function decode(ctx: BaseAudioContext, getBlob: GetBlob, id: string, sr: number): Promise<AudioBuffer | null> {
@@ -74,11 +89,13 @@ function decode(ctx: BaseAudioContext, getBlob: GetBlob, id: string, sr: number)
     try {
       return await ctx.decodeAudioData(ab)
     } catch {
-      WHY.set(id, 'silent')
+      WHY.set(id, (await hasSound(b)) ? 'unreadable' : 'silent')
       return null
     }
   })()
   DEC.set(key, pr)
+  // en feil huskes ikke: filen kan legges inn på nytt, og minnet kan være ledig neste gang
+  void pr.then((b) => { if (!b && DEC.get(key) === pr) DEC.delete(key) })
   if (DEC.size > 24) DEC.delete(DEC.keys().next().value as string)
   return pr
 }
@@ -93,6 +110,13 @@ export function clearAudioCache(): void {
 /** Renset lyd (støyfjerning) per fil, styrke og område. Lange opptak beholdes ikke etter bruk: de tar mye minne. */
 const CLEAN = new Map<string, AudioBuffer>()
 const LONG_S = 600
+/** Dekodede originaler over grensen i denne kjøringen; frigjøres når miksen er ferdig, også ved avbrudd. */
+const LONG = new Set<string>()
+function freeLong(): void {
+  for (const k of LONG) DEC.delete(k)
+  LONG.clear()
+  for (const M of [CLEAN, REV]) for (const [k, b] of M) if (b.duration > LONG_S) M.delete(k)
+}
 
 /** Området av en fil som prosjektet bruker med denne styrken (bare det renses). */
 function usedRange(p: Project, id: string, dn: number): [number, number] {
@@ -115,10 +139,12 @@ export interface RenderHooks {
 }
 
 async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: string, sr: number, dn: number, o: RenderHooks): Promise<{ buf: AudioBuffer; key: string } | null> {
+  if (o.aborted?.()) throw new Error('abort')
   const raw = `${id}@${sr}`
   if (!dn) {
     const buf = await decode(oc, getBlob, id, sr)
     if (!buf) o.onGap?.(id, WHY.get(id) ?? 'silent')
+    else if (buf.duration > LONG_S) LONG.add(raw)
     return buf ? { buf, key: raw } : null
   }
   const [a, b] = usedRange(p, id, dn)
@@ -131,6 +157,7 @@ async function source(oc: BaseAudioContext, getBlob: GetBlob, p: Project, id: st
     o.onGap?.(id, WHY.get(id) ?? 'silent')
     return null
   }
+  if (org.duration > LONG_S) LONG.add(raw)
   // brukes originalen også andre steder i prosjektet, renses en kopi; ellers renses den på stedet (halve minnet)
   const shared = had || [...p.clips, ...p.ov, ...p.music].some((x) => 'media' in x && x.media === id && (x.dn ?? 0) !== dn)
   let buf = org
@@ -317,7 +344,16 @@ export function toWav(buf: AudioBuffer, all = false, from = 0): Blob {
 }
 
 /** Mikser hele lydsporet (videoklipp, overlegg, musikk med demping). `raw` = uten volum/mikser (til tale-til-tekst). */
-export async function renderAudio(p: Project, getBlob: GetBlob, sr: number, total: number, opt: { mono?: boolean; raw?: boolean; noMusic?: boolean } & RenderHooks = {}): Promise<AudioBuffer | null> {
+export async function renderAudio(p: Project, getBlob: GetBlob, sr: number, total: number, opt: RenderOpts = {}): Promise<AudioBuffer | null> {
+  try {
+    return await mix(p, getBlob, sr, total, opt)
+  } finally {
+    freeLong()
+  }
+}
+type RenderOpts = { mono?: boolean; raw?: boolean; noMusic?: boolean } & RenderHooks
+
+async function mix(p: Project, getBlob: GetBlob, sr: number, total: number, opt: RenderOpts): Promise<AudioBuffer | null> {
   const mono = !!opt.mono
   const L = layout(p)
   let any = false
@@ -394,7 +430,7 @@ export async function renderAudio(p: Project, getBlob: GetBlob, sr: number, tota
       s2.stop(m.start + len)
     }
   }
-  for (const [k, b] of CLEAN) if (b.duration > LONG_S) CLEAN.delete(k)
+  if (opt.aborted?.()) throw new Error('abort')
   if (!any) return null
   return oc.startRendering()
 }

@@ -119,7 +119,7 @@ test('4K: skjerm uten 4K bruker skjermens oppløsning; 4K-skjerm 3840 × 2160; e
   await expect.poll(() => small.evaluate(() => !!document.fullscreenElement)).toBe(false)
   // eksporten husker 4K for prosjektet
   await small.getByRole('button', { name: /^Eksporter/ }).first().click()
-  await expect(small.getByRole('dialog', { name: 'Eksporter video' }).locator('button[aria-pressed="true"]')).toContainText('3840 × 2160')
+  await expect(small.getByRole('dialog', { name: 'Eksporter video' }).locator('button[aria-pressed="true"]:not([data-md-exp-kind])')).toContainText('3840 × 2160')
   await small.close()
 
   // 4K-skjerm (1920 × 1080 CSS-piksler × 2 = 3840 × 2160 fysiske)

@@ -79,8 +79,7 @@ export interface ExportOpts {
 export interface ExportResult { blob: Blob; audio: string | null; ext?: string; video?: string; dur?: number }
 
 /** Eksportområdet: [fra, til] innenfor 0 og prosjektets slutt. */
-export function rangeOf(p: Project, o: Pick<ExportOpts, 'from' | 'to'>): [number, number] {
-  const T = totalDur(p)
+export function rangeOf(p: Project, o: Pick<ExportOpts, 'from' | 'to'>, T = totalDur(p)): [number, number] {
   const a = Math.max(0, Math.min(T, o.from ?? 0))
   const b = Math.max(a, Math.min(T, o.to ?? T))
   return [a, b > a + 0.05 ? b : Math.min(T, a + 0.05)]
