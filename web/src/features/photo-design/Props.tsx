@@ -22,7 +22,7 @@ import { fixedW, pdFace, textBox, ADJ, BLEED, BLEND_HELP, BLENDS, CROP_SHAPES, d
 import { NumField } from '../../shared/ui/NumField'
 import { BgColor } from '../../shared/ui/BgColor'
 import { CurveGradient } from '../../shared/fill/CurveGradient'
-import { curveFn } from './engine/render'
+import { adjustImage, baseOf, curveFn, type MediaEntry } from './engine/render'
 import { curvePoint, onCurve } from '../../shared/fill/curve'
 import { DEV, devRange, HSL_RANGES, LOC, type Dev, type DevKey, type Histogram, type HslRange, type LocalAdj } from './engine/develop'
 import type { Exif } from './engine/exif'
@@ -715,6 +715,26 @@ function CurveEditor({ c, L, tx }: { c: PhotoController; L: Extract<PdLayer, { t
 /** Standard: de vanlige justeringene (enkle navn, gode standardverdier). Avansert: alle, pluss kurver og framkalling. */
 const BASIC = new Set<keyof Adj>(['exp', 'bri', 'con', 'sat', 'temp'])
 
+/** Looken vist på bildet selv, i lite format. */
+function LookThumb({ E, o }: { E: MediaEntry | undefined; o: Partial<Adj> }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current
+    const g = cv?.getContext('2d')
+    if (!cv || !g || !E?.w || !E.h) return
+    try {
+      const small = baseOf(E, 200)
+      const img = adjustImage(small, o, 200) ?? small
+      const k = Math.max(cv.width / img.width, cv.height / img.height)
+      g.clearRect(0, 0, cv.width, cv.height)
+      g.drawImage(img, (cv.width - img.width * k) / 2, (cv.height - img.height * k) / 2, img.width * k, img.height * k)
+    } catch {
+      // et bilde som ikke kan tegnes: bare navnet
+    }
+  }, [E, E?.w, o])
+  return <canvas ref={ref} className={s.lookThumb} width={168} height={112} hidden={!E?.w} aria-hidden="true" />
+}
+
 function ColorTab({ c, L, tx }: { c: PhotoController; L: Extract<PdLayer, { type: 'image' }>; tx: Tx }) {
   const adj = { ...ADJ, ...L.adj }
   const adv = c.s.adv
@@ -723,7 +743,7 @@ function ColorTab({ c, L, tx }: { c: PhotoController; L: Extract<PdLayer, { type
     <>
       <span className={s.eyebrowSm}>{tx('Looks')}</span>
       <div className={s.looks}>
-        {LOOKS.map(([k, l, o]) => <button key={k} type="button" aria-pressed={(L.look || 'none') === k} onClick={() => c.applyLook(L.id, k, o)}>{tx(l as Phrase)}</button>)}
+        {LOOKS.map(([k, l, o]) => <button key={k} type="button" aria-pressed={(L.look || 'none') === k} onClick={() => c.applyLook(L.id, k, o)}><LookThumb E={L.src ? c.M.media.get(L.src) : undefined} o={o} /><span>{tx(l as Phrase)}</span></button>)}
       </div>
       <div className={s.sectionHead}>
         <span className={s.eyebrowSm}>{tx('Justering')}</span>

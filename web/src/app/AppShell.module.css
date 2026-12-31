@@ -485,6 +485,28 @@
   }
 }
 
+/* Én menylinje (data-ml-onebar): verktøyets egen linje går helt opp, og appens knapper står i den. Editoren får vite hvor mye
+   plass de tar (--onebar-left/right). Tilbakemelding er et ikon her; teksten står i knappens tittel. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .shell:has([data-ml-onebar]) {
+    --onebar-left: 208px;
+    --onebar-right: calc(var(--onebar-n, 1) * 32px + 20px);
+    .bar { z-index: 51; width: 200px; right: auto; height: 48px; padding: 0 0 0 8px; background: transparent; }
+    .backPill { height: 32px; border-radius: 6px; font-size: 13px; font-weight: 400; }
+    .main { position: relative; padding-top: 0; }
+    .main [data-ml-workspace] { min-height: min(480px, 100dvh); }
+    .main > .credit { position: absolute; bottom: 0; left: 50%; z-index: 3; min-height: 32px; transform: translateX(-50%); pointer-events: none; }
+    .dock { top: 8px; right: 8px; gap: 0; }
+    .fab { width: 32px; height: 32px; border-radius: 6px; }
+    .dock [data-ch-feedback] { justify-content: center; width: 32px; padding: 0; color: var(--pro-text); }
+    .dock [data-ch-feedback]::after { content: none; }
+  }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(2)) { --onebar-n: 2; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(3)) { --onebar-n: 3; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(4)) { --onebar-n: 4; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(5)) { --onebar-n: 5; }
+}
+
 /* Forsiden: språk, tilbakemelding, konto og tema står i linjen øverst til høyre */
 .shell:has([data-ml-hub]) .dock {
   position: absolute;

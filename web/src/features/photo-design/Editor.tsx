@@ -36,7 +36,6 @@ import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
-import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import { Icon } from '../../shared/ui/Icon'
 import s from './PhotoDesign.module.css'
 
@@ -205,8 +204,28 @@ export function Editor(p: EditorProps) {
       )}
     </div>
   )
+  const zoom = (
+    <div className={s.zoom}>
+          <button type="button" aria-label={tx('Zoom ut')} onClick={() => c.ui({ zoom: Math.max(0.1, S.zoom / 1.25) })}>−</button>
+          {/* zoom i prosent kan skrives inn; «Tilpass» ved siden av (også 0 / Shift+1) */}
+          <NumField className={s.zoomLabel} value={S.zoom} min={0.1} max={8} step={0.01} scale={S.fit * 100} decimals={0} unit=" %" label={tx('Zoom')} onCommit={(z) => c.ui({ zoom: z })} />
+          <button type="button" className={s.zoomFit} title={tx('Tilpass til vinduet')} aria-label={tx('Tilpass til vinduet')} data-pd-zoom-fit="" onClick={() => c.ui({ zoom: 1 })}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+          <button type="button" className={s.zoom100} title={tx('100 % (Shift+0)')} aria-label={tx('Vis i 100 %')} aria-pressed={Math.round(c.sc() * 100) === 100} data-pd-zoom-100="" onClick={() => c.ui({ zoom: Math.min(8, Math.max(0.1, 1 / (S.fit || 1))) })}>100%</button>
+          <button type="button" aria-label={tx('Zoom inn')} onClick={() => c.ui({ zoom: Math.min(8, S.zoom * 1.25) })}>+</button>
+        </div>
+  )
+  const toggles = (
+    <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+          <button type="button" role="switch" aria-checked={S.autosave} className={s.autoBtn} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
+            <i aria-hidden="true" /><span>{tx('Autolagring')}</span>
+          </button>
+          <button type="button" role="switch" aria-checked={S.adv} className={s.autoBtn} data-adv-toggle="" title={tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} onClick={() => c.toggleAdv()}>
+            <i aria-hidden="true" /><span>{tx('Avansert modus')}</span>
+          </button>
+        </span>
+  )
   return (
-    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-ml-onebar={S.narrow ? undefined : ''} data-narrow={S.narrow ? '1' : undefined}>
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><Icon name="back" size={16} /> {tx(p.home ?? 'Prosjekter')}</button>
@@ -218,14 +237,7 @@ export function Editor(p: EditorProps) {
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
         </div>
-        <div className={s.zoom}>
-          <button type="button" aria-label={tx('Zoom ut')} onClick={() => c.ui({ zoom: Math.max(0.1, S.zoom / 1.25) })}>−</button>
-          {/* zoom i prosent kan skrives inn; «Tilpass» ved siden av (også 0 / Shift+1) */}
-          <NumField className={s.zoomLabel} value={S.zoom} min={0.1} max={8} step={0.01} scale={S.fit * 100} decimals={0} unit=" %" label={tx('Zoom')} onCommit={(z) => c.ui({ zoom: z })} />
-          <button type="button" className={s.zoomFit} title={tx('Tilpass til vinduet')} aria-label={tx('Tilpass til vinduet')} data-pd-zoom-fit="" onClick={() => c.ui({ zoom: 1 })}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
-          <button type="button" className={s.zoom100} title={tx('100 % (Shift+0)')} aria-label={tx('Vis i 100 %')} aria-pressed={Math.round(c.sc() * 100) === 100} data-pd-zoom-100="" onClick={() => c.ui({ zoom: Math.min(8, Math.max(0.1, 1 / (S.fit || 1))) })}>100%</button>
-          <button type="button" aria-label={tx('Zoom inn')} onClick={() => c.ui({ zoom: Math.min(8, S.zoom * 1.25) })}>+</button>
-        </div>
+        {S.narrow && zoom}
         {d.back && (
           <div className={s.seg}>
             {(['front', 'back'] as const).map((k) => <button key={k} type="button" aria-pressed={(d.side ?? 'front') === k} onClick={() => c.showSide(k)}>{tx(k === 'front' ? 'Forside' : 'Bakside')}</button>)}
@@ -234,15 +246,8 @@ export function Editor(p: EditorProps) {
         <span className={s.flex} />
         <span className={S.saved?.kind === 'unsaved' ? s.savedWarn : s.saved}>{saved}</span>
         {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
-        <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
-          <button type="button" role="switch" aria-checked={S.autosave} className={s.autoBtn} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
-            <i aria-hidden="true" /><span>{tx('Autolagring')}</span>
-          </button>
-          <button type="button" role="switch" aria-checked={S.adv} className={s.autoBtn} data-adv-toggle="" title={tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} onClick={() => c.toggleAdv()}>
-            <i aria-hidden="true" /><span>{tx('Avansert modus')}</span>
-          </button>
-        </span>
-        <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
+        {S.narrow && toggles}
+        {!(emptyBatch && S.narrow) && <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>}
         {!S.narrow && expMenu}
       </header>
       {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
@@ -322,7 +327,8 @@ export function Editor(p: EditorProps) {
       )}
       {d.batch && S.narrow && <ExportQueuePanel flow />}
       {d.batch && !emptyBatch && !S.narrow && <BatchStrip {...p} />}
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
+      {/* PC: bryterne og zoomen står på statuslinjen nederst, så menylinjen øverst bare har det man bruker hele tiden */}
+      {!S.narrow && <footer className={s.status}>{toggles}<span className={s.flex} />{!emptyBatch && zoom}</footer>}
     </div>
   )
 }
@@ -352,12 +358,13 @@ function BatchEmpty({ S, tx, pickFile }: EditorProps) {
   return (
     <section className={s.bEmpty} data-pd-batch-empty="" data-over={S.dragOver ? '1' : undefined} aria-label={tx('Bildeserie')}>
       <div className={s.bEmptyIn}>
-        <Icon name="library" size={48} />
         <h2>{tx('Rediger mange bilder samlet')}</h2>
         <p>{tx('Dra bildene hit, eller velg dem fra enheten. Hvert bilde får egne justeringer, og du laster ned alle i én fil.')}</p>
         <button type="button" className={s.bigBtn} data-pd-batch-add="" disabled={busy} onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
         <BatchImport S={S} tx={tx} />
       </div>
+      {/* den tomme filmstripen viser hvor bildene kommer */}
+      <div className={s.bEmptyFilm} aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
     </section>
   )
 }
@@ -962,20 +969,20 @@ function LayerList({ c, S, tx }: EditorProps) {
               <span className={s.layerIcon}><Icon name={q.type === 'image' ? 'photo-design' : q.type === 'text' ? 'text' : q.type === 'fx' ? 'star' : q.type === 'glow' ? 'sun' : 'shapes'} size={16} /></span>
               {q.grp && <span className={s.grpDot} title={tx('Gruppe')} aria-label={tx('Gruppe')} style={{ background: grpC }} />}
               <LayerName value={q.name} display={label} tx={tx} onRename={(v) => v && c.patchL(q.id, { name: v })} />
-              <button type="button" className={s.layerBtn} style={{ color: q.hidden ? '#555555' : '#c9c5bc' }} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
+              <button type="button" className={s.layerBtn} data-on={q.hidden ? '1' : undefined} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
                 e.stopPropagation()
                 c.patchL(q.id, { hidden: !q.hidden })
-              }}>◉</button>
-              <button type="button" className={s.layerBtn} style={{ color: q.locked ? '#f5b82c' : '#555555' }} title={tx(q.locked ? 'Lås opp' : 'Lås')} aria-label={tx(q.locked ? 'Lås opp' : 'Lås')} onClick={(e) => {
+              }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={q.hidden ? 'M3 3l18 18M10 6.200A9 9 0 0 1 12 6c6.500 0 10 6 10 6a17 17 0 0 1-3 3.600M6 8a16 16 0 0 0-4 4s3.500 6 10 6a10 10 0 0 0 4-.8' : 'M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6-10-6-10-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'} /></svg></button>
+              <button type="button" className={s.layerBtn} data-on={q.locked ? '1' : undefined} title={tx(q.locked ? 'Lås opp' : 'Lås')} aria-label={tx(q.locked ? 'Lås opp' : 'Lås')} onClick={(e) => {
                 e.stopPropagation()
                 c.patchL(q.id, { locked: !q.locked })
               }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
               </button>
               <button type="button" className={s.layerDel} title={tx('Slett lag')} aria-label={tx('Slett lag')} onClick={(e) => {
                 e.stopPropagation()
                 c.delLayer(q.id)
-              }}>×</button>
+              }}><Icon name="close" size={14} /></button>
               <MoreButton className={s.rowMore} />
             </div>
           )
