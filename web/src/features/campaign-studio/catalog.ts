@@ -4,7 +4,7 @@ import { deriveTags, type CatalogEntry } from '../../shared/suggest'
 
 /**
  * Photo-biblioteket som kampanjegrunnlag. Campaign Studio har ingen egen liste over maler: galleriet leser Photo Designs
- * bibliotek (`loadLibrary`) og katalogen (`docs/maler-katalog.json` → `shared/suggest/photo-catalog.json`) hver gang, så en
+ * bibliotek (`loadLibrary`) og katalogen (`shared/suggest/photo-catalog.json`) hver gang, så en
  * ny Photo-mal blir et kampanjegrunnlag uten egen registrering – hvis den er kompatibel. Identiteten utledes fra malen
  * (derive-theme.ts) og layoutene (layouts.ts) virker for alle temaer. Ingen maler kopieres.
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMATS, type PdDoc, type TextLayer } from '../photo-design/engine/model'
-import { loadLibrary } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
 import { planPages, tplFormat, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'
 import { CONTENT_ROLES, roleOf, TPL_LAYOUT } from './layouts'

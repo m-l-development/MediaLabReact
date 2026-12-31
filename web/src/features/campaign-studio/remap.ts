@@ -1,4 +1,5 @@
 import { bounds } from '../photo-design/engine/layout'
+import { reid } from '../photo-design/engine/front'
 import { applyScheme } from '../photo-design/engine/palette'
 import { shapeLayer, textBox, uid, type Format, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from '../photo-design/engine/model'
 import { carryCrop, type Dims } from '../../shared/image/focus'
@@ -100,7 +101,7 @@ export function layoutOf(doc: PdDoc, layout: PageLayout | null | undefined): Pag
 export function templateBuilt(src: PdDoc, f: Pick<Format, 'w' | 'h'>, key: string, name?: string): Built {
   const same = src.w === f.w && src.h === f.h
   const d0 = same ? structuredClone(src) : adaptFormat(structuredClone(src), f)
-  const doc: PdDoc = { ...d0, id: uid('p'), name: name ?? d0.name, layers: d0.layers.map((L) => ({ ...L, id: uid(L.type[0]) })), back: d0.back ? { ...d0.back, layers: d0.back.layers.map((L) => ({ ...L, id: uid(L.type[0]) })) } : (d0.back ?? null) }
+  const doc: PdDoc = { ...d0, id: uid('p'), name: name ?? d0.name, layers: reid(d0.layers), back: d0.back ? { ...d0.back, layers: reid(d0.back.layers) } : (d0.back ?? null) }
   const info = { ...deriveLayout(doc, 'template'), layoutId: key }
   const m = marginOf(f, null)
   const boxes: Built['boxes'] = {}

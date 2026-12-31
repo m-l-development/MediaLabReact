@@ -3,7 +3,7 @@ import { groupHex, recolorGroup, resizedPaint, solidHex, stableGroups, stopGroup
 import thumbs from '../../thumbnail-studio/engine/templates/thumbs.json'
 import type { PdLayer, ShapeLayer } from './model'
 import { collectPresets } from './presets'
-import photos from './templates/photos.json'
+import photos from '../../../test/gamle-maler/photos.json'
 import type { LibPhoto } from './templates'
 
 const lib = photos as unknown as LibPhoto[]

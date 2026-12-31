@@ -11,7 +11,8 @@ import { useTemplateProfile } from '../brand/useTemplateProfile'
 import { FORMATS, type PdDoc, type Scheme } from './engine/model'
 import { docFonts, render } from './engine/render'
 import { brandFonts, fontsOf, libTags, suggestionDoc, tplScheme, type FontPair } from './engine/suggest'
-import { loadLibrary, type LibPhoto } from './engine/templates'
+import { isPhotoTpl, loadLibrary, type LibPhoto } from './engine/templates'
+import { TplThumb } from './TplThumb'
 import { tr as photoTr, type Phrase as PhotoPhrase } from './texts'
 import s from './SuggestPanel.module.css'
 
@@ -89,7 +90,7 @@ function Card({ r, t, entry, tx, mode, look, onUse, onColors, onFonts }: {
   const why = r.reasons.filter((x) => x.pts > 0).map((x) => tx(WHY_L[x.k] ?? 'anledning'))
   return (
     <div className={s.card} data-suggest-card={t.id}>
-      <div className={s.thumb}><Preview doc={doc} label={tx('Bilde')} /></div>
+      <div className={s.thumb}>{isPhotoTpl(t.doc) ? <TplThumb id={t.id} w={t.doc.w} h={t.doc.h} /> : <Preview doc={doc} label={tx('Bilde')} />}</div>
       <span className={s.name}>{t.name}</span>
       <span className={s.why}>{tx('Hvorfor: {r}', { r: why.length ? why.join(', ') : tx('god allround') })}</span>
       <span className={s.meta} title={tx('Malens farger: {c}', { c: own.c.join(', ') })}>

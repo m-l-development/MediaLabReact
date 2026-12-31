@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AssetId } from '../../domain/ids'
 import type { AssetService } from '../../services/assets/asset-service'
 import type { FontUse, Missing } from '../../shared/export/missing'
+import { isBundled, openBundled } from '../photo-design/engine/bundled'
 import { pdFonts, pdMissing, pdSrcs } from '../photo-design/engine/missing'
 import type { Page } from './model'
 import { readable, type MediaCache } from './ui'
@@ -30,7 +31,7 @@ export function useLostSrcs(pages: readonly Page[], media: MediaCache, assets: A
       const bad = new Set<string>()
       for (const src of JSON.parse(key) as string[]) {
         if (!live) return
-        const ok = src.startsWith('m:') && (await assets.open(src.slice(2) as AssetId).then((b) => !!b && (media.media.has(src) || readable(b)), () => false))
+        const ok = isBundled(src) ? await openBundled(src).then((b) => !!b, () => false) : src.startsWith('m:') && (await assets.open(src.slice(2) as AssetId).then((b) => !!b && (media.media.has(src) || readable(b)), () => false))
         if (!ok) bad.add(src)
       }
       if (live) setLost(bad)

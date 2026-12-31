@@ -7,6 +7,16 @@ import { format, useLang, type Lang } from '../../shared/i18n/i18n'
 export type Vars = Record<string, string | number>
 
 export const EN = {
+  'Eget bilde og en tittel i valgt format': 'Your own picture and a title in the chosen format',
+  'Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.': 'Everything is ordinary layers. Swap in your own picture and the text goes behind the subject where there is room, and the colours adapt so the text stays easy to read.',
+  // tekst bak motivet
+  'Tekst bak motivet': 'Text behind subject',
+  'Legger tittelen bak motivet i bildet': 'Places the title behind the subject in the picture',
+  'Motiv foran teksten': 'Subject in front of text',
+  'Legg til en tekst over bildet først.': 'Add text on top of the picture first.',
+  'Fant ikke noe tydelig motiv i bildet. Teksten står foran.': 'No clear subject was found in the picture. The text stays in front.',
+  'Motivet dekker for mye av ordet, så teksten står foran bildet.': 'The subject would cover too much of the word, so the text stays in front of the picture.',
+  'Motivet kunne ikke klippes ut nå. Teksten står foran bildet.': 'The subject could not be cut out right now. The text stays in front of the picture.',
   // malens egenskaper kan redigeres (F-05)
   'Vanlig': 'Regular',
   'Forløpsfarger': 'Gradient colours',

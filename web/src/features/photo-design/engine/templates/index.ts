@@ -1,14 +1,14 @@
+import { isBundled } from '../bundled'
 import type { PdDoc } from '../model'
 
 /**
- * Ferdige maler fra «Designmalsamling for fotoverktøy – Alle maler 001–100» (docs/maler-og-fonter.md, fase 5).
- * Generert av web/tools/maler/convert-photos.mjs fra originalene (tools/maler/photo-originaler.html) – ikke rediger
- * photos.json for hånd. Alt er vanlige lag, og fargevalget virker på dem som på de andre malene.
- * Malbølge 1 (P1-01–20, de nye formatene): tools/maler/bolge1-maler.mjs → convert-photos.mjs --src=p1 --merge.
- * Malbølge 2 (P2-01–45, høytider, kirkeåret og menighetsliv): tools/maler/bolge2-maler.mjs → convert-photos.mjs --src=p2 --merge.
+ * Fotomalene (F-001 …): ett ekte bilde av ting eller natur over hele flaten, med tittelen bak motivet der det er plass.
+ * Laget av web/tools/maler/foto (ikke rediger foto.json for hånd). Alt er vanlige lag. Eksempelbildene følger med appen
+ * (`t:…`, engine/bundled.ts); bytter brukeren bildet, klippes motivet ut på nytt, og fargene tilpasses (engine/readable.ts).
+ * De 165 eldre malene ligger i src/test/gamle-maler: prosjekter laget med dem skal alltid kunne åpnes.
  */
 export interface LibPhoto {
-  /** Nummer i materialet (001–100), eller kode i en malbølge (P1-01 …). */
+  /** Malens nummer (F-001 …). */
   id: string
   name: string
   cat: string
@@ -26,10 +26,16 @@ export const LIB_CATS = [
   'Advent og jul', 'Faste og påske', 'Kirkeårets merkedager', 'Kirkelige handlinger',
 ] as const
 
+/** Ferdig tegnet miniatyr (liten fil), så galleriene slipper å hente bildene til alle malene. */
+export const thumbUrl = (id: string): string => `${import.meta.env.BASE_URL}maler/mini/${id}.webp`
+
+/** En fotomal (eksempelbildet følger med appen). */
+export const isPhotoTpl = (d: Pick<PdDoc, 'layers'>): boolean => d.layers.some((L) => L.type === 'image' && isBundled(L.src))
+
 let lib: Promise<LibPhoto[]> | null = null
 /** Malene lastes først når de trengs (egen fil). */
 export function loadLibrary(): Promise<LibPhoto[]> {
-  lib ??= import('./photos.json').then((m) => m.default as unknown as LibPhoto[])
+  lib ??= import('./foto.json').then((m) => m.default as unknown as LibPhoto[])
   // et nettbrudd skal ikke huskes: neste åpning henter malene på nytt
   lib.catch(() => { lib = null })
   return lib

@@ -11,6 +11,7 @@ import type { AssetService } from '../../services/assets/asset-service'
 import { exportMissing, useLostSrcs } from './export-missing'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
+import { TplThumb } from '../photo-design/TplThumb'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
@@ -119,7 +120,7 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
   return (
     <TemplatePicker title={tx('Velg mal')} lead={tx('Malen blir første side. Flere formater legger du til etterpå.')} onClose={onClose}
       libLabel={tx('Ferdige maler')} cancelLabel={tx('Avbryt')}
-      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <DocPreview doc={x.t.doc} max={160} label={tx('Bilde')} />, onPick: (x) => onPick(x.t) }} />
+      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <TplThumb id={x.id} w={x.t.doc.w} h={x.t.doc.h} />, onPick: (x) => onPick(x.t) }} />
   )
 }
 

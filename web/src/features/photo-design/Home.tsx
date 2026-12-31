@@ -9,7 +9,8 @@ import { FORMATS, TEMPLATES, type Format, type PdDoc, type Scheme } from './engi
 import { applyScheme, liveScheme, tplDoc } from './engine/palette'
 import { docFonts, render } from './engine/render'
 import type { Phrase, Tx } from './texts'
-import { LIB_CATS, TPL_CAT, type LibPhoto } from './engine/templates'
+import { LIB_CATS } from './engine/templates'
+import { TplThumb } from './TplThumb'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
 import { PROJECT_SCHEMA, type PdEntry } from './repo'
 import { SuggestDialog } from './SuggestPanel'
@@ -126,52 +127,6 @@ function TplPreview({ k, w, h, scheme, own, tx }: { k: string; w: number; h: num
   return <canvas ref={ref} width={10} height={10} className={s.tplCanvas} />
 }
 
-/** Miniatyr av en ferdig mal fra designsamlingen, med fargevalget på startsiden. */
-function LibPreview({ t, scheme, tx }: { t: LibPhoto; scheme: Scheme | null; tx: Tx }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const key = JSON.stringify(scheme)
-  useEffect(() => {
-    const c = ref.current
-    if (!c) return
-    let ver = 0
-    const draw = (sc: Scheme | null) => {
-      const v = ++ver
-      queueDraw(() => {
-        if (v !== ver) return
-        const d = sc ? applyScheme(t.doc, sc) : t.doc
-        const z = Math.min(160 / d.w, 160 / d.h)
-        const dpr = Math.min(2, window.devicePixelRatio || 1)
-        const W = Math.round(d.w * z * dpr), H = Math.round(d.h * z * dpr)
-        if (c.width !== W || c.height !== H) {
-          c.width = W
-          c.height = H
-          c.style.width = `${Math.round(d.w * z)}px`
-          c.style.height = `${Math.round(d.h * z)}px`
-        }
-        const g = c.getContext('2d')
-        if (g) render(g, d, z * dpr, { media: new Map(), masks: new Map() }, { phText: tx('Bilde') })
-      })
-    }
-    const saved = JSON.parse(key) as Scheme | null
-    draw(saved)
-    if (!fontsDone.has('l:' + t.id)) {
-      void Promise.all([document.fonts?.ready, docFonts(t.doc)]).then(() => {
-        if (fontsDone.has('l:' + t.id) || ver < 0) return
-        fontsDone.add('l:' + t.id)
-        if (ver >= 0) draw(saved)
-      })
-    }
-    const off = liveScheme.sub((scope, sc) => {
-      if (scope === 'home' && sc !== undefined) draw(sc)
-    })
-    return () => {
-      ver = -1e9
-      off()
-    }
-  }, [t, key, tx])
-  return <canvas ref={ref} />
-}
-
 /** «Ny versjon finnes» (L6): kopien av en delt mal har en nyere versjon. Ingenting overskrives automatisk. */
 function NewVer({ c, p, tx }: { c: PhotoController; p: PdEntry; tx: Tx }) {
   const e = c.newerOf(p)
@@ -199,11 +154,8 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
   const projects = S.entries.filter((p) => !p.tpl)
   const shownProjects = S.projCat == null ? projects : S.projCat === '' ? projects.filter((p) => !p.cat || !S.cats.includes(p.cat)) : projects.filter((p) => p.cat === S.projCat)
   const lang = tx('nb-NO')
-  // ett malbibliotek: Photos egne ferdige maler og designsamlingen i de samme kategoriene («Tomt» står for seg)
-  const libItems = [
-    ...TEMPLATES.filter((t) => t.k !== 'blank').map((t, i) => ({ id: t.k, name: tx(t.l as Phrase), cat: TPL_CAT[t.k] ?? 'Hverdag, kafé, info og sosiale medier', order: i, lib: null as LibPhoto | null })),
-    ...(S.lib ?? []).map((t, i) => ({ id: t.id, name: `${t.id} ${t.name}`, cat: t.cat, order: 1000 + i, lib: t as LibPhoto | null })),
-  ]
+  // de ferdige malene er fotomalene; Photos eldre, tegnede maler vises ikke lenger (prosjekter laget med dem åpnes som før)
+  const libItems = (S.lib ?? []).map((t, i) => ({ id: t.id, name: `${t.id} ${t.name}`, cat: t.cat, order: i, lib: t }))
   const ownTpls = TEMPLATES.filter((t) => Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k))
   return (
     <div className={s.home}>
@@ -286,12 +238,13 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             <TemplateProfileSwitch />
           </div>}
           startLabel={tx('Start fra')} startAspect="1 / 1" startAttr="data-tpl"
-          start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> }]}
-          libLabel={tx('Ferdige maler')} libNote={tx('Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger. Fargene øverst gjelder alle malene; en mal du har gitt egne farger i editoren, beholder dem.')} cancelLabel={tx('Avbryt')}
+          start={[{ id: 'blank', name: tx('Tomt'), desc: tx('Helt tom side i valgt format'), onPick: () => { setLibOpen(false); c.create('blank') }, preview: <TplPreview k="blank" w={w} h={h} scheme={c.schemeFor('blank')} own={false} tx={tx} /> },
+            { id: 'photo', name: tx('Bilde med tittel'), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create('photo') }, preview: <TplPreview k="photo" w={w} h={h} scheme={c.schemeFor('photo')} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, 'photo')} tx={tx} /> }]}
+          libLabel={tx('Ferdige maler')} libNote={tx('Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.')} cancelLabel={tx('Avbryt')}
           lib={{
             items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl',
-            preview: (x) => x.lib ? <LibPreview t={x.lib} scheme={S.scheme} tx={tx} /> : <TplPreview k={x.id} w={w} h={h} scheme={c.schemeFor(x.id)} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, x.id)} tx={tx} />,
-            onPick: (x) => { setLibOpen(false); if (x.lib) c.createLib(x.lib); else c.create(x.id) },
+            preview: (x) => <TplThumb id={x.id} w={x.lib.doc.w} h={x.lib.doc.h} />,
+            onPick: (x) => { setLibOpen(false); c.createLib(x.lib) },
           }} />
       )}
       <section className={s.section}>

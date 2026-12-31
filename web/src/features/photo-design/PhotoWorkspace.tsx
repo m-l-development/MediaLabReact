@@ -19,6 +19,7 @@ import { CloudPicker } from '../cloud-picker/CloudPicker'
 import { AssetPicker } from '../media-library/AssetPicker'
 import { PhotoController, type Pt, type SharedPd } from './controller'
 import { Editor } from './Editor'
+import { isBundled, openBundled } from './engine/bundled'
 import { PhotoCutout } from './engine/cutout'
 import { FillRunner } from '../isolate-subject/engine/fill'
 import { clearFxCache } from '../../shared/fx/fx'
@@ -101,7 +102,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
     const c = new PhotoController({
       legacyDefaults: legacyDefaults(st.status === 'ready' ? st.me : null),
       repo,
-      openMedia: (src) => (src.startsWith('m:') ? assets.open(M_ID(src)).catch(() => null) : Promise.resolve(null)),
+      openMedia: (src) => (isBundled(src) ? openBundled(src).catch(() => null) : src.startsWith('m:') ? assets.open(M_ID(src)).catch(() => null) : Promise.resolve(null)),
       isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
       async putImage(blob, name) {
         const a = await assets.register(blob, { name })

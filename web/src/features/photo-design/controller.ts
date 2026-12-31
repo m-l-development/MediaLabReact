@@ -12,7 +12,7 @@ import { ZipWriter } from '../../shared/lib/zip'
 import { replaceCrop } from '../../shared/image/focus'
 import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
-import { bounds, changeFormat, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
+import { bounds, changeFormat, formatKey, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
@@ -29,8 +29,12 @@ import { defaultGrow } from '../isolate-subject/engine/inpaint'
 import { readExif, type Exif } from './engine/exif'
 import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
+import { isBundled } from './engine/bundled'
+import { frontOf, isFront, reid, syncFront } from './engine/front'
+import { refit, titleOver } from './engine/readable'
+import { inkOf, probeOf } from './engine/probe'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
-import { LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
+import { isPhotoTpl, LIB_CATS, loadLibrary, type LibPhoto } from './engine/templates'
 import { applyFonts, replaceWith, type FontPair } from './engine/suggest'
 import { baseOf, cover, docFonts, dropCaches, histOf, hit, loadImg, mk, printPDF, releaseLarge, render, toLocal, type Media, type MediaEntry, type MaskCanvas } from './engine/render'
 import type { PdEntry, PdRemote, PdSaveOutcome, PdStore, PdStored } from './repo'
@@ -382,6 +386,7 @@ export class PhotoController {
     const d = this.s.doc
     if (!d) return
     this.setDoc((x) => applyScheme(x, sc), 'scheme')
+    this.refitFormat(true)
     if (d.tplK && d.tplK !== 'blank') {
       const t = { ...this.s.tplSchemes, [d.tplK]: sc }
       this.d.storage.set('photodesign.tplschemes', JSON.stringify(t))
@@ -572,13 +577,22 @@ export class PhotoController {
   createLib(t: LibPhoto): void {
     const now = this.now()
     const base = structuredClone(t.doc)
-    const d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: base.layers.map((L) => ({ ...L, id: uid(L.type[0]) })) }
+    const d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: reid(base.layers) }
+    const photo = isPhotoTpl(d)
     const sc = this.s.scheme
     const out = sc ? applyScheme(d, sc) : d
     const pc = this.s.projCat
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
-    this.openDoc(out, null, true)
+    if (!photo) return this.openDoc(out, null, true)
+    this.set({ busy: 'load' })
+    void this.loadMedia(out, {}).then(() => {
+      if (!this.alive) return
+      this.set({ busy: '' })
+      this.openDoc(out, null, true)
+      // valgte farger står bare der de er lette å lese mot bildet
+      if (sc) this.refitFormat(true)
+    })
   }
 
   /** Designforslag (L8) fra startsiden: nytt prosjekt fra forslaget (ferdig kopi med format, farger og fonter). */
@@ -588,12 +602,32 @@ export class PhotoController {
     const pc = this.s.projCat
     if (pc && this.s.cats.includes(pc)) out.cat = pc
     this.dropMedia()
-    this.openDoc(out, null, true)
+    if (!isPhotoTpl(out)) return this.openDoc(out, null, true)
+    this.set({ busy: 'load' })
+    void this.loadMedia(out, {}).then(() => {
+      if (!this.alive) return
+      this.set({ busy: '' })
+      this.openDoc(out, null, true)
+      this.refitSuggested()
+    })
+  }
+
+  /** Forslag i et annet format enn malens: utklippet er tømt, så farger og toning måles på nytt med teksten foran. */
+  private refitSuggested(): void {
+    const d = this.s.doc
+    if (!d) return
+    if (d.layers.some((q) => isFront(q) && !q.src)) this.refitFormat()
+    else if (d.scheme) this.refitFormat(true)
   }
 
   /** Designforslag i editoren: «Bruk hele forslaget» bytter innholdet (samme prosjekt), som ett angresteg. */
   applySuggestion(next: PdDoc): void {
     this.setDoc((d) => replaceWith(d, next))
+    if (isPhotoTpl(next)) void this.loadMedia(next, {}).then(() => {
+      if (!this.alive || this.s.doc?.layers[0]?.id !== next.layers[0]?.id) return
+      this.refitSuggested()
+      this.set((s) => ({ hist: s.hist + 1 }))
+    })
     this.set({ sel: null, multi: [], zoom: 1 })
   }
 
@@ -939,9 +973,10 @@ export class PhotoController {
     // den delte malen er ikke selv en kopi (opprinnelsen gjelder bare egne kopier)
     delete d.from
     for (const L of [...d.layers, ...(d.back?.layers ?? [])]) {
-      if (L.type !== 'image' || !L.src || L.src.startsWith('ch:')) continue
+      if (L.type !== 'image' || !L.src || L.src.startsWith('ch:') || isBundled(L.src)) continue
       const src = L.src
       L.src = (await up(src, () => this.d.openMedia(src), 'Delt mal.png')) ?? null
+      for (const F of d.layers) if (isFront(F) && F.cutOf === L.id && F.cutSrc === src) F.cutSrc = L.src
     }
     const mo: Record<string, string> = {}
     for (const [k, v] of Object.entries(masks)) {
@@ -1176,7 +1211,7 @@ export class PhotoController {
   setDoc(fn: (d: PdDoc) => PdDoc, key?: string | false): void {
     if (!this.s.doc) return
     if (key !== false) this.push(key)
-    this.set((s) => (s.doc ? { doc: { ...fn(s.doc), updated: this.now() }, hist: s.hist + 1 } : null))
+    this.set((s) => (s.doc ? { doc: { ...syncFront(fn(s.doc)), updated: this.now() }, hist: s.hist + 1 } : null))
     this.queueSave()
   }
 
@@ -1547,12 +1582,118 @@ export class PhotoController {
       if (ph.src && ph.src !== key) dropCaches(oldE)
       this.patchL(ph.id, { src: key, ...crop, name: ph.src ? ph.name : nm, mask: null })
       this.M.masks.delete(ph.id)
+      void this.refitImage(ph.id)
       // har brukeren valgt et annet lag mens bildet ble behandlet, beholdes det valget (før forsvant f.eks. tekstfeltet)
       if (this.s.sel === sel0) this.set({ sel: ph.id })
       return
     }
     const s = Math.min((doc.w * 0.8) / E.w, (doc.h * 0.8) / E.h, 1e9)
     this.addLayer(imageLayer({ name: nm, src: key, x: at ? at[0] : doc.w / 2, y: at ? at[1] : doc.h / 2, w: E.w * s, h: E.h * s, srcW: E.w, srcH: E.h }))
+  }
+
+  /** Måler bildet på nytt og velger utsnitt, tekstfarge og toning (samme angresteg). true = tittelen står bak motivet. */
+  private fitText(id: string, cut: MediaEntry | null, crop: boolean, keep = false): boolean | null {
+    const d = this.s.doc
+    const L = d?.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    const E = L?.src ? this.M.media.get(L.src) : undefined
+    if (!d || !E) return null
+    try {
+      const T = titleOver(d, id)
+      const r = refit(d, id, probeOf(E, cut), T ? inkOf(d, T) : null, { crop, keep })
+      this.setDoc(() => r.doc, false)
+      return r.behind
+    } catch {
+      // målingen feilet (minne): bildet står, og malens farger beholdes
+      return null
+    }
+  }
+
+  /** Nytt format eller nye farger (`keep`) i en fotomal: teksten måles mot bildet på nytt, så den alltid er lett å lese. */
+  private refitFormat(keep = false): void {
+    const d = this.s.doc
+    if (!d || !d.layers.some((q) => (q.type === 'shape' && !!q.tone) || (q.type === 'text' && !!q.autoC))) return
+    const L = d.layers.find((q): q is ImageLayer => q.type === 'image' && !isFront(q) && !!q.src && !!titleOver(d, q.id))
+    if (!L) return
+    const F = frontOf(d, L.id)
+    const cut = F?.cutSrc === L.src && F.src ? this.M.media.get(F.src) ?? null : null
+    this.fitText(L.id, cut, !keep, keep)
+  }
+
+  /**
+   * Nytt bilde i en mal: utsnittet, tekstfargen og toningen velges på nytt, og motivet klippes ut med AI når malen har
+   * tittelen bak det. Hører til samme angresteg som byttet. Uten utklipp står teksten foran bildet.
+   */
+  private async refitImage(id: string, make = false): Promise<void> {
+    const get = () => this.s.doc?.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    const L = get()
+    const E = L?.src ? this.M.media.get(L.src) : undefined
+    const d0 = this.s.doc
+    if (!L || !E || !d0) return
+    const smart = d0.layers.some((q) => (q.type === 'shape' && !!q.tone) || (q.type === 'text' && !!q.autoC))
+    const wants = make || !!frontOf(d0, id)
+    if (!smart && !wants) return
+    const src = L.src
+    if (smart) this.fitText(id, null, true)
+    if (!wants) return
+    if (this.s.busy || !this.d.cutout) return
+    const gen = this.aiGen
+    this.set({ busy: 'model', pct: 0 })
+    try {
+      const b = baseOf(E, 2048)
+      const m = await this.d.cutout(b, 'object', (phase, pct) => this.alive && this.set({ busy: phase, pct }))
+      if (gen !== this.aiGen || !this.alive || get()?.src !== src) return
+      if (!m) {
+        this.flash('Fant ikke noe tydelig motiv i bildet. Teksten står foran.')
+        return
+      }
+      const c = mk(b.width, b.height)
+      const g = c.getContext('2d')
+      if (!g) return
+      g.drawImage(b, 0, 0)
+      g.globalCompositeOperation = 'destination-in'
+      g.drawImage(m, 0, 0, c.width, c.height)
+      const blob = await encode(c, { type: 'png', transparent: true })
+      const cut = await loadImg(blob)
+      const key = await this.d.putImage(blob, this.d.t('Motiv') + '.png')
+      if (gen !== this.aiGen || !this.alive || get()?.src !== src) return
+      this.M.media.set(key, cut)
+      this.setDoc((d) => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id ? { ...q, src: key, cutSrc: src } : q)) }), false)
+      if (this.fitText(id, cut, !make && smart) === false) this.flash('Motivet dekker for mye av ordet, så teksten står foran bildet.')
+    } catch (e) {
+      if (e instanceof CancelledError) return
+      this.flash('Motivet kunne ikke klippes ut nå. Teksten står foran bildet.')
+    } finally {
+      if (this.alive) this.set({ busy: '', pct: 0 })
+    }
+  }
+
+  /** Står tittelen bak motivet i dette bildet? */
+  isBehind(id: string): boolean {
+    const d = this.s.doc
+    return !!d && !!frontOf(d, id)?.src
+  }
+
+  /** «Tekst bak motivet» av/på for et bildelag. På: motivet klippes ut og legges over teksten. */
+  async setBehind(id: string, on: boolean): Promise<void> {
+    const d = this.s.doc
+    if (!d || this.s.busy) return
+    const L = d.layers.find((q): q is ImageLayer => q.id === id && q.type === 'image')
+    if (!L?.src) return
+    if (!on) {
+      this.setDoc((q) => ({ ...q, layers: q.layers.filter((x) => !(isFront(x) && x.cutOf === id)) }))
+      return
+    }
+    if (!titleOver(d, id)) {
+      this.flash('Legg til en tekst over bildet først.')
+      return
+    }
+    this.setDoc((q) => {
+      const layers = q.layers.filter((x) => !(isFront(x) && x.cutOf === id))
+      const T = titleOver({ ...q, layers }, id)
+      const at = layers.findIndex((x) => x.id === T?.id) + 1
+      return { ...q, layers: [...layers.slice(0, at), imageLayer({ name: this.d.t('Motiv foran teksten'), src: null, cutOf: id, cutSrc: null, locked: true }), ...layers.slice(at)] }
+    })
+    await this.refitImage(id, true)
   }
 
   /** Et bilde som deles inn når ingen prosjekt er åpent: lag et tomt prosjekt først. */
@@ -2863,6 +3004,11 @@ export class PhotoController {
     const r = changeFormat(d, f, this.fmtBase, rename)
     this.fmtBase = r.base
     this.setDoc(() => r.doc)
+    const same = r.doc.w === r.base.w && r.doc.h === r.base.h
+    if (!same) {
+      this.refitFormat()
+      if (this.s.doc) this.fmtBase = { ...r.base, after: formatKey(this.s.doc) }
+    }
     this.set({ zoom: 1 })
   }
 

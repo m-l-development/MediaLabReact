@@ -7,6 +7,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { loadFonts } from '../../shared/fonts/loader'
 import { FORMATS, type PdDoc } from '../photo-design/engine/model'
 import { LIB_CATS, loadLibrary } from '../photo-design/engine/templates'
+import { TplThumb } from '../photo-design/TplThumb'
 import { loadPhotoCatalog } from '../../shared/suggest'
 import { campaignCompat, filterEntries, libraryEntries, type LibEntry, type Shape } from './catalog'
 import { PdRepo } from '../photo-design/repo'
@@ -19,7 +20,7 @@ import { DocPreview } from './ui'
 import s from './CampaignStudio.module.css'
 
 type Src = 'builtin' | 'library' | 'own' | 'shared'
-interface Card { key: string; name: string; sub: string; doc: PdDoc; pick: () => TplPick }
+interface Card { key: string; thumb?: string; name: string; sub: string; doc: PdDoc; pick: () => TplPick }
 
 const SQ = FORMATS[0] as (typeof FORMATS)[number]
 
@@ -103,7 +104,7 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
   const cards = useMemo<Card[] | null>(() => {
     void tick
     if (src === 'builtin') return builtinCards()
-    if (src === 'library') return lib ? filterEntries(lib, { cat, q, shape }).map((t) => docCard('library', t.id, t.name, `${tx(t.cat as Phrase)} · ${t.format}`, t.doc)) : null
+    if (src === 'library') return lib ? filterEntries(lib, { cat, q, shape }).map((t) => ({ ...docCard('library', t.id, t.name, `${tx(t.cat as Phrase)} · ${t.format}`, t.doc), thumb: t.id })) : null
     if (src === 'own') return own
     return shared
   }, [src, lib, own, shared, cat, q, shape, tick, tx])
@@ -133,7 +134,7 @@ export function TemplateGallery({ tx, selected, onPick }: { tx: Tx; selected: st
       <div className={s.galGrid}>
         {(cards ?? []).map((c) => (
           <button key={c.key} type="button" className={s.galCard} aria-pressed={selected === c.key} onClick={() => onPick(c.pick())} data-cs-gal={c.key}>
-            <span className={s.optThumb}><DocPreview doc={c.doc} max={150} label={tx('Bilde')} lazy /></span>
+            <span className={s.optThumb}>{c.thumb ? <TplThumb id={c.thumb} w={c.doc.w} h={c.doc.h} /> : <DocPreview doc={c.doc} max={150} label={tx('Bilde')} lazy />}</span>
             <b>{c.name}</b>
             <small>{c.sub}</small>
           </button>

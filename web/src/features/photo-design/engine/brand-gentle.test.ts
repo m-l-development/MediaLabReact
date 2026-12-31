@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadLibrary } from './templates'
+import { loadLibrary } from '../../../test/gamle-maler'
 import { applyScheme, brandScheme } from './palette'
 import type { PdDoc } from './model'
 
