@@ -86,3 +86,22 @@ test('fontpopupen i Loop: overskrift og kicker hver for seg, forhåndsvisning, l
   await player.close()
   expect(errors, errors.join('\n')).toEqual([])
 })
+
+test('Loop: Esc i fargevelgeren over fontpopupen lukker bare fargevelgeren', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  await page.goto('/app/loop-studio')
+  await page.getByRole('link', { name: /Ukeprogram/ }).click()
+  await page.getByRole('button', { name: 'Stil', exact: true }).first().click()
+  await page.locator('[data-fontpop="title"] .fp-trigger').click()
+  const P = pop(page)
+  // «Glød» har et eget fargefelt
+  await P.getByRole('tab', { name: 'Effekter', exact: true }).click()
+  await P.locator('.fp-fx:not(.fp-presets-grid) > button').filter({ has: page.locator('small', { hasText: /^Glød$/ }) }).click()
+  await P.locator('input[type="color"]').first().click()
+  const hex = page.locator('#hex-pop')
+  await expect(hex).toBeVisible()
+  await hex.locator('input').first().focus()
+  await page.keyboard.press('Escape')
+  await expect(hex).toHaveCount(0)
+  await expect(P).toBeVisible()
+})

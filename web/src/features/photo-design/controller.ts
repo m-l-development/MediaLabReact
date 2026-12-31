@@ -464,7 +464,11 @@ export class PhotoController {
     }
   }
 
+  /** Antall åpninger: en ny åpning tømmer bildene, så det som tegnes imens, kan mangle dem. */
+  opens = 0
+
   async open(id: string): Promise<void> {
+    this.opens++
     this.set({ busy: 'load' })
     try {
       const s = await this.d.repo.open(id)

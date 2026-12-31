@@ -77,7 +77,11 @@ export default function AppFontPicker(p: AppFontPickerProps) {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const trigger = root.current?.querySelector<HTMLButtonElement>('.fp-trigger[aria-expanded="true"]')
-      if (!trigger || (e.target as HTMLElement | null)?.closest?.('.fp-pop')) return
+      const t = e.target as HTMLElement | null
+      if (!trigger || t?.closest?.('.fp-pop')) return
+      // et annet vindu oppå (f.eks. fargevelgeren i Loop) har sin egen Esc
+      const other = t?.closest?.('[role="dialog"], dialog')
+      if (other && !other.contains(trigger)) return
       e.preventDefault()
       e.stopImmediatePropagation()
       trigger.click()

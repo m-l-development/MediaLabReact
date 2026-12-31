@@ -583,8 +583,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       // endringer vare på i nødlageret før opprydding
       dispose: () => {
         const p = photoRef.current
-        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
-        c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && p.s.projectId ? p.currentStored() : null
+        // siden innholdet hører til, også når en annen side er valgt og på vei inn
+        c.rescueNow(st && p?.s.projectId ? { pageId: p.s.projectId, stored: st } : null)
         c.dispose()
       },
     })
@@ -592,8 +593,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     // åpning), deretter lagres de vanlig så langt nettleseren rekker
     const hide = () => {
       const p = photoRef.current
-      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
-      c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && p.s.projectId ? p.currentStored() : null
+      c.rescueNow(st && p?.s.projectId ? { pageId: p.s.projectId, stored: st } : null)
       void saveAll()
     }
     window.addEventListener('pagehide', hide)
@@ -725,6 +726,13 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   /** Brukeren gikk ut av editoren eller verktøyet (eller åpnet siden på nytt i en ny editor) mens eksporten gikk. */
   const leftEditor = (p: PhotoController | null) => !mounted.current || c.s.view !== 'edit' || !!p?.closed
 
+  /** Åpner en side i editoren. Det brukeren har rukket å endre på siden som står der (editoren kan brukes under eksporten), lagres først; lar det seg ikke lagre, blir siden stående. */
+  async function openSaved(p: PhotoController, id: string): Promise<void> {
+    if (p.s.view === 'edit' && p.dirty) await p.saveNow()
+    if (p.s.view === 'edit' && p.dirty) return
+    await p.open(id)
+  }
+
   /**
    * Tegner én side med Photo Designs egen eksport. Åpnes en annen side i editoren imens, eller lastes siden på nytt,
    * gjelder ikke bildet denne siden: prøv igjen, og gi aldri feil bilde. `null` = brukeren gikk ut.
@@ -732,13 +740,15 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   async function renderPage(p: PhotoController, id: string, fmt: ExpFmt, scale: 1 | 2): Promise<{ b: Blob | null; why: Phrase } | null> {
     try {
       for (let i = 0; i < 3; i++) {
-        await p.open(id)
+        // åpnes siden en gang til samtidig (editoren og eksporten hver for seg), tømmes bildene under tegningen
+        const n = p.opens + 1
+        await openSaved(p, id)
         if (leftEditor(p)) return null
         if (p.s.projectId !== id) continue
         p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false }, toast: null })
         const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
         if (leftEditor(p)) return null
-        if (p.s.projectId !== id || p.s.busy === 'load') continue
+        if (p.s.projectId !== id || p.s.busy === 'load' || p.opens !== n) continue
         // Photo-editoren forklarer selv hvorfor det ikke ble noen fil (for stort, avbrutt)
         return { b, why: !b && p.s.toast ? p.s.toast.p as Phrase : 'Noe gikk galt under eksporten.' }
       }
@@ -762,7 +772,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       const r = await renderPage(p, id, 'png', 1)
       if (!r) return
       p.set({ exp })
-      if (back) await p.open(back)
+      if (back) await openSaved(p, c.s.active ?? back)
       else c.backToPages()
       if (r.b) mock.open(r.b, c.page(id)?.name ?? 'side')
       else c.flash(r.why)
@@ -826,7 +836,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       if (out.length && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
       const gone = left()
       if (gone) open = null
-      else if (back) await p.open(back)
+      else if (back) await openSaved(p, c.s.active ?? back)
       else c.backToPages()
       if (bad.length && !gone) c.set({ dialog: { kind: 'exportFailed', ids: bad.map((x) => x.id), pages: bad.map(({ name, why }) => ({ name, why })), done, ...(to ? { to: true } : {}) } })
     } catch (e) {
