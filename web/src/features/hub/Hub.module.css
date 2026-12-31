@@ -178,7 +178,7 @@
   }
   /* vannet bak er nesten svart: litt lys i glasset, så de svarte ikonene står tydelig */
   :root:not([data-theme='light']) .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
-  :root:not([data-theme='light']) .recent { --glass-dim: 0.68; --hub-soft: hsl(0 0% 100% / 0.95); }
+  :root:not([data-theme='light']) .recent { --glass-dim: 0.62; --hub-soft: hsl(0 0% 100% / 0.95); }
   :root:not([data-theme='light']) .filesList { --glass-dim: 0.62; }
   .filesList { --glass-soft: 14px; }
 }
