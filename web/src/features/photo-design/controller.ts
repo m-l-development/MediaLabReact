@@ -259,6 +259,10 @@ export class PhotoController {
   readonly M: Media = { media: new Map(), masks: new Map() }
   private d: PDeps
   private alive = true
+  /** Editoren er lukket: kontrolleren tegner og lagrer ikke lenger. */
+  get closed(): boolean {
+    return !this.alive
+  }
   private past: Snapshot[] = []
   private future: Snapshot[] = []
   /** Innebygd i Campaign: angre-historikken for sidene som er besøkt (side → historikk), se keepHistory. */

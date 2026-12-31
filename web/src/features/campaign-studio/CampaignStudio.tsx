@@ -722,10 +722,32 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     return p
   }
 
-  /** Åpner siden til eksport. Editoren melder selv fra når det feiler, men viser da forrige side: den skal aldri eksporteres under dette navnet. */
-  async function openPage(p: PhotoController, id: string): Promise<void> {
-    await p.open(id)
-    if (p.s.projectId !== id) throw new Error('page not opened')
+  /** Brukeren gikk ut av editoren eller verktøyet (eller åpnet siden på nytt i en ny editor) mens eksporten gikk. */
+  const leftEditor = (p: PhotoController | null) => !mounted.current || c.s.view !== 'edit' || !!p?.closed
+
+  /**
+   * Tegner én side med Photo Designs egen eksport. Åpnes en annen side i editoren imens, eller lastes siden på nytt,
+   * gjelder ikke bildet denne siden: prøv igjen, og gi aldri feil bilde. `null` = brukeren gikk ut.
+   */
+  async function renderPage(p: PhotoController, id: string, fmt: ExpFmt, scale: 1 | 2): Promise<{ b: Blob | null; why: Phrase } | null> {
+    try {
+      for (let i = 0; i < 3; i++) {
+        await p.open(id)
+        if (leftEditor(p)) return null
+        if (p.s.projectId !== id) continue
+        p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false }, toast: null })
+        const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+        if (leftEditor(p)) return null
+        if (p.s.projectId !== id || p.s.busy === 'load') continue
+        // Photo-editoren forklarer selv hvorfor det ikke ble noen fil (for stort, avbrutt)
+        return { b, why: !b && p.s.toast ? p.s.toast.p as Phrase : 'Noe gikk galt under eksporten.' }
+      }
+    } catch (e) {
+      if (leftEditor(p)) return null
+      console.warn(e)
+      return { b: null, why: errorMessage(e) as Phrase }
+    }
+    return { b: null, why: 'Noe gikk galt under eksporten.' }
   }
 
   /** «Vis i mockup …» på en side: siden tegnes med Photo Designs egen eksport og vises i Mockups. */
@@ -733,21 +755,20 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     if (c.s.busy) return
     const back = S.view === 'edit' ? S.active : null
     c.set({ busy: 'exp' })
+    let p: PhotoController | null = null
     try {
-      const p = await exportEditor(id)
-      await openPage(p, id)
+      p = await exportEditor(id)
       const exp = p.s.exp
-      p.set({ exp: { fmt: 'png', scale: 1, t: false } })
-      const b = await p.outBlob()
-      // brukeren gikk ut mens siden ble tegnet
-      if (!mounted.current || c.s.view !== 'edit') return
+      const r = await renderPage(p, id, 'png', 1)
+      if (!r) return
       p.set({ exp })
       if (back) await p.open(back)
       else c.backToPages()
-      if (b) mock.open(b, c.page(id)?.name ?? 'side')
-      else c.flash('Noe gikk galt under eksporten.')
+      if (r.b) mock.open(r.b, c.page(id)?.name ?? 'side')
+      else c.flash(r.why)
     } catch (e) {
       console.warn(e)
+      if (leftEditor(p)) return
       if (!back) c.backToPages()
       c.flash('Noe gikk galt under eksporten.')
     } finally {
@@ -761,44 +782,23 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     let open: { tool: ToolId; id: AssetId } | null = null
     const back = S.view === 'edit' ? S.active : null
     c.set({ dialog: null, busy: 'exp' })
-    // brukeren gikk ut av editoren eller verktøyet mens eksporten gikk: den stopper (editoren tegner ikke sidene lenger)
-    const left = () => !mounted.current || c.s.view !== 'edit'
+    let p: PhotoController | null = null
+    const left = () => leftEditor(p)
     try {
-      const p = await exportEditor(ids[0] ?? null)
-      const out: { name: string; blob: Blob }[] = []
+      p = await exportEditor(ids[0] ?? null)
+      const out: { id: string; name: string; blob: Blob }[] = []
       const bad: { id: string; name: string; why: Phrase }[] = []
       for (const id of ids) {
         const pg = c.page(id)
         if (!pg) continue
         // en side som feiler, stopper ikke de andre: den meldes med årsaken etterpå
-        let b: Blob | null = null
-        let why: Phrase = 'Noe gikk galt under eksporten.'
-        try {
-          // åpnes en annen side i editoren imens, gjelder ikke bildet denne siden: prøv igjen, og lagre aldri feil bilde
-          for (let i = 0; i < 3 && !b; i++) {
-            await p.open(id)
-            if (left()) return c.flash('Eksporten ble avbrutt.')
-            if (p.s.projectId !== id) continue
-            p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false }, toast: null })
-            const x = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
-            if (left()) return c.flash('Eksporten ble avbrutt.')
-            if (p.s.projectId !== id || p.s.busy === 'load') continue
-            b = x
-            // Photo-editoren forklarer selv hvorfor det ikke ble noen fil (for stort, avbrutt)
-            if (!x) {
-              if (p.s.toast) why = p.s.toast.p as Phrase
-              break
-            }
-          }
-        } catch (e) {
-          if (left()) return c.flash('Eksporten ble avbrutt.')
-          console.warn(e)
-          why = errorMessage(e) as Phrase
-        }
+        const r = await renderPage(p, id, fmt, scale)
+        if (!r) return c.flash('Eksporten ble avbrutt.')
+        const { b, why } = r
         if (!b) bad.push({ id, name: pg.name, why })
         // samme navn som eksport fra editoren (exportBases: unikt i kampanjen; PDF som editorens «-trykk.pdf»)
         const base = exportBase(c.s.cur?.pages ?? [], id) ?? 'side'
-        if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${extOf(b, fmt)}`, blob: b })
+        if (b) out.push({ id, name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${extOf(b, fmt)}`, blob: b })
       }
       let done = out.length
       if (to && out.length) {
@@ -808,12 +808,14 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
           if (!a) break
           saved.push(a.id)
         }
+        for (const f of out.slice(saved.length)) bad.push({ id: f.id, name: c.page(f.id)?.name ?? f.name, why: 'Kunne ikke lagre i Dine medier.' })
         done = saved.length
         const id = saved[0]
-        if (!id) c.flash('Kunne ikke lagre i Dine medier.')
-        else if (saved.length < ids.length) c.flash('{n} av {m} sider ble lagret i Dine medier. Prøv igjen med resten.', { n: saved.length, m: ids.length })
-        else if (to !== 'media') open = { tool: to, id }
-        else c.flash('Lagret i Dine medier: {n} sider.', { n: saved.length })
+        // sidene som ikke kom med, står i dialogen under
+        if (id && saved.length === ids.length) {
+          if (to !== 'media') open = { tool: to, id }
+          else c.flash('Lagret i Dine medier: {n} sider.', { n: saved.length })
+        }
       }
       else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
       else if (out.length) {
@@ -822,10 +824,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
       }
       if (out.length && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
-      if (left()) open = null
+      const gone = left()
+      if (gone) open = null
       else if (back) await p.open(back)
       else c.backToPages()
-      if (bad.length) c.set({ dialog: { kind: 'exportFailed', ids: bad.map((x) => x.id), pages: bad.map(({ name, why }) => ({ name, why })), done, ...(to ? { to: true } : {}) } })
+      if (bad.length && !gone) c.set({ dialog: { kind: 'exportFailed', ids: bad.map((x) => x.id), pages: bad.map(({ name, why }) => ({ name, why })), done, ...(to ? { to: true } : {}) } })
     } catch (e) {
       if (left()) return c.flash('Eksporten ble avbrutt.')
       console.warn(e)

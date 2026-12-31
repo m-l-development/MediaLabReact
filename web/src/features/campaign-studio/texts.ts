@@ -45,7 +45,6 @@ export const EN = {
   'Lagre i Dine medier': 'Save to Your media',
   'Velg én side for å åpne den rett i et annet studio.': 'Choose one page to open it straight in another studio.',
   'Lagret i Dine medier: {n} sider.': 'Saved in Your media: {n} pages.',
-  '{n} av {m} sider ble lagret i Dine medier. Prøv igjen med resten.': '{n} of {m} pages were saved in Your media. Try again with the rest.',
   'Kunne ikke lagre i Dine medier.': 'Could not save to Your media.',
   'Eksporter kampanjen': 'Export the campaign',
   'Alle sider': 'All pages',
