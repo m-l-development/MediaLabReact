@@ -183,7 +183,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       })
       if (n) {
         await c.refresh()
-        c.flash('{n} prosjekter er hentet fra forrige versjon av Photo design.', { n })
+        c.flash('{n} prosjekter er hentet fra forrige versjon av Photo Design.', { n })
       }
     })()
     // embedded og repo er faste for komponentens levetid (verten monterer en ny editor for et annet lager)
@@ -665,7 +665,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           void c.refresh()
         } catch (er) {
           const m = er instanceof Error ? er.message : ''
-          c.flash(m === 'file' ? 'Velg en sikkerhetskopi (JSON).' : m === 'read' ? 'Filen kunne ikke leses.' : m === 'format' ? 'Filen er ikke en sikkerhetskopi fra Photo design.' : 'Kunne ikke gjenopprette. Nettleseren kan være full.')
+          c.flash(m === 'file' ? 'Velg en sikkerhetskopi (JSON).' : m === 'read' ? 'Filen kunne ikke leses.' : m === 'format' ? 'Filen er ikke en sikkerhetskopi fra Photo Design.' : 'Kunne ikke gjenopprette. Nettleseren kan være full.')
         }
       }} />
     </div>

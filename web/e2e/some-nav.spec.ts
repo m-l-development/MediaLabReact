@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const menu = (page: Page) => page.locator('[data-ml-tools] button')
 const inMenu = (page: Page, name: string) => page.locator('#ml-tools').getByText(name, { exact: true })
-const ALL = ['Motion design', 'Photo design', 'Campaign Studio', 'Loop Studio', 'Thumbnail Studio', 'Isolate Subject', 'Mockups']
+const ALL = ['Motion Design', 'Photo Design', 'Campaign Studio', 'Loop Studio', 'Thumbnail Studio', 'Isolate Subject', 'Mockups']
 
 test('menyen har alle verktøyene og filene, og får plass i vinduet', async ({ page }) => {
   for (const at of ['photo-design', 'mockups', 'medier']) {

@@ -71,6 +71,7 @@ export default function LoginPage() {
   /* Invitasjonstokenet flyttes fra adressen til denne fanen (sessionStorage) og slettes når det er brukt. */
   if (/^[A-Za-z0-9_-]{43}$/.test(q.get('invite') || '')) { try { sessionStorage.setItem(INVITE_KEY, q.get('invite')); } catch (e) {} }
   const next = safeNext(q.get('next'));
+  const sent = React.useRef(!!(q.get('next') || q.get('reason')));
   const [mode, setMode] = React.useState('loading');
   const [err, setErr] = React.useState(null);
   const [info, setInfo] = React.useState(null);
@@ -367,7 +368,9 @@ export default function LoginPage() {
 
   /* Hovedsiden står rundt innloggingen. Lenker fra e-post, koder og nytt passord får bare panelet over bildet. */
   const focused = !['loading', 'login', 'signedin', 'forgot', 'forgot-sent'].includes(mode);
-  return <Landing focused={focused}>
+  /* Den som er sendt hit for å logge inn, har logget inn her før eller er innlogget, ser panelet med en gang. Nye besøkende ser siden først. */
+  const open = (sent.current || accounts.length > 0 || !!err || !!info || ['signedin', 'forgot', 'forgot-sent'].includes(mode)) && mode !== 'loading';
+  return <Landing focused={focused} open={open} signedIn={mode === 'signedin'}>
     <section className="lp-panel" id="logg-inn" aria-label={T(mode === 'signedin' ? 'Du er innlogget' : 'Logg inn')}>
       <LiquidGlass />
       {err && <p role="alert" className="lp-err">{T(err)}</p>}

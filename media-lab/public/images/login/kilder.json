@@ -1,0 +1,46 @@
+{
+ "kilde": "Pexels",
+ "lisens": "https://www.pexels.com/license/",
+ "bilder": [
+  {
+   "fil": "kirke.webp, kirke-mobil.webp, himmel.webp, og bildet i motion-design.webp, loop-studio.webp og eks-program.webp",
+   "side": "https://www.pexels.com/photo/36508019/",
+   "fotograf": "Michael D Beckwith"
+  },
+  {
+   "fil": "bunn.webp, bunn-mobil.webp (den samme kirken utenfra, himmelen er tonet til krem)",
+   "side": "https://www.pexels.com/photo/36507931/",
+   "fotograf": "Michael D Beckwith"
+  },
+  {
+   "fil": "taarn.webp",
+   "side": "https://www.pexels.com/photo/37885432/",
+   "fotograf": "Michael D Beckwith"
+  },
+  {
+   "fil": "bildet i mockups.webp",
+   "side": "https://www.pexels.com/photo/3511104/",
+   "fotograf": "Arvid Knutsen"
+  },
+  {
+   "fil": "bildet i filmen",
+   "side": "https://www.pexels.com/photo/18285112/",
+   "fotograf": "nomundodejr Jr."
+  },
+  {
+   "fil": "eks-kirke.webp og bildet i photo-design.webp",
+   "side": "https://www.pexels.com/photo/6073811/",
+   "fotograf": "cottonbro studio"
+  },
+  {
+   "fil": "eks-stille.webp",
+   "side": "https://www.pexels.com/photo/6958012/",
+   "fotograf": "Mikhail Nilov"
+  },
+  {
+   "fil": "eks-aapen.webp",
+   "side": "https://www.pexels.com/photo/1058920/",
+   "fotograf": "Elle Hughes"
+  }
+ ]
+}

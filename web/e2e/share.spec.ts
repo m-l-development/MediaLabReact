@@ -34,7 +34,7 @@ test('Thumbnail Studio: eksporten «Bruk i Mockups»', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Bytt design/ }).first()).toBeVisible({ timeout: 20000 })
 })
 
-test('Motion design: stillbildet «Bruk i Isolate Subject»; videovalgene vises først når en video er eksportert', async ({ page }) => {
+test('Motion Design: stillbildet «Bruk i Isolate Subject»; videovalgene vises først når en video er eksportert', async ({ page }) => {
   await page.goto('/app/motion-design')
   await page.getByRole('button', { name: 'Nytt prosjekt' }).click()
   await page.locator('[data-format="wide"]').click()
@@ -42,7 +42,7 @@ test('Motion design: stillbildet «Bruk i Isolate Subject»; videovalgene vises 
   await expect(page.locator('[data-md-canvas]')).toBeVisible()
   await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Eksporter video' })
-  await expect(dialog.getByRole('button', { name: 'Bruk i Photo design' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Bruk i Photo Design' })).toBeVisible()
   // ingen eksportert video ennå: ingen «(video)»-valg
   await expect(dialog.getByRole('button', { name: /\(video\)/ })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Bruk i Isolate Subject' }).click()

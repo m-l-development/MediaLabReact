@@ -76,7 +76,7 @@ class Component extends DCLogic {
   }
   async boot() {
     for (let i = 0; i < 200 && !window.VF; i++) await new Promise(r => setTimeout(r, 50));
-    if (!window.VF) { this.setState({ msg: 'Motion design kunne ikke starte. Last siden på nytt.', loaded: true }); return; }
+    if (!window.VF) { this.setState({ msg: 'Motion Design kunne ikke starte. Last siden på nytt.', loaded: true }); return; }
     installMotionFolders(window.VF);
     if (document.fonts) window.VF.FONTS.forEach(f => { document.fonts.load('700 40px "' + f + '"').catch(() => {}); document.fonts.load('400 40px "' + f + '"').catch(() => {}); });
     const h = hereGet('motion');

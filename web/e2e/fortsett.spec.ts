@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /* «Fortsett» på forsiden skal åpne selve prosjektet, ikke bare verktøyet. */
-test('forsiden: «Fortsett» åpner prosjektet i Photo design', async ({ page }) => {
+test('forsiden: «Fortsett» åpner prosjektet i Photo Design', async ({ page }) => {
   // før brukeren har laget noe, er det ingen hovedknapp: verktøyene nederst er veien inn
   await page.goto('/app/')
   await expect(page.locator('[data-ml-hub]').getByText('Mockups')).toBeVisible()
