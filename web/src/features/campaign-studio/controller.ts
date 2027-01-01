@@ -207,6 +207,11 @@ export class CampaignController {
     if (this.alive) this.set({ list, ready: true })
   }
 
+  /** Skyprosjektene som er koblet til en kampanje på denne enheten nå. */
+  async linked(): Promise<string[]> {
+    return (await this.projects.list('campaign-studio')).flatMap((p) => (p.cloud ? [p.cloud.id] : []))
+  }
+
   cats(): string[] {
     return [...new Set(this.s.list.map((e) => e.cat).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
   }

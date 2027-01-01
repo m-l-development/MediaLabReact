@@ -78,6 +78,8 @@
 
 @media (hover: none) and (pointer: coarse) { .tick { opacity: 1; width: 44px; height: 44px; } .search, .sort select { min-height: 44px; font-size: 16px; } }
 @media (max-width: 640px) {
+  /* også i et smalt vindu med mus: der er det ingen ledig plass som viser at noe kan velges */
+  .tick { opacity: 1; }
   .right { margin-left: 0; }
   .search { flex-basis: 100%; max-width: none; }
   .list .tile { grid-template-columns: 36px 56px minmax(0, 1fr) 40px; gap: 8px; }

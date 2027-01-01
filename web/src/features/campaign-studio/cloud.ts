@@ -14,6 +14,9 @@ import type { Campaign } from './model'
  */
 export type CloudStatus = 'none' | 'waiting' | 'saving' | 'synced' | 'offline' | 'busy' | 'error' | 'conflict' | 'deleted' | 'lost' | 'newer'
 
+/** Skylisten, og skyprosjektene som var koblet til en kampanje her da den ble hentet. */
+export interface CloudList { list: CloudProjectMeta[]; asked: string[] }
+
 export interface CloudState {
   /** Vises skyfunksjonene? (Migreringen er kjørt, brukeren er innlogget, og de er slått på.) */
   on: boolean
@@ -29,6 +32,8 @@ export interface CloudState {
   /** En handling brukeren startet, pågår. */
   busy: boolean
   list: CloudProjectMeta[] | null
+  /** Se CloudList. */
+  asked: string[]
   trash: CloudProjectMeta[] | null
   usage: CloudUsage | null
   listError: string
@@ -48,13 +53,15 @@ export class CampaignCloud {
   private pushT: ReturnType<typeof setTimeout> | undefined
   private pollT: ReturnType<typeof setInterval> | undefined
   private alive = true
+  private asks = 0
+  private answered = 0
   private onMedia: (() => void) | null = null
 
   constructor(c: CampaignController, svc: CloudProjectsService, sync: CloudSync<Campaign, Conflict>) {
     this.c = c
     this.svc = svc
     this.sync = sync
-    this.state = createStore<CloudState>({ on: false, link: null, status: 'none', error: '', by: null, conflicts: [], missing: [], localOnly: 0, busy: false, list: null, trash: null, usage: null, listError: '' })
+    this.state = createStore<CloudState>({ on: false, link: null, status: 'none', error: '', by: null, conflicts: [], missing: [], localOnly: 0, busy: false, list: null, asked: [], trash: null, usage: null, listError: '' })
   }
 
   get s(): CloudState {
@@ -305,13 +312,28 @@ export class CampaignCloud {
   }
 
   /** Listen over kampanjene i skyen. Egen lesing, ikke en handling: den skal aldri sperre det brukeren gjør imens. */
-  async refresh(churchId: string | null): Promise<void> {
+  async refresh(churchId: string | null): Promise<CloudList | null> {
+    const n = ++this.asks
     try {
+      // leses før skylisten: et prosjekt som er koblet her, var da alt lagret i skyen
+      const asked = await this.c.linked()
       const [list, trash, usage] = await Promise.all([this.svc.list('campaign-studio'), this.svc.list('campaign-studio', { trash: true }), this.svc.usage(churchId)])
-      if (this.alive) this.set({ list, trash, usage, listError: '' })
+      // svarene kan komme i feil rekkefølge: et eldre svar erstatter aldri et nyere
+      if (this.alive && n > this.answered) {
+        this.answered = n
+        this.set({ list, asked, trash, usage, listError: '' })
+      }
+      return { list, asked }
     } catch (e) {
       if (this.alive) this.fail(e)
+      return null
     }
+  }
+
+  /** Det skyen har akkurat nå, også før den første kontrollen er ferdig. null = skyen svarte ikke. */
+  async fresh(churchId: string | null): Promise<CloudList | null> {
+    if (!this.s.on) await this.probe()
+    return this.s.on ? this.refresh(churchId) : null
   }
 
   /** Gjenoppretter en skyversjon for alle. Endringer her lastes opp først, så de også blir tatt vare på. */
