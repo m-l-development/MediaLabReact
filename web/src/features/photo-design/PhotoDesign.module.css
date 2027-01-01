@@ -3375,6 +3375,12 @@ button:disabled {
     .bar > .seg { order: 4; }
     .bar > .barBtn ~ .barBtn { order: 5; color: var(--color-text-strong); }
     .bar .exportBtn { order: 6; height: 32px; padding: 0 16px; border-radius: 6px; }
+    /* smalt vindu: «Lagre» og «Eksporter» skal aldri havne under appens runde knapper. Forside/Bakside står også under
+       «Trykk» i Dokument-panelet. */
+    @media (max-width: 1120px) {
+      .bar > .seg { display: none; }
+      .bar .docName { min-width: 48px; }
+    }
 
     .work { grid-template-columns: 260px minmax(0, 1fr) 320px; gap: 0; padding: 0; }
     .left, .right { border-radius: 0; box-shadow: none; }
