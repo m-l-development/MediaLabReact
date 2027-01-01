@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMail, templateProblem, DEFAULT_TEMPLATES, TEMPLATE_KEYS, safeLink } from './mail-render.js';
+import { renderMail, templateProblem, DEFAULT_TEMPLATES, FIXED_TEMPLATES, TEMPLATE_KEYS, safeLink } from './mail-render.js';
 
 const LINK = 'https://example.test/login.dc.html?flow=recovery&token_hash=abc&type=recovery';
 
@@ -12,6 +12,14 @@ test('standardmalene er gyldige og gir HTML og tekst med lenken', () => {
     assert.ok(m.text.includes(LINK), k + ': lenken står i tekstversjonen');
     assert.ok(m.html.includes('src="cid:medialab-logo"'), k + ': logo som innebygd vedlegg');
     assert.ok(m.subject.length > 0);
+  }
+});
+
+test('sikkerhetsmeldingene er gyldige og kan ikke redigeres', () => {
+  for (const [k, t] of Object.entries(FIXED_TEMPLATES)) {
+    assert.equal(templateProblem(t), null, k);
+    assert.ok(!TEMPLATE_KEYS.includes(k) && !DEFAULT_TEMPLATES[k], k);
+    assert.ok(renderMail(t, { link: LINK }).text.includes(LINK), k);
   }
 });
 

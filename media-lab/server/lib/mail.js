@@ -4,7 +4,7 @@
      CONNECTHUB_SMTP_PASSWORD (app-passord), CONNECTHUB_MAIL_FROM_NAME (valgfritt, standard «ConnectHub»).
    Uten fullstendig oppsett returnerer mailer() null, og kallerne bruker den eksisterende løsningen (Supabase sender e-posten).
    Lenker lages av serveren, settes bare inn i e-posten og lagres eller logges aldri. */
-import { renderMail, DEFAULT_TEMPLATES, LOGO_CID, templateProblem } from '../../src/shared/mail-render.js';
+import { renderMail, DEFAULT_TEMPLATES, FIXED_TEMPLATES, LOGO_CID, templateProblem } from '../../src/shared/mail-render.js';
 import { DEFAULT_LOGO_PNG } from './mail-logo-default.js';
 import { smtpMailer } from '../adapters/smtp.js';
 import { EMAIL } from './http.js';
@@ -44,7 +44,7 @@ export const inviteLink = (origin, token, hash, type) => origin + '/login.dc.htm
 async function prepare(ctx, key) {
   const s = await ctx.backend.rpcAsServer('mail_for_send', { p_key: key }).catch(() => null);
   const own = s && s.blocks ? { subject: s.subject, blocks: s.blocks } : null;
-  const tpl = own && !templateProblem(own) ? own : DEFAULT_TEMPLATES[key];
+  const tpl = own && !templateProblem(own) ? own : FIXED_TEMPLATES[key] || DEFAULT_TEMPLATES[key];
   let logo = null;
   if (tpl.blocks.some(b => b.t === 'logo')) {
     if (s && s.logo_key) { try { logo = { content: Buffer.from(await ctx.backend.storageGet(s.logo_key)), contentType: s.logo_mime }; } catch (e) { logo = null; } }

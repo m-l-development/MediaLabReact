@@ -71,9 +71,8 @@ export function renderMail(tpl, opts = {}) {
   return { subject, html, text };
 }
 
-/* Standardmalene (kan gjenopprettes i Mail-fanen). */
-export const DEFAULT_TEMPLATES = {
-  /* Sikkerhetsmeldinger med fast tekst: ikke i TEMPLATE_KEYS, så de kan ikke redigeres i Mail-fanen. */
+/* Sikkerhetsmeldinger med fast tekst. Kan ikke redigeres i Mail-fanen. */
+export const FIXED_TEMPLATES = {
   mfa_codes_new: {
     subject: 'Nye reservekoder er laget – ConnectHub',
     blocks: [
@@ -106,6 +105,10 @@ export const DEFAULT_TEMPLATES = {
       { t: 'small', text: 'Har du ikke bedt om dette, må du velge nytt passord med «Glemt passordet?» på innloggingssiden og si fra til administratoren din.' },
     ],
   },
+};
+
+/* Standardmalene (kan gjenopprettes i Mail-fanen). */
+export const DEFAULT_TEMPLATES = {
   welcome: {
     subject: 'Velkommen til ConnectHub',
     blocks: [
