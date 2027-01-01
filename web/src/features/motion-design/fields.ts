@@ -22,6 +22,8 @@ export type Field =
   | { k: 'note'; label: Phrase; v?: Vars }
   | { k: 'range'; label: Phrase; val: number; min: number; max: number; step: number; show: Show; on: (v: number) => void }
   | { k: 'color'; label: Phrase; val: string; on: (v: string) => void }
+  /** Farge med noen faste forslag ved siden av den frie velgeren. */
+  | { k: 'swatch'; label: Phrase; val: string; on: (v: string) => void }
   | { k: 'select'; label: Phrase; val: string; opts: readonly Opt[]; raw?: boolean; on: (v: string) => void }
   | { k: 'toggle'; label: Phrase; on: boolean; set: (v: boolean) => void; disabled?: boolean }
   /** Fontpopupen (components/fontpicker) for teksten `id`: samme popup som i de andre verktøyene. */
@@ -369,8 +371,12 @@ export function subStyleFields(c: MotionController, p: Project): Field[] {
     seg('Ord på skjermen samtidig', String(st.words ?? 0), [['0', 'Alle'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8']], (v) => set({ words: Number(v) || undefined })),
     seg('Linjer', String(st.lines ?? 0), [['0', 'Auto'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => set({ lines: Number(v) || undefined })),
     select('Merk ordet som sies', mark, MARKOPTS, (v) => set(v === 'none' ? { mode: 'line', mark: undefined } : { mode: 'words', mark: v === 'color' ? undefined : v as 'box' }))]
-  if (marked && mark !== 'dim') out.push(color('Uthevet ord', st.hl || '#f5b82c', (v) => set({ hl: v })))
-  if (mark === 'box') out.push(color('Tekst i boksen', st.hlText ?? st.color, (v) => set({ hlText: v })))
+  // fargen på ordet som sies står rett under valget; boks og strek har i tillegg sin egen farge
+  if (marked) {
+    const own = mark === 'box' || mark === 'under' || mark === 'dim'
+    out.push({ k: 'swatch', label: 'Farge på ordet som sies', val: own ? st.hlText ?? st.color : st.hl || '#f5b82c', on: (v) => set(own ? { hlText: v } : { hl: v }) })
+    if (mark === 'box' || mark === 'under') out.push({ k: 'swatch', label: mark === 'box' ? 'Farge på boksen' : 'Farge på streken', val: st.hl || '#f5b82c', on: (v) => set({ hl: v }) })
+  }
   if (marked && p.subs.length && !p.subs.some((x) => x.w)) out.push(note('Tiden for hvert ord er anslått. Lag undertekstene med AI, så følger merkingen stemmen.'))
   // fontpopupen (samme som for tekst): font, størrelse, stil og effekter for alle undertekstene
   out.push({ k: 'fontpop', id: '__subs' },

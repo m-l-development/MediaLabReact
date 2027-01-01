@@ -70,11 +70,17 @@ test('undertekster: stil, plassering, ord på skjermen og merking – og de husk
   await words.getByRole('button', { name: '1', exact: true }).click()
   await expect.poll(async () => { const s = await ink(page); return s.n > 20 && s.x1 - s.x0 < (three.x1 - three.x0) * 0.6 }, { message: 'ett ord' }).toBe(true)
 
+  // fargen på ordet som sies: ett trykk på et forslag, eller en fri farge
+  await style(page).getByRole('group', { name: 'Farge på ordet som sies' }).getByRole('button', { name: 'Rød' }).click()
+  await expect.poll(async () => { const s = await ink(page); return s.red > 50 && s.yellow < 10 }, { message: 'rødt ord' }).toBe(true)
+  await style(page).locator('label').filter({ hasText: 'Farge på ordet som sies' }).locator('input').fill('#ffd23f')
+  await expect.poll(async () => (await ink(page)).yellow, { message: 'gult ord' }).toBeGreaterThan(50)
+
   // merkingen kan slås av
   await style(page).getByLabel('Merk ordet som sies').selectOption('none')
   await expect.poll(async () => (await ink(page)).yellow, { message: 'ingen merking' }).toBeLessThan(10)
   await style(page).getByLabel('Merk ordet som sies').selectOption('box')
-  await style(page).getByLabel('Uthevet ord').fill('#ff0000')
+  await style(page).locator('label').filter({ hasText: 'Farge på boksen' }).locator('input').fill('#ff0000')
   await expect.poll(async () => (await ink(page)).red, { message: 'boks bak ordet' }).toBeGreaterThan(50)
 
   // lagret: samme valg etter omlasting
@@ -124,7 +130,7 @@ test('undertekster: eksporten har samme stil, og ordet skifter underveis', async
   await setup(page)
   await look(page, 'ettord')
   await style(page).getByLabel('Merk ordet som sies').selectOption('box')
-  await style(page).getByLabel('Uthevet ord').fill('#ff0000')
+  await style(page).locator('label').filter({ hasText: 'Farge på boksen' }).locator('input').fill('#ff0000')
   await page.getByRole('button', { name: 'Eksporter', exact: true }).click()
   const dl = page.waitForEvent('download', { timeout: 200_000 })
   await page.getByRole('button', { name: 'Eksporter MP4' }).click()

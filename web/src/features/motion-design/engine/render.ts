@@ -1958,8 +1958,9 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U
       })
       else drawStyled(ctx, im, spec.width, spec.height)
       shade(false, px)
-      if (mark === 'color' || mark === 'fill' || mark === 'grow') {
-        const h = captionImage(st, sub, pi, str, px, W, H, hl, true).im
+      const word = mark === 'box' || mark === 'under' || mark === 'dim' ? st.hlText : mark ? hl : undefined
+      if (word) {
+        const h = captionImage(st, sub, pi, str, px, W, H, word, true).im
         const hw = h ? wordsOf(spritesOf(h)) : []
         if (h) hw.forEach((w, k) => (k + page.from === now.i || (mark === 'fill' && k + page.from < now.i)) && drawSprites(g, h, w))
       }
@@ -1997,7 +1998,7 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U
   for (const w of L.words) at(w, () => {
     const on = w.i === now.i
     shade(!sw && !(mark === 'box' && on), w.px)
-    ctx.fillStyle = on && mark === 'box' ? st.hlText ?? st.color : on && (mark === 'color' || mark === 'grow') ? hl : mark === 'fill' && w.i < now.i ? hl : mark === 'build' && on ? hl : st.color
+    ctx.fillStyle = on && (mark === 'box' || mark === 'under' || mark === 'dim') ? st.hlText ?? st.color : on && (mark === 'color' || mark === 'grow') ? hl : mark === 'fill' && w.i < now.i ? hl : mark === 'build' && on ? hl : st.color
     ctx.fillText(w.s, w.x, w.y + w.px * 0.04)
     if (mark === 'fill' && on) {
       // fargen glir gjennom ordet mens det sies

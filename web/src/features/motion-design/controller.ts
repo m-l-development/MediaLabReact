@@ -3669,6 +3669,13 @@ export class MotionController {
   /** En ferdig stil på alle undertekstene. Ett angresteg; tekst, tider og egne plasseringer står urørt. */
   setSubLook(k: string): void {
     const st = withLook(SUBSTYLE, k)
+    const now = this.s.proj?.subStyle
+    // en merkefarge brukeren selv har valgt, følger med til den nye stilen
+    if (now && k !== 'vanlig') {
+      const was = withLook(SUBSTYLE, now.look ?? 'vanlig')
+      if (now.hl !== was.hl) st.hl = now.hl
+      if (now.hlText && now.hlText !== was.hlText) st.hlText = now.hlText
+    }
     this.setProj((p) => ({ ...p, subStyle: st }), true, 'sublook')
     void loadFonts([{ font: st.font, weight: st.weight }]).then(() => this.poke())
   }

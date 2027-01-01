@@ -272,7 +272,7 @@ export interface SubStyle {
   lines?: number | undefined
   /** Hvordan ordet som sies, merkes når `mode` er 'words' (mangler = farge). */
   mark?: 'color' | 'box' | 'fill' | 'under' | 'grow' | 'build' | 'dim' | undefined
-  /** Tekstfargen i merkeboksen. */
+  /** Fargen på ordet som sies når `hl` er fargen på boksen eller streken, og når resten er dempet (mangler = tekstfargen). */
   hlText?: string | undefined
   /** Omriss i prosent av tekststørrelsen. */
   stroke?: number | undefined
