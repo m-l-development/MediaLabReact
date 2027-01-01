@@ -24,7 +24,7 @@ const sha = (b) => createHash('sha256').update(b).digest('hex')
 function run(cmd, args, opt = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 2e9, input: '', env: { ...process.env, DO_NOT_TRACK: '1', SUPABASE_TELEMETRY_DISABLED: '1' }, ...opt })
   if (r.error) throw r.error
-  if (r.status !== 0) throw new Error(`${cmd} ${args[0]} feilet: ${(r.stderr || '').slice(-400)}`)
+  if (r.status !== 0) throw new Error(`${cmd === 'npx' ? 'supabase ' + args.slice(4, 8).filter((a) => /^[a-z]+$/.test(a)).join(' ') : cmd + ' ' + args[0]} feilet: ${(r.stderr || '').slice(-400)}`)
   return r.stdout
 }
 const supabase = (args, opt) => run('npx', ['--yes', 'supabase@3.8.0', '--agent', 'no', ...args], opt)
@@ -80,7 +80,7 @@ function takeFiles(target, dir, m) {
   for (const b of new Set(m.objects.map((o) => o.bucket))) {
     const to = path.join(dir, 'filer', b)
     fs.mkdirSync(to, { recursive: true })
-    supabase(['storage', 'cp', '-r', `ss:///${b}`, to, `--remote=${target}`, '-j', '4'])
+    supabase(['--experimental', 'storage', 'cp', '-r', `ss:///${b}`, to, `--remote=${target}`, '-j', '4'])
     const got = walk(to)
     for (const o of m.objects.filter((x) => x.bucket === b)) {
       const f = got.find((p) => p.split(path.sep).join('/').endsWith('/' + o.name))
