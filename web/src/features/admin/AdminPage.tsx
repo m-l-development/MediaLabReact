@@ -204,7 +204,7 @@ function Overview({ pendingInvites }: { pendingInvites: Invitation[] }) {
   const { staff, dev, collab, d, churchName, adminOf, act, admin, t } = useAdmin()
   const [recent, setRecent] = useState<AuditRow[]>([])
   const first = adminOf[0] ?? null
-  useEffect(() => { void act(async () => setRecent((await admin.audit(staff ? null : first)).slice(0, 8)))() }, [act, admin, staff, first])
+  useEffect(() => { void act(async () => setRecent(await admin.audit(staff ? null : first, 8)))() }, [act, admin, staff, first])
   const s = d.status
   const [now] = useState(() => Date.now())
   const soon = pendingInvites.filter((i) => new Date(i.expires_at).getTime() - now < 2 * 864e5)

@@ -25,11 +25,38 @@ export interface ChurchSettingsService {
 }
 
 export function createChurchSettings(data: DataAdapter | null): ChurchSettingsService {
+  /**
+   * Sist hentede rad per område. Oppsettene kan være opptil 512 kB og hentes av hver åpen fane hvert 30. sekund, så når
+   * raden er kjent, spørres det først bare om versjonen (`church_settings_head`). Er den uendret, brukes den kjente raden
+   * med ferske rettigheter. Mangler funksjonen i databasen (før migreringen 20261230190000), hentes alt som før.
+   */
+  const known = new Map<string, string>()
+  let head = true
+  const full = async (d: DataAdapter, k: string, args: Record<string, unknown>) => {
+    const row = (await d.rpc<SettingsRow | null>('church_settings_get', args)) ?? null
+    if (row) known.set(k, JSON.stringify(row))
+    else known.delete(k)
+    return row
+  }
   return {
     available: () => !!data,
     async get(churchId, scope) {
       if (!data) return null
-      return (await data.rpc<SettingsRow | null>('church_settings_get', { p_church: churchId, p_scope: scope })) ?? null
+      const k = `${churchId}|${scope}`, args = { p_church: churchId, p_scope: scope }
+      const text = known.get(k)
+      if (!text || !head) return full(data, k, args)
+      let h: Omit<SettingsRow, 'data'> | null
+      try {
+        h = (await data.rpc<Omit<SettingsRow, 'data'> | null>('church_settings_head', args)) ?? null
+      } catch (e) {
+        if (!(e instanceof ServiceError) || e.code !== 'not_found') throw e
+        head = false
+        return full(data, k, args)
+      }
+      if (!h) return full(data, k, args) // slettet, eller ukjent: spør om alt
+      const row = JSON.parse(text) as SettingsRow // egen kopi: mottakeren kan endre den
+      if (h.version !== row.version || h.updated_at !== row.updated_at) return full(data, k, args)
+      return { ...row, ...h }
     },
     async save(churchId, scope, value, version) {
       if (!data) throw new ServiceError('unavailable')

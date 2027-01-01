@@ -9,7 +9,7 @@ const ERR = {
   video_not_allowed: 'Video kan aldri lastes opp. Videoer skal ligge i prosjektmappen på PC-en.', type_not_allowed: 'Bare bilder (PNG, JPG, WebP eller GIF) kan lastes opp.',
   storage_full: 'Lagringsplassen i ConnectHub er full. Kontakt Developer.',
   private_not_allowed: 'Private opplastinger er ikke lenger mulig. Bildet må deles med menigheten.',
-  file_in_use: 'Bildet brukes i menighetens grunnoppsett (Loop Studio eller Thumbnail Studio) eller som menighetens logo, og kan ikke slettes. Fjern det derfra først.',
+  file_in_use: 'Bildet er i bruk og kan ikke slettes. Det kan ligge i menighetens grunnoppsett, i en delt loop, i en kampanje i skyen (også i historikken eller papirkurven) eller være menighetens logo.',
   already_member_elsewhere: 'Brukeren er allerede medlem av en annen menighet. En bruker kan bare være medlem av én menighet om gangen – fjern brukeren fra den andre menigheten først.',
   member_limit: 'Menigheten har nådd grensen for antall brukere (aktive medlemmer og ventende invitasjoner). Fjern en bruker eller trekk tilbake en invitasjon før du inviterer flere. I særtilfeller kan Developer eller Moderator heve grensen.',
   role_blocked_memberships: 'Rollen kan ikke fjernes ennå: brukeren har flere aktive medlemskap. Som User eller Admin kan brukeren bare være medlem av én menighet – fjern medlemskap først.',

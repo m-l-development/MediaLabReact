@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useServices } from '../../app/services'
 import { useWorkspace } from '../../app/workspace-factory'
+import { originalBlob } from '../../services/file-cache'
 import type { AssetId } from '../../domain/ids'
 import { readLegacyMockups } from '../../infrastructure/legacy-import/mockups'
 import { categoryOf, loadBuiltin, niceName, type MockupEntry } from './engine/catalog'
@@ -106,9 +107,9 @@ export function useMockupLibrary(): MockupLibrary {
           const u = signed[f.id]
           if (!u) return
           try {
-            const r = await fetch(u, { signal: AbortSignal.timeout(20000) })
-            if (!r.ok) return
-            const url = URL.createObjectURL(await r.blob())
+            const b = await originalBlob(f.id, u)
+            if (!b || !live) return
+            const url = URL.createObjectURL(b)
             urls.push(url)
             const isCollab = f.folder === 'samarbeid'
             const group = f.link_id ? groups.find((g) => g.id === f.link_id) : undefined

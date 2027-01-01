@@ -49,9 +49,12 @@ export interface SelectOptions {
   isNull?: string[]
   /** Kolonne i en liste av verdier. */
   inList?: Record<string, (string | number)[]>
-  order?: string
+  /** Én eller flere kolonner (samme retning). */
+  order?: string | string[]
   desc?: boolean
   limit?: number
+  /** Alle radene, også over databasens grense på 1000 per svar (hentes i sider). Krever `order` som gir entydig rekkefølge. */
+  all?: boolean
 }
 
 export interface DataAdapter {

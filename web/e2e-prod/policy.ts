@@ -26,7 +26,7 @@ export interface Scope {
 }
 
 const READ_RPCS = new Set([
-  'whoami', 'my_admin_access', 'admin_access_overview', 'church_directory', 'church_settings_get', 'storage_usage', 'member_usage',
+  'whoami', 'my_admin_access', 'admin_access_overview', 'church_directory', 'church_settings_get', 'church_settings_head', 'storage_usage', 'member_usage',
   'system_status', 'my_groups', 'my_email_prefs', 'mail_settings_get', 'mail_templates', 'mail_outbox_recent', 'feedback_list',
   'feedback_events_for', 'account_requests_list', 'account_request_events_for', 'cleanup_candidates', 'cleanup_overview', 'plans_admin',
   'church_quota_overview', 'link_files_meta', 'storage_overview', 'export_my_data',
