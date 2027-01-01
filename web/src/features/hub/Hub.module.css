@@ -105,6 +105,8 @@
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 /* gjennomsiktig glass (LiquidGlass.tsx) på PC; på mobil har panelene glasset selv, siden de ruller */
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
+/* egen liste inni boksen: på lave vinduer ruller den, så verktøyene under alltid synes */
+.recentList { display: contents; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
 .recentRow:hover { background: var(--hub-hover); }
@@ -154,6 +156,14 @@
   :root[data-theme='light'] .hub { --glass-tint: hsl(0 0% 100% / 0.5); --glass-dim: 1.15; --glass-rim: 1; }
   .recent, .dock, .filesList { isolation: isolate; background: none; box-shadow: none; backdrop-filter: none; }
   .recent, .dock { position: relative; }
+  /* «Fortsett der du slapp» følger vinduet: store bilder og tekst, men aldri høyere enn plassen over verktøyene */
+  .recent { --thumb: clamp(46px, 11vh - 22px, 84px); flex-basis: clamp(320px, 28vw, 460px); gap: clamp(2px, 0.6vh, 8px); padding: 16px; border-radius: 28px; }
+  .recentList { display: grid; gap: clamp(2px, 0.6vh, 8px); max-height: max(150px, 100dvh - 392px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: hsl(0 0% 100% / 0.4) transparent; }
+  .recentHead { padding: 4px 8px 8px; font-size: clamp(18px, 2.3vh, 22px); }
+  .recentRow { gap: 16px; padding: clamp(4px, 0.9vh, 8px) 8px; border-radius: 18px; }
+  .recentRow img { width: calc(var(--thumb) * 1.6); height: var(--thumb); border-radius: 12px; }
+  .recentRow strong { font-size: clamp(16px, 2vh, 19px); }
+  .recentRow small { font-size: clamp(14px, 1.7vh, 16px); }
   /* vannet bak er nesten svart: litt lys i glasset, så de svarte ikonene står tydelig */
   :root:not([data-theme='light']) .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
   :root:not([data-theme='light']) .recent { --glass-dim: 0.62; --hub-soft: hsl(0 0% 100% / 0.95); }

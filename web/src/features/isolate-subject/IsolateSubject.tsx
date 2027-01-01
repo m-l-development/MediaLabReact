@@ -374,7 +374,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {picking && <AssetPicker kinds={['image']} onPick={pickAsset} onClose={() => setPicking(false)} />}
-      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop />}
     </div>
   )
 }

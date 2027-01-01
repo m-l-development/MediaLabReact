@@ -135,12 +135,14 @@ export function Hub({ me }: { me: Me | null }) {
           <section className={styles.recent} aria-label={t('hub.recent')} data-hub-recent="">
             <LiquidGlass />
             <h2 className={styles.recentHead}>{t('hub.recent')}</h2>
+            <div className={styles.recentList}>
             {recent.map((r) => (
               <Link key={r.id} to={{ name: 'tool', tool: r.tool, query: r.query }} className={styles.recentRow}>
                 <img src={r.thumb} alt="" />
                 <span><strong>{r.name}</strong><small>{t(toolTitleKey(r.tool))}</small></span>
               </Link>
             ))}
+            </div>
           </section>
         )}
       </div>

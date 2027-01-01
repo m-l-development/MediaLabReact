@@ -17,6 +17,7 @@ import type { ToolId } from '../../domain/tool'
 
 export type SendTo = { image: { id: ToolId; label: string }[]; video: { id: ToolId; label: string }[]; audio: { id: ToolId; label: string }[] }
 import { Timeline } from './Timeline'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import { Icon, type IconName } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
@@ -261,7 +262,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         const fs = [...(e.dataTransfer.files || [])]
         if (fs.length) void c.addFiles(fs, 'drop')
       }}>
-      <canvas ref={c.bind('backdrop')} className={s.backdrop} width={64} height={36} aria-hidden="true" />
+      <WorkspaceBackdrop of={p.id} />
       <header className={s.bar}>
         <button type="button" className={`${s.barBtn} ${s.back}`} onClick={() => void c.leave()}><Icon name="back" size={16} /><span>{tx('Prosjekter')}</span></button>
         <input className={s.name} value={p.name} aria-label={tx('Prosjektnavn')} onChange={(e) => {
@@ -299,7 +300,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         </aside>
         <section className={s.center} style={{ order: narrow ? 1 : 2 }}>
           <div ref={c.bind('stage')} className={s.stage} style={{ padding: S.full ? 0 : port ? 8 : 16 }} data-md-full={S.full ? '' : undefined} data-md-immersive={S.immersive ? '' : undefined} tabIndex={0} aria-label={tx('Forhåndsvisning')} data-focus-region="" onKeyDown={(e) => c.menuKey(e, 'preview')}>
-            <canvas ref={c.bind('canvas')} className={s.canvas} data-md-canvas="1" width={S.pv.cw} height={S.pv.ch} style={{ width: S.pv.w, height: S.pv.h }}
+            <canvas ref={c.bind('canvas')} className={s.canvas} data-md-canvas="1" data-ml-artboard="" width={S.pv.cw} height={S.pv.ch} style={{ width: S.pv.w, height: S.pv.h }}
               onPointerDown={(e) => (S.full ? e.button === 0 && c.togglePlay() : c.canvasDown(e))} onContextMenu={(e) => (S.full ? e.preventDefault() : c.canvasCtx(e))} onDoubleClick={(e) => (S.full ? c.toggleFull() : c.canvasDbl(e))} onPointerMove={(e) => !S.full && c.canvasMove(e)} />
             {S.inlineText && !S.full ? <MotionInline c={c} id={S.inlineText} /> : null}
             {S.dragOver && <div className={s.drop}>{tx('Slipp filene for å legge dem til')}</div>}

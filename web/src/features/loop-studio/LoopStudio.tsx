@@ -258,7 +258,7 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
           {toast}
         </div>
       )}
-      {editing && pro && <WorkspaceBackdrop source={rootRef} />}
+      {editing && pro && <WorkspaceBackdrop of={EDITOR_KEYS.map((k) => query[k]).join()} />}
     </div>
   )
 }

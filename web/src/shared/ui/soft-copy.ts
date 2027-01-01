@@ -2,7 +2,7 @@ let tiny: HTMLCanvasElement | null = null
 
 /**
  * Tegner en uskarp kopi av `src` i det bitte lille lerretet `to`. Uskarpheten legges i selve bildet (flere forskjøvne
- * lag), så nettleseren slipper å regne den ut på nytt for hvert bilde når bakgrunnen beveger seg.
+ * lag), så nettleseren slipper å regne den ut.
  */
 export function softCopy(to: HTMLCanvasElement, src: CanvasImageSource): void {
   const g = to.getContext('2d')
