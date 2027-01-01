@@ -166,6 +166,15 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
                   {nl > 0 && <button type="button" className={s.ico} data-md-addlayer="" title={tx('Legg til lag')} aria-label={tx('Legg til lag')} onClick={() => c.addLane(k as keyof typeof LANEH)}><Icon name="plus" size={16} /></button>}
                   {k === 'video' && <button type="button" className={s.ico} data-md-addvideo="" title={tx('Legg til et videolag over hovedvideoen')} aria-label={tx('Legg til et videolag over hovedvideoen')} onClick={() => c.addLayer('', 'video', true)}><Icon name="plus" size={16} /></button>}
                   {adv && k === 'music' && <MuteBtn c={c} p={p} tx={tx} lane={0} />}
+                  {S.narrow || S.low ? (
+                    <button type="button" className={`${s.ico} ${q.hide ? s.icoHid : q.lock ? s.icoOn : ''}`} data-md-trackmenu="" title={tx('Flere handlinger')} aria-label={tx('Flere handlinger')} onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect()
+                      c.trackMenu(k, nl, r.left, r.bottom)
+                    }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                    </button>
+                  ) : (
+                    <>
                   <button type="button" className={`${s.ico} ${q.hide ? s.icoHid : ''}`} title={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-label={tx(q.hide ? 'Vis spor' : 'Skjul spor')} aria-pressed={q.hide} onClick={() => c.toggleTrack(k, 'hide')}>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
                   </button>
@@ -173,6 +182,8 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
                   </button>
                   <button type="button" className={`${s.ico} ${s.icoDel}`} title={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} aria-label={tx(nl > 1 ? 'Fjern lag' : 'Tøm sporet')} onClick={() => c.clearLane0(k, nl)}><Icon name="close" size={14} /></button>
+                    </>
+                  )}
                 </div>
                 {Array.from({ length: Math.max(0, nl - 1) }, (_, i) => (
                   <div key={i} className={s.lane} style={{ height: LANEH[k as keyof typeof LANEH] }}>

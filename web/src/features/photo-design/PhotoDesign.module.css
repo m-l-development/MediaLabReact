@@ -1251,6 +1251,42 @@ button:disabled {
   outline: none;
 }
 
+/* «Foran / Bak objekt / Av» per tekst */
+.depth {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.depthTitle,
+.depthName {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.depthName {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.depthList {
+  display: grid;
+  gap: 12px;
+}
+
+.depthTag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .layerBtn,
 .layerDel {
   display: flex;
@@ -2692,7 +2728,7 @@ button:disabled {
   flex-direction: column;
   gap: 12px;
   padding: 20px clamp(12px, 3vw, 40px);
-  background: rgba(8, 8, 8, 0.94);
+  background: rgba(8, 8, 8, 0.98);
   color: var(--color-text-strong);
 }
 .maskHead {
@@ -2905,6 +2941,23 @@ button:disabled {
 
 /* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */
 .editor[data-narrow] .bar { padding-right: 0; }
+
+/* «Lagre» lå bak «Eksporter» og måtte letes fram: nå rett etter angre og gjør om. Snapping står rett etter */
+.editor[data-narrow] .bar { gap: 4px; padding-left: 8px; }
+.editor[data-narrow] .bar > .barGroup { display: contents; }
+.editor[data-narrow] .bar > .barBtn:first-child { order: -3; padding-inline: 8px; }
+.editor[data-narrow] .bar > .barGroup > .barRound { order: -2; flex: 0 0 auto; }
+.editor[data-narrow] .bar > [data-bar-save] { order: -1; padding-inline: 10px; }
+.editor[data-narrow] .bar > .barGroup > [data-snap-toggle] { order: 0; }
+@media (max-width: 390px) {
+  .editor[data-narrow] .bar { gap: 2px; padding-left: 6px; }
+  .editor[data-narrow] .bar > .barGroup > .barRound { width: 30px; }
+  .editor[data-narrow] .bar .exportBtn { padding-inline: 11px; }
+}
+
+/* Eksportmenyen på mobil: knapper med to linjer får høyden de trenger */
+.expHost .pillDark { height: auto; min-height: 34px; padding-block: 6px; line-height: 1.25; }
+.expHost .segFmt > button { flex: 1 1 auto; white-space: nowrap; }
 .editor[data-narrow] .bar .exportBtn {
   position: sticky;
   right: 8px;
@@ -3514,3 +3567,19 @@ button:disabled {
   .bEmpty { background-image: url('/images/hub/innsjo-mobil.webp'); }
   .bEmpty::before { background: linear-gradient(hsl(0 0% 0% / 0.15) 20%, hsl(0 0% 0% / 0.75)); }
 }
+
+/* iPhone: mens man skriver i tekstfeltet, legger editoren seg i området over tastaturet (useKeyboardArea): bildet øverst,
+   tekstfeltet under. Linjene øverst og nederst er skjult så lenge. */
+.editor[data-narrow][data-keyboard] {
+  position: fixed;
+  top: var(--kb-top);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  height: var(--kb-height);
+  min-height: 0;
+  border-radius: 0;
+}
+.editor[data-narrow][data-keyboard] > .bar,
+.editor[data-narrow][data-keyboard] [data-dock] { display: none; }
+.editor[data-narrow][data-keyboard] .work[data-mobile] > .stage { min-height: 0; }

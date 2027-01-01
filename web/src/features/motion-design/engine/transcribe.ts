@@ -10,16 +10,20 @@ import { hasWebGpu, isIos, loadTransformers, progressTracker, type ProgressCallb
 import { CancelledError } from '../../isolate-subject/engine/segment-client'
 import { renderAudio, type GetBlob } from './audio'
 import { totalDur, uid, type Project, type Sub } from './model'
+import { subsFromWords, type SpokenWord } from './subs'
 import type { AsrReply, AsrRequest } from './transcribe.worker'
 
 export interface AsrChunk { timestamp?: [number | null, number | null]; text?: string }
-type Asr = (audio: Float32Array, o: { language: string; task: 'transcribe'; return_timestamps: true; chunk_length_s: number; stride_length_s: number; streamer: { put(): void; end(): void } }) => Promise<{ chunks?: AsrChunk[] }>
+type Asr = (audio: Float32Array, o: { language: string; task: 'transcribe'; return_timestamps: true | 'word'; chunk_length_s: number; stride_length_s: number; streamer: { put(): void; end(): void } }) => Promise<{ chunks?: AsrChunk[] }>
 type AsrPipeline = (task: 'automatic-speech-recognition', model: string, o: { device: string; dtype: string | Record<string, string>; progress_callback?: ProgressCallback }) => Promise<Asr>
 
 export const WHISPER_MODELS = [
   ['onnx-community/whisper-base', 'Rask', 'Mindre modell (ca. 80 MB), raskere'],
   ['onnx-community/whisper-small', 'Nøyaktig', 'Større modell (ca. 250 MB), bedre på norsk'],
 ] as const
+
+/** Utgavene av modellene som også måler når hvert ord sies (samme modell og størrelse, med oppmerksomheten som utdata). */
+export const wordModel = (model: string): string => `${model}_timestamped`
 
 const RATE = 16000
 const CHUNK_S = 30
@@ -35,7 +39,7 @@ export function asrChunks(samples: number): number {
 }
 
 /** Talegjenkjenningen (samme i tråden og direkte): laster modellen (WebGPU, ellers WASM) og gir tekstbitene. */
-export async function asr(pipeline: AsrPipeline, audio: Float32Array, lang: string, model: string, onPct: (pct: number) => void, onListening: (pct: number) => void, gpu: boolean): Promise<AsrChunk[]> {
+export async function asr(pipeline: AsrPipeline, audio: Float32Array, lang: string, model: string, onPct: (pct: number) => void, onListening: (pct: number) => void, gpu: boolean, words = false): Promise<AsrChunk[]> {
   const cb = progressTracker(onPct)
   const mk = (dev: string) => pipeline('automatic-speech-recognition', model, { device: dev, dtype: dev === 'webgpu' ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8', progress_callback: cb })
   let pipe: Asr
@@ -49,7 +53,7 @@ export async function asr(pipeline: AsrPipeline, audio: Float32Array, lang: stri
   const n = asrChunks(audio.length)
   let done = 0
   let last = 0
-  const r = await pipe(audio, { language: lang, task: 'transcribe', return_timestamps: true, chunk_length_s: CHUNK_S, stride_length_s: STRIDE_S,
+  const r = await pipe(audio, { language: lang, task: 'transcribe', return_timestamps: words ? 'word' : true, chunk_length_s: CHUNK_S, stride_length_s: STRIDE_S,
     streamer: {
       // hvert ord er et livstegn (høyst ett per sekund), hver ferdig bit er fremdrift
       put: () => {
@@ -66,7 +70,7 @@ export async function asr(pipeline: AsrPipeline, audio: Float32Array, lang: stri
 /** WebGPU låste seg i tråden: prøv på nytt med WASM. */
 class SilentGpuError extends Error {}
 
-function inWorker(audio: Float32Array, lang: string, model: string, gpu: boolean, onPct: (pct: number) => void, onListening: (pct: number) => void, signal?: AbortSignal): Promise<AsrChunk[]> {
+function inWorker(audio: Float32Array, lang: string, model: string, gpu: boolean, words: boolean, onPct: (pct: number) => void, onListening: (pct: number) => void, signal?: AbortSignal): Promise<AsrChunk[]> {
   const w = new Worker(new URL('./transcribe.worker.ts', import.meta.url), { type: 'module' })
   return new Promise<AsrChunk[]>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -106,20 +110,42 @@ function inWorker(audio: Float32Array, lang: string, model: string, gpu: boolean
       end()
       reject(new Error(e.message || 'Talegjenkjenningen stoppet'))
     }
-    w.postMessage({ audio, lang, model, gpu, ios: isIos() } satisfies AsrRequest)
+    w.postMessage({ audio, lang, model: words ? wordModel(model) : model, gpu, words, ios: isIos() } satisfies AsrRequest)
   })
 }
 
-/** WebGPU når den faktisk lar seg starte, ellers (eller når den låser seg eller feiler) WASM i en ny tråd. */
-async function runAsr(audio: Float32Array, lang: string, model: string, onPct: (pct: number) => void, onListening: (pct: number) => void, signal?: AbortSignal): Promise<AsrChunk[]> {
+/**
+ * WebGPU når den faktisk lar seg starte, ellers (eller når den låser seg eller feiler) WASM i en ny tråd. Ordene måles
+ * hver for seg; går ikke det på denne enheten, brukes den vanlige modellen med tid per setning som siste utvei.
+ * iPhone og iPad har lite minne: ordene måles bare med den minste modellen der.
+ */
+async function runAsr(audio: Float32Array, lang: string, model: string, onPct: (pct: number) => void, onListening: (pct: number) => void, signal?: AbortSignal): Promise<{ chunks: AsrChunk[]; words: boolean }> {
   const gpu = await hasWebGpu()
   if (signal?.aborted) throw new CancelledError()
-  try {
-    return await inWorker(audio, lang, model, gpu, onPct, onListening, signal)
-  } catch (e) {
-    if (!gpu || e instanceof CancelledError) throw e
-    return inWorker(audio, lang, model, false, onPct, onListening, signal)
+  const canWords = !(isIos() && /small/.test(model))
+  const tries: [boolean, boolean][] = [...(canWords ? [...(gpu ? [[true, true]] : []), [false, true]] : gpu ? [[true, false]] : []), [false, false]] as [boolean, boolean][]
+  let last: unknown
+  for (const [g, words] of tries) {
+    try {
+      return { chunks: await inWorker(audio, lang, model, g, words, onPct, onListening, signal), words }
+    } catch (e) {
+      if (e instanceof CancelledError) throw e
+      last = e
+    }
   }
+  throw last
+}
+
+/** Ordene med gyldig tid. Mangler slutten, varer ordet til det neste. */
+export function spoken(chunks: readonly AsrChunk[]): SpokenWord[] {
+  const out: SpokenWord[] = []
+  for (const [i, ch] of chunks.entries()) {
+    const start = ch.timestamp?.[0]
+    if (typeof start !== 'number' || !ch.text?.trim()) continue
+    const next = chunks[i + 1]?.timestamp?.[0]
+    out.push({ text: ch.text, start, end: ch.timestamp?.[1] ?? (typeof next === 'number' ? Math.min(next, start + 1) : start + 0.5) })
+  }
+  return out
 }
 
 export async function transcribe(p: Project, getBlob: GetBlob, o: { lang: string; model: string; signal?: AbortSignal; onProgress: (msg: string, vars?: Record<string, string | number>) => void }): Promise<Sub[]> {
@@ -135,9 +161,10 @@ export async function transcribe(p: Project, getBlob: GetBlob, o: { lang: string
   const onListening = (pct: number) => (pct ? o.onProgress('Lytter og skriver … {pct} %', { pct }) : o.onProgress('Lytter og skriver … dette kan ta litt tid'))
   // kopi av lyden (bufferen eies av lydkonteksten)
   const audio = Float32Array.from(buf.getChannelData(0))
-  const chunks = typeof Worker !== 'undefined'
+  const { chunks, words: timed } = typeof Worker !== 'undefined'
     ? await runAsr(audio, o.lang, o.model, onPct, onListening, o.signal)
-    : await asr((await loadTransformers()).pipeline as unknown as AsrPipeline, audio, o.lang, o.model, onPct, onListening, await hasWebGpu())
+    : { words: false, chunks: await asr((await loadTransformers()).pipeline as unknown as AsrPipeline, audio, o.lang, o.model, onPct, onListening, await hasWebGpu()) }
+  if (timed) return subsFromWords(spoken(chunks), () => uid('s'))
   const out: Sub[] = []
   for (const ch of chunks) {
     const s = ch.timestamp?.[0] ?? 0

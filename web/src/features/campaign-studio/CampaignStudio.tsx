@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrollerne (c.s, photo.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { downloadBlob } from '../../shared/export/download'
 import { PHOTO_FAVS } from '../../shared/templates/favorites'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import type { ToolProps } from '../../app/tools'
@@ -65,17 +66,7 @@ import s from './CampaignStudio.module.css'
 const PAGE_DRAG = 'application/x-medialab-pages'
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
 
-function download(b: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(b)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-    a.remove()
-  }, 4000)
-}
+const download = (b: Blob, name: string) => downloadBlob(b, name, 4000)
 
 function Thumb({ p, tx, max = 180, media }: { p: Page; tx: Tx; max?: number; media?: MediaCache | null }) {
   if (p.stored.thumb) return <img src={p.stored.thumb} alt="" style={{ maxWidth: max, maxHeight: max }} />

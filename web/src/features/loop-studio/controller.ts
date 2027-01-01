@@ -1,4 +1,5 @@
 import { stallGuard } from '../isolate-subject/engine/segmenter'
+import { drainEncoder, flushEncoder } from '../../shared/export/encoder-wait'
 import { typoOf } from '../../components/text/typo'
 import { appStyled, bakeStyled, loopStyled, setLoopPreview } from './engine/styled'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
@@ -4039,14 +4040,16 @@ export class LoopController {
       const target = new M.ArrayBufferTarget()
       const muxer = new M.Muxer({ target, fastStart: 'in-memory', firstTimestampBehavior: 'offset', video: { codec: vcodec, width: W, height: H, frameRate: fps }, ...(acfg && acodec ? { audio: { codec: acodec, numberOfChannels: 2, sampleRate: 48000 } } : {}) })
       let encErr: unknown = null
-      const ve = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: (er) => { encErr = er } })
+      let chunks = 0
+      const watch = { aborted: () => !!this.fastAbort, error: () => encErr, done: () => chunks }
+      const ve = new VideoEncoder({ output: (ch, meta) => { chunks++; muxer.addVideoChunk(ch, meta) }, error: (er) => { encErr = er } })
       venc = ve
       ve.configure(vcfg)
       if (acfg) {
         this.setState({ fast: { pct: 0, phase: 'Lager lydspor …' } })
         const ab = await this.renderSoundtrack(total, 48000, base0)
         if (ab) {
-          const ae = new AudioEncoder({ output: (ch, meta) => muxer.addAudioChunk(ch, meta), error: (er) => { encErr = er } })
+          const ae = new AudioEncoder({ output: (ch, meta) => { chunks++; muxer.addAudioChunk(ch, meta) }, error: (er) => { encErr = er } })
           aenc = ae
           ae.configure(acfg)
           const L = ab.getChannelData(0), Rr = ab.numberOfChannels > 1 ? ab.getChannelData(1) : L, N = 4800
@@ -4058,7 +4061,7 @@ export class LoopController {
             ae.encode(ad)
             ad.close()
           }
-          await ae.flush()
+          await flushEncoder(ae, watch)
         }
       }
       const cv: OffscreenCanvas | HTMLCanvasElement = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H })
@@ -4092,7 +4095,7 @@ export class LoopController {
         const fr = new VideoFrame(cv, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) })
         ve.encode(fr, { keyFrame: f % (fps * 2) === 0 })
         fr.close()
-        while (ve.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2))
+        await drainEncoder(ve, 6, watch)
         if (f % 8 === 0) {
           const el = (performance.now() - t0) / 1000, left = f > 10 ? (el / f) * (nF - f) : null
           this.setState({ fast: { pct: Math.round((f / nF) * 100), phase: this.t('Lager video …') + ' ' + Math.round((f / nF) * 100) + ' %' + (left != null ? ' · ' + this.t('ca.') + ' ' + Math.max(1, Math.round(left)) + ' ' + this.t('s igjen') : '') } })
@@ -4100,7 +4103,7 @@ export class LoopController {
         }
       }
       this.setState({ fast: { pct: 100, phase: 'Fullfører filen …' } })
-      await ve.flush()
+      await flushEncoder(ve, watch)
       muxer.finalize()
       const blob = new Blob([target.buffer], { type: 'video/mp4' })
       if (blob.size < 1024) throw new Error('Filen ble tom. Prøv igjen, eller velg 1080p.')

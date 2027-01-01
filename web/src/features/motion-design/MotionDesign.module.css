@@ -3439,12 +3439,22 @@
 
 /* Mobil: angre og gjør om rett etter «Prosjekter», så de er synlige uten å sveipe (rekkefølgen på PC er uendret) */
 .editorNarrow .bar > .back {
-  order: -2;
+  order: -3;
 }
 
 .editorNarrow .bar > .barRound,
 .editorNarrow .bar > :has(> .barRound) {
-  order: -1;
+  order: -2;
+}
+
+/* «Lagre» lå bak «Eksporter» og måtte letes fram: nå rett etter angre og gjør om */
+.editorNarrow .bar { gap: 4px; padding-left: 8px; }
+.editorNarrow .bar > .back { padding: 0 8px 0 6px; }
+.editorNarrow .bar > [data-bar-save] { order: -1; padding: 0 10px; }
+@media (max-width: 390px) {
+  .editorNarrow .bar { gap: 2px; padding-left: 6px; }
+  .editorNarrow .bar .barRound { width: 30px; }
+  .editorNarrow .bar .exportBtn { padding-inline: 11px; }
 }
 
 /* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */
@@ -3844,5 +3854,114 @@
 
   .editorNarrow > .grid {
     grid-template-rows: 230px minmax(0, 1fr) !important;
+  }
+}
+
+/* ---------- undertekst: stiler og plassering ---------- */
+.lookGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.lookCv {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+}
+.look:hover .lookCv {
+  outline-color: var(--color-border-strong);
+}
+.look[aria-pressed='true'] {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+.look[aria-pressed='true'] .lookCv {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.subPlace {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.subPlace button {
+  height: 32px;
+}
+@media (pointer: coarse) {
+  .subPlace button {
+    height: 44px;
+  }
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatch[aria-pressed='true'] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .swatch {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Smal skjerm, «Legg til» lukket: bare fanene står igjen under videoen; trykk på en fane åpner panelet */
+.grid[data-md-shut] > .asideL { overflow: hidden; }
+.grid[data-md-shut] > .asideL > :not(.tabs) { display: none; }
+
+/* Telefon i høyden: editoren går helt ut til kantene, så videoen og tidslinjen får mer plass */
+@media (max-width: 600px) and (min-height: 601px) {
+  .editorNarrow[data-md-editor] { height: calc(100dvh - 72px); margin-inline: -16px; }
+}
+
+/* Telefon på siden: én linje øverst, og video, paneler og tidslinje synlige samtidig uten å rulle siden */
+@media (max-height: 480px) and (min-width: 616px) and (hover: none) and (pointer: coarse) {
+  .editor:not(.editorNarrow)[data-md-editor][data-ml-workspace='pro'][data-ml-workspace] { height: calc(100dvh - 8px); min-height: 300px; }
+  .editor:not(.editorNarrow) {
+    > .bar { flex-wrap: nowrap; gap: 4px; height: 44px; min-height: 0; padding: 4px 0 4px 8px; overflow-x: auto; scrollbar-width: none; }
+    > .bar > * { flex: 0 0 auto; }
+    > .bar > .name { width: 130px; }
+    > .bar > .exportBtn { position: sticky; right: 4px; z-index: 2; }
+    > .grid { min-height: 0; }
+    .stage { padding: 4px !important; }
+    .transport { flex-wrap: nowrap; gap: 2px; min-height: 44px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+    .transport > * { flex: 0 0 auto; }
+    > .tlResize { display: none; }
+    > .tlWrap { min-height: 104px; }
+    .tlBar { flex: 0 0 40px; flex-wrap: nowrap; padding: 0 8px; overflow: auto hidden; scrollbar-width: none; }
+    .tlBar > * { flex: 0 0 auto; }
+    .tabs { display: flex; flex: 0 0 auto; padding: 2px; overflow: auto hidden; scrollbar-width: none; }
+    .tab { flex: 0 0 60px; }
   }
 }

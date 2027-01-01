@@ -24,8 +24,9 @@ import {
   clamp, clipDur, colorClip, coverCrop, create, frameOverlay, exportSize, fixLanes, fmtEta, fmtT, FONTS, FORMATS, fromSrt, layout, mediaClip, mixOf, music, normalize,
   audioDur, contentDur, ovDur, overlay, srcTime, TEMPLATES, text, toSrt, TRANS, totalDur, uid, usedMedia, voiced, duckAt,
   LAYER_LABEL, LAYER_ROW, layerKey, type LayerType,
-  type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type TextItem, type TrackKey,
+  type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type SubAt, type TextItem, type TrackKey, SUBSTYLE,
 } from './engine/model'
+import { retext, retime, subAt, withLook } from './engine/subs'
 import { chapterList } from './engine/chapters'
 import { cdAfter, cdBefore, cdStart, moveLane, shiftLayers, spanOf, splitOv, splitSub, trimAt, withKf, type EditResult } from './engine/edit'
 import { FX_DEFS, newEffect, type Effect, type FxKind } from './engine/fx'
@@ -101,12 +102,18 @@ export interface MState {
    */
   immersive: boolean
   narrow: boolean
+  /** Telefon på siden: lav skjerm med berøring (panelene står ved siden av videoen). */
+  low: boolean
   vw: number
   dragOver: boolean
   clipDrag: { id: string; dx: number } | null
   packing: boolean
   secOpen: Record<string, boolean>
+  /** Undertekst: tekstene, eller stil og plassering. */
+  subView: 'text' | 'style'
   drawer: 'l' | 'r'
+  /** Smal skjerm: «Legg til»-panelet er lukket (bare fanene vises), så forhåndsvisningen får plassen. */
+  panelShut: boolean
   menu: Menu | null
   /** Music Sync analyserer musikken (lastetilstand) */
   syncBusy: boolean
@@ -375,7 +382,7 @@ export class MotionController {
       ready: false, view: 'home', entries: [], fmt: null, cw: '1080', ch: '1080', tplThumbs: {}, tplTheme: readTheme(st.get('motiondesign.tpltheme')), msg: null, proj: null, projectId: null, sel: null, multi: [], t: 0, playing: false,
       zoom: 60, tab: 'media', replaceFor: null, exp: null, ai: { lang: 'norwegian', model: 'onnx-community/whisper-base', busy: false, msg: null, err: false },
       toast: null, saved: '', autosave: st.get('motiondesign.autosave') === '1', adv: st.get('motiondesign.advanced') === '1', pv: { w: 640, h: 360, cw: 640, ch: 360 }, full: false, immersive: false, narrow: false, vw: 1440, dragOver: false,
-      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, drawer: 'l', menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
+      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, subView: 'text', drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
       folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, lastAud: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
     })
   }
@@ -390,6 +397,8 @@ export class MotionController {
     this.state.set((s) => {
       const patch = typeof p === 'function' ? p(s) : p
       if (!patch) return s
+      // en fane eller et panel som velges, åpner panelet igjen på smal skjerm
+      if (s.panelShut && patch.panelShut === undefined && (patch.tab || patch.drawer)) patch.panelShut = false
       // inspektørens kategori beholdes mellom klipp og videospor, men starter på Klipp/Tekst for en annen type element
       // (sammenlignes med forrige valgte element, også når valget var fjernet imellom)
       if (patch.sel) {
@@ -688,7 +697,7 @@ export class MotionController {
     this.lastExpBlob = null
     this.lastAudBlob = null
     this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: 0 }
-    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, lightHave: Object.keys(light), xform: null, menu: null, rev: this.s.rev + 1 })
+    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', drawer: 'l', panelShut: p.media.length + p.texts.length + p.ov.length + p.music.length + p.subs.length > 0, replaceFor: null, exp: null, saved: '', msg: null, folder: fst, lightHave: Object.keys(light), xform: null, menu: null, rev: this.s.rev + 1 })
     void projFonts(p) // fonter fra biblioteket lastes ved bruk; tegnesløyfen bruker dem når de er klare
     this.location()
     if (missing) this.flash(fst.folder && !fst.access ? '{n} filer ligger i prosjektmappen. Gi tilgang under «Prosjektmappe».' : '{n} filer mangler og vises tomme.', { n: missing })
@@ -1647,8 +1656,10 @@ export class MotionController {
     if (!ctx) return
     this.rects = {}
     const t0 = performance.now()
+    // i ro vises underteksten ferdig inne, ellers er den usynlig når spillehodet står der den begynner
+    const q = p.subStyle.anim && !this.playing ? { ...p, subStyle: { ...p.subStyle, anim: undefined } } : p
     try {
-      drawFrame(ctx, c.width, c.height, p, this.M, this.t, this.rects)
+      drawFrame(ctx, c.width, c.height, q, this.M, this.t, this.rects)
     } catch {
       // et bilde som ikke kan tegnes, hoppes over
     }
@@ -1664,7 +1675,7 @@ export class MotionController {
       return
     }
     const s = this.s.sel
-    const rk = s && (s.type === 'text' ? s.id : s.type === 'ov' ? `ov:${s.id}` : null)
+    const rk = s && (s.type === 'text' ? s.id : s.type === 'ov' ? `ov:${s.id}` : s.type === 'sub' && this.subNow(p)?.id === s.id ? 'subs' : null)
     const r = rk ? this.rects[rk] : undefined
     if (r && !this.xfOn()) {
       const d = Math.max(1, c.width / 800)
@@ -1745,8 +1756,10 @@ export class MotionController {
     if (!el) return
     const on = () => {
       const w = el.clientWidth
-      const n = w < 760
-      if (n !== this.s.narrow || (w >= 1280) !== (this.s.vw >= 1280)) this.set({ narrow: n, vw: w })
+      // telefon på siden er lav: der står panelene ved siden av videoen også når editoren er litt smalere
+      const low = matchMedia('(max-height: 480px) and (hover: none) and (pointer: coarse)').matches
+      const n = w < (low ? 600 : 760)
+      if (n !== this.s.narrow || low !== this.s.low || (w >= 1280) !== (this.s.vw >= 1280)) this.set({ narrow: n, low, vw: w })
     }
     this.rootRo = new ResizeObserver(on)
     this.rootRo.observe(el)
@@ -1928,6 +1941,21 @@ export class MotionController {
       window.addEventListener('pointerup', up, { once: true })
       return
     }
+    // underteksten ligger øverst: trykk velger den, og draing flytter alle (eller bare denne når den har egen plass)
+    const sn = this.subNow(p)
+    if (e.button === 0 && sn && !p.tracks.subs.lock && inR('subs')) {
+      e.preventDefault()
+      const a = subAt(p.subStyle, sn)
+      this.set({ sel: { type: 'sub', id: sn.id }, multi: [], replaceFor: null, xform: null })
+      this.dragWith(e, 4, (dx, dy) => {
+        let nx = clamp(a.x + dx / r.width, 0, 1)
+        const ny = clamp(a.y + dy / r.height, 0, 1)
+        if (a.align === 'center' && Math.abs(nx - 0.5) < 0.015) nx = 0.5
+        const at: SubAt = { ...a, x: nx, y: a.pos === 'center' && Math.abs(ny - 0.5) < 0.015 ? 0.5 : ny }
+        this.live((pp) => (sn.at ? { ...pp, subs: pp.subs.map((x) => (x.id === sn.id ? { ...x, at } : x)) } : { ...pp, subStyle: { ...pp.subStyle, ...at } }))
+      })
+      return
+    }
     const byLane = <T extends { lane: number }>(a: readonly T[]) => [...a].sort((x, y) => (y.lane || 0) - (x.lane || 0)).reverse()
     const hit = byLane(p.texts).find((x) => t >= x.start && t < x.start + x.dur && inR(x.id))
     const lk = (k: TrackKey) => p.tracks[k].lock || p.tracks[k].hide
@@ -1978,6 +2006,11 @@ export class MotionController {
       if (Math.abs(ny - 0.5) < 0.012) ny = 0.5
       this.live((pp) => ({ ...pp, texts: pp.texts.map((x) => (x.id === hit.id ? { ...x, x: nx, y: ny } : x)) }))
     })
+  }
+
+  /** Underteksten som vises nå. */
+  private subNow(p: Project): Sub | undefined {
+    return p.tracks.subs.hide ? undefined : p.subs.find((x) => this.t >= x.start && this.t < x.end)
   }
 
   xfOn(): boolean {
@@ -2441,8 +2474,11 @@ export class MotionController {
       if (!E) {
         const s = Math.max(0, this.snapT(o.start + ds))
         patch = { start: s, end: s + (o.end - o.start) }
-      } else if (E === 'l') patch = { start: clamp(this.snapT(o.start + ds), 0, o.end - 0.2) }
-      else patch = { end: Math.max(o.start + 0.2, this.snapT(o.end + ds)) }
+      } else {
+        const b = E === 'l' ? { start: clamp(this.snapT(o.start + ds), 0, o.end - 0.2) } : { end: Math.max(o.start + 0.2, this.snapT(o.end + ds)) }
+        // ordene beholder tiden sin når en kant dras
+        patch = (o as unknown as Sub).w ? { ...b, w: retime(o as unknown as Sub, b).w } : b
+      }
     } else if (K === 'ov') {
       const md = mediaDur()
       const sp = o.speed || 1
@@ -2812,9 +2848,11 @@ export class MotionController {
     if (bad) notes.push(bad === 1 ? '1 fil kunne ikke brukes (bruk MP4, MOV, WebM, PNG, JPG, WebP, MP3, WAV eller M4A)' : `${bad} filer kunne ikke brukes (bruk MP4, MOV, WebM, PNG, JPG, WebP, MP3, WAV eller M4A)`)
     if (big) notes.push(big === 1 ? '1 fil er for stor' : `${big} filer er for store`)
     if (bad || big) this.flash(bad && big ? '{a}. {b}.' : '{a}.', { a: notes[0] ?? '', b: notes[1] ?? '' })
+    else if (added.length && mode === 'lib' && this.s.narrow) this.flash(added.length === 1 ? 'Filen ligger i Media. Trykk «Legg til» for å få den på tidslinjen.' : '{n} filer ligger i Media. Trykk «Legg til» for å få dem på tidslinjen.', { n: added.length })
     else if (added.length) this.flash(added.length === 1 ? 'Filen er lagt til.' : '{n} filer er lagt til.', { n: added.length })
     else this.set({ toast: null })
     if (added.length) this.applyMedia(added, mode)
+    if (mode === 'lib') this.showMedia(added[0])
   }
 
   /** En fil som allerede ligger i Dine medier (ingen ny opplasting). */
@@ -2823,8 +2861,9 @@ export class MotionController {
     const k = this.okType(f)
     if (!k || !this.s.proj) return
     const m = await this.mediaFor(mediaId, f, k, name)
-    if (m) this.applyMedia([m], mode)
-    else this.flash('Filen kunne ikke brukes.')
+    if (!m) return this.flash('Filen kunne ikke brukes.')
+    this.applyMedia([m], mode)
+    if (mode === 'lib') this.showMedia(m)
   }
 
 /** Stilen fontpopupen viser for teksten (eldre tekst: tekstens egne verdier). */
@@ -2847,7 +2886,7 @@ export class MotionController {
   subTextStyle(): TextStyle | null {
     const st = this.s.proj?.subStyle
     if (!st) return null
-    return st.textStyle ?? legacyTextStyle({ align: 'center', valign: 'middle', lh: 1.22, ls: 0, weight: st.weight, italic: false })
+    return st.textStyle ?? legacyTextStyle({ align: subAt(st).align, valign: 'middle', lh: st.lh ?? 1.22, ls: 0, weight: st.weight, italic: !!st.italic })
   }
 
   /** Font valgt i fontpopupen. */
@@ -2958,6 +2997,13 @@ export class MotionController {
         else this.insertClip(m)
       }
     }
+  }
+
+  /** Mobil: panelet er lavt, så en ny fil havnet under kanten. Rull den (og «Legg til») fram. PC er uendret. */
+  private showMedia(m: Media | undefined): void {
+    if (!m || !this.s.narrow) return
+    this.set({ drawer: 'l', tab: m.kind === 'audio' ? 'audio' : 'media' })
+    setTimeout(() => this.alive && document.querySelector(`[data-md-media="${CSS.escape(m.id)}"]`)?.scrollIntoView({ block: 'end' }), 80)
   }
 
   pickSrtFile(): void {
@@ -3561,7 +3607,7 @@ export class MotionController {
       if (kind === 'ov') return { ...q, ov: q.ov.map((o) => (o.id !== id ? o : o.kind === 'video' ? { ...o, out: Math.min(md(o.media), o.in + d * (o.speed || 1)) } : { ...o, dur: d })) }
       if (kind === 'music') return { ...q, music: q.music.map((m) => (m.id === id ? { ...m, out: Math.min(m.srcDur || 1e9, m.in + d), loop: false } : m)) }
       if (kind === 'text') return { ...q, texts: q.texts.map((x) => (x.id === id ? { ...x, dur: d } : x)) }
-      return { ...q, subs: q.subs.map((x) => (x.id === id ? { ...x, end: x.start + d } : x)) }
+      return { ...q, subs: q.subs.map((x) => (x.id === id ? retime(x, { end: x.start + d }) : x)) }
     }, true, key)
   }
 
@@ -3601,6 +3647,13 @@ export class MotionController {
     const K = KEYS[kind]
     this.setProj((p) => ({ ...p, [K]: (p[K] as Item[]).map((x) => {
       if (x.id !== id) return x
+      if (kind === 'sub') {
+        // ordtidene følger med når tekst eller tid rettes
+        let b = x as Sub
+        if (typeof obj.text === 'string') b = retext(b, obj.text)
+        if (typeof obj.start === 'number' || typeof obj.end === 'number') b = retime(b, { ...(typeof obj.start === 'number' ? { start: obj.start } : {}), ...(typeof obj.end === 'number' ? { end: obj.end } : {}) })
+        return { ...b, ...obj, ...(b.w ? { w: b.w } : {}) }
+      }
       const n: AnyRec = { ...x, ...obj }
       // tekst med fontpopupens stil: ankeret (plassering i bildet) og plasseringen i tekstboksen følges at
       const ts = kind === 'text' ? (x as unknown as TextItem).textStyle : null
@@ -3619,6 +3672,38 @@ export class MotionController {
 
   patchSubStyle(obj: Partial<Project['subStyle']>): void {
     this.setProj((p) => ({ ...p, subStyle: { ...p.subStyle, ...obj } }), true, 'substyle')
+  }
+
+  /** En ferdig stil på alle undertekstene. Ett angresteg; tekst, tider og egne plasseringer står urørt. */
+  setSubLook(k: string): void {
+    const st = withLook(SUBSTYLE, k)
+    const now = this.s.proj?.subStyle
+    // en merkefarge brukeren selv har valgt, følger med til den nye stilen
+    if (now && k !== 'vanlig') {
+      const was = withLook(SUBSTYLE, now.look ?? 'vanlig')
+      if (now.hl !== was.hl) st.hl = now.hl
+      if (now.hlText && now.hlText !== was.hlText) st.hlText = now.hlText
+    }
+    this.setProj((p) => ({ ...p, subStyle: st }), true, 'sublook')
+    void loadFonts([{ font: st.font, weight: st.weight }]).then(() => this.poke())
+  }
+
+  /** Plasserer undertekstene: alle, eller bare underteksten `id` (null = følger de andre igjen). */
+  placeSub(at: SubAt | null, id?: string): void {
+    if (!id) {
+      if (at) this.patchSubStyle({ pos: at.pos, align: at.align, x: at.x, y: at.y })
+      return
+    }
+    this.setProj((p) => ({ ...p, subs: p.subs.map((x) => {
+      if (x.id !== id) return x
+      const { at: _, ...rest } = x
+      return at ? { ...rest, at } : rest
+    }) }), true, `subat-${id}`)
+  }
+
+  /** Viser valgene for stil og plassering i venstre panel. */
+  openSubStyle(): void {
+    this.set({ tab: 'subs', subView: 'style', drawer: 'l' })
   }
 
   insertClip(m: Media | null, extra?: Clip): void {
@@ -4138,6 +4223,18 @@ export class MotionController {
 
   toggleTrack(k: TrackKey, f: 'lock' | 'hide'): void {
     this.setProj((p) => ({ ...p, tracks: { ...p.tracks, [k]: { ...p.tracks[k], [f]: !p.tracks[k][f] } } }))
+  }
+
+  /** Smal skjerm: sporets knapper (vis, lås, tøm) samlet i én meny, så navnet på sporet får plass. */
+  trackMenu(k: TrackKey, nl: number, x: number, y: number): void {
+    const q = this.s.proj?.tracks[k]
+    if (!q) return
+    this.openMenu({ clientX: x, clientY: y, preventDefault: () => undefined, stopPropagation: () => undefined }, [
+      this.mi(q.hide ? 'Vis sporet' : 'Skjul sporet', '', () => this.toggleTrack(k, 'hide')),
+      this.mi(q.lock ? 'Lås opp sporet' : 'Lås sporet', '', () => this.toggleTrack(k, 'lock')),
+      'sep',
+      this.mi(nl > 1 ? 'Fjern lag' : 'Tøm sporet', '', () => this.clearLane0(k, nl), true),
+    ])
   }
 
   addLane(k: LaneKind): void {
