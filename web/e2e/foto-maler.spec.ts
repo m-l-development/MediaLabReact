@@ -23,7 +23,13 @@ async function open(page: Page, id: string, cut: string | null) {
         c.getContext('2d').drawImage(b, 0, 0, c.width, c.height)
         return c
       }
-      select() { return Promise.resolve(null) }
+      // «Velg objekt»: en firkant rundt punktet
+      select(image, x, y) {
+        const m = new Uint8ClampedArray(image.width * image.height), r = image.width * 0.2
+        for (let b = 0; b < image.height; b++) for (let a = 0; a < image.width; a++) if (Math.abs(a - x) < r && Math.abs(b - y) < r) m[b * image.width + a] = 255
+        return Promise.resolve(m)
+      }
+      edge(image, mask) { return Promise.resolve(mask) }
       cancel() {}
       dispose() {}
     }`,
@@ -47,7 +53,22 @@ async function swap(page: Page, name: string) {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __cutRuns?: number }).__cutRuns ?? 0)).toBe(n + 1)
 }
 const shot = (page: Page) => page.locator('[data-pd-wrap] canvas').first().evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
-const behind = (page: Page) => page.locator('[data-pd-behind]')
+/** Valgene for tittelen (den største teksten) i lista på bildet. */
+const depth = (page: Page, k: 'front' | 'behind' | 'off', text = 'Kaffe') => page.locator('[data-pd-depths] [data-pd-depth]').filter({ hasText: new RegExp(text, 'i') }).locator(`[data-pd-depth-set="${k}"]`)
+/** Andelen bildepunkter som er tydelig forskjellige. */
+const differs = (page: Page, a: string, b: string) => page.evaluate(async ([p, q]) => {
+  const px = async (u: string) => {
+    const i = await createImageBitmap(await (await fetch(u)).blob())
+    const g = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!
+    g.drawImage(i, 0, 0)
+    return g.getImageData(0, 0, i.width, i.height).data
+  }
+  const [x, y] = [await px(p!), await px(q!)]
+  let n = 0
+  for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i]! - y[i]!) + Math.abs(x[i + 1]! - y[i + 1]!) + Math.abs(x[i + 2]! - y[i + 2]!) > 60) n++
+  return n / (x.length / 4)
+}, [a, b])
+const behind = (page: Page) => depth(page, 'behind')
 /** Står på, og blir stående etter at teksten er målt mot utklippet. */
 async function stays(page: Page) {
   await expect(behind(page)).toHaveAttribute('aria-pressed', 'true')
@@ -67,7 +88,7 @@ test('eget bilde i en fotomal: tittelen står bak motivet, ett angresteg, av og 
   await stays(page)
   await expect.poll(() => shot(page)).not.toBe(first)
   // foran, og bak igjen
-  await behind(page).click()
+  await depth(page, 'front').click()
   await expect(behind(page)).toHaveAttribute('aria-pressed', 'false')
   await behind(page).click()
   await stays(page)
@@ -104,4 +125,50 @@ test('uten tydelig motiv står teksten foran, med en kort beskjed', async ({ pag
   await swap(page, CUTS[2] as string)
   await expect(page.getByText('Fant ikke noe tydelig motiv i bildet. Teksten står foran.')).toBeVisible()
   await expect(behind(page)).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('hver tekst har sitt eget valg: velg objekt, av, og det samme etter omlasting', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'PC')
+  test.slow()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, 'F-001', 'middag-5419303')
+  await page.locator('[data-layer]').filter({ hasText: 'Etter gudstjenesten' }).first().click()
+  const own = page.locator('[data-pd-right] [data-pd-depth], [data-pd-depth]').first()
+  await expect(own.locator('[data-pd-depth-set="front"]')).toHaveAttribute('aria-pressed', 'true')
+  const a = await shot(page)
+  // velg objektet selv: trykk i bildet, Bruk
+  await own.locator('[data-pd-depth-pick]').click()
+  const dlg = page.locator('[data-pd-mask="behind"]')
+  await expect(dlg).toBeVisible()
+  await expect(dlg.locator('[data-mask-tool="select"]')).toHaveAttribute('aria-pressed', 'true')
+  const cv = dlg.locator('[data-mask-canvas]')
+  const b = (await cv.boundingBox())!
+  await cv.click({ position: { x: b.width / 2, y: b.height * 0.8 } })
+  await expect(dlg.locator('[data-mask-undo]')).toBeEnabled()
+  await page.screenshot({ path: info.outputPath('velg.png') })
+  await dlg.locator('[data-pd-mask-apply]').click()
+  await expect(own.locator('[data-pd-depth-set="behind"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => shot(page)).not.toBe(a)
+  await page.screenshot({ path: info.outputPath('valgt.png') })
+  // merket i laglisten, og tittelen har fortsatt sitt eget valg
+  await expect(page.locator('[data-pd-depth-tag="behind"]')).toHaveCount(2)
+  // ett angresteg
+  await page.locator('body').press('Control+z')
+  await expect.poll(() => shot(page)).toBe(a)
+  await page.locator('body').press('Control+Shift+z')
+  await expect(page.locator('[data-pd-depth-tag="behind"]')).toHaveCount(2)
+  // av
+  await own.locator('[data-pd-depth-set="off"]').click()
+  await expect(page.locator('[data-pd-depth-tag="off"]')).toHaveCount(1)
+  // tittelen ser lik ut som før (motivet er nå bildets egne bildepunkter, ikke malens lagrede utklipp)
+  await expect.poll(async () => differs(page, a, await shot(page))).toBeLessThan(0.002)
+  await page.getByRole('button', { name: 'Lagre', exact: true }).click()
+  await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.reload()
+  await page.locator('[data-project] button').first().click()
+  await expect(page.locator('[data-pd-depth-tag="off"]')).toHaveCount(1, { timeout: 30_000 })
+  await expect(page.locator('[data-pd-depth-tag="behind"]')).toHaveCount(1)
+  expect(errors).toEqual([])
 })

@@ -1,8 +1,9 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
-import { shrink } from './raster'
+import { EDGE_SIDE, EDGE_SIDE_SMALL, matted } from './matte'
+import { alphaAtSize, maskCanvas, shrink } from './raster'
 import { isIos } from '../../../services/ai/transformers'
-import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
+import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
  * AI-segmenteringen (Segmenter) i egen tråd, med samme grensesnitt som Segmenter. Brukes av Isolate Subject, Photo
@@ -32,7 +33,7 @@ export class AiSegmenter {
   private w: Worker | null = null
   private core: Segmenter | null = null
   private seq = 0
-  private loaded = new Set<ModelKey>()
+  private loaded = new Set<CutKey>()
   /** Bildet AI-tråden har analysert for «Merk i bildet» (sendes bare på nytt når det er et annet bilde). */
   private img: { src: HTMLCanvasElement; id: number } | null = null
   private imgSeq = 0
@@ -126,7 +127,12 @@ export class AiSegmenter {
           this.downloading = m.pct < 100
           onPct(m.pct)
         }
-        else if (m.type === 'done') { end(); resolve(m.mask) }
+        else if (m.type === 'done') {
+          end()
+          resolve(m.mask)
+          // en modell feilet underveis, eller enheten har lite minne: ny tråd neste gang (modellfilene ligger i nettleseren)
+          if (m.tired && this.w === w && !this.pending.size) this.kill()
+        }
         else {
           const e = m.name === 'StallError' ? new StallError() : m.name === 'GpuError' ? new GpuError(m.message) : Object.assign(new Error(m.message), { name: m.name })
           end()
@@ -150,19 +156,20 @@ export class AiSegmenter {
     })
   }
 
-  isModelLoaded(key: ModelKey): boolean {
-    return this.direct ? this.direct.isModelLoaded(key) : this.loaded.has(key)
+  isModelLoaded(key: CutKey): boolean {
+    return this.direct ? key !== 'subject' && key !== 'people' && this.direct.isModelLoaded(key) : this.loaded.has(key)
   }
 
   /**
    * Feiler WebGPU, huskes det (her, for AI-tråden har ikke localStorage), og kjøringen gjentas på WASM i en ny tråd.
    */
-  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+  async removeBackground(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const gen = this.gen
     try {
-      return await this.cutout(key, src, onPhase, onPct, gpuFailed(key))
+      const a = await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
+      return key === 'subject' || key === 'people' ? await this.edge(src, a, onPhase, onPct) : a
     } catch (e) {
-      if (!(e instanceof GpuError)) throw e
+      if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)
       this.core = null
       if (gen !== this.gen) throw new CancelledError()
@@ -170,8 +177,9 @@ export class AiSegmenter {
     }
   }
 
-  private async cutout(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
-    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
+  private async cutout(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
+    if (this.direct && (key === 'subject' || key === 'people')) return this.direct.cutout(key, src, onPhase, onPct)
+    if (this.direct && key !== 'subject' && key !== 'people') return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
     const gen = this.gen
     // bare så stort som modellen ser: full oppløsning ga flere hundre MB ekstra i tråden og flere sekunder ventetid
     const bmp = await createImageBitmap(shrink(src, bgScale(key, src.width, src.height)))
@@ -180,6 +188,31 @@ export class AiSegmenter {
     if (!a) throw new Error('Tomt svar fra modellen')
     this.loaded.add(key)
     return a
+  }
+
+  /**
+   * Jevnere kant på en ferdig maske (matte.ts). Et eget kall, så iPhone kan gjøre det i en ny tråd etter at minnet fra de andre
+   * modellene er frigjort. Går det ikke (nett, minne), brukes masken som den er.
+   */
+  async edge(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void = () => undefined, onPct: (n: number) => void = () => undefined): Promise<Mask> {
+    const gen = this.gen
+    const phone = isIos() || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    const k = Math.min(1, (phone ? EDGE_SIDE_SMALL : EDGE_SIDE) / Math.max(src.width, src.height))
+    const small = shrink(src, k)
+    const w = small.width, h = small.height
+    try {
+      const m = w === src.width && h === src.height ? a.slice() : alphaAtSize(maskCanvas(a, src.width, src.height), w, h)
+      if (this.direct) return await this.direct.edge(small, m, onPhase, onPct, src)
+      const bmp = await createImageBitmap(small)
+      if (gen !== this.gen) throw new CancelledError()
+      const o = await this.call({ id: ++this.seq, op: 'edge', bmp, mask: m, size: { width: src.width, height: src.height } }, [bmp], onPhase, onPct)
+      if (!o) return a
+      matted.add(o)
+      return o
+    } catch (e) {
+      if (e instanceof CancelledError || gen !== this.gen) throw new CancelledError()
+      return a
+    }
   }
 
   async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false): Promise<Mask | null> {
