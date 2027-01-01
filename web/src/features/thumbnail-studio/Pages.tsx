@@ -217,7 +217,7 @@ export function CategoryView({ c, tx }: { c: ThumbController; tx: Tx }) {
       {!list.length && (
         <ol className={s.steps}>
           <li><span>1</span>{tx('Trykk «Ny mal» og velg et oppsett.')}</li>
-          <li><span>2</span>{tx('Bytt person, navn og tema i panelet til høyre.')}</li>
+          <li><span>2</span>{tx('Bytt person, navn og tema i panelet.')}</li>
           <li><span>3</span>{tx('Lagre malen, og last ned i 1080p eller 4K.')}</li>
         </ol>
       )}

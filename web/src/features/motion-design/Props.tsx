@@ -10,6 +10,7 @@ import { NumField } from '../../shared/ui/NumField'
 import { BgColor } from '../../shared/ui/BgColor'
 import type { Field, Show } from './fields'
 import type { Tx } from './texts'
+import { SubPlace } from './SubLooks'
 import s from './MotionDesign.module.css'
 import { QrFields } from '../../shared/qr/QrFields'
 
@@ -230,6 +231,9 @@ function Num({ f, tx }: { f: Extract<Field, { k: 'num' }>; tx: Tx }) {
   )
 }
 
+/** Farger som synes godt over video. */
+const SWATCHES = [['#ffffff', 'Hvit'], ['#ffd23f', 'Gul'], ['#ff8a3d', 'Oransje'], ['#d7263d', 'Rød'], ['#4ade80', 'Grønn'], ['#4db5ff', 'Blå'], ['#111111', 'Svart']] as const
+
 const showText = (v: Show, tx: Tx) => (typeof v === 'string' ? v : tx(v.p, v.v))
 
 /** Ett felt i egenskapspanelet (eller i fanene Undertekst og Logo). */
@@ -281,6 +285,20 @@ export function FieldView({ f, c, tx }: { f: Field & { open?: boolean }; c: Moti
           <input type="color" className={s.colorIn} value={f.val} onChange={(e) => f.on(e.target.value)} />
         </label>
       )
+    case 'swatch':
+      return (
+        <div className={s.lblCol}>
+          <label className={s.lbl}>
+            <span className={s.b}>{tx(f.label)}</span>
+            <input type="color" className={s.colorIn} value={f.val} onChange={(e) => f.on(e.target.value)} />
+          </label>
+          <div className={s.swatches} role="group" aria-label={tx(f.label)}>
+            {SWATCHES.map(([v, n]) => <button key={v} type="button" className={s.swatch} style={{ backgroundColor: v }} title={tx(n)} aria-label={tx(n)} aria-pressed={f.val.toLowerCase() === v} onClick={() => f.on(v)} />)}
+          </div>
+        </div>
+      )
+    case 'place':
+      return <SubPlace val={f.val} on={f.on} tx={tx} />
     case 'qr':
       return <QrFields value={f.val} onChange={f.on} />
     case 'fontpop': {

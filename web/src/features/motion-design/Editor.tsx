@@ -222,6 +222,8 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
   const T = totalDur(p)
   const narrow = S.narrow
   const wide = !narrow && S.vw >= 1280
+  // smal skjerm: «Legg til» lukket (bare fanene), så videoen får plassen
+  const shut = narrow && S.panelShut && S.drawer !== 'r'
   const port = p.h > p.w * 1.05
   const pr = propsOf(c, S, p)
   // Avansert: kategorier for valgt element; feltene og handlingene uten det tidsinspektøren og panelene alt viser
@@ -272,7 +274,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         <span className={s.dim}>{p.w} × {p.h}</span>
         <span className={s.flex} />
         <span className={`${s.saved} ${S.saved === 'Ikke lagret' ? s.savedWarn : ''}`} role="status">{S.saved ? tx(S.saved) : ''}</span>
-        {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveBrowser()}>{tx('Lagre')}</button>}
+        {!S.autosave && <button type="button" className={s.barBtn} data-bar-save="" title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveBrowser()}>{tx('Lagre')}</button>}
         <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
           <button type="button" className={s.auto} role="switch" aria-checked={S.autosave} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
             <span className={s.autoTrack}><span className={s.autoKnob} /></span><span>{tx('Autolagring')}</span>
@@ -294,7 +296,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         <button type="button" className={s.exportBtn} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
       </header>
 
-      <div className={s.grid} style={{ gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'clamp(190px, 21vw, 290px) minmax(0, 1fr) clamp(210px, 23vw, 310px)', gridTemplateRows: narrow ? 'minmax(150px, 30dvh) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+      <div className={s.grid} style={{ gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'clamp(190px, 21vw, 290px) minmax(0, 1fr) clamp(210px, 23vw, 310px)', gridTemplateRows: !narrow ? 'minmax(0, 1fr)' : shut ? 'minmax(0, 1fr) auto' : 'minmax(150px, 30dvh) minmax(0, 1fr)' }} data-md-shut={shut ? '' : undefined}>
         <aside className={`${s.aside} ${s.asideL}`} style={{ order: narrow ? 2 : 1, display: !narrow || S.drawer !== 'r' ? 'flex' : 'none' }}>
           <LeftPanel c={c} S={S} p={p} tx={tx} onShared={onShared} onLogoCloud={onLogoCloud} />
         </aside>
@@ -324,7 +326,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
             </button>
             {narrow && (
               <>
-                <button type="button" className={`${s.barBtn} ${s.tBtn} ${s.drawer}`} aria-pressed={S.drawer !== 'r'} onClick={() => c.set({ drawer: 'l' })}>{tx('Legg til')}</button>
+                <button type="button" className={`${s.barBtn} ${s.tBtn} ${s.drawer}`} aria-pressed={S.drawer !== 'r' && !shut} onClick={() => c.set(S.drawer !== 'r' && !shut ? { panelShut: true } : { drawer: 'l' })}>{tx('Legg til')}</button>
                 <button type="button" className={`${s.barBtn} ${s.tBtn} ${s.drawer}`} aria-pressed={S.drawer === 'r'} onClick={() => c.set({ drawer: 'r' })}>{tx('Egenskaper')}</button>
               </>
             )}

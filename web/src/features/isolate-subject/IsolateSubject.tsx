@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { downloadBlob } from '../../shared/export/download'
 import { freeCanvas } from '../../shared/lib/free-canvas'
 import { useServices } from '../../app/services'
 import { TOOLS, type ToolProps } from '../../app/tools'
@@ -154,15 +155,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   async function download() {
     const png = await ctl.exportPng()
     if (!png) return
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(png)
-    a.download = `${s.name}-isolert.png`
-    document.body.appendChild(a)
-    a.click()
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href)
-      a.remove()
-    }, 60000)
+    downloadBlob(png, `${s.name}-isolert.png`)
     ctl.setOption({ done: true })
   }
 

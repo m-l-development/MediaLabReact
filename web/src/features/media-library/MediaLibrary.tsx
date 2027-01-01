@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { downloadBlob } from '../../shared/export/download'
 import { useServices } from '../../app/services'
 import { TOOLS } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -309,12 +310,7 @@ export function MediaLibrary() {
         for (const a of list) files.push({ name: a.name, data: new Uint8Array(await (await assets.open(a.id)).arrayBuffer()) })
         blob = new Blob(zipParts(files) as BlobPart[], { type: 'application/zip' })
       }
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = list.length === 1 ? one.name : `${folder ?? t('media.title')}.zip`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      downloadBlob(blob, list.length === 1 ? one.name : `${folder ?? t('media.title')}.zip`)
       setNote(null)
     } catch (e) {
       say(e instanceof ServiceError && e.message ? e.message : t('media.error.read'), true)

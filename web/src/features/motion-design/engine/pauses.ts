@@ -174,7 +174,11 @@ function shift(p: Project, map: (t: number) => number, was: number, end: number)
     ...p,
     // valgt prosjektlengde: like mye kortere, ellers ble det svart på slutten
     ...(p.dur ? { dur: Math.max(0.5, map(p.dur)) } : {}),
-    subs: p.subs.map((s) => ({ ...s, start: map(s.start), end: map(s.end) })).filter((s) => s.end - s.start > 0.1),
+    subs: p.subs.map((s) => {
+      const a = map(s.start), b = map(s.end)
+      // ordene følger talen, også når en pause inne i underteksten blir borte
+      return { ...s, start: a, end: b, ...(s.w && b > a ? { w: s.w.map((f) => (map(s.start + f * (s.end - s.start)) - a) / (b - a)) } : {}) }
+    }).filter((s) => s.end - s.start > 0.1),
     markers: p.markers.map((m) => ({ ...m, t: map(m.t) })),
     texts: p.texts.map((t) => {
       const q = place(t.start, t.dur, !!t.countdown)
