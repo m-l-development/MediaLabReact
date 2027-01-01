@@ -1494,3 +1494,15 @@
 .page[data-drop]::after { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--color-accent); pointer-events: none; }
 .page[data-drop='before']::after { left: -10px; }
 .page[data-drop='after']::after { right: -10px; }
+
+/* hovedknappene øverst til høyre: «Legg til side» og «Eksporter» */
+.headBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.headBtns > button {
+  min-height: 48px;
+  padding-inline: 20px;
+}

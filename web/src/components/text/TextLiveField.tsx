@@ -6,7 +6,8 @@
  * - «Vis tekstboks»: dagens tekstboks, helt uendret.
  * Valget huskes (localStorage) og gjelder alle editorene.
  */
-import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
+import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type ReactElement } from 'react'
+import { useLang } from '../../shared/i18n/i18n'
 import { backdropFor, type Typo } from './typo'
 import './text-live.css'
 
@@ -40,6 +41,15 @@ function useBoxMode(): [boolean, (v: boolean) => void] {
   return [v, set]
 }
 
+/** Ferdigteksten i nye tekster: trykk i feltet merker den, så det som skrives, erstatter den (bare når den er urørt). */
+const STARTERS = new Set(['Skriv her', 'Ny tekst', 'Tekst', 'Tittel', 'Undertittel', 'Ny undertekst', 'Skriv teksten her', 'Navn Navnesen', 'Nyhet', 'Meld deg på', 'Type here', 'New text'])
+function selectStarter(e: FocusEvent<HTMLDivElement>): void {
+  const t = e.target as HTMLElement
+  if (!(t instanceof HTMLTextAreaElement) || !STARTERS.has(t.value)) return
+  // etter trykket: markøren settes der det trykkes, og ville tatt bort markeringen
+  setTimeout(() => { if (document.activeElement === t && STARTERS.has(t.value)) t.select() }, 80)
+}
+
 export interface TextLiveFieldProps {
   typo: Typo
   /** Dagens tekstboks (textarea) – vises uendret med «Vis tekstboks», og med live-stil ellers. */
@@ -48,6 +58,7 @@ export interface TextLiveFieldProps {
 
 export default function TextLiveField({ typo, children }: TextLiveFieldProps) {
   const [box, setBox] = useBoxMode()
+  const en = useLang() === 'en'
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
   useLayoutEffect(() => {
@@ -90,12 +101,12 @@ export default function TextLiveField({ typo, children }: TextLiveFieldProps) {
   const { font: _font, ...own } = (children.props.style ?? {}) as CSSProperties & { font?: string }
   void _font
   return (
-    <div ref={wrap} className="ml-tf" data-text-mode={box ? 'box' : 'live'}>
+    <div ref={wrap} className="ml-tf" data-text-mode={box ? 'box' : 'live'} onFocus={selectStarter}>
       {/* nøkkelen gjør at feltet tegnes på nytt ved bytte (ingen blanding av gamle og nye stilegenskaper) */}
       {box ? cloneElement(children, { key: 'box' }) : cloneElement(children, { key: 'live', 'data-keep-color': '', className: `${cls} ml-tf-live`.trim(), style: { ...own, ...live } } as Record<string, unknown>)}
       <label className="ml-tf-toggle">
         <input type="checkbox" checked={box} onChange={(e) => setBox(e.target.checked)} />
-        <span>Vis tekstboks</span>
+        <span>{en ? 'Show text box' : 'Vis tekstboks'}</span>
       </label>
     </div>
   )

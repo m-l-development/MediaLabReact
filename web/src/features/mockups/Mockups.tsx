@@ -383,7 +383,7 @@ export default function Mockups({ query, registerLifecycle, embed }: ToolProps &
       )}
 
       {iso.popup}
-      {toast && <div className={styles.toast} role="status">{toast}</div>}
+      {toast && <div className={styles.toast} role="status" data-ml-solid="">{toast}</div>}
       {pickingLogo && (
         <CloudPicker title="cloud.pickLogo" start="ressurser" onClose={() => setPickingLogo(false)}
           onPick={(p) => { setPickingLogo(false); applyLogo(p.blob, p.name, p.ref) }} />

@@ -7,7 +7,7 @@
 .scp5:hover{border-color:var(--color-border-strong) !important;background:var(--color-surface-raised) !important}
 .scp6:hover{background:var(--color-accent) !important;color:var(--color-on-accent) !important}
 .scp7:hover{color:var(--color-text-strong) !important;background:var(--color-surface-raised) !important}
-.scp8:hover{background:#ffffff !important}
+.scp8:hover{background:var(--color-accent-strong) !important;color:var(--color-on-accent) !important}
 .scp9:hover{color:var(--color-text-strong) !important}
 .scpa:hover{color:#ff8f7d !important}
 .scpb:hover{color:#ff8f7d !important;background:var(--color-surface-raised) !important}

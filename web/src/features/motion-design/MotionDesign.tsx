@@ -236,7 +236,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
           void c.addFiles([new File([pk.blob], pk.name || 'logo.png', { type: pk.blob.type || 'image/png' })], 'logo')
         }} />
       )}
-      {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
+      {S.toast && <div className={s.toast} role="status" data-ml-solid="">{tx(S.toast.p, S.toast.v)}</div>}
       <input ref={mediaInput} type="file" hidden multiple onChange={(e) => {
         const files = [...(e.target.files ?? [])]
         e.target.value = ''

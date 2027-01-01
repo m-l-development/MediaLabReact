@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { useDialogKeys } from '../../shared/lib/dialog-keys'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
 import { TRSTD, type ExpState, type Insp, type MotionController, type MState, type PauseState, realFullscreen } from './controller'
@@ -127,42 +128,7 @@ function fieldsByCat(fields: Field[], adv: boolean): { f: Field; cat: Insp | nul
 /** Fokus inn i dialogen, Tab holdes inne, Escape lukker (når det er lov), og fokus tilbake dit det var ved lukking. */
 function Modal({ label, onEsc, onBack, wide, z, children, data }: { label: string; onEsc: () => void; onBack?: () => void; wide?: boolean; z?: number; children: ReactNode; data?: string }) {
   const ref = useRef<HTMLDivElement>(null)
-  const esc = useRef(onEsc)
-  useEffect(() => {
-    esc.current = onEsc
-  })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    el.focus()
-    const list = () => [...el.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')]
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        esc.current()
-      } else if (e.key === 'Tab') {
-        const f = list()
-        if (!f.length) return
-        const a = f[0] as HTMLElement
-        const b = f[f.length - 1] as HTMLElement
-        const at = document.activeElement
-        if (e.shiftKey && (at === a || at === el)) {
-          e.preventDefault()
-          b.focus()
-        } else if (!e.shiftKey && (at === b || !el.contains(at))) {
-          e.preventDefault()
-          a.focus()
-        }
-      }
-    }
-    document.addEventListener('keydown', key, true)
-    return () => {
-      document.removeEventListener('keydown', key, true)
-      if (prev?.isConnected) prev.focus()
-    }
-  }, [])
+  useDialogKeys(ref, onEsc)
   return (
     <div className={s.modalBack} style={z ? { zIndex: z } : undefined} onClick={onBack ? (e) => e.target === e.currentTarget && onBack() : undefined}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`${s.modal} ${wide ? s.modalWide : ''}`} data-md-dialog={data}>
@@ -563,5 +529,5 @@ function MotionInline({ c, id }: { c: MotionController; id: string }) {
   const b = x ? c.inlineBox(id) : null
   if (!x || !b) return null
   const typo = typoOf({ font: x.font, size: x.size, color: x.color, boxWidth: b.w / b.k, upper: x.upper, textStyle: x.textStyle, legacy: { align: x.align, lh: x.lh, ls: x.track, weight: x.weight, italic: x.italic } })
-  return <InlineTextEditor box={b} typo={typo} scale={b.k} value={x.text} onChange={(v) => c.patch('text', id, { text: v }, 'inline:' + id)} onDone={() => c.set({ inlineText: null })} />
+  return <InlineTextEditor box={b} typo={typo} scale={b.k} value={x.text} onChange={(v) => c.patch('text', id, { text: v }, 'inline:' + id)} fresh={c.s.inlineFresh} onDone={() => c.set({ inlineText: null, inlineFresh: false })} />
 }

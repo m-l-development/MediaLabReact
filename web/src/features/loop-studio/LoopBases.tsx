@@ -79,7 +79,7 @@ export function LoopBases({ v, tx }: { v: HomeVals; tx: (s: unknown) => string }
                   {tx(k === 'f' ? 'Felles for menigheten' : 'Personlig – bare for deg')} · {tx(NAMES[e.base] ?? 'Egen')}
                 </span>
                 <b className={st.name}>{e.name}</b>
-                <span className={st.meta}>{e.data.slides.length} slides{k === 'f' && e.by ? ' · ' + tx('lagret av') + ' ' + e.by : ''}</span>
+                <span className={st.meta}>{e.data.slides.length} {e.data.slides.length === 1 ? 'slide' : 'slides'}{k === 'f' && e.by ? ' · ' + tx('lagret av') + ' ' + e.by : ''}</span>
                 <div className={P.setActions}>
                   <a
                     href={B.editorHref(q)}

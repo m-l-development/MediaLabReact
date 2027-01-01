@@ -402,7 +402,8 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
   const t = useT()
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
-  const [fmt, setFmt] = useState<ExpFmt | JoinFmt>('png')
+  // et hefte (fire eller flere stående A5-sider, delelig med fire) foreslår «Hefte til bretting» med en gang
+  const [fmt, setFmt] = useState<ExpFmt | JoinFmt>(() => (pages.length >= 4 && pages.length % 4 === 0 && !S.sel.length && pages.every((p) => p.stored.doc.w === 1748 && p.stored.doc.h === 2480) ? 'booklet' : 'png'))
   const [scale, setScale] = useState<1 | 2>(1)
   // F-10: varsel om det som mangler på de valgte sidene (stopper ikke eksporten)
   const chosen = pages.filter((p) => ids.includes(p.id))
@@ -580,6 +581,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (c.s.view !== 'campaign' || c.s.dialog || c.s.busy || e.altKey || popupOpen() || document.querySelector('[data-ctx-menu]')) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        // kampanjen lagres av seg selv; Ctrl+S lagrer med en gang og sier fra (ellers åpner nettleseren «Lagre siden»)
+        e.preventDefault()
+        void c.flush().then(() => { if (!c.dirty) c.flash('Kampanjen er lagret.') })
+        return
+      }
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'))) return
       const key = e.key.toLowerCase()
@@ -1060,7 +1067,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
           {o.seq && <>
             <button type="button" className={s.mini} disabled={!o.up} onClick={() => c.movePages([p.id], -1)} aria-label={tx('Flytt «{name}» fram', { name: p.name })} data-cs-up="">←</button>
             <button type="button" className={s.mini} disabled={!o.down} onClick={() => c.movePages([p.id], 1)} aria-label={tx('Flytt «{name}» bak', { name: p.name })} data-cs-down="">→</button>
-            <button type="button" className={s.mini} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: groupOf(cc, p).id, at: o.at } })} title={tx('Sett inn en side etter denne')} data-cs-insert={o.at}>+ {tx('Etter')}</button>
+            <button type="button" className={s.mini} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: groupOf(cc, p).id, at: o.at } })} title={tx('Sett inn en side etter denne')} data-cs-insert={o.at}>{tx('+ Side etter')}</button>
           </>}
           <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'format', pageId: p.id } })} data-cs-format="">{tx('Nytt format …')}</button>
           <details className={s.more}>
@@ -1098,7 +1105,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
               <h1 data-cs-title="">{cur.name}</h1>
               <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
             </div>
-            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
+            {/* «Eksporter» står øverst til høyre, som i de andre verktøyene; uten sider er «Legg til side» hovedknappen */}
+            <div className={s.headBtns}>
+              <button type="button" className={cur.pages.length ? s.ghost : s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
+              <button type="button" className={cur.pages.length ? s.primary : s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+            </div>
           </header>
           <div className={`${s.rowWrap} ${s.tools}`}>
             <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={osKeys(tx('Angre (Ctrl+Z)'))} data-cs-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
@@ -1107,7 +1118,6 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'suggest' } })} data-cs-suggest-open="">{tx('Designforslag …')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
-            <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
             <button type="button" className={s.ghost} disabled={!cur.pages.length || !!S.busy} onClick={() => void startShow()} title={tx('Vis sidene på storskjerm under møtet')} data-cs-show-open="">{tx('Vis lysbilder')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'slides' } })} data-cs-slides-open="">{tx('Lysbilder fra tekst …')}</button>
             <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
@@ -1260,9 +1270,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {ask && <AskDialog ask={ask} ok={tx('Lagre')} cancel={tx('Avbryt')} onClose={() => setAsk(null)} />}
       {mock.popup}
       {show && <Presenter slides={show} tx={tx} onClose={endShow} />}
-      {S.busy === 'show' && <div className={s.busy} role="status">{tx('Gjør klar lysbildene …')}</div>}
-      {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
-      {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
+      {S.busy === 'show' && <div className={s.busy} role="status" data-ml-solid="">{tx('Gjør klar lysbildene …')}</div>}
+      {S.busy === 'exp' && <div className={s.busy} role="status" data-ml-solid="">{tx('Eksporterer …')}</div>}
+      {S.toast && <div className={s.toast} role="status" data-ml-solid="" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>
   )
 }

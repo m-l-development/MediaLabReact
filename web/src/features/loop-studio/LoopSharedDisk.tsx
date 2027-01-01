@@ -63,7 +63,7 @@ export function LoopSharedDisk({ v, tx }: { v: HomeVals; tx: (s: unknown) => str
                   {tx('Menighetens disk')} · {tx(NAMES[e.base] ?? 'Egen')}
                 </span>
                 <b className={st.name}>{e.name}</b>
-                <span className={st.meta}>{n} slides · {new Date(e.updated_at).toLocaleDateString()}</span>
+                <span className={st.meta}>{n} {n === 1 ? 'slide' : 'slides'} · {new Date(e.updated_at).toLocaleDateString()}</span>
                 <div className={P.setActions}>
                   <a
                     href={v.bases.editorHref(q)}

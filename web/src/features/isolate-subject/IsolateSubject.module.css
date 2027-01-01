@@ -7,7 +7,8 @@
 
 .topActions {
   position: absolute;
-  top: 22px;
+  /* under menylinjen: øverst lå knappen skjult bak den */
+  top: 92px;
   right: 28px;
   z-index: 11;
 }
@@ -560,7 +561,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: var(--color-surface);
+  background: rgb(0 0 0 / 0.55);
 }
 
 .done {
