@@ -1,0 +1,28 @@
+name: Prøve av kanter
+on:
+  push:
+    branches: [claude/project-thread-ko59p1]
+    paths: [.github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        b: ['13740384 20070322 2927988', '10669133 15318499 18809834', '1613240 6670752 8910365']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          (cd media-lab && npm ci --no-audit --no-fund) & (cd web && npm ci --no-audit --no-fund) & wait
+          cd web && npx playwright install chrome
+      - run: |
+          mkdir -p /tmp/hi && cd /tmp/hi
+          for i in ${{ matrix.b }}; do curl -sfo $i.jpg "https://images.pexels.com/photos/$i/pexels-photo-$i.jpeg?cs=srgb&fm=jpg&fit=max&w=2400&h=2400" || { rm -f $i.jpg; echo mangler $i; }; done; ls -la
+      - working-directory: web
+        run: npx playwright test -c e2e-real probe --trace off
