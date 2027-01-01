@@ -51,6 +51,21 @@ const GPU_FAIL_DAYS = 30
 export const GPU_RUN_TIMEOUT_MS = 15_000
 
 /**
+ * Tar en modellfil ut av nettleserens buffer. Er innloggingen utløpt når filen hentes, svarer serveren med innloggingssiden,
+ * og den ville ellers blitt husket som modellen for alltid.
+ */
+export async function forgetCached(file: string): Promise<void> {
+  try {
+    for (const name of await caches.keys()) {
+      const c = await caches.open(name)
+      for (const r of await c.keys()) if (new URL(r.url).pathname.endsWith(`/ai/${file}`)) await c.delete(r)
+    }
+  } catch {
+    // uten buffer er det ingenting å glemme
+  }
+}
+
+/**
  * WebGPU feilet eller svarte ikke. ONNX Runtime er da ubrukelig i tråden: også WASM feiler, eller venter til GPU-en er
  * ferdig (målt med programvare-GPU: 111 s i stedet for 1 s). Reserven må derfor kjøres i en ny tråd (segment-client.ts).
  */
@@ -263,6 +278,9 @@ export class Segmenter {
         config: { model_type: 'personer' }, subfolder: '', model_file_name: PEOPLE_FILE, dtype: 'fp32', device: 'wasm',
         progress_callback: progressTracker((n) => { activity(); onPct(n) }),
       })))
+    } catch (e) {
+      await forgetCached(`${PEOPLE_FILE}.onnx`)
+      throw e
     } finally {
       T.env.allowLocalModels = false
     }
