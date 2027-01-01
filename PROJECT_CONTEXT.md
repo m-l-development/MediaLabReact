@@ -22,6 +22,12 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Status
+- **Nytt utseende, neste trinn (web/, 2027-01-01, i testversjonen; godkjent av eieren for produksjon når alt er grønt):** toppmenyen på forsiden uten ramme, større «Fortsett der du slapp», Photo Design i samme stil som forsiden (`shared/ui/LiquidGlass.tsx`, `data-ml-onebar`), og helt stille bakgrunn bak panelene i Motion, Thumbnail, Loop, Mockups og Isolate (`shared/ui/WorkspaceBackdrop.tsx`, e2e `backdrop-still`). Hefter, lysbilder og filtypene under følger med. Nettlesertestene har grense 90 min i CI. Ikke prøvd: Safari/iPhone.
+- **Hefter, lysbilder og flere filtyper (web/, 2026-12-31, i `connecthub`):**
+  - Photo åpner HEIC, PDF og PSD med lag (`shared/file-open/`, biblioteker i `media-lab/build/vendor.js`), fast tekstbredde (`TextLayer.bw`, `wrapText`) og klonepensel (`shared/paint/clone.ts`).
+  - Campaign: «Hefte» og «Lysbilder fra tekst» (`make-pages.ts`), visning med projektorvindu (`Presenter.tsx`), eksport til samlet PDF, hefte til bretting (`shared/export/pages-pdf.ts`) og PowerPoint (`shared/export/pptx.ts`).
+  - Motion: eksport uten WebCodecs spiller videoen og holder forrige bilde i stedet for å blinke.
+  - Ikke prøvd: Safari/iPhone, ekte PowerPoint, projektor og skriver, store filer fra ekte telefoner og Photoshop.
 - **Det som manglet fra planene (web/, 2026-12-31, på egen gren `claude/project-thread-oc4uep`, ikke publisert):**
   - Bilder som mangler på enheten: `features/missing-media/` (liste og «Velg bilde» i Campaign, Photo og Thumbnail). Bildet legges inn igjen under samme ID (`assets.adopt`), så prosjektet ikke endres. En annen fil enn den som mangler, krever et ja.
   - Prosjektfil (`.mlproj`) for Campaign: `CAMPAIGN_SCHEMA.forPackage` henter versjonene fra versjonslageret, `reidentify` gir kopien ny ID. Grensen for `manifest.json` er 256 MB både ved eksport og import.

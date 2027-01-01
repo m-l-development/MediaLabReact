@@ -205,7 +205,7 @@ export function changeFormat(d: PdDoc, f: Pick<Format, 'w' | 'h'>, prev: FormatB
     const src = L as unknown as Record<string, unknown>
     if (txt) {
       o.size = (L.size) * k
-      for (const p of ['strokeW', 'ls', 'barH']) if (typeof src[p] === 'number') o[p] = (src[p] as number) * k
+      for (const p of ['strokeW', 'ls', 'barH', 'bw', 'jw']) if (typeof src[p] === 'number') o[p] = (src[p] as number) * k
     } else {
       if (typeof src.w === 'number') o.w = (src.w as number) * sx
       if (typeof src.h === 'number') o.h = (src.h as number) * sy

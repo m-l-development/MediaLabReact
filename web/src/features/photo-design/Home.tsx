@@ -144,7 +144,7 @@ function NewVer({ c, p, tx }: { c: PhotoController; p: PdEntry; tx: Tx }) {
   )
 }
 
-export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
+export function Home({ c, S, tx, onBackup, onRestore, onBatch, onOpenFile }: { onOpenFile: () => void; c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
   const [w, h] = c.fmtWH()
   const [libOpen, setLibOpen] = useState(false)
   // designforslag (L8): 3–5 maler ut fra anledning, format og stil
@@ -166,6 +166,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
   return (
     <div className={st.page}>
       <StartHead title="Photo design" lead={tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}>
+        <button type="button" className={st.button} data-pd-open-file="" title={tx('Åpne et bilde, en PDF eller en Photoshop-fil (PSD) som nytt prosjekt')} onClick={onOpenFile}>{tx('Åpne fil …')}</button>
         <button type="button" className={st.button} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
         {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
         <button type="button" className={st.primary} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>

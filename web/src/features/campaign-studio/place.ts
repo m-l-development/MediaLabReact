@@ -203,7 +203,7 @@ export function placeTexts(grids: readonly [Grid, Grid, Grid, Grid], texts: read
     const gs = grids.map((g) => ({ ...g, occ: g.occ.slice() }))
     const out = texts.map((T): PlacedText => {
       const size = Math.min(T.size, Math.max(floor, T.size * k))
-      const layer: TextLayer = size === T.size ? T : { ...T, size, ls: (T.ls ?? 0) * (size / T.size) }
+      const layer: TextLayer = size === T.size ? T : { ...T, size, ls: (T.ls ?? 0) * (size / T.size), ...(T.bw ? { bw: T.bw * (size / T.size) } : {}) }
       for (let q = 0; q < use; q++) {
         const rect = placeText(gs[q] as Grid, layer, margin)
         if (!rect) continue

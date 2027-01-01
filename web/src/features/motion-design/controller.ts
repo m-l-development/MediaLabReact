@@ -1,4 +1,3 @@
-import { softCopy } from '../../shared/ui/soft-copy'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -355,8 +354,7 @@ export class MotionController {
   readonly els: {
     root: HTMLDivElement | null; canvas: HTMLCanvasElement | null; stage: HTMLDivElement | null; tl: HTMLDivElement | null; tlInner: HTMLDivElement | null
     clipRow: HTMLDivElement | null; ovRow: HTMLDivElement | null; musicRow: HTMLDivElement | null; ph: HTMLDivElement | null; time: HTMLSpanElement | null
-    backdrop: HTMLCanvasElement | null
-  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null, backdrop: null }
+  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null }
   private refs: Partial<Record<keyof MotionController['els'], (el: never) => void>> = {}
 
   constructor(deps: MDeps) {
@@ -1652,16 +1650,6 @@ export class MotionController {
     }
   }
 
-  private backdropAt = 0
-  /** Uskarp bakgrunn bak panelene (PC): en bitte liten kopi av bildet, høyst fem ganger i sekundet. */
-  private drawBackdrop(src: HTMLCanvasElement, now: number): void {
-    const b = this.els.backdrop
-    if (!b || this.s.full || now - this.backdropAt < 200) return
-    this.backdropAt = now
-    if (!b.offsetParent) return
-    softCopy(b, src)
-  }
-
   private draw(p: Project): void {
     const c = this.els.canvas
     if (!c?.width) return
@@ -1674,7 +1662,6 @@ export class MotionController {
     } catch {
       // et bilde som ikke kan tegnes, hoppes over
     }
-    this.drawBackdrop(c, t0)
     if (this.s.full) {
       // fullskjerm viser bare komposisjonen (ingen markering); for treg 4K-tegning under avspilling: ned til 1080p
       if (this.playing && !this.fullDown && c.width > 2600) {

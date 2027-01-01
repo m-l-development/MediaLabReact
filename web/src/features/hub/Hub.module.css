@@ -37,11 +37,12 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, hsl(216 27% 7% / 0.62), hsl(216 27% 7% / 0) 60%), linear-gradient(hsl(216 27% 7% / 0.28), hsl(216 27% 7% / 0) 35%, hsl(216 27% 7% / 0.1) 55%, hsl(216 27% 7% / 0.72));
+  background: linear-gradient(90deg, hsl(216 27% 7% / 0.62), hsl(216 27% 7% / 0) 60%), linear-gradient(hsl(216 27% 7% / 0.5), hsl(216 27% 7% / 0) 30%, hsl(216 27% 7% / 0.1) 55%, hsl(216 27% 7% / 0.72));
 }
 @keyframes drift { to { transform: scale(1.07) translate(-1%, -1%); } }
 
 .top {
+  color: hsl(0 0% 100%);
   position: absolute;
   top: 16px;
   left: 16px;
@@ -53,7 +54,7 @@
 }
 /* MediaLab-merket (samme som app-ikonet), i tekstfargen */
 .logo { width: 34px; height: 24px; background: currentColor; mask: url('/images/medialab-merke.png') center / contain no-repeat; }
-.brand { font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
+.brand { font-size: var(--type-body); font-weight: 600; line-height: 1.2; color: inherit; }
 
 .folders { display: flex; }
 .folderLink {
@@ -100,12 +101,12 @@
 }
 .cta > span { overflow: hidden; text-overflow: ellipsis; }
 .cta:hover { background: color-mix(in srgb, var(--color-accent), #000 12%); }
-.back { min-height: 44px; }
 
 .recent, .dock { background: var(--hub-glass); box-shadow: var(--hub-edge); backdrop-filter: blur(26px) saturate(1.7); }
 /* gjennomsiktig glass (LiquidGlass.tsx) på PC; på mobil har panelene glasset selv, siden de ruller */
-.glass, .lens { display: none; }
 .recent { display: grid; flex: 0 0 296px; gap: 4px; padding: 12px; border-radius: 24px; }
+/* egen liste inni boksen: på lave vinduer ruller den, så verktøyene under alltid synes */
+.recentList { display: contents; }
 .recentHead { color: var(--hub-text); padding: 4px 8px 6px; font-size: var(--type-body); font-weight: 600; line-height: 1.2; }
 .recentRow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; color: var(--hub-text); text-decoration: none; }
 .recentRow:hover { background: var(--hub-hover); }
@@ -127,7 +128,7 @@
   font: inherit;
   font-size: var(--type-caption);
 }
-.filter > button:hover, .filterOn { background: var(--hub-hover) !important; }
+.filter > button:hover, .filter > [aria-pressed='true'] { background: var(--hub-hover); }
 .dock { display: grid; align-self: center; gap: 4px; width: min(100% - 32px, calc(var(--n, 7) * 140px + 20px)); padding: 10px; border-radius: 24px; }
 .tools { display: flex; gap: 4px; min-width: 0; }
 .tool {
@@ -153,56 +154,42 @@
 @media (min-width: 901px) {
   .hub { --glass-tint: hsl(0 0% 8% / 0.2); --glass-soft: 5px; --glass-dim: 0.8; --glass-rim: 0.75; }
   :root[data-theme='light'] .hub { --glass-tint: hsl(0 0% 100% / 0.5); --glass-dim: 1.15; --glass-rim: 1; }
-  .recent, .dock, .folders, .filesList { isolation: isolate; background: none; box-shadow: none; backdrop-filter: none; }
+  .recent, .dock, .filesList { isolation: isolate; background: none; box-shadow: none; backdrop-filter: none; }
   .recent, .dock { position: relative; }
-  .lens { position: absolute; display: block; }
-  .glass {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    display: block;
-    border-radius: inherit;
-    background: linear-gradient(hsl(0 0% 100% / 0.12), hsl(0 0% 100% / 0) 40px), var(--glass-tint);
-    box-shadow: inset 0 0 14px hsl(0 0% 100% / 0.14), 0 8px 28px hsl(0 0% 0% / 0.16);
-    backdrop-filter: blur(var(--glass-soft)) saturate(1.5) brightness(var(--glass-dim));
-  }
-  /* lyset i randen: sterkest øverst til venstre og nederst til høyre */
-  .glass::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    padding: 1.5px;
-    border-radius: inherit;
-    background: linear-gradient(135deg, hsl(0 0% 100% / var(--glass-rim)), hsl(0 0% 100% / 0.12) 32%, hsl(0 0% 100% / 0.12) 68%, hsl(0 0% 100% / calc(var(--glass-rim) * 0.7)));
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
+  /* «Fortsett der du slapp» følger vinduet: store bilder og tekst, men aldri høyere enn plassen over verktøyene */
+  .recent { --thumb: clamp(46px, 11vh - 22px, 84px); flex-basis: clamp(320px, 28vw, 460px); gap: clamp(2px, 0.6vh, 8px); padding: 16px; border-radius: 28px; }
+  .recentList { display: grid; gap: clamp(2px, 0.6vh, 8px); max-height: max(150px, 100dvh - 392px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: hsl(0 0% 100% / 0.4) transparent; }
+  .recentHead { padding: 4px 8px 8px; font-size: clamp(18px, 2.3vh, 22px); }
+  .recentRow { gap: 16px; padding: clamp(4px, 0.9vh, 8px) 8px; border-radius: 18px; }
+  .recentRow img { width: calc(var(--thumb) * 1.6); height: var(--thumb); border-radius: 12px; }
+  .recentRow strong { font-size: clamp(16px, 2vh, 19px); }
+  .recentRow small { font-size: clamp(14px, 1.7vh, 16px); }
   /* vannet bak er nesten svart: litt lys i glasset, så de svarte ikonene står tydelig */
   :root:not([data-theme='light']) .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
   :root:not([data-theme='light']) .recent { --glass-dim: 0.62; --hub-soft: hsl(0 0% 100% / 0.95); }
   :root:not([data-theme='light']) .filesList { --glass-dim: 0.62; }
-  .filesList { --glass-soft: 14px; }
+  /* menyen kan ligge over «Fortsett der du slapp»: tettere glass, så teksten bak ikke skinner gjennom */
+  .filesList { --glass-soft: 24px; --glass-tint: hsl(0 0% 9% / 0.82); }
+  :root[data-theme='light'] .filesList { --glass-tint: hsl(0 0% 98% / 0.86); }
 }
-/* PC: snarveiene står midt i glasslinjen øverst, bare med tekst */
+/* PC: snarveiene står rett på bildet øverst til høyre, foran språk, Admin, konto og tema (--hub-right settes i AppShell) */
 @media (min-width: 901px) {
-  .top { left: 40px; padding: 0 16px; }
+  .top { left: 24px; padding: 0 16px; }
   .folders {
     position: absolute;
     top: 16px;
-    right: 24px;
-    left: 24px;
-    z-index: 10;
+    right: var(--hub-right, 200px);
+    z-index: 12;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    gap: 4px;
     height: 48px;
-    padding: 0 240px 0 160px;
-    border-radius: 16px;
   }
-  .folderLink { min-height: 36px; font-weight: 500; }
+  .folderLink { min-height: 40px; font-weight: 500; }
+  .folders > a, .filesButton { color: hsl(0 0% 100%); }
+  .folders > a:hover, .filesButton:hover, .filesButton[aria-expanded='true'] { background: hsl(0 0% 100% / 0.18); }
   .folders > a > svg { display: none; }
   .files { position: relative; display: block; }
   .filesButton { display: inline-flex; }
-  .filesButton[aria-expanded='true'] { background: var(--hub-hover); }
   .filesButton[aria-expanded='true'] > .chevron { transform: rotate(180deg); }
   .filesList {
     position: absolute;
@@ -218,20 +205,11 @@
   .filesList .folderLink { gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: var(--type-body); }
   .stage { margin-inline: 16px; }
 }
-@media (min-width: 1281px) {
-  .folders { padding-inline: 240px; }
-}
-/* smale PC-er: fire snarveier skal få plass mellom navnet og knappene */
-@media (min-width: 901px) and (max-width: 1280px) {
-  .folders { gap: 0; }
-  .folderLink { padding: 0 8px; font-size: var(--type-caption); }
-}
 @media (max-width: 900px) {
   .photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }
   .stage { flex: 0 0 auto; flex-direction: column; gap: 24px; }
   .intro { align-self: stretch; padding-top: 72px; }
   .cta { justify-content: center; width: 100%; max-width: none; }
-  .brand { color: hsl(0 0% 100%); }
   .recent { flex: none; grid-template-columns: repeat(4, 60%); gap: 4px; width: 100%; padding: 12px 8px; overflow-x: auto; scroll-snap-type: x proximity; }
   .recentHead { position: sticky; left: 0; grid-column: 1 / -1; justify-self: start; }
   .recentRow { scroll-snap-align: start; }

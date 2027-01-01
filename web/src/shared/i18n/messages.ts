@@ -1131,6 +1131,7 @@ export const no = {
   'folder.moveHere': 'Flytt hit',
   'folder.files': '{count} fil(er)',
   'folder.root': 'Dine medier',
+  'folder.uploadHere': 'Last opp hit',
   'folder.empty': 'Mappen er tom. Last opp, eller flytt filer hit.',
 } as const
 
@@ -2265,6 +2266,7 @@ export const en: Messages = {
   'folder.moveHere': 'Move here',
   'folder.files': '{count} file(s)',
   'folder.root': 'Your media',
+  'folder.uploadHere': 'Upload here',
   'folder.empty': 'The folder is empty. Upload, or move files here.',
 }
 

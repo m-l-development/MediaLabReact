@@ -113,7 +113,7 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
             </div>
             {/* malens plassholdere: hvert felt kan byttes direkte (last opp eller velg fra medier) */}
             {c.phList().length > 0 && (
-              <div data-md-ph-list="">
+              <div className={s.phList} data-md-ph-list="">
                 <span className={s.eyebrowSm}>{tx('Malens bilde- og videofelt')}</span>
                 <span className={s.hint}>{tx('Klikk på et felt i forhåndsvisningen, eller her, for å bytte det med eget bilde eller egen video. Samme nummer flere steder byttes samtidig.')}</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

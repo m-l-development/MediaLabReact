@@ -1027,9 +1027,8 @@ function Editor({ embed, mockup, list, image, design, settings: st, onPatch, onO
   const q = st.corners ?? []
   const targets = TOOLS.filter((tool) => tool.id !== 'mockups' && tool.load && tool.accepts.includes('image'))
 
-  const root = useRef<HTMLDivElement>(null)
   return (
-    <div ref={root} className={styles.editor} data-ml-workspace="pro">
+    <div className={styles.editor} data-ml-workspace="pro">
       <header className={styles.editorBar} data-embed={embed ? '' : undefined}>
         <Button size="small" variant="ghost" onClick={() => onOpen(null)}>← {t('mockups.allMockups')}</Button>
         <span className={styles.selName}>{mockup.name}<small>{t(`mockups.cat.${mockup.cat}`)}</small></span>
@@ -1231,7 +1230,7 @@ function Editor({ embed, mockup, list, image, design, settings: st, onPatch, onO
           <p className={styles.hint}>{t('mockups.keysHint')}</p>
         </aside>
       </div>
-      <WorkspaceBackdrop source={root} />
+      <WorkspaceBackdrop />
     </div>
   )
 }

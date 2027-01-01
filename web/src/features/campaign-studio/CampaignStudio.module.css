@@ -1466,3 +1466,12 @@
   display: grid;
   gap: 16px;
 }
+
+/* PC: appens knapper («← Media Lab», «Verktøy») står øverst til venstre (data-ml-onebar i AppShell), altså over sidelisten
+   her. Listen begynner under dem, og editorens egen linje trenger ikke å holde av plass til dem. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editWrap:has([data-ml-onebar]) {
+    .rail { padding-top: 64px; }
+    .editor { --onebar-left: 8px; }
+  }
+}

@@ -2844,3 +2844,16 @@ button:disabled {
   height: 6px;
   border-radius: 50%;
 }
+
+/* kategori på startsiden: flisen, og «Ny mal» rett under */
+.catTile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.catTile > :first-child { flex: 1; width: 100%; }
+
+/* Mobil: «Eksporter» står fast til høyre mens resten av raden sveipes */
+.editor[data-narrow] .editBarRight { mask-image: none; }
+.editor[data-narrow] .editBarRight > .pillPrimary {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -10px 0 12px var(--color-bg);
+}

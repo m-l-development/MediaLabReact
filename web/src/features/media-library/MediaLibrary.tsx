@@ -406,7 +406,7 @@ export function MediaLibrary() {
       </div>
 
       <div className={styles.folderBar}>
-        {folder !== null && !searching && <Button size="small" onClick={() => openFolder(null)}>{t('folder.root')}</Button>}
+        {folder !== null && !searching && <Button size="small" onClick={() => openFolder(null)}><Icon name="back" size={16} /> {t('folder.root')}</Button>}
         {folder !== null && !searching && <strong className={styles.folderTitle} data-media-folder="">{folder}</strong>}
         {folder !== null && !searching && <Button size="small" disabled={busy} onClick={() => setNaming('rename')}>{t('folder.rename')}</Button>}
         {folder !== null && !searching && <Button size="small" disabled={busy} onClick={() => void removeFolder(folder)}>{t('folder.delete')}</Button>}
@@ -437,7 +437,7 @@ export function MediaLibrary() {
       )}
 
       {shown.length === 0 ? (
-        (folder !== null || searching || filter !== 'all' || !folders.length) && <div className={st.empty}><Icon name="library" size={48} /><p>{t(searching || (filter !== 'all' && all.length > 0) ? 'media.noHits' : folder !== null ? 'folder.empty' : 'media.empty')}</p></div>
+        (folder !== null || searching || filter !== 'all' || !folders.length) && <div className={st.empty}><Icon name="library" size={48} /><p>{t(searching || (filter !== 'all' && all.length > 0) ? 'media.noHits' : folder !== null ? 'folder.empty' : 'media.empty')}</p>{folder !== null && !searching && filter === 'all' && <button type="button" className={st.button} onClick={() => fileInput.current?.click()} disabled={busy} data-media-upload-here="">{t('folder.uploadHere')}</button>}</div>
       ) : (
         <ul className={styles.grid}>
           {shown.map((a) => (

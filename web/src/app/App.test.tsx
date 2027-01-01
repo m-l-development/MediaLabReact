@@ -38,9 +38,18 @@ describe('App (lokal utvikling uten backend)', { timeout: 30000 }, () => {
     setup()
     fireEvent.click(await screen.findByRole('button', { name: /SoMe/ }))
     expect(location.hash).toBe('#some')
-    expect(await screen.findByRole('heading', { level: 1, name: 'SoMe' })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Motion design/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Photo design/ })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Mockups/ })).toBeNull()
+    // ett trykk til en annen fane, og filene står der hele tiden
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    expect(location.hash).toBe('#tools')
+    expect(screen.getByRole('link', { name: /Mockups/ })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Motion design/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /Dine medier/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle' }))
+    expect(screen.getByRole('link', { name: /Motion design/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Mockups/ })).toBeTruthy()
   })
 
   it('navigerer til et verktøy uten sideinnlasting, med «← Media Lab» til forsiden', async () => {

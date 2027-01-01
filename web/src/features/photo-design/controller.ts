@@ -9,13 +9,17 @@ import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
+import { pixelsToPng } from '../../shared/file-open/open'
+import type { PsdPlan } from '../../shared/file-open/psd-plan'
 import { replaceCrop } from '../../shared/image/focus'
+import { hasAlpha } from '../../shared/paint/clone'
 import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, formatKey, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
+  fixedW, textBox,
 } from './engine/model'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -135,6 +139,8 @@ export interface PState {
    * Den felles maskeredigeringen: cut = lagets utklippsmaske; remove = «Fjern objekt» (det som merkes rødt, fjernes og
    * fylles); local = pikselmaske for en lokal justering (det som merkes rødt, justeres). `loc` = justeringen som endres.
    */
+  /** Klonepenselen er åpen for dette bildelaget. */
+  clone: { id: string; image: HTMLCanvasElement } | null
   maskEdit: { id: string; image: HTMLCanvasElement; mask: Uint8ClampedArray; purpose: 'cut' | 'remove' | 'local'; loc?: number } | null
   /** Panorama-dialogen: kildebildene (Dine medier) og oppskriften når et eksisterende panorama redigeres. */
   pano: { layerId: string | null; srcs: string[]; names: string[]; recipe: PanoRecipe | null } | null
@@ -297,7 +303,7 @@ export class PhotoController {
       projCat: ((v) => (v == null || v === '*' ? null : v))(st.get('photodesign.projcat')),
       cats: Array.isArray(cats) && cats.length ? cats.filter((x): x is string => typeof x === 'string').slice(0, 20) : defaultCats(this.d.legacyDefaults),
       newCol: st.get('photodesign.newcol') || null, dragOver: false, brushXY: null, narrow: false, hist: 0, marq: null, shapesOpen: false, logoOpen: false,
-      adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
+      adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, clone: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
       scheme: loadScheme(st), tplSchemes: loadTplSchemes(st), libCat: LIB_CATS[0], lib: null, bx: null, bfmt: 'jpg', tver: 0,
     })
     // S-P-03: varsler fra andre faner (lagret/slettet) og når fanen får fokus igjen
@@ -1765,6 +1771,54 @@ export class PhotoController {
     }
   }
 
+  /** Et nytt, tomt prosjekt i en bestemt størrelse (en åpnet PDF-side eller Photoshop-fil). */
+  private openAs(name: string, w: number, h: number, layers: PdLayer[], media: Map<string, MediaEntry>): void {
+    const k = Math.min(1, 8000 / Math.max(w, h))
+    const d = tplDoc(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), 'blank', null, this.now())
+    d.name = name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60) || this.d.t('Uten navn')
+    d.bg = null
+    d.layers = layers.map((L) => ('w' in L ? { ...L, x: L.x * k, y: L.y * k, w: L.w * k, h: L.h * k } : L))
+    const pc = this.s.projCat
+    if (pc && this.s.cats.includes(pc)) d.cat = pc
+    this.dropMedia()
+    for (const [key, E] of media) this.M.media.set(key, E)
+    this.openDoc(d, null, true)
+  }
+
+  /** Bildet som et eget prosjekt i bildets størrelse. A4, A5 og A3 får formatets nøyaktige mål. */
+  async openImage(blob: Blob, name: string, ok: () => boolean = () => true): Promise<void> {
+    const E = await loadImg(blob)
+    const src = await this.d.putImage(blob, name)
+    const f = FORMATS.find((x) => x.mm && Math.abs(x.w - E.w) <= 4 && Math.abs(x.h - E.h) <= 4)
+    // har brukeren åpnet noe annet imens, blir det stående
+    if (!ok()) return
+    const w = f?.w ?? E.w
+    const h = f?.h ?? E.h
+    this.openAs(name, w, h, [imageLayer({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40), src, x: w / 2, y: h / 2, w, h, srcW: E.w, srcH: E.h })], new Map([[src, E]]))
+  }
+
+  /** Photoshop-fil: hvert lag blir et bildelag på samme plass. Lagene lagres i Dine medier før prosjektet åpnes. `ok` spørres rett før byttet. */
+  async openPsd(name: string, w: number, h: number, plan: PsdPlan, ok: () => Promise<boolean>): Promise<boolean> {
+    const media = new Map<string, MediaEntry>()
+    const layers: PdLayer[] = []
+    const groups = new Map<number, string>()
+    for (const [i, L] of plan.layers.entries()) {
+      const blob = await pixelsToPng(L.px)
+      const E = await loadImg(blob)
+      const src = await this.d.putImage(blob, `${L.name || `Lag ${i + 1}`}.png`)
+      media.set(src, E)
+      let grp: string | null = null
+      if (L.group !== null) {
+        grp = groups.get(L.group) ?? uid('g')
+        groups.set(L.group, grp)
+      }
+      layers.push(imageLayer({ name: (L.name || `${this.d.t('Bilde')} ${i + 1}`).slice(0, 40), src, x: L.left + E.w / 2, y: L.top + E.h / 2, w: E.w, h: E.h, srcW: E.w, srcH: E.h, op: L.op, blend: L.blend, hidden: L.hidden, ...(grp ? { grp } : {}) }))
+    }
+    if (!(await ok())) return false
+    this.openAs(name, w, h, layers, media)
+    return true
+  }
+
   openPicker(kind: 'media' | 'cloud', target: PickerTarget = {}, start?: 'faste' | 'ressurser' | 'felles' | 'samarbeid'): void {
     this.set({ picker: { kind, target, ...(start ? { start } : {}) }, logoOpen: false })
   }
@@ -2327,12 +2381,18 @@ export class PhotoController {
           const C: Pt = [O[0] + c2[0], O[1] + c2[1]]
           const st = (v: number) => Math.max(0.05, Math.min(20, v))
           if (L.type !== 'text') o = { w: nw, h: nh, x: C[0], y: C[1], ...(L.type === 'shape' ? resizedPaint(L, nw, nh) : {}) }
-          else if (kind === 'edgeX') o = { tsx: st(((L.tsx || 1) * nw) / w0), x: C[0], y: C[1] }
+          else if (kind === 'edgeX' && fixedW(L)) {
+            // fast tekstbredde: siden flytter kanten og teksten brytes på nytt; toppen av boksen står stille
+            const bw = Math.max(L.size, Math.round(nw / (L.tsx || 1)))
+            const h1 = textBox({ ...L, bw }).h
+            const m = rot((sx * bw * (L.tsx || 1)) / 2, (h1 - h0) / 2)
+            o = { bw, x: O[0] + m[0], y: O[1] + m[1] }
+          } else if (kind === 'edgeX') o = { tsx: st(((L.tsx || 1) * nw) / w0), x: C[0], y: C[1] }
           else if (kind === 'edgeY') o = { tsy: st(((L.tsy || 1) * nh) / h0), x: C[0], y: C[1] }
           else {
             const size = Math.max(6, Math.round(((size0 * nw) / w0) * 10) / 10)
             const k = size / size0
-            o = { size, x: C[0], y: C[1], ...(L.paint?.length ? { paint: scalePaintsXY(L.paint, k, k, k) } : {}) }
+            o = { size, x: C[0], y: C[1], ...(L.bw ? { bw: L.bw * k } : {}), ...(L.jw ? { jw: L.jw * k } : {}), ...(L.paint?.length ? { paint: scalePaintsXY(L.paint, k, k, k) } : {}) }
           }
         }
         this.set((s) => (s.doc ? { doc: { ...s.doc, layers: s.doc.layers.map((q) => (q.id === L.id ? ({ ...q, ...o } as PdLayer) : q)) }, hist: s.hist + 1 } : null))
@@ -2354,7 +2414,7 @@ export class PhotoController {
     const bw = Math.max(1, b.x1 - b.x0)
     const bh = Math.max(1, b.y1 - b.y0)
     const orig = new Map(Ls.map((L) => [L.id, L]))
-    const K = ['size', 'w', 'h', 'strokeW', 'radius', 'ls', 'barH']
+    const K = ['size', 'w', 'h', 'strokeW', 'radius', 'ls', 'barH', 'bw', 'jw']
     const uni = !!(sx && sy)
     return {
       move: (p) => {
@@ -2657,6 +2717,47 @@ export class PhotoController {
       if (!(e instanceof CancelledError)) this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
     } finally {
       this.set({ fillBusy: null })
+    }
+  }
+
+  /** «Klonepensel …»: kopier fra ett sted i bildet til et annet, i bildets egen oppløsning. */
+  openClone(): void {
+    const L = this.selL()
+    const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
+    if (!L || L.type !== 'image' || !E) {
+      this.flash('Legg inn et bilde først.')
+      return
+    }
+    if (L.locked || this.s.clone || this.s.maskEdit) return
+    this.set({ clone: { id: L.id, image: baseOf(E, Math.max(E.w, E.h)) } })
+  }
+
+  closeClone(): void {
+    if (this.s.busy !== 'share') this.set({ clone: null })
+  }
+
+  /** Resultatet blir et nytt bilde i laget (utsnitt, justeringer og maske beholdes; Angre henter det forrige). */
+  async applyClone(out: HTMLCanvasElement): Promise<void> {
+    const e = this.s.clone
+    const L = e && this.s.doc?.layers.find((q) => q.id === e.id)
+    if (!e || !L || L.type !== 'image' || this.s.busy) return
+    const before = L.src
+    this.set({ busy: 'share' })
+    try {
+      const png = out.width * out.height <= 12e6 || hasAlpha(out)
+      const blob = await new Promise<Blob | null>((res) => out.toBlob(res, png ? 'image/png' : 'image/jpeg', 0.95))
+      if (!blob) throw new Error('blob')
+      const E = await loadImg(blob)
+      const src = await this.d.putImage(blob, `${L.name || 'bilde'}-retusjert.${png ? 'png' : 'jpg'}`)
+      this.M.media.set(src, E)
+      // er laget byttet eller slettet imens, røres det ikke
+      const now = this.s.doc?.layers.find((q) => q.id === e.id)
+      if (now?.type === 'image' && now.src === before) this.patchL(e.id, { src })
+      this.set({ clone: null })
+    } catch {
+      this.flash('Kunne ikke lagre bildet. Nettleseren kan være full.')
+    } finally {
+      this.set({ busy: '' })
     }
   }
 

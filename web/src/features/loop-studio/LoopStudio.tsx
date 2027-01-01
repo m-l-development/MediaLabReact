@@ -5,6 +5,8 @@ import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import { LoopTemplates } from './LoopTemplates'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { hrefFor } from '../../app/router'
+import { ToolMenu } from '../../app/ToolMenu'
+import type { Me } from '../../domain/account'
 import { useServices } from '../../app/services'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -200,6 +202,7 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
         <Editor
           key={'e' + session}
           query={query}
+          me={me}
           registerLifecycle={registerLifecycle}
           deps={{
             t: (s) => trLoop(langRef.current, s),
@@ -255,7 +258,7 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
           {toast}
         </div>
       )}
-      {editing && pro && <WorkspaceBackdrop source={rootRef} />}
+      {editing && pro && <WorkspaceBackdrop of={EDITOR_KEYS.map((k) => query[k]).join()} />}
     </div>
   )
 }
@@ -294,7 +297,7 @@ function Home(p: {
   return <HomeView v={v} tx={p.tx} allTemplates={<LoopTemplates kv={p.kv} tx={p.tx} openEditor={p.openEditor} />} />
 }
 
-function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx: (s: unknown) => string; homeHref: string; query: Readonly<Record<string, string>>; registerLifecycle: ToolProps['registerLifecycle'] }) {
+function Editor({ deps, tx, homeHref, registerLifecycle, me, query }: { me: Me | null; deps: LoopDeps; tx: (s: unknown) => string; homeHref: string; query: Readonly<Record<string, string>>; registerLifecycle: ToolProps['registerLifecycle'] }) {
   const [, tick] = useReducer((n: number) => n + 1, 0)
   const pending = useRef<(() => void)[]>([])
   const [c] = useState(() => new LoopController(deps))
@@ -335,7 +338,7 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
       <Banners c={c} tx={tx} />
       {/* TB-596FE4: redigeringen vises først når loopen (f.eks. et felles grunnoppsett) er lastet – ellers overskrev
           innlastingen det brukeren rakk å skrive, og «Oppdater grunnoppsettet» lagret det gamle innholdet */}
-      {c.state.ready ? <EditorView v={{ ...v, homeHref, goHome }} tx={tx} /> : <div className={L.loading} data-loop-loading="1">{tx('LASTER …')}</div>}
+      {c.state.ready ? <EditorView v={{ ...v, homeHref, goHome, toolMenu: <ToolMenu route={{ name: 'tool', tool: 'loop-studio', query }} me={me} compact /> }} tx={tx} /> : <div className={L.loading} data-loop-loading="1">{tx('LASTER …')}</div>}
       {c.state.pvMenu && (
         <ContextMenu x={c.state.pvMenu.x} y={c.state.pvMenu.y} label={tx('Forhåndsvisning')} items={() => c.pvMenuItems()} onClose={() => c.setState({ pvMenu: null })} />
       )}
@@ -354,7 +357,7 @@ function Banners({ c, tx }: { c: LoopController; tx: (s: unknown) => string }) {
   return (
     <>
       {c.banner === 'demo' && (
-        <div data-ch-demo-banner="1" role="status" style={{ ...bar, padding: '8px 10px 8px 16px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', font: '600 13px system-ui,sans-serif' }}>
+        <div data-ch-demo-banner="1" className={L.baseBanner} role="status" style={{ ...bar, padding: '8px 10px 8px 16px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', font: '600 13px system-ui,sans-serif' }}>
           <span>{tx('DEMO – eksempel med genererte bakgrunner. Ingenting lagres.')}</span>
           {openHref && (
             <a data-ch-base-open="1" style={{ color: 'var(--color-text-strong)' }} href="#" onClick={(e) => { e.preventDefault(); const [mal = 'week', grunn = ''] = openHref.split('|'); c.deps.open({ mal, grunn }) }}>

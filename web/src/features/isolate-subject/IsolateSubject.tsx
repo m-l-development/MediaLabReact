@@ -343,7 +343,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
             )}
 
             <h2 className={styles.step}>{t('isolate.step4')}</h2>
-            <Button variant="primary" block disabled={!s.ready} onClick={() => void download()}>{t('isolate.download')}</Button>
+            <div className={s.ready ? styles.download : undefined}><Button variant="primary" block disabled={!s.ready} onClick={() => void download()}>{t('isolate.download')}</Button></div>
             <div className={styles.row}>
               <Button size="small" disabled={!s.ready} onClick={() => void copy()}>{t('isolate.copy')}</Button>
               <Button size="small" disabled={!s.ready} onClick={() => void saveToMedia()}>{t('isolate.saveMedia')}</Button>
@@ -374,7 +374,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {picking && <AssetPicker kinds={['image']} onPick={pickAsset} onClose={() => setPicking(false)} />}
-      {!embed && s.phase === 'work' && <WorkspaceBackdrop source={root} />}
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop />}
     </div>
   )
 }

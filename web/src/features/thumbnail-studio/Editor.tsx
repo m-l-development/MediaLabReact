@@ -178,7 +178,7 @@ export function Editor(p: EditorProps) {
         })}
       </div>
       )}
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
+      {!S.narrow && <WorkspaceBackdrop of={S.tplId ?? S.layoutId} />}
     </div>
   )
 }
