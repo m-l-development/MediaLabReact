@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test'
 
 /* «Fortsett» på forsiden skal åpne selve prosjektet, ikke bare verktøyet. */
 test('forsiden: «Fortsett» åpner prosjektet i Photo design', async ({ page }) => {
+  // før brukeren har laget noe, er det ingen hovedknapp: verktøyene nederst er veien inn
+  await page.goto('/app/')
+  await expect(page.locator('[data-ml-hub]').getByText('Mockups')).toBeVisible()
+  await expect(page.locator('[data-hub-continue], [data-hub-recent]')).toHaveCount(0)
+  await expect(page.getByText('Lag en video')).toHaveCount(0)
   await page.goto('/app/photo-design')
   await page.locator('[data-tpl="blank"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()

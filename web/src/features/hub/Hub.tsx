@@ -128,9 +128,8 @@ export function Hub({ me }: { me: Me | null }) {
             </p>
           )}
           <h2 className={styles.title}>{firstName ? t(greeting, { name: firstName }) : t('hub.greetingAnon')}</h2>
-          {last
-            ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} title={last.name} data-hub-continue=""><span>{t('hub.continue')}</span></Link>
-            : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
+          {/* ingen hovedknapp før brukeren har laget noe: da er verktøyene nederst veien inn */}
+          {last && <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} title={last.name} data-hub-continue=""><span>{t('hub.continue')}</span></Link>}
         </div>
 
         {recent.length > 0 && (
