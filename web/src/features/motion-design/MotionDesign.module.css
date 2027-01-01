@@ -203,7 +203,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--color-text-strong);
+  /* flaten er alltid mørk, også i lys visning */
+  color: hsl(0 0% 96%);
   font: inherit;
   font-size: 13px;
   background: radial-gradient(120% 90% at 20% 0%, rgba(245, 184, 44, 0.22), transparent 60%), linear-gradient(135deg, #1b2230, #2a2033) !important;

@@ -222,3 +222,13 @@ for (const T of [
     expect(b.y - a.y).toBeGreaterThan(40)
   })
 }
+
+test('Startsidene: den lille tittelen i menylinjen er ikke kuttet', async ({ page }) => {
+  await page.goto('/app/photo-design')
+  await expect(page.getByText('Helt tom side')).toBeVisible()
+  await page.evaluate(() => scrollTo(0, 400))
+  const t = page.locator('[data-ml-small-title]')
+  await expect(t).toHaveCSS('opacity', '1')
+  const [lh, fs] = await t.evaluate((e) => [parseFloat(getComputedStyle(e).lineHeight), parseFloat(getComputedStyle(e).fontSize)])
+  expect(lh! / fs!).toBeGreaterThan(1.25)
+})
