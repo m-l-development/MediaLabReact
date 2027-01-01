@@ -1060,7 +1060,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     const b = textBox(il)
     return (
       <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), ...pdFace(il) } })}
-        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} fresh={!!inline.fresh} nowrap={fixedW(il) === null} onDone={() => setInline(null)} />
+        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} fresh={!!inline.fresh} nowrap={fixedW(il) === null && (il.tsx || 1) >= (il.tsy || 1)} onDone={() => setInline(null)} />
     )
   })() : null
 
