@@ -15,6 +15,7 @@ import {
 } from './model'
 import { fxAlpha, fxBars, fxBlur, fxFilter, type Effect } from './fx'
 import { animAt } from './kf'
+import { pageOf, pagesOf, plainSubs, subAt, wordAt, wordsIn, wordStarts, type Page } from './subs'
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Src = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | ImageBitmap | OffscreenCanvas
@@ -1696,7 +1697,7 @@ export type { StyledImage }
  * Underteksten med fontpopupens stil: <StyledText> i en boks på 86 % av bredden. «Ord for ord»: ordet som uthes, tegnes
  * fra et tekstbilde i uthevingsfargen (bokstavbiter av samme oppsett).
  */
-function drawSubStyled(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: number, t: number): void {
+function drawSubStyled(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: number, t: number, rects: Rects | null): void {
   const ts = normalizeStyle(st.textStyle ?? {})
   const px = (ts.size || st.size) * U
   setFont(ctx, { font: st.font, weight: st.weight, track: 0 }, px)
@@ -1715,6 +1716,7 @@ function drawSubStyled(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub,
   ctx.save()
   ctx.translate(W / 2 - spec.width / 2, cy - spec.height / 2)
   const c = im.content
+  if (rects && c) rects.subs = { x: W / 2 - spec.width / 2 + c.x, y: cy - spec.height / 2 + c.y, w: c.w, h: c.h }
   if (st.bgOn && c) {
     ctx.fillStyle = hexA(st.bg, st.bgA)
     rr(ctx, c.x - px * 0.4, c.y, c.w + px * 0.8, c.h, px * 0.14)
@@ -1737,9 +1739,13 @@ function drawSubStyled(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub,
   ctx.restore()
 }
 
-function drawSub(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: number, t: number): void {
+function drawSub(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: number, t: number, rects: Rects | null): void {
+  if (!plainSubs(st, sub)) {
+    drawCaption(ctx, W, H, st, sub, U, t, rects)
+    return
+  }
   if (st.textStyle) {
-    drawSubStyled(ctx, W, H, st, sub, U, t)
+    drawSubStyled(ctx, W, H, st, sub, U, t, rects)
     return
   }
   const px = st.size * U
@@ -1755,11 +1761,13 @@ function drawSub(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: nu
   ctx.lineJoin = 'round'
   const nW = s.split(/\s+/).filter(Boolean).length
   let wi = 0
+  let wide = 0
   const hlIdx = st.mode === 'words' && nW ? Math.min(nW - 1, Math.floor(clamp((t - sub.start) / Math.max(0.2, sub.end - sub.start), 0, 0.9999) * nW)) : -1
   lines.forEach((l, i) => {
     const ly = cy - bh / 2 + lh * (i + 0.5)
     const w = ctx.measureText(l).width
     let lx = W / 2 - w / 2
+    wide = Math.max(wide, w)
     if (st.bgOn && l) {
       ctx.fillStyle = hexA(st.bg, st.bgA)
       rr(ctx, lx - px * 0.4, ly - lh / 2, w + px * 0.8, lh, px * 0.14)
@@ -1786,6 +1794,229 @@ function drawSub(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: nu
     ctx.shadowColor = 'transparent'
   })
   ctx.restore()
+  if (rects) rects.subs = { x: W / 2 - wide / 2, y: cy - bh / 2, w: wide, h: bh }
+}
+
+/** Et ord på lerretet: midten av linjen loddrett, venstre kant vannrett. */
+interface CapWord { i: number; line: number; s: string; x: number; y: number; w: number; px: number }
+interface Caption { words: CapWord[]; lines: { x: number; y: number; w: number; lh: number }[]; x: number; y: number; w: number; h: number; px: number }
+
+/** Har fontpopupens stil noe lerretet ikke kan tegne selv (effekt, form, understrek …)? Ellers brukes bare målene. */
+function needsImage(ts: ReturnType<typeof normalizeStyle>): boolean {
+  return ts.effect.type !== 'none' || ts.shape.type !== 'none' || ts.underline !== 'none' || ts.strike || ts.direction !== 'horizontal' || ts.flipH || ts.flipV || !!ts.rotate
+}
+
+/** Plasserer et skjermbilde med ord: linjene, størrelsen og hvor hvert ord står. */
+function layCaption(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, page: Page, px0: number, face: { weight: number; italic: boolean; track: number }, lh: number): Caption {
+  const maxW = W * (st.maxW ?? 0.86)
+  const set = (px: number) => setFont(ctx, { font: st.font, ...face }, px)
+  set(px0)
+  const texts = page.lines.map((l) => l.join(' '))
+  const ws = texts.map((l) => ctx.measureText(l).width)
+  // for lange ord krymper teksten i stedet for å gå ut av bildet
+  const shrink = Math.min(1, maxW / Math.max(1, ...ws))
+  const sizes = ws.map((w) => (st.fillW ? Math.min(px0 * 3, (px0 * maxW) / Math.max(1, w)) : px0 * shrink))
+  const sum = sizes.reduce((a, b) => a + b * lh, 0)
+  const room = Math.min(1, (H * (st.fillW ? 0.7 : 0.9)) / Math.max(1, sum))
+  const w = Math.max(...sizes.map((z, i) => ((ws[i] as number) * z * room) / px0))
+  const h = sum * room
+  const a = subAt(st, sub)
+  const x = clamp(a.x * W - (a.align === 'center' ? w / 2 : a.align === 'right' ? w : 0), 0, Math.max(0, W - w))
+  const y = clamp(a.y * H - (a.pos === 'center' ? h / 2 : a.pos === 'bottom' ? h : 0), 0, Math.max(0, H - h))
+  const out: Caption = { words: [], lines: [], x, y, w, h, px: px0 * shrink * room }
+  let top = y
+  let i = page.from
+  page.lines.forEach((l, k) => {
+    const px = (sizes[k] as number) * room
+    const lw = ((ws[k] as number) * px) / px0
+    const lx = a.align === 'center' ? x + (w - lw) / 2 : a.align === 'right' ? x + w - lw : x
+    const cy = top + (px * lh) / 2
+    set(px)
+    let pre = ''
+    for (const s of l) {
+      const x0 = pre ? ctx.measureText(pre).width : 0
+      out.words.push({ i: i++, line: k, s, x: lx + x0, y: cy, w: ctx.measureText(s).width, px })
+      pre += `${s} `
+    }
+    out.lines.push({ x: lx, y: top, w: lw, lh: px * lh })
+    top += px * lh
+  })
+  return out
+}
+
+/** Merkeboksen eller streken bak ordet som sies. */
+function markShape(ctx: Ctx2D, kind: 'box' | 'under', color: string, r: Rect, px: number): void {
+  ctx.fillStyle = color
+  if (kind === 'box') rr(ctx, r.x - px * 0.16, r.y + r.h / 2 - px * 0.56, r.w + px * 0.32, px * 1.12, px * 0.16)
+  else rr(ctx, r.x, r.y + r.h / 2 + px * 0.5, r.w, Math.max(1, px * 0.1), px * 0.05)
+  ctx.fill()
+}
+
+/** Tekstbildene til fontpopupens stil for ett skjermbilde (samme linjer som lerretet regner ut). */
+function captionImage(st: SubStyle, sub: Sub, n: number, text: string, px: number, W: number, H: number, color: string, hl: boolean): { im: StyledImage | null; spec: StyledSpec } {
+  const prev = mdPreview?.id === '__subs' ? mdPreview.font : null
+  const spec = styledSpec({ text, font: st.font, size: px, color, textStyle: { ...st.textStyle, size: px, alignV: 'middle', alignH: subAt(st, sub).align }, width: W * 0.98, height: H * 0.6, palette: DEFAULT_PALETTE, preview: prev, resolveImage: mdResolve })
+  return { im: mdStyled.get(`sub:${sub.start}:${n}${hl ? ':hl' : ''}`, spec, 1, true), spec }
+}
+
+/**
+ * Undertekst med de nye valgene (subs.ts): fri plassering, ord og linjer per skjermbilde, merking av ordet som sies,
+ * omriss, skygge, felles bakgrunn og bevegelse. Forhåndsvisning og eksport bruker den samme tegningen.
+ */
+function drawCaption(ctx: Ctx2D, W: number, H: number, st: SubStyle, sub: Sub, U: number, t: number, rects: Rects | null): void {
+  const ts = st.textStyle ? normalizeStyle(st.textStyle) : null
+  const px0 = (ts?.size || st.size) * U
+  const face = ts ? { weight: ts.weight || (ts.bold ? 700 : st.weight), italic: ts.italic, track: ts.tracking / 1000 } : { weight: st.weight, italic: !!st.italic, track: 0 }
+  const lh = ts ? ts.lineHeight : st.lh ?? 1.22
+  const text = st.upper ? sub.text.toLocaleUpperCase('nb') : sub.text
+  const all = wordsIn(text)
+  if (!all.length) return
+  ctx.save()
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.lineJoin = 'round'
+  setFont(ctx, { font: st.font, ...face }, px0)
+  const pages = pagesOf(text, { words: st.words ?? 0, lines: st.lines ?? 0 }, W * (st.maxW ?? 0.86), (s) => ctx.measureText(s).width)
+  const starts = wordStarts(sub, all)
+  const now = wordAt(starts, sub, t)
+  const pi = pageOf(pages, now.i)
+  const page = pages[pi]
+  if (!page) {
+    ctx.restore()
+    return
+  }
+  const L = layCaption(ctx, W, H, st, sub, page, px0, face, lh)
+  const mark = st.mode === 'words' ? st.mark ?? 'color' : null
+  const hl = st.hl || '#f5b82c'
+  const px = L.px
+  if (rects) rects.subs = { x: L.x, y: L.y, w: L.w, h: L.h }
+
+  // bevegelse inn, regnet fra det første ordet på skjermbildet
+  if (st.anim) {
+    const from = sub.start + Math.max(0, pi ? starts[page.from] ?? 0 : 0) * (sub.end - sub.start)
+    const k = clamp((t - from) / 0.2, 0, 1)
+    ctx.globalAlpha = st.anim === 'pop' ? clamp(k * 3, 0, 1) : easeOut(k)
+    if (st.anim === 'rise') ctx.translate(0, (1 - easeOut(k)) * px * 0.5)
+    if (st.anim === 'pop') {
+      const z = 0.75 + 0.25 * easeBack(k)
+      ctx.translate(L.x + L.w / 2, L.y + L.h / 2)
+      ctx.scale(z, z)
+      ctx.translate(-L.x - L.w / 2, -L.y - L.h / 2)
+    }
+  }
+  const base = ctx.globalAlpha
+  if (st.bgOn) {
+    ctx.fillStyle = hexA(st.bg, st.bgA)
+    if (st.box === 'block') {
+      rr(ctx, L.x - px * 0.5, L.y - px * 0.22, L.w + px, L.h + px * 0.44, px * 0.24)
+      ctx.fill()
+    } else L.lines.forEach((l, k) => {
+      // når ordene kommer ett og ett, vokser bakgrunnen med dem (ingen tom boks som venter)
+      const seen = mark === 'build' ? L.words.filter((w) => w.line === k && w.i <= now.i).pop() : null
+      if (seen === undefined) return
+      rr(ctx, l.x - px * 0.4, l.y, (seen ? seen.x + seen.w - l.x : l.w) + px * 0.8, l.lh, px * 0.14)
+      ctx.fill()
+    })
+  }
+  const shade = (on: boolean, p: number) => {
+    ctx.shadowColor = 'transparent'
+    ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0
+    if (!on) return
+    if (st.shadow === 'hard') {
+      ctx.shadowColor = 'rgba(0,0,0,0.9)'
+      ctx.shadowOffsetX = ctx.shadowOffsetY = p * 0.06
+    } else if (st.shadow === 'glow') {
+      ctx.shadowColor = hl
+      ctx.shadowBlur = p * 0.45
+    } else if (!st.shadow && !st.bgOn) {
+      ctx.shadowColor = 'rgba(0,0,0,0.7)'
+      ctx.shadowBlur = p * 0.3
+      ctx.shadowOffsetY = p * 0.05
+    }
+  }
+  const alphaOf = (i: number) => (mark === 'build' ? (i <= now.i ? 1 : 0) : mark === 'dim' ? (i <= now.i ? 1 : 0.4) : 1)
+
+  if (ts && needsImage(ts)) {
+    const str = page.lines.map((l) => l.join(' ')).join('\n')
+    const { im, spec } = captionImage(st, sub, pi, str, px, W, H, st.color, false)
+    // neste skjermbilde lages på forhånd, så det er klart når ordet kommer
+    const nx = pages[pi + 1]
+    if (nx) captionImage(st, sub, pi + 1, nx.lines.map((l) => l.join(' ')).join('\n'), px, W, H, st.color, false)
+    if (im) {
+      const g = ctx as CanvasRenderingContext2D
+      const ox = L.x + L.w / 2 - (im.content ? im.content.x + im.content.w / 2 : spec.width / 2)
+      const oy = L.y + L.h / 2 - (im.content ? im.content.y + im.content.h / 2 : spec.height / 2)
+      const ws = mark ? wordsOf(spritesOf(im)) : []
+      const nowW = ws[now.i - page.from]
+      const c = nowW?.length ? { x: Math.min(...nowW.map((q) => q.cx)) - px * 0.25, y: Math.min(...nowW.map((q) => q.cy)) - px * 0.5, r: Math.max(...nowW.map((q) => q.cx)) + px * 0.25 } : null
+      ctx.translate(ox, oy)
+      if (c && (mark === 'box' || mark === 'under')) markShape(ctx, mark, hl, { x: c.x, y: c.y, w: c.r - c.x, h: px }, px)
+      shade(true, px)
+      if (mark === 'build' || mark === 'dim') ws.forEach((w, k) => {
+        ctx.globalAlpha = base * alphaOf(page.from + k)
+        if (ctx.globalAlpha > 0) drawSprites(g, im, w)
+      })
+      else drawStyled(ctx, im, spec.width, spec.height)
+      shade(false, px)
+      if (mark === 'color' || mark === 'fill' || mark === 'grow') {
+        const h = captionImage(st, sub, pi, str, px, W, H, hl, true).im
+        const hw = h ? wordsOf(spritesOf(h)) : []
+        if (h) hw.forEach((w, k) => (k + page.from === now.i || (mark === 'fill' && k + page.from < now.i)) && drawSprites(g, h, w))
+      }
+    }
+    ctx.restore()
+    return
+  }
+
+  const cur = L.words.find((w) => w.i === now.i)
+  if (cur && (mark === 'box' || mark === 'under')) markShape(ctx, mark, hl, { x: cur.x, y: cur.y - cur.px / 2, w: cur.w, h: cur.px }, cur.px)
+  const at = (w: CapWord, f: () => void) => {
+    const a = alphaOf(w.i)
+    if (!a) return
+    ctx.save()
+    ctx.globalAlpha = base * a
+    setFont(ctx, { font: st.font, ...face }, w.px)
+    if (mark === 'grow' && w.i === now.i) {
+      const z = 1 + 0.14 * easeOut(clamp(((t - sub.start) / (sub.end - sub.start) - (starts[w.i] ?? 0)) * (sub.end - sub.start) / 0.12, 0, 1))
+      ctx.translate(w.x + w.w / 2, w.y)
+      ctx.scale(z, z)
+      ctx.translate(-w.x - w.w / 2, -w.y)
+    }
+    f()
+    ctx.restore()
+  }
+  const sw = (st.stroke ?? 0) / 100
+  // alle omrissene først, så omrisset til ett ord aldri ligger over bokstavene i ordet ved siden av
+  if (sw) for (const w of L.words) at(w, () => {
+    if (mark === 'box' && w.i === now.i) return
+    shade(true, w.px)
+    ctx.strokeStyle = st.strokeColor ?? '#000000'
+    ctx.lineWidth = w.px * sw * 2
+    ctx.strokeText(w.s, w.x, w.y + w.px * 0.04)
+  })
+  for (const w of L.words) at(w, () => {
+    const on = w.i === now.i
+    shade(!sw && !(mark === 'box' && on), w.px)
+    ctx.fillStyle = on && mark === 'box' ? st.hlText ?? st.color : on && (mark === 'color' || mark === 'grow') ? hl : mark === 'fill' && w.i < now.i ? hl : mark === 'build' && on ? hl : st.color
+    ctx.fillText(w.s, w.x, w.y + w.px * 0.04)
+    if (mark === 'fill' && on) {
+      // fargen glir gjennom ordet mens det sies
+      shade(false, w.px)
+      ctx.beginPath()
+      ctx.rect(w.x - w.px * 0.1, w.y - w.px, w.px * 0.1 + w.w * now.k, w.px * 2)
+      ctx.clip()
+      ctx.fillStyle = hl
+      ctx.fillText(w.s, w.x, w.y + w.px * 0.04)
+    }
+  })
+  ctx.restore()
+}
+
+/** Et eksempel på stilen i et lite lerret (stilvelgeren). Samme tegning som i videoen, men større, så den kan leses. */
+export function drawSubSample(ctx: Ctx2D, W: number, H: number, st: SubStyle, text: string): void {
+  // eksempelet viser hvor teksten ligger, men et bredt bilde på 120 px gir uleselig tekst med ekte størrelse
+  const U = (H / 1080) * (st.size > 110 ? 1.15 : st.size > 65 ? 1.9 : 2.7)
+  drawCaption(ctx, W, H, { ...st, x: undefined, y: st.pos === 'center' ? 0.5 : 0.9, maxW: Math.max(0.9, st.maxW ?? 0), align: st.align, anim: undefined, textStyle: null }, { id: 'eks', start: 0, end: 1, text }, U, 0.45, null)
 }
 
 /** Tegner bildet ved tid `t` i et lerret på W×H. `rects` fylles med områdene til tekst, overlegg og logo (for klikk). */
@@ -1829,7 +2060,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, p: Project, M: Media
   }
   if (!hidden(p, 'subs')) {
     const sub = p.subs.find((s) => t >= s.start && t < s.end)
-    if (sub?.text) drawSub(ctx, W, H, p.subStyle, sub, U, t)
+    if (sub?.text) drawSub(ctx, W, H, p.subStyle, sub, U, t, rects)
   }
   const lg = p.logo
   if (lg.on && lg.src) {

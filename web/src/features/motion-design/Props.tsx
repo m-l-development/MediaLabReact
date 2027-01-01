@@ -10,6 +10,7 @@ import { NumField } from '../../shared/ui/NumField'
 import { BgColor } from '../../shared/ui/BgColor'
 import type { Field, Show } from './fields'
 import type { Tx } from './texts'
+import { SubPlace } from './SubLooks'
 import s from './MotionDesign.module.css'
 import { QrFields } from '../../shared/qr/QrFields'
 
@@ -281,6 +282,8 @@ export function FieldView({ f, c, tx }: { f: Field & { open?: boolean }; c: Moti
           <input type="color" className={s.colorIn} value={f.val} onChange={(e) => f.on(e.target.value)} />
         </label>
       )
+    case 'place':
+      return <SubPlace val={f.val} on={f.on} tx={tx} />
     case 'qr':
       return <QrFields value={f.val} onChange={f.on} />
     case 'fontpop': {

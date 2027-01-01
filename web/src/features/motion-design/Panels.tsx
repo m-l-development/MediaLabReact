@@ -4,10 +4,11 @@ import { useRef, useState } from 'react'
 import { IMAGE_ACCEPT, PRESETS, TRSTD, type MotionController, type MState, type Tab } from './controller'
 import { fmtD, fmtT, totalDur, usedMedia, type Media, type Project } from './engine/model'
 import { WHISPER_MODELS } from './engine/transcribe'
-import { logoFields, subStyleFields } from './fields'
+import { collapse, logoFields, subStyleFields } from './fields'
 import { Fields } from './Props'
 import { AdvBin } from './Advanced'
 import { LightCopy } from './LightCopy'
+import { SubLooks } from './SubLooks'
 import type { Phrase, Tx } from './texts'
 import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
@@ -147,6 +148,11 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
           </>
         )}
         {S.tab === 'subs' && (
+          <div className={s.segs} role="group" aria-label={tx('Undertekst')}>
+            {([['text', 'Tekst'], ['style', 'Stil og plassering']] as const).map(([k, l]) => <button key={k} type="button" className={s.seg} data-md-subview={k} aria-pressed={S.subView === k} onClick={() => c.set({ subView: k })}>{tx(l)}</button>)}
+          </div>
+        )}
+        {S.tab === 'subs' && S.subView === 'text' && (
           <>
             <div className={s.box}>
               <span className={s.boxTitle}>{tx('Lag med AI')}</span>
@@ -183,11 +189,14 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
                 })}
               </div>
             )}
-            <div className={s.subStyle}>
-              <span className={s.eyebrowSm} style={{ paddingTop: 8 }}>{tx('Utseende')}</span>
-              <Fields fields={subStyleFields(c, p)} c={c} tx={tx} />
-            </div>
           </>
+        )}
+        {S.tab === 'subs' && S.subView === 'style' && (
+          <div className={s.subStyle} data-md-substyle="">
+            {!p.subs.length && <span className={s.note}>{tx('Stilen brukes på undertekstene du lager under «Tekst».')}</span>}
+            <SubLooks c={c} tx={tx} />
+            <Fields fields={collapse(subStyleFields(c, p), S.secOpen)} c={c} tx={tx} />
+          </div>
         )}
         {S.tab === 'audio' && (
           <>

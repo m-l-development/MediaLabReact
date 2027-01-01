@@ -3845,3 +3845,59 @@
     grid-template-rows: 230px minmax(0, 1fr) !important;
   }
 }
+
+/* ---------- undertekst: stiler og plassering ---------- */
+.lookGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.lookCv {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+}
+.look:hover .lookCv {
+  outline-color: var(--color-border-strong);
+}
+.look[aria-pressed='true'] {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+.look[aria-pressed='true'] .lookCv {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.subPlace {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.subPlace button {
+  height: 32px;
+}
+@media (pointer: coarse) {
+  .subPlace button {
+    height: 44px;
+  }
+}

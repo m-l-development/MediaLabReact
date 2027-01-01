@@ -7,8 +7,9 @@ import { typoOf, type Typo } from '../../components/text/typo'
 import type { MotionController } from './controller'
 import {
   ANIMS, BLENDS, fmtCount, fmtT, LOOKS, mixOf, OVANIMS, ovDur, TRANS, type Clip, type Grade, type Media, type MediaClip,
-  type Music, type Overlay, type Placed, type Project, type Sub, type TextItem,
+  type Music, type Overlay, type Placed, type Project, type Sub, type SubAt, type TextItem,
 } from './engine/model'
+import { subAt } from './engine/subs'
 import type { Phrase, Vars } from './texts'
 import type { QrSpec } from '../../shared/qr/qr'
 
@@ -33,6 +34,8 @@ export type Field =
   | { k: 'bg'; label: Phrase; val: string; def: string; note?: Phrase; on: (v: string) => void }
   /** Én markør: tid (klikk = gå dit), navn og slett. */
   | { k: 'marker'; id: string; time: string; val: string; beat: boolean; focus: boolean; go: () => void; on: (v: string) => void; del: () => void }
+  /** Plasseringen av undertekstene (ni faste plasser). */
+  | { k: 'place'; val: SubAt; on: (a: SubAt) => void }
   | { k: 'qr'; val: QrSpec; on: (p: Partial<QrSpec>) => void }
 
 type P<T> = (o: Partial<T>) => void
@@ -323,10 +326,14 @@ export function musicFields(c: MotionController, m: Music): Field[] {
 }
 
 export function subFields(c: MotionController, s: Sub): Field[] {
+  const p = c.s.proj
   const set = (o: Partial<Sub>) => c.patch('sub', s.id, o)
   return [area('Tekst', s.text, (v) => set({ text: v })),
     num('Start (s)', s.start, 0, Math.max(0, s.end - 0.2), 0.1, (v) => set({ start: v })),
-    num('Slutt (s)', s.end, s.start + 0.2, 86400, 0.1, (v) => set({ end: v }))]
+    num('Slutt (s)', s.end, s.start + 0.2, 86400, 0.1, (v) => set({ end: v })),
+    ...(p ? [seg('Plassering', s.at ? 'own' : 'all', [['all', 'Som de andre'], ['own', 'Bare denne']], (v) => c.placeSub(v === 'own' ? subAt(p.subStyle, s) : null, s.id)),
+      ...(s.at ? [{ k: 'place' as const, val: s.at, on: (a: SubAt) => c.placeSub(a, s.id) }] : []),
+      { k: 'acts' as const, label: '' as const, acts: [act('Stil og plassering for alle', () => c.openSubStyle())] }] : [])]
 }
 
 export function projectFields(c: MotionController, p: Project, T: number): Field[] {
@@ -346,17 +353,40 @@ export function projectFields(c: MotionController, p: Project, T: number): Field
   return out
 }
 
+/** Merkingen av ordet som sies. «Ord for ord» fra før er «Farge». */
+const MARKOPTS: readonly Opt[] = [['none', 'Av'], ['color', 'Farge på ordet'], ['box', 'Boks bak ordet'], ['fill', 'Fylles med farge'], ['under', 'Strek under ordet'], ['grow', 'Ordet blir større'], ['build', 'Ordene kommer når de sies'], ['dim', 'Resten er dempet']]
+
 export function subStyleFields(c: MotionController, p: Project): Field[] {
   const st = p.subStyle
   const set = (o: Partial<Project['subStyle']>) => c.patchSubStyle(o)
+  const size = st.textStyle?.size || st.size
+  const marked = st.mode === 'words'
+  const mark = marked ? st.mark ?? 'color' : 'none'
+  const out: Field[] = [
+    note('Plassering'), { k: 'place', val: subAt(st), on: (a) => c.placeSub(a) },
+    note('Du kan også dra underteksten dit du vil i bildet.'),
+    range('Størrelse', size, 20, 320, 1, String(Math.round(size)), (v) => set({ size: v, ...(st.textStyle ? { textStyle: { ...st.textStyle, size: null } } : {}) })),
+    seg('Ord på skjermen samtidig', String(st.words ?? 0), [['0', 'Alle'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8']], (v) => set({ words: Number(v) || undefined })),
+    seg('Linjer', String(st.lines ?? 0), [['0', 'Auto'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => set({ lines: Number(v) || undefined })),
+    select('Merk ordet som sies', mark, MARKOPTS, (v) => set(v === 'none' ? { mode: 'line', mark: undefined } : { mode: 'words', mark: v === 'color' ? undefined : v as 'box' }))]
+  if (marked && mark !== 'dim') out.push(color('Uthevet ord', st.hl || '#f5b82c', (v) => set({ hl: v })))
+  if (mark === 'box') out.push(color('Tekst i boksen', st.hlText ?? st.color, (v) => set({ hlText: v })))
+  if (marked && p.subs.length && !p.subs.some((x) => x.w)) out.push(note('Tiden for hvert ord er anslått. Lag undertekstene med AI, så følger merkingen stemmen.'))
   // fontpopupen (samme som for tekst): font, størrelse, stil og effekter for alle undertekstene
-  const out: Field[] = [{ k: 'fontpop', id: '__subs' },
+  out.push({ k: 'fontpop', id: '__subs' },
     color('Tekstfarge', st.color, (v) => set({ color: v })),
-    seg('Plassering', st.pos, [['top', 'Oppe'], ['center', 'Midt'], ['bottom', 'Nede']], (v) => set({ pos: v as 'top' })),
-    toggle('Bakgrunn bak teksten', st.bgOn, (v) => set({ bgOn: v }))]
-  if (st.bgOn) out.push(color('Bakgrunnsfarge', st.bg, (v) => set({ bg: v })), range('Bakgrunnens synlighet', st.bgA, 0, 1, 0.01, pct(st.bgA), (v) => set({ bgA: v })))
-  out.push(toggle('Store bokstaver', st.upper, (v) => set({ upper: v })), seg('Visning', st.mode || 'line', [['line', 'Hele linjen'], ['words', 'Ord for ord']], (v) => set({ mode: v as 'line' })))
-  if (st.mode === 'words') out.push(color('Uthevet ord', st.hl || '#f5b82c', (v) => set({ hl: v })))
+    toggle('Store bokstaver', st.upper, (v) => set({ upper: v })),
+    toggle('Bakgrunn bak teksten', st.bgOn, (v) => set({ bgOn: v })))
+  if (st.bgOn) out.push(color('Bakgrunnsfarge', st.bg, (v) => set({ bg: v })), range('Bakgrunnens synlighet', st.bgA, 0, 1, 0.01, pct(st.bgA), (v) => set({ bgA: v })),
+    seg('Form på bakgrunnen', st.box ?? 'line', [['line', 'Per linje'], ['block', 'Én boks']], (v) => set({ box: v === 'block' ? 'block' : undefined })))
+  out.push(head('Flere valg'),
+    select('Bevegelse inn', st.anim ?? 'none', [['none', 'Ingen'], ['fade', 'Ton inn'], ['pop', 'Sprett'], ['rise', 'Stig opp']], (v) => set({ anim: v === 'none' ? undefined : v as 'fade' })),
+    range('Omriss', st.stroke ?? 0, 0, 20, 1, st.stroke ? `${st.stroke} %` : OFF, (v) => set({ stroke: v || undefined })))
+  if (st.stroke) out.push(color('Farge på omrisset', st.strokeColor ?? '#000000', (v) => set({ strokeColor: v })))
+  out.push(select('Skygge', st.shadow ?? 'soft', [['soft', 'Myk (uten bakgrunn)'], ['hard', 'Tydelig'], ['glow', 'Glød'], ['none', 'Ingen']], (v) => set({ shadow: v === 'soft' ? undefined : v as 'hard' })),
+    range('Bredde', st.maxW ?? 0.86, 0.3, 0.96, 0.01, pct(st.maxW ?? 0.86), (v) => set({ maxW: v })),
+    toggle('Like brede linjer', !!st.fillW, (v) => set({ fillW: v || undefined })))
+  if (!st.textStyle) out.push(range('Linjeavstand', st.lh ?? 1.22, 0.9, 1.8, 0.02, (st.lh ?? 1.22).toFixed(2), (v) => set({ lh: v })))
   return out
 }
 

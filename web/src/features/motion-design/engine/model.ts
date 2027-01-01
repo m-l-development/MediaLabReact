@@ -1,3 +1,4 @@
+import { cleanSubExtra, cleanSubItem } from './subs'
 import { cleanTextStyle } from '../../../components/fontpicker/images'
 import { refTemplates } from './templates2'
 import { refTemplates13 } from './templates3'
@@ -228,7 +229,20 @@ export interface TextItem {
   orbitV?: number
 }
 
-export interface Sub { id: string; link?: string; start: number; end: number; text: string }
+/** Plassering av underteksten: `x`/`y` er kanten eller midten av teksten (etter `align` og `pos`), som andel av bildet. */
+export interface SubAt { pos: 'bottom' | 'center' | 'top'; align: 'left' | 'center' | 'right'; x: number; y: number }
+
+export interface Sub {
+  id: string
+  link?: string
+  start: number
+  end: number
+  text: string
+  /** Når hvert ord sies (andel av undertekstens tid), målt av talegjenkjenningen. Mangler = anslås. */
+  w?: number[]
+  /** Egen plassering for bare denne underteksten. */
+  at?: SubAt
+}
 
 export interface SubStyle {
   mode: 'line' | 'words'
@@ -244,6 +258,34 @@ export interface SubStyle {
   upper: boolean
   /** Fontpopupens stil for alle undertekstene (uendret); mangler = tegnet som før. */
   textStyle?: import('../../../components/fontpicker/TextStyle.jsx').TextStyle | null
+  /* Valgfrie tillegg (engine/subs.ts). Mangler alle, tegnes undertekstene som før. */
+  /** Den ferdige stilen som ble valgt sist. */
+  look?: string | undefined
+  x?: number | undefined
+  y?: number | undefined
+  align?: 'left' | 'center' | 'right' | undefined
+  /** Største bredde, andel av bildet (ellers 0,86). */
+  maxW?: number | undefined
+  /** Høyst så mange ord på skjermen samtidig (mangler = alle). */
+  words?: number | undefined
+  /** Antall linjer (mangler = så mange som trengs). */
+  lines?: number | undefined
+  /** Hvordan ordet som sies, merkes når `mode` er 'words' (mangler = farge). */
+  mark?: 'color' | 'box' | 'fill' | 'under' | 'grow' | 'build' | 'dim' | undefined
+  /** Tekstfargen i merkeboksen. */
+  hlText?: string | undefined
+  /** Omriss i prosent av tekststørrelsen. */
+  stroke?: number | undefined
+  strokeColor?: string | undefined
+  /** Mangler = myk skygge når det ikke er bakgrunn (som før). */
+  shadow?: 'none' | 'hard' | 'glow' | undefined
+  /** 'block' = én bakgrunn bak alle linjene (mangler = én per linje). */
+  box?: 'block' | undefined
+  anim?: 'fade' | 'pop' | 'rise' | undefined
+  lh?: number | undefined
+  /** Hver linje skaleres til samme bredde. */
+  fillW?: boolean | undefined
+  italic?: boolean | undefined
 }
 
 export interface Music {
@@ -680,7 +722,7 @@ export function normalize(input: unknown): Project {
   }, lnk(x.link)))
   const subs: Sub[] = recs(p.subs, 5000).map((x) => {
     const s = num(x.start, 0, 0, 86400)
-    return withLink({ id: sid(x.id, 's'), start: s, end: Math.max(s + 0.2, num(x.end, s + 2, 0, 86400)), text: str(x.text, '', 500) }, lnk(x.link))
+    return withLink({ id: sid(x.id, 's'), start: s, end: Math.max(s + 0.2, num(x.end, s + 2, 0, 86400)), text: str(x.text, '', 500), ...cleanSubItem(x) }, lnk(x.link))
   }).sort((a, b) => a.start - b.start)
   const ss = isRec(p.subStyle) ? p.subStyle : {}
   const musicList: Music[] = recs(p.music, 2000).map((m) => {
@@ -699,7 +741,7 @@ export function normalize(input: unknown): Project {
     lanes: { text: Math.round(num(lz.text, 1, 1, 50)), ov: Math.round(num(lz.ov, 1, 1, 50)), music: Math.round(num(lz.music, 1, 1, 50)) },
     mix: { video: num(mx.video, 1, 0, 1), ov: num(mx.ov, 1, 0, 1), music: num(mx.music, 1, 0, 1), duck: !!mx.duck, duckAmt: num(mx.duckAmt, 0.6, 0.1, 0.95) },
     texts, subs,
-    subStyle: { mode: oneOf(ss.mode, ['line', 'words'] as const, 'line'), hl: col(ss.hl, '#f5b82c'), size: num(ss.size, 46, 12, 200), color: col(ss.color, '#ffffff'), bgOn: ss.bgOn !== false, bg: col(ss.bg, '#000000'), bgA: num(ss.bgA, 0.6, 0, 1), pos: oneOf(ss.pos, ['bottom', 'center', 'top'] as const, 'bottom'), font: fontOf(ss.font), weight: num(ss.weight, 600, 100, 900), upper: !!ss.upper, ...(cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) ? { textStyle: cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) } : {}) },
+    subStyle: { mode: oneOf(ss.mode, ['line', 'words'] as const, 'line'), hl: col(ss.hl, '#f5b82c'), size: num(ss.size, 46, 12, 400), color: col(ss.color, '#ffffff'), bgOn: ss.bgOn !== false, bg: col(ss.bg, '#000000'), bgA: num(ss.bgA, 0.6, 0, 1), pos: oneOf(ss.pos, ['bottom', 'center', 'top'] as const, 'bottom'), font: fontOf(ss.font), weight: num(ss.weight, 600, 100, 900), upper: !!ss.upper, ...cleanSubExtra(ss), ...(cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) ? { textStyle: cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) } : {}) },
     music: musicList,
     ...(typeof p.dur === 'number' && p.dur > 0 ? { dur: num(p.dur, 60, 0.5, 86400) } : {}),
     ...(p.res === '720' || p.res === '1080' || p.res === '4k' ? { res: p.res } : {}),

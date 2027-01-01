@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { PRESETS, TRSTD } from './controller'
 import { ANIMS, BLENDS, FORMATS, LOOKS, OVANIMS, TEMPLATES, TRANS } from './engine/model'
 import { WHISPER_MODELS } from './engine/transcribe'
+import { SUBLOOKS } from './engine/subs'
 import { EN, tr } from './texts'
 
 const DIR = path.resolve(__dirname)
-const FILES = ['controller.ts', 'fields.ts', 'Home.tsx', 'Editor.tsx', 'Panels.tsx', 'Props.tsx', 'Timeline.tsx', 'MotionDesign.tsx', 'files.ts', 'transfer.ts', 'engine/export.ts', 'engine/transcribe.ts', 'engine/packfile.ts', 'Advanced.tsx', 'engine/fx.ts']
+const FILES = ['controller.ts', 'fields.ts', 'Home.tsx', 'Editor.tsx', 'Panels.tsx', 'Props.tsx', 'Timeline.tsx', 'MotionDesign.tsx', 'files.ts', 'transfer.ts', 'engine/export.ts', 'engine/transcribe.ts', 'engine/packfile.ts', 'Advanced.tsx', 'engine/fx.ts', 'SubLooks.tsx', 'engine/subs.ts']
 
 /** Tekster som sendes til oversettelse: tx('…'), flash('…'), { p: '…' }, feltbyggerne og menyene. */
 const CALLS = /\b(?:tx|flash|confirm|head|note|range|color|select|toggle|seg|num|area|act|mi|t)\(\s*'((?:[^'\\]|\\.)+)'|\b(?:p|l|d|title|label): '((?:[^'\\]|\\.)+)'|Error\('((?:[^'\\]|\\.)+)'\)|onProgress\((?:\d+, |pct, )?'((?:[^'\\]|\\.)+)'/g
@@ -28,7 +29,7 @@ describe('engelske tekster', () => {
     // Mønsteret må faktisk finne tekstene (ellers ville testen bestått uten å sjekke noe)
     expect(checked).toBeGreaterThan(350)
     const lists = [...TRANS, ...ANIMS, ...LOOKS, ...BLENDS, ...OVANIMS].map((x) => x[1])
-    for (const s of [...lists, ...FORMATS.map((f) => f.name), ...TEMPLATES.flatMap((t) => [t.name, t.desc]), ...TRSTD.map((x) => x[1]), ...PRESETS.flatMap((p) => [p.l, p.d]), ...WHISPER_MODELS.flatMap((w) => [w[1], w[2]])]) {
+    for (const s of [...lists, ...FORMATS.map((f) => f.name), ...TEMPLATES.flatMap((t) => [t.name, t.desc]), ...TRSTD.map((x) => x[1]), ...PRESETS.flatMap((p) => [p.l, p.d]), ...SUBLOOKS.map((l) => l.name), 'Oppe til venstre', 'Oppe i midten', 'Oppe til høyre', 'Midt på til venstre', 'Midt på skjermen', 'Midt på til høyre', 'Nede til venstre', 'Nede i midten', 'Nede til høyre', ...WHISPER_MODELS.flatMap((w) => [w[1], w[2]])]) {
       if (!(s in EN)) missing.add(s)
     }
     expect([...missing]).toEqual([])
