@@ -455,12 +455,12 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   const pendingScroll = useRef<{ fx: number; fy: number } | null>(null)
   const d = S.doc
   // direkte tekstredigering på lerretet (dobbeltklikk): laget som redigeres
-  const [inline, setInline] = useState<{ id: string; left: number; top: number; k: number } | null>(null)
+  const [inline, setInline] = useState<{ id: string; left: number; top: number; k: number; fresh?: boolean } | null>(null)
   useEffect(() => {
     c.onNewText = (id) => {
       const cr = canvas.current?.getBoundingClientRect()
       // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
-      if (cr && inView(zoomBox.current, cr.left + cr.width / 2, cr.top + cr.height / 2)) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W })
+      if (cr && inView(zoomBox.current, cr.left + cr.width / 2, cr.top + cr.height / 2)) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W, fresh: true })
     }
     return () => { c.onNewText = null }
   }, [c])
@@ -471,7 +471,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
     const typo = typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: il.w, upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: il.ls, weight: il.weight, italic: il.italic } })
     return (
       <InlineTextEditor box={{ cx: cr.left + (il.x + il.w / 2) * k, cy: cr.top + (il.y + il.h / 2) * k, w: il.w * k, h: il.h * k, rot: il.rot }} typo={typo} scale={k}
-        value={bakeList(String(il.text || ''), il.list)} onChange={(v) => c.setL(il.id, { text: v, list: '' }, 'inline:' + il.id)} onDone={() => setInline(null)} />
+        value={bakeList(String(il.text || ''), il.list)} onChange={(v) => c.setL(il.id, { text: v, list: '' }, 'inline:' + il.id)} fresh={!!inline.fresh} onDone={() => setInline(null)} />
     )
   })() : null
   const preview = S.fontPreview

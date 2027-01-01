@@ -124,6 +124,8 @@ export interface MState {
   xform: Xform | null
   /** Teksten som redigeres direkte på lerretet (dobbeltklikk), eller null. */
   inlineText: string | null
+  /** Teksten er nettopp lagt til: den kan dras med en gang, til man begynner å skrive. */
+  inlineFresh: boolean
   curveCh: 'm' | 'r' | 'g' | 'b'
   folder: FolderStatus | null
   folderDlg: boolean
@@ -387,7 +389,7 @@ export class MotionController {
       ready: false, view: 'home', entries: [], fmt: null, cw: '1080', ch: '1080', tplThumbs: {}, tplTheme: readTheme(st.get('motiondesign.tpltheme')), msg: null, proj: null, projectId: null, sel: null, multi: [], t: 0, playing: false,
       zoom: 60, tab: 'media', replaceFor: null, exp: null, ai: { lang: 'norwegian', model: 'onnx-community/whisper-base', busy: false, msg: null, err: false },
       toast: null, saved: '', autosave: st.get('motiondesign.autosave') === '1', adv: st.get('motiondesign.advanced') === '1', pv: { w: 640, h: 360, cw: 640, ch: 360 }, full: false, immersive: false, narrow: false, vw: 1440, dragOver: false,
-      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], person: null, secOpen, subView: 'text', drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
+      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], person: null, secOpen, subView: 'text', drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, inlineFresh: false, curveCh: 'm', folder: null, folderDlg: false,
       folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, lastAud: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
     })
   }
@@ -2297,7 +2299,7 @@ export class MotionController {
     }
     // tekst: redigeres direkte der den står (flytt/skaler: «Transformer» i lagmenyen, som før)
     if (s.type === 'text') {
-      this.set({ inlineText: s.id })
+      this.set({ inlineText: s.id, inlineFresh: false })
       return
     }
     this.startXf(s.type, s.id, 'move')
@@ -4164,7 +4166,7 @@ export class MotionController {
   private writeNew(id: string, left = 20): void {
     requestAnimationFrame(() => {
       if (!this.alive || this.s.sel?.id !== id || this.s.playing) return
-      if (this.rects[id]) this.set({ inlineText: id })
+      if (this.rects[id]) this.set({ inlineText: id, inlineFresh: true })
       else if (left) this.writeNew(id, left - 1)
     })
   }

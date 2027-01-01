@@ -529,5 +529,5 @@ function MotionInline({ c, id }: { c: MotionController; id: string }) {
   const b = x ? c.inlineBox(id) : null
   if (!x || !b) return null
   const typo = typoOf({ font: x.font, size: x.size, color: x.color, boxWidth: b.w / b.k, upper: x.upper, textStyle: x.textStyle, legacy: { align: x.align, lh: x.lh, ls: x.track, weight: x.weight, italic: x.italic } })
-  return <InlineTextEditor box={b} typo={typo} scale={b.k} value={x.text} onChange={(v) => c.patch('text', id, { text: v }, 'inline:' + id)} onDone={() => c.set({ inlineText: null })} />
+  return <InlineTextEditor box={b} typo={typo} scale={b.k} value={x.text} onChange={(v) => c.patch('text', id, { text: v }, 'inline:' + id)} fresh={c.s.inlineFresh} onDone={() => c.set({ inlineText: null, inlineFresh: false })} />
 }

@@ -35,7 +35,7 @@ import { docFonts, hit, pdStyled, render, shapePath } from './engine/render'
 import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { pdFace, textBox } from './engine/model'
+import { pdFace, fixedW, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
@@ -1045,12 +1045,12 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   const d = S.doc as NonNullable<PState['doc']>
   const sc = c.sc()
   // direkte tekstredigering på lerretet (dobbeltklikk)
-  const [inline, setInline] = useState<{ id: string; left: number; top: number } | null>(null)
+  const [inline, setInline] = useState<{ id: string; left: number; top: number; fresh?: boolean } | null>(null)
   useEffect(() => {
     c.onNewText = (id) => {
       const wr = wrap.current?.getBoundingClientRect()
       // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
-      if (wr && inView(stage.current, wr.left + wr.width / 2, wr.top + wr.height / 2)) setInline({ id, left: wr.left, top: wr.top })
+      if (wr && inView(stage.current, wr.left + wr.width / 2, wr.top + wr.height / 2)) setInline({ id, left: wr.left, top: wr.top, fresh: true })
     }
     return () => { c.onNewText = null }
   }, [c])
@@ -1060,7 +1060,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
     const b = textBox(il)
     return (
       <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), ...pdFace(il) } })}
-        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} onDone={() => setInline(null)} />
+        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} fresh={!!inline.fresh} nowrap={fixedW(il) === null} onDone={() => setInline(null)} />
     )
   })() : null
 

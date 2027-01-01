@@ -185,3 +185,40 @@ test('Ctrl+S mens man skriver, lagrer (ikke nettleserens «Lagre siden»)', asyn
   await page.keyboard.press('Control+s')
   await expect(page.getByText('Kampanjen er lagret.')).toBeVisible()
 })
+
+for (const T of [
+  { name: 'Photo', open: async (page: Page) => { await page.goto('/app/photo-design'); await page.getByText('Helt tom side').click(); await btn(page, 'Tekst').click() } },
+  { name: 'Thumbnail', open: async (page: Page) => { await thumbEditor(page); await btn(page, 'Tekst').click() } },
+  {
+    name: 'Motion',
+    open: async (page: Page) => {
+      await page.goto('/app/motion-design')
+      await page.getByRole('button', { name: 'Nytt prosjekt' }).first().click()
+      await page.locator('[data-format="wide"]').click()
+      await page.locator('[data-tpl="blank"]').click()
+      await page.locator('[data-md-tab="text"]').click()
+      await page.getByRole('button', { name: /^Tittel/ }).first().click()
+    },
+  },
+]) {
+  test(`${T.name}: ny tekst kan dras på plass med en gang, og skrives i etterpå med dobbeltklikk`, async ({ page }) => {
+    pc()
+    await T.open(page)
+    const ed = page.locator('[data-inline-text]')
+    await expect(ed).toBeFocused()
+    const a = (await ed.boundingBox())!
+    const x = a.x + a.width / 2
+    const y = a.y + a.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 60, y + 50, { steps: 4 })
+    await page.mouse.move(x + 90, y + 80, { steps: 4 })
+    await page.mouse.up()
+    await expect(ed).toHaveCount(0)
+    await page.mouse.dblclick(x + 90, y + 80)
+    await expect(ed).toBeFocused()
+    const b = (await ed.boundingBox())!
+    expect(b.x - a.x).toBeGreaterThan(40)
+    expect(b.y - a.y).toBeGreaterThan(40)
+  })
+}

@@ -4,7 +4,7 @@
  * (samme state som panelet, så panel og lerret er synkronisert). Esc, klikk utenfor og Ctrl/⌘+Enter avslutter og beholder
  * teksten (som i Canva og PowerPoint: det som er skrevet, blir aldri borte; Ctrl+Z angrer). Enter gir linjeskift.
  */
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLang } from '../../shared/i18n/i18n'
 import { backdropFor, type Typo } from './typo'
@@ -26,12 +26,17 @@ export interface InlineTextEditorProps {
   value: string
   onChange: (v: string) => void
   onDone: () => void
+  /** Ny tekst: til det første tegnet er skrevet, går musen gjennom til lerretet, så teksten kan dras på plass med en gang. */
+  fresh?: boolean
+  /** Teksten brytes bare ved linjeskift (Photo uten fast tekstbredde), som på lerretet. */
+  nowrap?: boolean
 }
 
-export default function InlineTextEditor({ box, typo, scale, value, onChange, onDone }: InlineTextEditorProps) {
+export default function InlineTextEditor({ box, typo, scale, value, onChange, onDone, fresh = false, nowrap = false }: InlineTextEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const en = useLang() === 'en'
   const done = useRef(false)
+  const [first] = useState(value)
   const finish = () => {
     if (done.current) return
     done.current = true
@@ -43,6 +48,19 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
     t.focus()
     t.select()
   }, [])
+  // trykk på den nye teksten: skrivingen er over, og lerretet får trykket (dra, velg eller dobbeltklikk)
+  const through = fresh && value === first
+  useEffect(() => {
+    if (!through) return undefined
+    const down = (e: PointerEvent) => {
+      const r = ref.current?.getBoundingClientRect()
+      if (!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || done.current) return
+      done.current = true
+      onDone()
+    }
+    window.addEventListener('pointerdown', down, true)
+    return () => window.removeEventListener('pointerdown', down, true)
+  }, [through, onDone])
   // høyden følger teksten
   useLayoutEffect(() => {
     const t = ref.current
@@ -55,6 +73,7 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
     <textarea
       ref={ref}
       data-inline-text=""
+      rows={1}
       aria-label={en ? 'Edit text' : 'Rediger tekst'}
       value={value}
       spellCheck={false}
@@ -75,6 +94,7 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
       onPointerDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
+        pointerEvents: through ? 'none' : 'auto',
         zIndex: 2000,
         left: box.cx - box.w / 2,
         top: box.cy - box.h / 2,
@@ -85,12 +105,14 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
         boxSizing: 'border-box',
         margin: 0,
         padding: 0,
-        border: '2px solid #4f8cff',
+        // ring utenfor boksen: en ramme tok av bredden, så teksten ble delt på to linjer mens man skrev
+        border: 0,
+        boxShadow: '0 0 0 2px #4f8cff',
         borderRadius: 4,
         outline: 'none',
         resize: 'none',
         overflow: 'hidden',
-        whiteSpace: 'pre-wrap',
+        whiteSpace: nowrap ? 'pre' : 'pre-wrap',
         overflowWrap: 'break-word',
         background: backdropFor(typo.color),
         color: typo.color,
