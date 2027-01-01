@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { inView } from '../../shared/lib/in-view'
 import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { MoreButton } from '../../shared/ui/MoreButton'
@@ -67,12 +68,16 @@ export function Editor(p: EditorProps) {
   // mobil: hvilket panel som er åpent over ikonlinjen
   const [mtab, setMtab] = useState<string | null>(null)
   // nytt lag (fra «Legg til», «Dupliser» …) på mobil: rett til «Rediger», som i Photo
-  const nLayers = S.doc?.layers.length ?? 0
-  const prevN = useRef(nLayers)
+  // (et lag som kommer tilbake med «Angre», er sett før og åpner ingenting)
+  const layers = S.doc?.layers
+  const seen = useRef<Set<string> | null>(null)
   useEffect(() => {
-    if (S.narrow && nLayers === prevN.current + 1 && mtab !== 'edit') setMtab('edit')
-    prevN.current = nLayers
-  }, [nLayers, S.narrow, mtab])
+    const ids = (layers ?? []).map((l) => l.id)
+    const fresh = seen.current ? ids.filter((id) => !seen.current?.has(id)) : []
+    seen.current ??= new Set()
+    for (const id of ids) seen.current.add(id)
+    if (S.narrow && fresh.length === 1) setMtab('edit')
+  }, [layers, S.narrow])
   const sel = S.sel ? c.layer(S.sel) : null
   const root = useRef<HTMLDivElement>(null)
   return (
@@ -454,7 +459,8 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   useEffect(() => {
     c.onNewText = (id) => {
       const cr = canvas.current?.getBoundingClientRect()
-      if (cr) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W })
+      // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
+      if (cr && inView(zoomBox.current, cr.left + cr.width / 2, cr.top + cr.height / 2)) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W })
     }
     return () => { c.onNewText = null }
   }, [c])

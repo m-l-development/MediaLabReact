@@ -125,3 +125,31 @@ test('Campaign: et hefte foreslår «Hefte til bretting», og «Eksporter» stå
   await page.locator('header [data-cs-export]').click()
   await expect(page.locator('[data-cs-exp="booklet"]').first()).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('Thumbnail: «Enter» to ganger i «Lagre mal» gir én mal', async ({ page }) => {
+  pc()
+  await thumbEditor(page)
+  await btn(page, 'Lagre mal').click()
+  await page.keyboard.type('Bare en')
+  await page.locator('[role=dialog] input').evaluate((el) => {
+    for (let i = 0; i < 3; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByText('Malen er lagret.')).toBeVisible()
+  await btn(page, 'Lagre mal').click()
+  await expect(page.getByRole('dialog', { name: 'Lagre mal' })).toContainText('1 av 5 maler brukt')
+})
+
+test('Thumbnail på mobil: «Angre» etter sletting åpner ikke «Rediger»', async ({ page }) => {
+  mob()
+  await thumbEditor(page)
+  await btn(page, 'Legg til').click()
+  await btn(page, 'Tekst').click()
+  const mode = page.locator('[data-text-mode] textarea').first()
+  await expect(mode).toBeVisible()
+  await btn(page, 'Slett').click()
+  await btn(page, 'Lag').click()
+  await expect(mode).toHaveCount(0)
+  await page.getByRole('button', { name: 'Angre' }).first().click()
+  await page.waitForTimeout(300)
+  await expect(mode).toHaveCount(0)
+})

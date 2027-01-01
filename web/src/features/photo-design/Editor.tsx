@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPE } from 'react'
+import { inView } from '../../shared/lib/in-view'
 import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { NumField } from '../../shared/ui/NumField'
@@ -1048,7 +1049,8 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   useEffect(() => {
     c.onNewText = (id) => {
       const wr = wrap.current?.getBoundingClientRect()
-      if (wr) setInline({ id, left: wr.left, top: wr.top })
+      // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
+      if (wr && inView(stage.current, wr.left + wr.width / 2, wr.top + wr.height / 2)) setInline({ id, left: wr.left, top: wr.top })
     }
     return () => { c.onNewText = null }
   }, [c])

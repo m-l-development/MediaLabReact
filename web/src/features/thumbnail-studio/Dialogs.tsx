@@ -176,7 +176,8 @@ export function SaveDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx 
         <input className={s.input} value={S.tplName} placeholder={tx('Navn på malen')} data-dialog-focus="" onChange={(e) => c.setTplName(e.target.value)}
           onKeyDown={(e) => {
             const main = btns[0]
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && main && !main[3]) { e.preventDefault(); main[1]() }
+            // delt mal: Enter skal ikke endre malen for hele menigheten, der må knappen trykkes
+            if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing && !S.sharedEdit && main && !main[3]) { e.preventDefault(); main[1]() }
           }} />
       </label>
       {S.sharedEdit && <span className={s.note} data-ts-shared-note="">{tx('Malen er delt med menigheten. «Oppdater for menigheten» gjør endringene synlige for alle medlemmer.')}</span>}

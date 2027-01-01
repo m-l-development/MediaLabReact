@@ -2000,6 +2000,20 @@ export class ThumbController {
 
   /** mode: 'new', 'over' (denne malen) eller ID-en til malen som skal overskrives. */
   async doSave(mode: string, quiet = false): Promise<void> {
+    // to raske trykk på «Lagre som ny» skal gi én mal
+    if (mode !== 'new' || quiet) return this.saveTpl(mode, quiet)
+    if (this.savingNew) return
+    this.savingNew = true
+    try {
+      await this.saveTpl(mode, quiet)
+    } finally {
+      this.savingNew = false
+    }
+  }
+
+  private savingNew = false
+
+  private async saveTpl(mode: string, quiet: boolean): Promise<void> {
     const S = this.s
     const ref = S.doc
     if (!ref) return

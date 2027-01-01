@@ -2028,11 +2028,16 @@ button:disabled {
 }
 
 .modalHead > div:first-child,
-.modal > div:first-child:not(.modalHead) {
+.modalX + div:not(.modalHead) {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+
+/* lukkeknappen ligger øverst til høyre */
+.modalX + * {
+  padding-right: 32px;
 }
 
 .modalTitle {
@@ -2306,12 +2311,13 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: var(--color-text-strong);
+  /* flaten bak er alltid mørk, også i lys visning (hsl regnes ikke om) */
+  color: hsl(0 0% 96%);
   text-align: center;
 }
 
 .cropHead .modalLead {
-  color: var(--color-text);
+  color: hsl(0 0% 78%);
 }
 
 .cropArea {
