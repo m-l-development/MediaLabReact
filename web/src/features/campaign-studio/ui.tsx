@@ -136,8 +136,8 @@ export function DocPreview({ doc, max = 180, maxH, label, media, lazy }: { doc: 
   }, [seen])
   const v = useSyncExternalStore(media?.subscribe ?? noSub, media?.version ?? zero)
   useEffect(() => {
-    media?.need([doc])
-  }, [doc, media, v])
+    if (seen) media?.need([doc])
+  }, [doc, media, v, seen])
   useEffect(() => {
     const c = ref.current
     if (!c) return

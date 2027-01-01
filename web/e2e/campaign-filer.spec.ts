@@ -33,6 +33,8 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await make(page, ['Alfa', 'Beta', 'Gamma', 'Delta'])
+  // kampanjer som ikke er redigert, viser første side
+  await expect(page.locator('[data-cs-campaign] canvas')).toHaveCount(4)
 
   // dra to til en mappe, og ut igjen; mappene overlever omlasting
   await folder(page, 'Jul')

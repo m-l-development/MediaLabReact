@@ -50,6 +50,8 @@
 .folder[data-over], .tools [data-over], .bar [data-over] { outline: 2px solid var(--color-accent); outline-offset: 0; background: var(--color-chip-on); }
 
 .tile { -webkit-touch-callout: none; }
+/* første side tegnet direkte når kampanjen ikke har en skisse ennå */
+.tile > button:first-child > canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: contain; }
 .tile[data-picked] > button:first-child { outline-color: var(--color-accent); }
 .text { display: grid; min-width: 0; padding-right: 40px; cursor: pointer; }
 .text > :first-child { white-space: nowrap; }

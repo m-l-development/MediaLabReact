@@ -86,6 +86,7 @@ export const EN = {
   'Versjoner': 'Versions',
   'Navn på versjonen (valgfritt)': 'Version name (optional)',
   'Lagre versjon nå': 'Save version now',
+  '{n} side': '{n} page',
   '{n} sider': '{n} pages',
   'Gjenopprett': 'Restore',
   'Ingen versjoner ennå.': 'No versions yet.',

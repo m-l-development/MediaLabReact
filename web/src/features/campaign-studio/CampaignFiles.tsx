@@ -18,7 +18,7 @@ import { CampaignFileOps, opError, type OpResult } from './file-ops'
 import { CAMPAIGN_FOLDERS_KEY, countIn, deletePlan, fileClip, fileRows, folderList, inPlace, rangeKeys, setFileClip, trashRows, visibleRows, type FileRow, type Place, type Sort, type SortKey } from './files'
 import { CAMPAIGN_SCHEMA } from './model'
 import type { Phrase, Tx } from './texts'
-import { AskDialog, Modal, type Ask } from './ui'
+import { AskDialog, DocPreview, Modal, useMediaCache, type Ask } from './ui'
 import base from './CampaignStudio.module.css'
 import s from './CampaignFiles.module.css'
 
@@ -54,6 +54,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const church = useChurch()
   const churchId = church?.id ?? null
   const { projects, assets, settings } = useWorkspace()
+  const media = useMediaCache(assets, 'files')
   const [ops] = useState(() => new CampaignFileOps(c, cloud))
   const [prefs, setPrefsState] = useState(readPrefs)
   const [text, setText] = useState('')
@@ -434,7 +435,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     : { cloud: (l) => upload(l.filter((r) => !r.cloud && !r.local?.cloud)), trash: remove }
 
   const status = (r: FileRow): string => [
-    r.pages === null ? '' : tx('{n} sider', { n: r.pages }),
+    r.pages === null ? '' : tx(r.pages === 1 ? '{n} side' : '{n} sider', { n: r.pages }),
     searching && r.folder ? r.folder : '', r.cat ?? '',
     r.shared ? tx('Delt av {name}', { name: r.cloud?.owner_name ?? tx('en annen') }) : on && (r.cloud || r.local?.cloud) ? tx(r.local ? 'I skyen' : 'Bare i skyen') : '',
     r.cloud?.mine && (r.cloud.shared || r.cloud.member_count > 0) ? tx('Delt') : '',
@@ -539,7 +540,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
               onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, items: rowMenu(r), label: r.name }) }}>
               <button type="button" className={st.pic} data-file-focus="" aria-pressed={picked.length || place === 'trash' ? sel.has(r.key) : undefined} onClick={(e) => click(e, r)}
                 aria-label={tx(picked.length || place === 'trash' ? 'Velg «{name}»' : 'Åpne «{name}»', { name: r.name })} style={{ backgroundImage: r.thumb ? `url("${r.thumb}")` : 'none' }}>
-                {!r.thumb && <Icon name={r.cloud ? 'cloud' : 'campaign-studio'} size={prefs.view === 'list' ? 20 : 40} />}
+                {!r.thumb && (r.local?.doc ? <DocPreview doc={r.local.doc} max={300} label={tx('Bilde')} media={media} lazy /> : <Icon name={r.cloud ? 'cloud' : 'campaign-studio'} size={prefs.view === 'list' ? 20 : 40} />)}
               </button>
               <label className={s.tick}><input type="checkbox" checked={sel.has(r.key)} onClick={(e) => { if (e.shiftKey) { e.preventDefault(); range(r.key) } }} onChange={() => toggle(r.key)} aria-label={tx('Velg «{name}»', { name: r.name })} data-cs-pick="" /></label>
               <span className={s.text} onClick={(e) => click(e, r)}>
