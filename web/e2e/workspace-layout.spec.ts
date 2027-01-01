@@ -66,3 +66,46 @@ for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720]] as const) {
     }
   })
 }
+
+// Knappene i menylinjen kan trykkes: ingenting ligger oppå dem, heller ikke i et smalt vindu med alle appens runde knapper
+// (som en Admin ser) eller når editoren står til høyre for sidelisten i Campaign Studio.
+const bars: [string, (page: Page) => Promise<void>][] = [
+  ['Photo Design med bakside', async (page) => {
+    await open[0]![1](page)
+    await page.getByRole('button', { name: /Legg til bakside|Lag bakside/ }).click()
+    await expect(page.getByRole('button', { name: 'Bakside', exact: true }).last()).toBeVisible()
+  }],
+  ['Campaign Studio', async (page) => {
+    await page.goto('/app/campaign-studio')
+    await page.getByRole('button', { name: /Ny kampanje/ }).first().click()
+    const d = page.getByRole('dialog', { name: 'Ny kampanje' })
+    await d.locator('[data-cs-name]').fill('Sommerleir')
+    await d.locator('[data-cs-gal^="library:"]').first().click()
+    await page.locator('[data-cs-create-pages]').click()
+    await page.locator('[data-cs-page]').first().waitFor()
+    await page.locator('[data-cs-page]').first().locator('button').first().click()
+    await page.locator('[data-cs-pages]').waitFor()
+    await page.locator('[data-ml-onebar] [data-ml-artboard]').waitFor()
+  }],
+]
+for (const [k, go] of bars) {
+  test(`${k}: ingen knapper i menylinjen er dekket`, async ({ page }, info) => {
+    test.skip(info.project.name === 'mobil', 'gjelder menylinjen på PC')
+    test.slow()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await go(page)
+    await page.evaluate(() => { const dock = document.querySelector('[class*="_dock_"]')!; while (dock.children.length < 5) dock.append(dock.lastElementChild!.cloneNode(true)) })
+    for (const width of [980, 1024, 1121, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 720 })
+      await expect.poll(() => page.evaluate(() => {
+        const all = [...document.querySelectorAll<HTMLElement>('[data-ml-onebar] > header button, [data-cs-pages], [data-ml-tools] button, a[class*="backPill"]')].filter((e) => e.offsetParent)
+        return all.flatMap((e) => {
+          const r = e.getBoundingClientRect()
+          const ok = [0.15, 0.5, 0.85].every((f) => e.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)))
+          return ok ? [] : [e.textContent || e.title]
+        })
+      }), { message: `${k} ${width} px: dekkede knapper` }).toEqual([])
+      await page.screenshot({ path: info.outputPath(`${width}.png`) })
+    }
+  })
+}
