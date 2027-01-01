@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanEdge, edgeInput, edgeMask, trimap } from './matte'
+import { cleanEdge, crisp, edgeInput, edgeMask, trimap } from './matte'
 
 describe('kanten på utklippet', () => {
   const W = 100, H = 40
@@ -22,7 +22,8 @@ describe('kanten på utklippet', () => {
     const al = new Float32Array(128 * 64).map((_, i) => (i % 128) / 100)
     const m = edgeMask(al, t, W, H, 128)
     expect([m[5 * W + 10], m[5 * W + 90]]).toEqual([255, 0])
-    expect(m[5 * W + 50]).toBe(Math.round(((0.5 - 0.04) / 0.92) * 255))
+    expect(m[5 * W + 50]).toBe(Math.round(0.5 * 255))
+    expect(Array.from(crisp(new Uint8ClampedArray([0, 30, 128, 225, 255])))).toEqual([0, 0, 128, 255, 255])
   })
   it('bakgrunnsfargen tas ut av kanten, resten av bildet røres ikke', () => {
     const a = new Uint8ClampedArray(W * H), px = new Uint8ClampedArray(W * H * 4)

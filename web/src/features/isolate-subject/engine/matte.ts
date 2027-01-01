@@ -55,9 +55,15 @@ export function edgeMask(alpha: ArrayLike<number>, tri: ArrayLike<number>, w: nu
   const o = new Uint8ClampedArray(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, t = tri[i] as number
-    o[i] = t === 128 ? Math.round((((alpha[y * W + x] as number) - 0.04) / 0.92) * 255) : t
+    o[i] = t === 128 ? Math.round((alpha[y * W + x] as number) * 255) : t
   }
   return o
+}
+
+/** Strammer kanten i full størrelse: svaret er regnet ut på et mindre bilde, og ble uskarpt rundt fingre. Endrer masken. */
+export function crisp(a: Mask): Mask {
+  for (let i = 0; i < a.length; i++) a[i] = Math.round((((a[i] as number) / 255 - 0.16) / 0.68) * 255)
+  return a
 }
 
 /**
