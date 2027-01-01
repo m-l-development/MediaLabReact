@@ -187,3 +187,46 @@ test('undertekst bak personen: ett trykk på stilen, og ordene skifter bak perso
   }
   expect(Math.abs((seen[0] ?? 0) - (seen[1] ?? 0)), 'nye ord').toBeGreaterThan(50)
 })
+
+test('undertekst bak personen: dras opp og ned med mus eller finger uten at personen må finnes på nytt', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const net = await setup(page)
+  await page.locator('[data-md-tab="subs"]').click()
+  const ch = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Importer .srt' }).click()
+  await (await ch).setFiles({ name: 't.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:00,000 --> 00:00:01,400\nen vei\n') })
+  await page.locator('[data-md-subview="style"]').click()
+  await page.locator('[data-md-sublook="bak"]').click()
+  await expect(status(page)).toHaveAttribute('data-md-person', 'ok', { timeout: 60_000 })
+  await forward(page)
+  const mid = () => page.locator('[data-md-canvas]').evaluate((c: HTMLCanvasElement) => {
+    const d = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data
+    let n = 0, sum = 0
+    for (let i = 0; i < d.length; i += 4) if (Math.min(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0) > 200) { n++; sum += Math.floor(i / 4 / c.width) }
+    return n ? sum / n / c.height : 0
+  })
+  const before = await mid()
+  const hits = net.hits()
+  const states: string[] = []
+  await page.exposeFunction('personState', (v: string) => { states.push(v) })
+  await status(page).evaluate((el) => new MutationObserver(() => void (window as unknown as { personState: (v: string) => void }).personState(el.getAttribute('data-md-person') ?? '')).observe(el, { attributes: true }))
+  const b = (await page.locator('[data-md-canvas]').boundingBox())!
+  const x = b.x + b.width * 0.25, y0 = b.y + b.height * before, y1 = b.y + b.height * 0.7
+  if (info.project.name === 'mobil') {
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
+    await touch('touchStart', y0)
+    for (let i = 1; i <= 8; i++) await touch('touchMove', y0 + ((y1 - y0) * i) / 8)
+    await touch('touchEnd')
+  } else {
+    await page.mouse.move(x, y0)
+    await page.mouse.down()
+    await page.mouse.move(x, y1, { steps: 8 })
+    await page.mouse.up()
+  }
+  await expect.poll(mid, { message: 'flyttet ned' }).toBeGreaterThan(before + 0.15)
+  await expect.poll(async () => { const s = await look(page); return s.inside < 5 && s.white > 200 }, { message: 'fortsatt bak' }).toBe(true)
+  await page.waitForTimeout(2000)
+  expect(states.filter((v) => v !== 'ok')).toEqual([])
+  expect(net.hits()).toBe(hits)
+})
