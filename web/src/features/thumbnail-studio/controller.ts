@@ -2336,7 +2336,13 @@ export class ThumbController {
   }
 
   /** Arbeidsflaten åpner den nye teksten for skriving med en gang (bare PC; på mobil ligger feltet i panelet). */
-  onNewText: ((id: string) => void) | null = null
+  private onNewText: ((id: string) => void) | null = null
+
+  /** Melder inn den som åpner ny tekst for skriving; svaret melder av igjen. */
+  listenNewText(fn: (id: string) => void): () => void {
+    this.onNewText = fn
+    return () => { if (this.onNewText === fn) this.onNewText = null }
+  }
 
   /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag; teksten krympes så den får plass. */
   addPastedText(text: string): void {

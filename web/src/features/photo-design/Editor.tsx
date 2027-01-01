@@ -1047,12 +1047,11 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   // direkte tekstredigering på lerretet (dobbeltklikk)
   const [inline, setInline] = useState<{ id: string; left: number; top: number; fresh?: boolean } | null>(null)
   useEffect(() => {
-    c.onNewText = (id) => {
+    return c.listenNewText((id) => {
       const wr = wrap.current?.getBoundingClientRect()
       // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
       if (wr && inView(stage.current, wr.left + wr.width / 2, wr.top + wr.height / 2)) setInline({ id, left: wr.left, top: wr.top, fresh: true })
-    }
-    return () => { c.onNewText = null }
+    })
   }, [c])
   const il = inline ? d.layers.find((q) => q.id === inline.id) : null
   const inlineEd = il?.type === 'text' && inline ? (() => {

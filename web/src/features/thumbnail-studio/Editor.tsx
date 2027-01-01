@@ -457,12 +457,11 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   // direkte tekstredigering på lerretet (dobbeltklikk): laget som redigeres
   const [inline, setInline] = useState<{ id: string; left: number; top: number; k: number; fresh?: boolean } | null>(null)
   useEffect(() => {
-    c.onNewText = (id) => {
+    return c.listenNewText((id) => {
       const cr = canvas.current?.getBoundingClientRect()
       // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
       if (cr && inView(zoomBox.current, cr.left + cr.width / 2, cr.top + cr.height / 2)) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W, fresh: true })
-    }
-    return () => { c.onNewText = null }
+    })
   }, [c])
   const il = inline ? c.layer(inline.id) : null
   const inlineEd = il?.type === 'text' && inline ? (() => {
