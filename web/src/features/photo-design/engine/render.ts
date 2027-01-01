@@ -1,4 +1,4 @@
-import { isFront, syncFront, type Front } from './front'
+import { isFront, paints, syncFront, type Front } from './front'
 import { blobBitmap } from '../../../shared/lib/blob-image'
 import { freeCanvas } from '../../../shared/lib/free-canvas'
 import { drawFill, fillOn } from '../../../shared/fill/fill'
@@ -728,13 +728,16 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
  * Et lag bak et motiv i bildet: laget tegnes for seg, motivet viskes ut av det, og resten legges på bildet. Bildet under
  * røres ikke, så motivet er alltid de originale bildepunktene (også i hår og myke kanter).
  */
-function drawBehind(g: G, L: PdLayer, fronts: Front[], M: Media, o: RenderOptions & { scale: number }) {
+function drawBehind(g: G, d: Pick<PdDoc, 'layers'>, L: PdLayer, fronts: Front[], M: Media, o: RenderOptions & { scale: number }) {
   const c = mk(g.canvas.width, g.canvas.height)
   const t = c.getContext('2d') as G | null
   if (!t) return drawLayer(g, L, M, o)
   t.setTransform(g.getTransform())
   drawLayer(t, { ...L, blend: 'source-over' }, M, o)
-  for (const F of fronts) drawLayer(t, { ...F, id: F.cutOf, op: 1, blend: 'destination-out', adj: ADJ, dev: null, tint: null, shadows: null }, M, o)
+  for (const F of fronts) {
+    const on = { ...F, id: F.cutOf, op: 1, shadows: null }
+    drawLayer(t, paints(d, F, L.id) ? { ...on, blend: 'source-atop' } : { ...on, blend: 'destination-out', adj: ADJ, dev: null, tint: null }, M, o)
+  }
   g.save()
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalCompositeOperation = L.blend || 'source-over'
@@ -1097,7 +1100,7 @@ export function render(g: G, docIn: PdDoc, scale: number, M: Media, oIn: RenderO
     // et motiv med egen liste tegnes ikke selv: det viskes ut av tekstene som står bak det
     if (L.hidden || (isFront(L) && L.behind)) return
     const over = cuts.filter((F) => F.behind?.includes(L.id))
-    if (over.length) drawBehind(g, L, over, M, o)
+    if (over.length) drawBehind(g, doc, L, over, M, o)
     else drawLayer(g, L, M, o)
   })
   if (vg && vi === doc.layers.length) drawVig(g, doc, bl)

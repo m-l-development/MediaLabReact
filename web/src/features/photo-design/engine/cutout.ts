@@ -1,5 +1,6 @@
 import { AiSegmenter } from '../../isolate-subject/engine/segment-client'
 import type { CutKey } from '../../isolate-subject/engine/segmenter'
+import { matted } from '../../isolate-subject/engine/matte'
 import { mk } from './render'
 
 /**
@@ -34,7 +35,24 @@ export class PhotoCutout {
     const f = n / a.length
     if (f < 0.002 || f > 0.998) return null
     g.putImageData(id, 0, 0)
+    if (matted.has(a)) matted.add(m)
     return m
+  }
+
+  /** Jevnere kant på det brukeren har merket selv (samme maske tilbake når det ikke går). */
+  async edge(image: HTMLCanvasElement, mask: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+    const g = mask.getContext('2d', { willReadFrequently: true })
+    if (!g) return mask
+    const id = g.getImageData(0, 0, mask.width, mask.height)
+    const a = new Uint8ClampedArray(mask.width * mask.height)
+    for (let i = 0; i < a.length; i++) a[i] = id.data[i * 4 + 3] as number
+    const o = await this.seg.edge(image, a)
+    if (!matted.has(o)) return mask
+    const c = mk(mask.width, mask.height)
+    for (let i = 0; i < a.length; i++) id.data[i * 4 + 3] = o[i] as number
+    c.getContext('2d')?.putImageData(id, 0, 0)
+    matted.add(c)
+    return c
   }
 
   /** «Velg objekt» i den felles maskeredigeringen (SlimSAM, hele objektet). */

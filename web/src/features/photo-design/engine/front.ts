@@ -1,3 +1,4 @@
+import { cleanEdge, matted } from '../../isolate-subject/engine/matte'
 import { uid, type ImageLayer, type PdDoc, type PdLayer, type TextLayer } from './model'
 
 /**
@@ -62,7 +63,7 @@ export function setDepth(d: PdDoc, id: string, depth: Depth, F?: Front): PdDoc {
 
 /** Bildepunktene er endret, men motivet står der det sto (retusjert bilde): utklippet brukes fortsatt, bare som omriss. */
 export function keepCuts(d: PdDoc, baseId: string, src: string): PdDoc {
-  return { ...d, layers: d.layers.map((L) => (isFront(L) && L.cutOf === baseId && L.src ? { ...L, behind: behindIds(d, L), cutSrc: src } : L)) }
+  return { ...d, layers: d.layers.map((L) => (isFront(L) && L.cutOf === baseId && L.src ? { ...L, behind: behindIds(d, L), cutSrc: src, clean: false } : L)) }
 }
 
 /** Lagene som skal kopieres når `ids` er valgt: et bilde tar med seg motivet som skjuler de valgte tekstene. */
@@ -89,6 +90,16 @@ export function addCopies(d: PdDoc, copies: readonly PdLayer[], from: ReadonlyMa
     return more.length ? { ...L, behind: [...ids, ...more] } : L
   })
   return { ...d, layers: [...layers, ...out] }
+}
+
+/**
+ * Kan motivet males rett på teksten? Da er kanten fri for bakgrunnsfarge. Bare når fargene i utklippet er de man ser: bildet
+ * er dekkende, og det ligger ikke noe annet mellom bildet og teksten. Ellers brukes utklippet bare som omriss.
+ */
+export function paints(d: Layers, F: Front, id: string): boolean {
+  const i = d.layers.findIndex((L) => L.id === F.cutOf), B = d.layers[i]
+  if (!F.clean || B?.type !== 'image' || (B.op ?? 1) < 1 || (B.blend && B.blend !== 'source-over')) return false
+  return d.layers.slice(i + 1, d.layers.findIndex((L) => L.id === id)).every((L) => L.hidden || isFront(L) || !!F.behind?.includes(L.id))
 }
 
 /** Det utklippet alltid har felles med bildet under. */
@@ -199,8 +210,29 @@ export function followEdge(px: ArrayLike<number>, a: ArrayLike<number>, w: numbe
   return o
 }
 
+/** Motivet med masken som gjennomsiktighet, uten bakgrunnsfarge i kanten. */
+export function cutWith(img: HTMLCanvasElement, m: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = img.width
+  c.height = img.height
+  const g = c.getContext('2d', { willReadFrequently: true })
+  if (!g) return img
+  g.drawImage(refineCut(img, m), 0, 0, c.width, c.height)
+  const al = g.getImageData(0, 0, c.width, c.height).data
+  g.globalCompositeOperation = 'copy'
+  g.drawImage(img, 0, 0)
+  const id = g.getImageData(0, 0, c.width, c.height)
+  const a = new Uint8ClampedArray(c.width * c.height)
+  for (let i = 0; i < a.length; i++) a[i] = al[i * 4 + 3] as number
+  cleanEdge(id.data, a, c.width, c.height)
+  for (let i = 0; i < a.length; i++) id.data[i * 4 + 3] = Math.round(((id.data[i * 4 + 3] as number) * (a[i] as number)) / 255)
+  g.putImageData(id, 0, 0)
+  return c
+}
+
 /** Masken fra AI-en (eller penselen) gjort klar til å ligge foran teksten: kanten følger bildet. */
 export function refineCut(img: HTMLCanvasElement, m: HTMLCanvasElement): HTMLCanvasElement {
+  if (matted.has(m)) return m
   const k = Math.min(1, 1400 / Math.max(img.width, img.height))
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(img.width * k))

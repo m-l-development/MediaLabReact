@@ -34,7 +34,7 @@ import { readExif, type Exif } from './engine/exif'
 import { autoLens } from './engine/lens'
 import { BATCH_MAX, batchDoc, batchLayer, exportName, fitSide, isEdited, syncBatch, THUMB, type Batch, type BatchItem } from './engine/batch'
 import { isBundled } from './engine/bundled'
-import { addCopies, baseOfText, depthOf, frontFor, frontOf, isFront, isHelper, keepCuts, refineCut, reid, setDepth, syncFront, withFronts, type Depth, type Front } from './engine/front'
+import { addCopies, baseOfText, depthOf, frontFor, frontOf, isFront, isHelper, keepCuts, cutWith, reid, setDepth, syncFront, withFronts, type Depth, type Front } from './engine/front'
 import { refit, titleOver, touches } from './engine/readable'
 import { inkOf, probeOf } from './engine/probe'
 import { applyScheme, schemeOfPreset, tplDoc, validScheme } from './engine/palette'
@@ -196,6 +196,8 @@ export interface PDeps {
   cutout(src: HTMLCanvasElement, kind: 'person' | 'object' | 'subject', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<HTMLCanvasElement | null>
   /** «Velg objekt» i den felles maskeredigeringen (SlimSAM). */
   selectObject?(image: HTMLCanvasElement, x: number, y: number): Promise<Uint8ClampedArray | null>
+  /** Jevnere kant rundt det brukeren har merket (egen modell). Samme maske tilbake når det ikke går. */
+  cutEdge?(image: HTMLCanvasElement, mask: HTMLCanvasElement): Promise<HTMLCanvasElement>
   /**
    * «Fjern objekt»: fyller området (mask 255 = fjern) med AI (LaMa, rekonstruerer det som er bak) eller, når AI ikke
    * kan brukes, innholdsbevisst utfylling. Samme motor som Isolate Subject.
@@ -1696,7 +1698,7 @@ export class PhotoController {
       }
       const key = await this.putCut(baseOf(E, 2048), m)
       if (!key || gen !== this.aiGen || !this.alive || get()?.src !== src) return
-      const put = (d: PdDoc): PdDoc => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id && !(q.src && q.cutSrc === src) ? { ...q, src: key, cutSrc: src, picked: false } : q)) })
+      const put = (d: PdDoc): PdDoc => ({ ...d, layers: d.layers.map((q) => (isFront(q) && q.cutOf === id && !(q.src && q.cutSrc === src) ? { ...q, src: key, cutSrc: src, picked: false, clean: true } : q)) })
       this.setDoc(put, false)
       const cut = this.M.media.get(key) as MediaEntry
       // brukeren har valgt selv: utsnittet og valget står, og bare fargene tilpasses
@@ -1711,22 +1713,16 @@ export class PhotoController {
       const now = get()?.src
       if (this.alive && gen === this.aiGen && now && now !== src) {
         void this.refitImage(id, shared, text)
-        return
+      } else if (this.alive && mine && this.s.doc?.layers.some((q) => isFront(q) && q.cutOf === id && !q.src)) {
+        // avbrutt eller mislykket: tekster uten ferdig motiv står foran, og valget kan gjøres på nytt
+        this.setDoc((q) => ({ ...q, layers: q.layers.filter((x) => !(isFront(x) && x.cutOf === id && !x.src && x.own)) }), false)
       }
-      // avbrutt eller mislykket: tekster uten ferdig motiv står foran, og valget kan gjøres på nytt
-      const d = this.s.doc
-      if (this.alive && mine && d?.layers.some((q) => isFront(q) && q.cutOf === id && !q.src)) this.setDoc((q) => ({ ...q, layers: q.layers.filter((x) => !(isFront(x) && x.cutOf === id && !x.src && x.own)) }), false)
     }
   }
 
   /** Motivet som bilde i Dine medier: bildets egne bildepunkter, med masken som gjennomsiktighet. */
   private async putCut(b: HTMLCanvasElement, m: HTMLCanvasElement): Promise<string | null> {
-    const c = mk(b.width, b.height)
-    const g = c.getContext('2d')
-    if (!g) return null
-    g.drawImage(b, 0, 0)
-    g.globalCompositeOperation = 'destination-in'
-    g.drawImage(refineCut(b, m), 0, 0, c.width, c.height)
+    const c = cutWith(b, m)
     const blob = await encode(c, { type: 'png', transparent: true })
     const cut = await loadImg(blob)
     const key = await this.d.putImage(blob, this.d.t('Motiv') + '.png')
@@ -1749,7 +1745,7 @@ export class PhotoController {
   }
 
   /** Hovedmotivet som er klippet ut i denne økten (bildet → utklippet). */
-  private cuts = new Map<string, string>()
+  private cuts = new Map<string, { src: string; clean: boolean }>()
 
   /** Er det motivet selv som fjernes fra bildet? Da har teksten ikke noe å stå bak. */
   private coversCut(id: string, remove: Uint8ClampedArray, W: number, H: number): boolean {
@@ -1801,7 +1797,7 @@ export class PhotoController {
     if (!d || (depth === 'behind' && this.s.busy)) return
     if (depth !== 'behind') {
       const F = frontFor(d, id)
-      if (F?.src && F.cutSrc && !F.picked) this.cuts.set(F.cutSrc, F.src)
+      if (F?.src && F.cutSrc && !F.picked) this.cuts.set(F.cutSrc, { src: F.src, clean: !!F.clean })
       const cut = F?.src ? this.M.media.get(F.src) ?? null : null
       this.setDoc((q) => setDepth(q, id, depth))
       // teksten står nå på motivet: malens tekstfarge og toning måles på nytt, så den er lett å lese
@@ -1824,9 +1820,9 @@ export class PhotoController {
     }
     // klippet ut før (slått av og på igjen): samme utklipp brukes
     const had = B.src ? this.cuts.get(B.src) : undefined
-    const old = had ? this.M.media.get(had) : undefined
+    const old = had ? this.M.media.get(had.src) : undefined
     if (had && old) {
-      this.setDoc((q) => setDepth(q, id, 'behind', { ...this.newFront(B), src: had, cutSrc: B.src }))
+      this.setDoc((q) => setDepth(q, id, 'behind', { ...this.newFront(B), ...had, cutSrc: B.src }))
       this.noteMiss(B.id, old, id)
       return
     }
@@ -1862,31 +1858,32 @@ export class PhotoController {
   }
 
   private async applyBehind(): Promise<void> {
-    const e = this.s.maskEdit
+    const edit = this.s.maskEdit
     const d = this.s.doc
-    const B = d?.layers.find((q): q is ImageLayer => q.id === e?.id && q.type === 'image')
-    if (!e?.text || !d || !B || this.s.busy) return
-    const id = e.text
-    if (!e.mask.some((v) => v < 128)) {
+    const B = d?.layers.find((q): q is ImageLayer => q.id === edit?.id && q.type === 'image')
+    if (!edit?.text || !d || !B || this.s.busy) return
+    const id = edit.text
+    if (!edit.mask.some((v) => v < 128)) {
       this.flash('Trykk på det teksten skal stå bak.')
       return
     }
     const src = B.src
-    const m = mk(e.image.width, e.image.height)
+    const m = mk(edit.image.width, edit.image.height)
     const g = m.getContext('2d')
     if (!g) return
     const px = g.createImageData(m.width, m.height)
-    for (let i = 0; i < e.mask.length; i++) px.data[i * 4 + 3] = 255 - (e.mask[i] ?? 0)
+    for (let i = 0; i < edit.mask.length; i++) px.data[i * 4 + 3] = 255 - (edit.mask[i] ?? 0)
     g.putImageData(px, 0, 0)
     this.set({ busy: 'run', maskEdit: null })
     try {
-      const key = await this.putCut(e.image, m)
+      const key = await this.putCut(edit.image, this.d.cutEdge ? await this.d.cutEdge(edit.image, m) : m)
       const now = this.s.doc?.layers.find((q) => q.id === B.id)
       if (!key || !this.alive || now?.type !== 'image' || now.src !== src) return
-      this.setDoc((q) => setDepth(q, id, 'behind', { ...this.newFront(now), src: key, cutSrc: src, picked: true }))
+      this.setDoc((q) => setDepth(q, id, 'behind', { ...this.newFront(now), src: key, cutSrc: src, picked: true, clean: true }))
       const cut = this.M.media.get(key)
       if (cut) this.noteMiss(B.id, cut, id)
-    } catch {
+    } catch (e) {
+      if (e instanceof CancelledError) return
       this.flash('Motivet kunne ikke klippes ut nå. Teksten står foran bildet.')
     } finally {
       if (this.alive) this.set({ busy: '', pct: 0 })

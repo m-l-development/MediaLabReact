@@ -2,6 +2,7 @@ import { hasWebGpu, loadTransformers, progressTracker, type OnnxModelLike, type 
 import { localStore } from '../../../shared/lib/storage'
 import { fuse, hasPeople } from './fuse'
 import { isDegenerate, type Mask } from './mask'
+import { EDGE_ID, edgeInput, edgeMask, matted, trimap } from './matte'
 import { alphaAtSize, makeCanvas, maskCanvas, rgbaOf, shrink } from './raster'
 
 /**
@@ -138,6 +139,8 @@ export class Segmenter {
   private sam: { model: SamModelLike; proc: SamProcessorLike } | null = null
   private peopleNet: OnnxModelLike | null = null
   private peopleLoading: Promise<OnnxModelLike> | null = null
+  private edgeNet: OnnxModelLike | null = null
+  private edgeLoading: Promise<OnnxModelLike> | null = null
   /** Minnet bør frigjøres etter svaret: en modell feilet (ONNX Runtime svarer ikke lenger da), eller enheten har lite minne. */
   tired = false
   private embedding: { src: HTMLCanvasElement; inputs: SamInputs; emb: Record<string, unknown> } | null = null
@@ -246,7 +249,7 @@ export class Segmenter {
   private loadPeople(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
     if (this.peopleNet) return Promise.resolve(this.peopleNet)
     if (this.peopleLoading) return this.peopleLoading
-    const running = [...[...this.loading.values()].map((q) => q.p), this.samLoading?.p].map((p) => Promise.resolve<unknown>(p).catch(() => undefined))
+    const running = [...[...this.loading.values()].map((q) => q.p), this.samLoading?.p, this.edgeLoading].map((p) => Promise.resolve<unknown>(p).catch(() => undefined))
     const p = Promise.all(running).then(() => this.fetchPeople(T, onPct)).finally(() => { this.peopleLoading = null })
     this.peopleLoading = p
     return p
@@ -316,6 +319,37 @@ export class Segmenter {
     if (!q || !found) return o
     const n = await this.removeBackground('fast', src, () => undefined, () => undefined, size, true).catch(skip)
     return fuse(o, n ?? q, q, W, H, key === 'people')
+  }
+
+  private loadEdge(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
+    if (this.edgeNet) return Promise.resolve(this.edgeNet)
+    if (this.edgeLoading) return this.edgeLoading
+    const turn = this.peopleLoading?.catch(() => undefined)
+    const p = stallGuard(async (activity) => {
+      if (turn) await turn
+      return (this.edgeNet = await T.AutoModel.from_pretrained(EDGE_ID, {
+        config: { model_type: 'kant' }, subfolder: 'onnx', model_file_name: 'model', dtype: 'q8', device: 'wasm',
+        progress_callback: progressTracker((n) => { activity(); onPct(n) }),
+      }))
+    }).finally(() => { this.edgeLoading = null })
+    this.edgeLoading = p
+    return p
+  }
+
+  /** Jevnere kant på en ferdig maske (matte.ts). `a` er masken i bildets størrelse (`src`), svaret er i `size`. */
+  async edge(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src): Promise<Mask> {
+    const T = await loadTransformers()
+    if (!this.edgeNet) onPhase('model')
+    const net = await this.loadEdge(T, onPct)
+    onPhase('run')
+    const w = src.width, h = src.height
+    const tri = trimap(a, w, h)
+    const { data, W, H } = edgeInput(rgbaOf(src), tri, w, h)
+    const out = Object.values(await net({ pixel_values: new T.Tensor('float32', data, [1, 4, H, W]) }))[0]?.data
+    if (!out || out.length !== W * H) throw new Error('Tomt svar fra modellen')
+    const o = alphaAtSize(maskCanvas(edgeMask(out, tri, w, h, W), w, h), size.width, size.height)
+    matted.add(o)
+    return o
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */
@@ -425,6 +459,8 @@ export class Segmenter {
     for (const p of Object.values(this.pipes)) void p?.dispose?.().catch(() => undefined)
     void this.peopleNet?.dispose?.().catch(() => undefined)
     this.peopleNet = null
+    void this.edgeNet?.dispose?.().catch(() => undefined)
+    this.edgeNet = null
     this.pipes = {}
     this.loading.clear()
     this.samLoading = null

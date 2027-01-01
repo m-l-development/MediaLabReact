@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCopies, depthOf, followEdge, frontFor, frontOf, keepCuts, reid, setDepth, syncFront, withFronts, type Front } from './front'
+import { addCopies, depthOf, followEdge, frontFor, frontOf, keepCuts, paints, reid, setDepth, syncFront, withFronts, type Front } from './front'
 import { imageLayer, shapeLayer, textLayer, type ImageLayer, type PdDoc, type TextLayer } from './model'
 import { areaContrast, covered, DARK, LIGHT, refit, titleOver, type Ink, type Probe } from './readable'
 import { loadLibrary } from './templates'
@@ -181,6 +181,16 @@ describe('valg per tekst: foran, bak et objekt eller av', () => {
     const d = setDepth(doc(), 'u', 'behind', nf())
     const r = syncFront(keepCuts({ ...d, layers: d.layers.map((L) => (L.id === 'b' ? { ...L, src: 'm:retusj' } as ImageLayer : L)) }, 'b', 'm:retusj'))
     expect([depthOf(r, T(r, 't')), depthOf(r, T(r, 'u'))]).toEqual(['behind', 'behind'])
+  })
+  it('motivet males rett på teksten bare når fargene i utklippet er de man ser', () => {
+    const F: Front = { ...nf(), clean: true, behind: ['tone', 't', 'u'] }
+    const d = { ...doc(), layers: [...doc().layers, F] }
+    const edit = (id: string, p: object) => ({ ...d, layers: d.layers.map((L) => (L.id === id ? ({ ...L, ...p } as typeof L) : L)) })
+    expect(paints(d, F, 'u')).toBe(true)
+    expect(paints(d, { ...F, clean: false }, 'u')).toBe(false)
+    expect(paints(edit('b', { op: 0.5 }), F, 'u')).toBe(false)
+    expect(paints(d, { ...F, behind: ['u'] }, 'u')).toBe(false)
+    expect(keepCuts(d, 'b', 'm:ny').layers.find((L) => L.id === 'n')).toMatchObject({ clean: false, src: 'm:eget' })
   })
   it('nytt bilde: eget valg beholdes og utsnittet røres ikke; «Av» beholder fargen', () => {
     const d = setDepth(setDepth(doc({ cz: 1.3, cx: 0.2 }), 'u', 'behind', nf()), 't', 'off')

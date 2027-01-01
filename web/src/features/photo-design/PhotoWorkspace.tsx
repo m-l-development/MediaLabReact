@@ -150,6 +150,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       },
       cutout: (src, kind, onProgress) => cutout.run(src, kind, onProgress),
       selectObject: (image, x, y) => cutout.select(image, x, y),
+      cutEdge: (image, mask) => cutout.edge(image, mask),
       aiFill: (rgba, W, H, mask, opt, onProgress) => filler.fill(rgba, W, H, mask, opt, onProgress),
       cancelAi: () => {
         cutout.cancel()

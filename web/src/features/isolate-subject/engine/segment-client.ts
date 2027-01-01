@@ -1,6 +1,7 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
-import { shrink } from './raster'
+import { EDGE_SIDE, EDGE_SIDE_SMALL, matted } from './matte'
+import { alphaAtSize, maskCanvas, shrink } from './raster'
 import { isIos } from '../../../services/ai/transformers'
 import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
@@ -165,7 +166,8 @@ export class AiSegmenter {
   async removeBackground(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const gen = this.gen
     try {
-      return await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
+      const a = await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
+      return key === 'subject' || key === 'people' ? await this.edge(src, a, onPhase, onPct) : a
     } catch (e) {
       if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)
@@ -186,6 +188,31 @@ export class AiSegmenter {
     if (!a) throw new Error('Tomt svar fra modellen')
     this.loaded.add(key)
     return a
+  }
+
+  /**
+   * Jevnere kant på en ferdig maske (matte.ts). Et eget kall, så iPhone kan gjøre det i en ny tråd etter at minnet fra de andre
+   * modellene er frigjort. Går det ikke (nett, minne), brukes masken som den er.
+   */
+  async edge(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void = () => undefined, onPct: (n: number) => void = () => undefined): Promise<Mask> {
+    const gen = this.gen
+    const phone = isIos() || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    const k = Math.min(1, (phone ? EDGE_SIDE_SMALL : EDGE_SIDE) / Math.max(src.width, src.height))
+    const small = shrink(src, k)
+    const w = small.width, h = small.height
+    try {
+      const m = w === src.width && h === src.height ? a.slice() : alphaAtSize(maskCanvas(a, src.width, src.height), w, h)
+      if (this.direct) return await this.direct.edge(small, m, onPhase, onPct, src)
+      const bmp = await createImageBitmap(small)
+      if (gen !== this.gen) throw new CancelledError()
+      const o = await this.call({ id: ++this.seq, op: 'edge', bmp, mask: m, size: { width: src.width, height: src.height } }, [bmp], onPhase, onPct)
+      if (!o) return a
+      matted.add(o)
+      return o
+    } catch (e) {
+      if (e instanceof CancelledError || gen !== this.gen) throw new CancelledError()
+      return a
+    }
   }
 
   async samMask(src: HTMLCanvasElement, prompt: SamPrompt, negatives: { x: number; y: number }[], onPhase: (p: Phase) => void, onPct: (n: number) => void, whole = false): Promise<Mask | null> {

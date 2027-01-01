@@ -1,3 +1,4 @@
+import { cleanEdge, matted } from '../../isolate-subject/engine/matte'
 import { refineMask } from '../../isolate-subject/engine/mask'
 import { loadToCanvas, toBlob } from '../../isolate-subject/engine/raster'
 import { AiSegmenter } from '../../isolate-subject/engine/segment-client'
@@ -29,6 +30,7 @@ export class Cutout {
     if (!g) throw new Error('2d')
     const id = g.getImageData(0, 0, w, h)
     const dd = id.data
+    if (matted.has(a)) cleanEdge(dd, fin, w, h)
     for (let k = 0; k < N; k++) dd[k * 4 + 3] = Math.min(dd[k * 4 + 3] ?? 0, fin[k] ?? 0)
     g.putImageData(id, 0, 0)
     return toBlob(src, 'image/png')

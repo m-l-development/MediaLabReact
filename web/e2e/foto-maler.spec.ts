@@ -29,6 +29,7 @@ async function open(page: Page, id: string, cut: string | null) {
         for (let b = 0; b < image.height; b++) for (let a = 0; a < image.width; a++) if (Math.abs(a - x) < r && Math.abs(b - y) < r) m[b * image.width + a] = 255
         return Promise.resolve(m)
       }
+      edge(image, mask) { return Promise.resolve(mask) }
       cancel() {}
       dispose() {}
     }`,

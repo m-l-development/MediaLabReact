@@ -155,6 +155,8 @@ export interface ImageLayer extends Base {
   own?: boolean
   /** Objektet er valgt i bildet av brukeren (ellers hovedmotivet). */
   picked?: boolean
+  /** Utklippet har egne farger i kanten (uten bakgrunnen), så det kan males rett på teksten. */
+  clean?: boolean
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */
