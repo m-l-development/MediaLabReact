@@ -17,7 +17,7 @@ const TOOLS = [
   ['mockups', 'Mockups', 'Forhåndsvis designet på mobil, skjerm og trykksaker.'],
 ];
 /* Når hvert steg begynner i filmen (sekunder). */
-const STEPS = [[0, 'Velg verktøy'], [3.2, 'Velg mal'], [9.9, 'Tilpass teksten'], [15.4, 'Last ned'], [20.2, 'Forhåndsvis på skjerm']];
+const STEPS = [[0, 'Velg verktøy'], [3.1, 'Velg mal'], [9.4, 'Tilpass teksten'], [14, 'Last ned'], [18.3, 'Forhåndsvis på skjerm']];
 /* Ferdige ting laget med malene i appen. */
 const MADE = [
   ['Innlegg og plakater', 'Til sosiale medier, skjerm og trykk.', ['eks-kirke', 'eks-stille']],
@@ -128,24 +128,43 @@ function Tools() {
   </section>;
 }
 
-/* Kirkerommet ligger bak, og appvinduet løfter seg når man ruller. */
-function useRise(ref) {
+/* Bevegelsen på siden: bildene øverst, ved verktøyene og nederst følger rullingen i hver sin fart, og delene kommer rolig fram når
+   man når dem. Bare det som ligger under skjermen, skjules først, så alt vises også uten dette. Av for dem som har slått av bevegelse. */
+const SHOWN = '.lp-section .lp-big, .lp-lead, .lp-made > li, .lp-steps, .lp-stage video, .lp-toollist, .lp-toolshot, .lp-request-price, .lp-faq details, .lp-end > *';
+function useMotion(ref, focused) {
   React.useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = ref.current;
+    if (!el || focused || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const room = el.querySelector('.lp-hero'), tools = el.querySelector('.lp-tools'), foot = el.querySelector('.lp-footer');
     let id = 0;
-    const draw = () => { id = 0; const y = Math.min(window.scrollY, 1200); if (ref.current) ref.current.style.setProperty('--rise', (-y * 0.05).toFixed(1) + 'px'); };
+    const draw = () => {
+      id = 0;
+      const h = window.innerHeight, y = Math.max(0, Math.min(window.scrollY, 1200));
+      const t = tools.getBoundingClientRect(), left = Math.max(0, Math.min(1, (foot.getBoundingClientRect().bottom - h) / h));
+      room.style.setProperty('--rise', (-y * 0.07).toFixed(1) + 'px');
+      room.style.setProperty('--sink', (y * 0.14).toFixed(1) + 'px');
+      if (t.top < h && t.bottom > 0) tools.style.setProperty('--sink', ((h / 2 - t.top - t.height / 2) * 0.07).toFixed(1) + 'px');
+      foot.style.setProperty('--sink', (left * 110).toFixed(1) + 'px');
+      foot.style.setProperty('--grow', (1 + left * 0.07).toFixed(4));
+    };
     const on = () => { if (!id) id = requestAnimationFrame(draw); };
-    window.addEventListener('scroll', on, { passive: true });
-    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(id); };
-  }, []);
+    const io = new IntersectionObserver(all => all.forEach(e => {
+      if (e.isIntersecting || e.boundingClientRect.top < 0) { e.target.dataset.in = 'yes'; io.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -8% 0px' });
+    const parts = [...el.querySelectorAll(SHOWN)].filter(x => x.getBoundingClientRect().top > window.innerHeight);
+    parts.forEach(x => { x.dataset.in = 'wait'; io.observe(x); });
+    draw();
+    window.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
+    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(id); io.disconnect(); parts.forEach(x => { delete x.dataset.in; }); };
+  }, [focused]);
 }
 
 /* focused: bare panelet (lenker fra e-post, koder, nytt passord). open: panelet er åpent når siden kommer fram. */
 export default function Landing({ focused, open, signedIn, children }) {
   const [, redraw] = React.useReducer(n => n + 1, 0);
   const [asked, setAsked] = React.useState(false);
-  const hero = React.useRef(null), light = useLook() === 'light', show = focused || open || asked;
-  useRise(hero);
+  const root = React.useRef(null), light = useLook() === 'light', show = focused || open || asked;
+  useMotion(root, focused);
   React.useEffect(() => {
     window.addEventListener('medialab-lang', redraw);
     return () => window.removeEventListener('medialab-lang', redraw);
@@ -155,10 +174,10 @@ export default function Landing({ focused, open, signedIn, children }) {
     window.scrollTo({ top: 0 });
     setTimeout(() => { const i = document.querySelector('.lp-panel input:not([type=checkbox])'); if (i) i.focus({ preventScroll: true }); }, 60);
   };
-  return <div className="lp" id="topp" data-look={light ? 'light' : 'dark'} data-ml-theme="1" data-focused={focused || undefined}>
+  return <div className="lp" id="topp" ref={root} data-look={light ? 'light' : 'dark'} data-ml-theme="1" data-focused={focused || undefined}>
     <TopBar focused={focused} light={light} signedIn={signedIn} onLogin={login} />
     <main>
-      <div className="lp-hero" ref={hero} data-login={show || undefined}>
+      <div className="lp-hero" data-login={show || undefined}>
         <div className="lp-room" aria-hidden="true" />
         {!focused && <div className="lp-intro">
           <h1>{lines('Alt klart|til søndag.')}</h1>
