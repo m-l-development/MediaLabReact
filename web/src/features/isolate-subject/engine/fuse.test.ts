@@ -33,6 +33,14 @@ describe('modellene stemmer sammen', () => {
     expect(at(fuse(dog, p, p, W, H, true), 80, 45)).toBe(0)
     expect(at(fuse(dog, p, p, W, H, true), 20, 30)).toBe(255)
   })
+  it('«Person» tar bort puten inntil personen, men beholder det personen holder', () => {
+    const m = mask([10, 10, 40, 60, 255], [40, 30, 60, 50, 255], [10, 10, 15, 15, 130])
+    const only = mask([10, 10, 40, 60, 255], [10, 10, 15, 15, 0])
+    const near = mask([10, 10, 40, 60, 255], [40, 30, 60, 50, 117])
+    expect(at(fuse(m, only, near, W, H), 50, 40)).toBe(255)
+    expect(at(fuse(m, only, near, W, H, true), 50, 40)).toBe(0)
+    expect(at(fuse(mask([10, 10, 45, 60, 255]), only, mask([10, 10, 45, 60, 230]), W, H, true), 43, 40)).toBe(255)
+  })
   it('flekker tas bort, også på store bilder', () => {
     const big = new Uint8ClampedArray(1200 * 900)
     for (let y = 100; y < 800; y++) for (let x = 100; x < 700; x++) big[y * 1200 + x] = 255

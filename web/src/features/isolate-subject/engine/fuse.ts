@@ -20,12 +20,14 @@ const LO = 0.56 * 255, SPAN = 0.34 * 255
 /**
  * `o` = ormbg, `n` = MODNet, `q` = personmodellen, alle i samme størrelse. ormbg alene er nok (ting folk holder), de to
  * andre må være enige for å legge til noe ormbg ikke så, og det ormbg er usikker på, avgjøres av dem.
- * `onlyPeople`: løse deler uten mennesker i tas bort («Person»).
+ * `onlyPeople` («Person»): ting ormbg tar med alene, for eksempel puten bak en person, og løse deler uten mennesker i tas bort.
  */
 export function fuse(o: Mask, n: Mask, q: Mask, w: number, h: number, onlyPeople = false): Mask {
   const a = new Uint8ClampedArray(o.length)
   for (let i = 0; i < a.length; i++) {
-    const t = Math.max(0, Math.min(1, ((o[i] as number) + 0.5 * ((n[i] as number) + (q[i] as number)) - LO) / SPAN))
+    const N = n[i] as number, Q = q[i] as number
+    const veto = onlyPeople ? (1 - N / 255) * Math.max(0, Math.min(255, (153 - Q) * 5)) : 0
+    const t = Math.max(0, Math.min(1, ((o[i] as number) + 0.5 * (N + Q) - veto - LO) / SPAN))
     a[i] = Math.round(255 * t * t * (3 - 2 * t))
   }
   return isolated(a, w, h, onlyPeople ? q : null)

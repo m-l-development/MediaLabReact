@@ -18,7 +18,7 @@ export type SegRequest =
 export type SegReply =
   | { id: number; type: 'phase'; phase: Phase }
   | { id: number; type: 'pct'; pct: number }
-  | { id: number; type: 'done'; mask: Mask | null }
+  | { id: number; type: 'done'; mask: Mask | null; tired?: boolean }
   | { id: number; type: 'error'; name: string; message: string }
 
 const seg = new Segmenter()
@@ -66,7 +66,7 @@ self.onmessage = async (ev: MessageEvent<SegRequest & { ios?: boolean }>) => {
       if (!cur || cur.id !== q.imgId) throw new Error('Bildet mangler i AI-tråden')
       mask = await seg.samMask(cur.c, q.prompt, q.negatives, phase, pct, q.whole, q.size)
     }
-    post({ id: q.id, type: 'done', mask }, mask ? [mask.buffer] : [])
+    post({ id: q.id, type: 'done', mask, tired: seg.tired || (!!q.ios && q.op === 'bg' && q.key !== 'fine' && q.key !== 'fast') }, mask ? [mask.buffer] : [])
   } catch (e) {
     post({ id: q.id, type: 'error', name: e instanceof Error ? e.name : 'Error', message: e instanceof Error ? e.message : String(e) })
   }

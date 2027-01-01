@@ -10,6 +10,9 @@ export const isFront = (L: PdLayer): L is Front => L.type === 'image' && !!L.cut
 
 export const frontOf = (d: Pick<PdDoc, 'layers'>, id: string): (ImageLayer & { cutOf: string }) | undefined => d.layers.filter(isFront).find((L) => L.cutOf === id)
 
+/** Motiv som styres fra tekstene: det tegnes ikke selv, har ingen rad i laglisten og velges aldri. */
+export const isHelper = (L: PdLayer): boolean => isFront(L) && !!L.behind
+
 /** Toningen malen legger bak teksten (lages på nytt når bildet byttes). */
 const isTone = (L: PdLayer | undefined): boolean => L?.type === 'shape' && !!L.tone
 
@@ -55,6 +58,37 @@ export function setDepth(d: PdDoc, id: string, depth: Depth, F?: Front): PdDoc {
     return depth === 'off' ? { ...T, noCut: true } : T
   })
   return syncFront({ ...d, layers })
+}
+
+/** Bildepunktene er endret, men motivet står der det sto (retusjert bilde): utklippet brukes fortsatt, bare som omriss. */
+export function keepCuts(d: PdDoc, baseId: string, src: string): PdDoc {
+  return { ...d, layers: d.layers.map((L) => (isFront(L) && L.cutOf === baseId && L.src ? { ...L, behind: behindIds(d, L), cutSrc: src } : L)) }
+}
+
+/** Lagene som skal kopieres når `ids` er valgt: et bilde tar med seg motivet som skjuler de valgte tekstene. */
+export function withFronts(d: Layers, ids: ReadonlySet<string>): PdLayer[] {
+  return d.layers.flatMap((L): PdLayer[] => {
+    if (!isFront(L)) return ids.has(L.id) ? [L] : []
+    const behind = behindIds(d, L).filter((id) => ids.has(id))
+    return ids.has(L.cutOf) && behind.length ? [{ ...L, behind }] : []
+  })
+}
+
+/**
+ * Legger kopiene inn: koblingene mellom bilde, motiv og tekst peker på kopiene. En kopi av bare teksten står bak det samme
+ * motivet som originalen. `from`: original-ID per kopi.
+ */
+export function addCopies(d: PdDoc, copies: readonly PdLayer[], from: ReadonlyMap<string, string>): PdDoc {
+  const to = new Map([...from].map(([n, o]) => [o, n]))
+  const out = copies.map((L): PdLayer => (isFront(L) ? { ...L, cutOf: to.get(L.cutOf) ?? L.cutOf, behind: behindIds(d, L).map((id) => to.get(id) ?? id) } : L))
+  const led = new Set(out.flatMap((L) => (isFront(L) ? L.behind ?? [] : [])))
+  const layers = d.layers.map((L): PdLayer => {
+    if (!isFront(L)) return L
+    const ids = behindIds(d, L)
+    const more = ids.flatMap((id) => { const n = to.get(id); return n && !led.has(n) ? [n] : [] })
+    return more.length ? { ...L, behind: [...ids, ...more] } : L
+  })
+  return { ...d, layers: [...layers, ...out] }
 }
 
 /** Det utklippet alltid har felles med bildet under. */

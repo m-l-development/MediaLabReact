@@ -730,7 +730,8 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
  */
 function drawBehind(g: G, L: PdLayer, fronts: Front[], M: Media, o: RenderOptions & { scale: number }) {
   const c = mk(g.canvas.width, g.canvas.height)
-  const t = ctx(c)
+  const t = c.getContext('2d') as G | null
+  if (!t) return drawLayer(g, L, M, o)
   t.setTransform(g.getTransform())
   drawLayer(t, { ...L, blend: 'source-over' }, M, o)
   for (const F of fronts) drawLayer(t, { ...F, id: F.cutOf, op: 1, blend: 'destination-out', adj: ADJ, dev: null, tint: null, shadows: null }, M, o)

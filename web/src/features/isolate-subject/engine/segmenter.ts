@@ -137,6 +137,9 @@ export class Segmenter {
   private pipes: Partial<Record<ModelKey, Pipe>> = {}
   private sam: { model: SamModelLike; proc: SamProcessorLike } | null = null
   private peopleNet: OnnxModelLike | null = null
+  private peopleLoading: Promise<OnnxModelLike> | null = null
+  /** Minnet bør frigjøres etter svaret: en modell feilet (ONNX Runtime svarer ikke lenger da), eller enheten har lite minne. */
+  tired = false
   private embedding: { src: HTMLCanvasElement; inputs: SamInputs; emb: Record<string, unknown> } | null = null
 
   /** Nedlastinger som pågår: et nytt klikk, nytt bilde eller bytte av modus venter på den samme i stedet for å starte en ny. */
@@ -151,7 +154,9 @@ export class Segmenter {
       return this.samLoading.p
     }
     const listeners = new Set([onPct])
+    const turn = this.peopleLoading?.catch(() => undefined)
     const p = stallGuard(async (activity) => {
+      if (turn) await turn
       const cb = progressTracker((n) => { activity(); for (const f of listeners) f(n) })
       const [model, proc] = await Promise.all([
         T.SamModel.from_pretrained(SAM_ID, { progress_callback: cb }),
@@ -181,6 +186,7 @@ export class Segmenter {
   }
 
   private async loadPipe(T: TransformersLib, key: ModelKey, onPct: (n: number) => void, wasmOnly: boolean): Promise<Pipe> {
+    if (this.peopleLoading) await this.peopleLoading.catch(() => undefined)
     const { gpu: gpuType, wasm } = RUN[key]
     const gpu = !!gpuType && !wasmOnly && (await hasWebGpu())
     const [device, dtype] = gpu && gpuType ? ['webgpu', gpuType] : ['wasm', wasm]
@@ -188,6 +194,8 @@ export class Segmenter {
       const p = (await T.pipeline('background-removal', MODELS[key], { device, dtype, progress_callback: progressTracker(onPct) })) as Pipe
       p.device = device
       p.dtype = dtype
+      // byttet enhet (GPU → WASM): den gamle frigjøres
+      void this.pipes[key]?.dispose?.().catch(() => undefined)
       this.pipes[key] = p
       return p
     } catch (e) {
@@ -230,9 +238,21 @@ export class Segmenter {
     return a
   }
 
-  private async loadPeople(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
-    if (this.peopleNet) return this.peopleNet
-    // filen ligger hos oss: transformers.js ser etter den der bare mens den lastes
+  /**
+   * Filen ligger hos oss, og transformers.js ser etter den der bare mens den lastes. Innstillingen gjelder hele biblioteket:
+   * lastes en annen modell samtidig, ville den blitt hentet fra feil sted, og svaret (en HTML-side) husket i nettleseren.
+   * Derfor ventes det på de som er i gang, og de som kommer etter, venter på denne.
+   */
+  private loadPeople(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
+    if (this.peopleNet) return Promise.resolve(this.peopleNet)
+    if (this.peopleLoading) return this.peopleLoading
+    const running = [...[...this.loading.values()].map((q) => q.p), this.samLoading?.p].map((p) => Promise.resolve<unknown>(p).catch(() => undefined))
+    const p = Promise.all(running).then(() => this.fetchPeople(T, onPct)).finally(() => { this.peopleLoading = null })
+    this.peopleLoading = p
+    return p
+  }
+
+  private async fetchPeople(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
     T.env.allowLocalModels = true
     T.env.localModelPath = `${location.origin}${import.meta.env.BASE_URL}`
     try {
@@ -277,17 +297,24 @@ export class Segmenter {
     onPhase(ready ? 'run' : 'model')
     // fremdriften går én gang fra 0 til 100 for alle filene, etter størrelsen på dem
     const part = (from: number, to: number) => (n: number) => onPct(Math.round(from + ((to - from) * n) / 100))
-    const q = await this.people(T, src, W, H, part(0, 6)).catch(() => null)
+    const skip = () => {
+      this.tired = true
+      return null
+    }
+    const q = await this.people(T, src, W, H, part(0, 6)).catch(skip)
     const found = !!q && hasPeople(q)
     if (!this.pipes.fine) {
       onPhase('model')
       await this.pipe(T, 'fine', part(6, found ? 62 : 100), true)
     }
-    if (found) await (this.pipes.fast ? null : this.pipe(T, 'fast', part(62, 100), true))?.catch(() => undefined)
+    if (found && this.pipes.fast?.device !== 'wasm') {
+      onPhase('model')
+      await this.pipe(T, 'fast', part(62, 100), true).catch(skip)
+    }
     onPhase('run')
     const o = await this.removeBackground('fine', src, () => undefined, () => undefined, size, true)
     if (!q || !found) return o
-    const n = await this.removeBackground('fast', src, () => undefined, () => undefined, size, true).catch(() => null)
+    const n = await this.removeBackground('fast', src, () => undefined, () => undefined, size, true).catch(skip)
     return fuse(o, n ?? q, q, W, H, key === 'people')
   }
 

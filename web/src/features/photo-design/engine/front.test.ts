@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { depthOf, followEdge, frontFor, frontOf, reid, setDepth, syncFront, type Front } from './front'
+import { addCopies, depthOf, followEdge, frontFor, frontOf, keepCuts, reid, setDepth, syncFront, withFronts, type Front } from './front'
 import { imageLayer, shapeLayer, textLayer, type ImageLayer, type PdDoc, type TextLayer } from './model'
 import { areaContrast, covered, DARK, LIGHT, refit, titleOver, type Ink, type Probe } from './readable'
 import { loadLibrary } from './templates'
@@ -156,6 +156,31 @@ describe('valg per tekst: foran, bak et objekt eller av', () => {
     const l = reid(setDepth(doc(), 'u', 'behind', nf()).layers)
     const F = l.find((q) => q.type === 'image' && q.src === 'm:eget') as Front
     expect(F.behind).toEqual([l.find((q) => q.type === 'text' && q.text === 'Kl. 11')?.id])
+  })
+  it('kopi av bilde og tekst: teksten står bak motivet også i kopien, og originalen er uendret', () => {
+    for (const d of [doc(), setDepth(doc(), 'u', 'behind', nf())]) {
+      const src = withFronts(d, new Set(['b', 't']))
+      const from = new Map<string, string>()
+      const copies = src.map((L) => { from.set('k' + L.id, L.id); return { ...L, id: 'k' + L.id } })
+      const r = syncFront(addCopies(d, copies, from))
+      expect(depthOf(r, T(r, 'kt'))).toBe('behind')
+      expect(frontFor(r, 'kt')?.cutOf).toBe('kb')
+      expect(frontFor(r, 't')?.id).toBe('f')
+      expect(frontFor(r, 't')?.behind ?? []).not.toContain('kt')
+    }
+  })
+  it('kopi av bare teksten står bak samme motiv, og motivet kopieres ikke', () => {
+    const d = doc()
+    const src = withFronts(d, new Set(['t', 'f']))
+    expect(src.map((L) => L.id)).toEqual(['t'])
+    const r = syncFront(addCopies(d, [{ ...src[0]!, id: 'kt' }], new Map([['kt', 't']])))
+    expect(frontFor(r, 'kt')?.id).toBe('f')
+    expect(frontFor(r, 't')?.id).toBe('f')
+  })
+  it('retusjert bilde: motivet beholdes, også det brukeren valgte selv', () => {
+    const d = setDepth(doc(), 'u', 'behind', nf())
+    const r = syncFront(keepCuts({ ...d, layers: d.layers.map((L) => (L.id === 'b' ? { ...L, src: 'm:retusj' } as ImageLayer : L)) }, 'b', 'm:retusj'))
+    expect([depthOf(r, T(r, 't')), depthOf(r, T(r, 'u'))]).toEqual(['behind', 'behind'])
   })
   it('nytt bilde: eget valg beholdes og utsnittet røres ikke; «Av» beholder fargen', () => {
     const d = setDepth(setDepth(doc({ cz: 1.3, cx: 0.2 }), 'u', 'behind', nf()), 't', 'off')

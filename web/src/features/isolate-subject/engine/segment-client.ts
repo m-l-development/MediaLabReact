@@ -126,7 +126,12 @@ export class AiSegmenter {
           this.downloading = m.pct < 100
           onPct(m.pct)
         }
-        else if (m.type === 'done') { end(); resolve(m.mask) }
+        else if (m.type === 'done') {
+          end()
+          resolve(m.mask)
+          // en modell feilet underveis, eller enheten har lite minne: ny tråd neste gang (modellfilene ligger i nettleseren)
+          if (m.tired && this.w === w && !this.pending.size) this.kill()
+        }
         else {
           const e = m.name === 'StallError' ? new StallError() : m.name === 'GpuError' ? new GpuError(m.message) : Object.assign(new Error(m.message), { name: m.name })
           end()
