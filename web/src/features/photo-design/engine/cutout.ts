@@ -1,16 +1,17 @@
 import { AiSegmenter } from '../../isolate-subject/engine/segment-client'
-import type { ModelKey } from '../../isolate-subject/engine/segmenter'
+import type { CutKey } from '../../isolate-subject/engine/segmenter'
+import { matted } from '../../isolate-subject/engine/matte'
 import { mk } from './render'
 
 /**
- * AI-utklipp i Photo Design (PD-10): Person = MODNet, Objekt = ormbg, lokalt i nettleseren.
+ * AI-utklipp i Photo Design (PD-10): Person og hovedmotiv = modellene stemmer sammen (fuse.ts), Objekt = ormbg, lokalt i nettleseren.
  * Gir en maske (hvit med alfa) i bildets størrelse, eller null når modellen ikke fant et tydelig motiv.
  */
 export class PhotoCutout {
   private seg = new AiSegmenter()
 
-  async run(src: HTMLCanvasElement, kind: 'person' | 'object', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<HTMLCanvasElement | null> {
-    const key: ModelKey = kind === 'person' ? 'fast' : 'fine'
+  async run(src: HTMLCanvasElement, kind: 'person' | 'object' | 'subject', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<HTMLCanvasElement | null> {
+    const key: CutKey = kind === 'person' ? 'people' : kind === 'subject' ? 'subject' : 'fine'
     let phase: 'model' | 'run' = 'model'
     onProgress('model', 0)
     const a = await this.seg.removeBackground(key, src, (p) => {
@@ -34,7 +35,24 @@ export class PhotoCutout {
     const f = n / a.length
     if (f < 0.002 || f > 0.998) return null
     g.putImageData(id, 0, 0)
+    if (matted.has(a)) matted.add(m)
     return m
+  }
+
+  /** Jevnere kant på det brukeren har merket selv (samme maske tilbake når det ikke går). */
+  async edge(image: HTMLCanvasElement, mask: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+    const g = mask.getContext('2d', { willReadFrequently: true })
+    if (!g) return mask
+    const id = g.getImageData(0, 0, mask.width, mask.height)
+    const a = new Uint8ClampedArray(mask.width * mask.height)
+    for (let i = 0; i < a.length; i++) a[i] = id.data[i * 4 + 3] as number
+    const o = await this.seg.edge(image, a)
+    if (!matted.has(o)) return mask
+    const c = mk(mask.width, mask.height)
+    for (let i = 0; i < a.length; i++) id.data[i * 4 + 3] = o[i] as number
+    c.getContext('2d')?.putImageData(id, 0, 0)
+    matted.add(c)
+    return c
   }
 
   /** «Velg objekt» i den felles maskeredigeringen (SlimSAM, hele objektet). */
