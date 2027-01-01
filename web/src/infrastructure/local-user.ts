@@ -1,6 +1,7 @@
 import { localStore } from '../shared/lib/storage'
 import { closeLiveDatabases } from './idb/idb'
 import { mediaDbName } from './idb/media-db'
+import { maskDbName } from './idb/mask-db'
 import { proxyDbName } from './idb/proxy-db'
 import { legacyName, LOCAL_OWNER_KEY } from './legacy-import/local-user'
 
@@ -122,6 +123,7 @@ export async function clearMyLocalData(uid: string, idb: IDBFactory = indexedDB)
   for (const k of rescueOf(uid)) localStore.remove(k)
   await deleteDb(idb, mediaDbName(uid))
   await deleteDb(idb, proxyDbName(uid))
+  await deleteDb(idb, maskDbName(uid))
   for (const n of DBS) await deleteDb(idb, legacyName(n, uid, owner))
   const mine = allKeys().filter((k) => {
     if (k.startsWith(LOOP_PREFIX(uid))) return true

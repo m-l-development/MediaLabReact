@@ -38,6 +38,8 @@ export type Field =
   | { k: 'marker'; id: string; time: string; val: string; beat: boolean; focus: boolean; go: () => void; on: (v: string) => void; del: () => void }
   /** Plasseringen av undertekstene (ni faste plasser). */
   | { k: 'place'; val: SubAt; on: (a: SubAt) => void }
+  /** Status for tekst bak personen (finner personen, avbryt, prøv igjen). */
+  | { k: 'person' }
   | { k: 'qr'; val: QrSpec; on: (p: Partial<QrSpec>) => void }
 
 type P<T> = (o: Partial<T>) => void
@@ -55,6 +57,12 @@ const seg = (label: Phrase, val: string, opts: readonly Opt[], on: (v: string) =
 const num = (label: Phrase, val: number, min: number, max: number, step: number, on: (v: number) => void): Field => ({ k: 'num', label, val, min, max, step, on })
 const area = (label: Phrase, val: string, on: (v: string) => void): Field => ({ k: 'area', label, val, on })
 const act = (l: Phrase, click: () => void, danger = false): { l: Phrase; danger: boolean; click: () => void } => ({ l, danger, click })
+
+/** Foran videoen (som vanlig) eller bak personen i den. */
+const depthFields = (behind: boolean, set: (v: true | undefined) => void): Field[] => [
+  seg('Foran eller bak personen', behind ? 'back' : 'front', [['front', 'Foran'], ['back', 'Bak personen']], (v) => set(v === 'back' ? true : undefined)),
+  ...(behind ? [{ k: 'person' as const }] : []),
+]
 
 function cropFields(o: { crop: { l: number; t: number; r: number; b: number } }, set: P<{ crop: typeof o.crop }>, out: Field[]): void {
   const cr = o.crop
@@ -227,7 +235,8 @@ export function textFields(c: MotionController, x: TextItem): Field[] {
   out.push({ k: 'fontpop', id: x.id },
     color('Tekstfarge', x.color, (v) => set({ color: v })),
     toggle('Store bokstaver', x.upper, (v) => set({ upper: v })),
-    toggle('Skygge', x.shadow, (v) => set({ shadow: v })))
+    toggle('Skygge', x.shadow, (v) => set({ shadow: v })),
+    ...depthFields(!!x.behind, (v) => set({ behind: v })))
   out.push(seg('Bakgrunn', x.box, [['none', 'Ingen'], ['block', 'Boks'], ['line', 'Linjer']], (v) => set({ box: v as 'none' })))
   if (x.box !== 'none') out.push(color('Bakgrunnsfarge', x.bg, (v) => set({ bg: v })))
   out.push(range('Bredde', x.maxW, 0.2, 1, 0.01, pct(x.maxW), (v) => set({ maxW: v })),
@@ -367,6 +376,7 @@ export function subStyleFields(c: MotionController, p: Project): Field[] {
   const out: Field[] = [
     note('Plassering'), { k: 'place', val: subAt(st), on: (a) => c.placeSub(a) },
     note('Du kan også dra underteksten dit du vil i bildet.'),
+    ...depthFields(!!st.behind, (v) => set({ behind: v })),
     range('Størrelse', size, 20, 320, 1, String(Math.round(size)), (v) => set({ size: v, ...(st.textStyle ? { textStyle: { ...st.textStyle, size: null } } : {}) })),
     seg('Ord på skjermen samtidig', String(st.words ?? 0), [['0', 'Alle'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8']], (v) => set({ words: Number(v) || undefined })),
     seg('Linjer', String(st.lines ?? 0), [['0', 'Auto'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => set({ lines: Number(v) || undefined })),
