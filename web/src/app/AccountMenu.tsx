@@ -36,6 +36,7 @@ interface Props {
   onSignOut: (() => Promise<void> | void) | null
   /** Uten å lagre det åpne verktøyet først (etter sletting). */
   onSignOutNow?: () => Promise<void> | void
+  onFrontPage?: (() => void) | null
   open: boolean
   setOpen: (v: boolean) => void
   fabClass: string | undefined
@@ -43,7 +44,7 @@ interface Props {
   adminHref?: string | undefined
 }
 
-export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, open, setOpen, fabClass, adminHref }: Props) {
+export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, onFrontPage = null, open, setOpen, fabClass, adminHref }: Props) {
   const t = useT()
   const { account } = useServices()
   const box = useRef<HTMLDivElement>(null)
@@ -117,6 +118,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSi
         <Nav label={t('acc.notifications')} extra={unread ? <span className={s.count}>{unread > 9 ? '9+' : unread}</span> : null} onClick={() => { setView('notifications'); void refresh() }} />
         {staff && <EmailPrefsBlock realMe={realMe} />}
         {onSignOut && <button type="button" className={s.btn} data-ch-logout="" onClick={() => void onSignOut()}>{t('auth.signOut')}</button>}
+        {onFrontPage && <Nav label={t('acc.frontPage')} onClick={onFrontPage} />}
         <Nav label={t('acc.security')} onClick={() => setView('account')} />
         {adminHref && <a className={s.nav} href={adminHref} data-ch-admin-link=""><span className={s.navLabel}>{t('nav.admin')}</span><span className={s.chev} aria-hidden="true">›</span></a>}
       </>

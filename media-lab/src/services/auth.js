@@ -29,7 +29,7 @@ export const auth = {
   available: () => hasBackend(),
   async session() { if (!hasBackend()) return null; watch(); const s = await A.getSession(); writeCookie(s); return s; },
   signIn: (email, pw) => A.signIn(String(email || '').trim(), String(pw || '')),
-  async signOut() { clearMe(); clearCloudImages(); const r = await A.signOut(); writeCookie(null); return r; },
+  async signOut(opts) { clearMe(); clearCloudImages(); const r = await A.signOut(opts); writeCookie(null); return r; },
   /* Menighetsbruker: brukernavn + passord. Serveren slår opp kontoen (den interne nøkkelen når aldri nettleseren) og gir en
      vanlig økt, som tas i bruk her (cookien skrives av session()). */
   async signInParish(username, password) {

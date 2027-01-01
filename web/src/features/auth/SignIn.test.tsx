@@ -80,7 +80,7 @@ describe('forespørsel om konto (AUTH-07)', () => {
   })
   it('skjemanøkkel hentes ved åpning; feil vises før sending; innsending med nøkkel og felle-felt', async () => {
     const { call } = setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Send forespørsel om opprettelse av bruker' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Be om brukerkonto' }))
     await waitFor(() => expect(call).toHaveBeenCalledWith('request.form'))
     const send = await screen.findByRole('button', { name: 'Send forespørsel' })
     await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false))
@@ -95,7 +95,7 @@ describe('forespørsel om konto (AUTH-07)', () => {
   it('utløpt skjema: egen melding og ny nøkkel', async () => {
     let n = 0
     const { call } = setup({ call: async (a) => { if (a === 'request.form') return { ok: true, token: 'nøkkel' + ++n }; throw new ServiceError('form_expired') } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send forespørsel om opprettelse av bruker' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Be om brukerkonto' }))
     const send = await screen.findByRole('button', { name: 'Send forespørsel' })
     await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false))
     const set = (l: string, v: string) => fireEvent.change(screen.getByLabelText(l), { target: { value: v } })
@@ -106,7 +106,7 @@ describe('forespørsel om konto (AUTH-07)', () => {
   })
   it('uten skjemanøkkel (serveren ikke satt opp): tydelig melding i stedet for en død knapp', async () => {
     setup({ call: async () => { throw new ServiceError('not_configured') } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send forespørsel om opprettelse av bruker' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Be om brukerkonto' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Skjemaet kan ikke åpnes akkurat nå. Prøv igjen senere.')
     expect((screen.getByRole('button', { name: 'Send forespørsel' }) as HTMLButtonElement).disabled).toBe(true)
   })

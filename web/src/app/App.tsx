@@ -46,6 +46,9 @@ export function App({ services }: { services: Services }) {
   )
 }
 
+/** Hovedsiden med innloggingen (media-lab/src/pages/login). Den hører til det samlede bygget, så utviklingsserveren har den ikke. */
+const openFrontPage = (signedIn: boolean) => { if (!import.meta.env.DEV) location.assign(signedIn ? '/login?forside' : '/login') }
+
 /** Lagrer det åpne verktøyets arbeid. → false når det ikke gikk (feil, eller lagringen svarer ikke). */
 async function saveBeforeLeaving(l: ToolLifecycle | null): Promise<boolean> {
   if (!l?.save) return true
@@ -83,8 +86,12 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
     document.title = title
   }, [route, t])
 
+  /** Lagrer først. Går det ikke, velger brukeren om de vil gå likevel. */
+  const canLeave = async () => (await saveBeforeLeaving(lifecycle)) || window.confirm(t('leave.unsaved'))
+  const signOut = async () => { await auth.signOut(); openFrontPage(false) }
+
   return (
-    <AppShell route={route} me={me} onSignOut={me ? () => void saveBeforeLeaving(lifecycle).then((ok) => (ok || window.confirm(t('leave.unsaved')) ? auth.signOut() : undefined)) : null} onSignOutNow={() => auth.signOut()} realMe={ready?.realMe ?? me} testRole={ready?.testRole ?? null} testAllowed={testRoleAllowed}>
+    <AppShell route={route} me={me} onSignOut={me ? () => void canLeave().then((ok) => (ok ? signOut() : undefined)) : null} onSignOutNow={signOut} onFrontPage={me ? () => void canLeave().then((ok) => { if (ok) openFrontPage(true) }) : null} realMe={ready?.realMe ?? me} testRole={ready?.testRole ?? null} testAllowed={testRoleAllowed}>
       <ErrorBoundary resetKey={hrefFor(route)} fallback={RouteErrorFallback}>
         {route.name === 'hub' && <Hub me={me} />}
         {route.name === 'library' && <MediaLibrary />}

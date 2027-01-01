@@ -162,8 +162,9 @@ export default defineConfig({
   plugins: [react(), csp(), mockupIndex(), buildVersion(), selfHeal(), connecthubEnv(), chApiLocal(), cleanRoutes(), vendorAssets()],
   appType: 'mpa',
   publicDir: 'public',
-  resolve: { alias: { '@ml': path.join(ROOT, 'src/legacy') } },
-  server: { port: 5173 },
+  // hovedsiden (src/pages/login) deler glasset og ikonene med den nye appen; de skal bruke denne mappens React
+  resolve: { alias: { '@ml': path.join(ROOT, 'src/legacy') }, dedupe: ['react', 'react-dom'] },
+  server: { port: 5173, fs: { allow: [path.join(ROOT, '..')] } },
   preview: { port: 4174 },
   build: {
     outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1500,

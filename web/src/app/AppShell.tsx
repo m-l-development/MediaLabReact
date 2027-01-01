@@ -21,6 +21,8 @@ interface AppShellProps {
   onSignOut: (() => void) | null
   /** Logger ut uten å lagre det åpne verktøyet (etter at lokale data eller kontoen er slettet). */
   onSignOutNow?: () => Promise<void> | void
+  /** «Gå til forsiden»: lagrer det åpne verktøyet og åpner hovedsiden (/login), fortsatt innlogget. */
+  onFrontPage?: (() => void) | null
   children: ReactNode
   /** Testrolle (PLT-16): den ekte innloggingen, valgt visning og om rollebytteren er med i bygget. */
   realMe?: Me | null
@@ -33,7 +35,7 @@ interface AppShellProps {
  * Rammen rundt alle sider, som i dagens Media Lab: ingen sidelinje, «← Media Lab» øverst til venstre på undersider,
  * språkvalg øverst til høyre på forsiden, admin-skjold nede til venstre og knappefelt (konto, lys/mørk) nede til høyre.
  */
-export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe = me, testRole = null, testAllowed = false }: AppShellProps) {
+export function AppShell({ route, me, onSignOut, onSignOutNow, onFrontPage = null, children, realMe = me, testRole = null, testAllowed = false }: AppShellProps) {
   const t = useT()
   const isHub = route.name === 'hub'
   // knappefeltet (PLT-03): bare ett panel åpent om gangen
@@ -77,7 +79,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
         {/* Admin, konto og lys/mørk står i toppmenyen på alle sidene. På mobil i verktøyene er linjen full, og Admin står i kontomenyen */}
         {!bare && canAdmin(me) && <a className={isHub ? styles.fab : `${styles.fab} ${styles.adminTop}`} href={hrefFor({ name: 'admin' })} title={t('nav.admin')} aria-label={t('nav.admin')}><Icon name="shield" size={16} /></a>}
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
-        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
+        {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} onFrontPage={onFrontPage} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
         <ThemeButton />
       </div>

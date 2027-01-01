@@ -331,7 +331,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Forespørselen er trukket tilbake.': 'The request has been withdrawn.',
   'Forespørsler': 'Requests',
   'Forespørsler om abonnement': 'Subscription requests',
-  'Forespørsler om brukerkonto fra innloggingssiden. Ingen konto opprettes før du oppretter brukeren.': 'Requests for a user account from the sign-in page. No account is created until you create the user.',
+  'Forespørsler om brukerkonto og pris fra hovedsiden. Ingen konto opprettes før du oppretter brukeren.': 'Requests for a user account or a price from the front page. No account is created until you create the user.',
   'Forhåndsvis «{name}»': 'Preview “{name}”',
   'Forhåndsvisning': 'Preview',
   'Forhåndsvisning av e-posten': 'Preview of the email',

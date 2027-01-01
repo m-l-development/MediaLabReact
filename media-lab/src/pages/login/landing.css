@@ -1,0 +1,197 @@
+/* Hovedsiden med innlogging. Samme uttrykk som forsiden i appen (web/src/features/hub): naturbilde og gjennomsiktig glass.
+   Alle farger står som egne variabler i hsl: da lar theme.js dem være, og lys modus styres her. */
+.lp {
+  --bg: hsl(0 0% 5%);
+  --text: hsl(0 0% 95%);
+  --soft: hsl(0 0% 72%);
+  --line: hsl(0 0% 100% / 0.14);
+  --on-photo: hsl(0 0% 100%);
+  --on-photo-soft: hsl(0 0% 100% / 0.88);
+  --panel-text: hsl(0 0% 100%);
+  --panel-soft: hsl(0 0% 100% / 0.86);
+  --field: hsl(0 0% 0% / 0.34);
+  --field-line: hsl(0 0% 100% / 0.42);
+  --hover: hsl(0 0% 100% / 0.16);
+  --chosen: hsl(0 0% 100% / 0.24);
+  --accent: hsl(6 69% 47%);
+  --accent-hover: hsl(6 69% 41%);
+  --err-bg: hsl(6 70% 22% / 0.85);
+  --err: hsl(8 100% 88%);
+  --ok: hsl(100 60% 80%);
+  --glass-solid: hsl(215 22% 9% / 0.62);
+  --glass-tint: hsl(0 0% 8% / 0.3);
+  --glass-soft: 12px;
+  --glass-dim: 0.62;
+  --glass-rim: 0.75;
+  --none: transparent;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+html[data-ml-mode='light'] .lp {
+  --bg: hsl(240 6% 96%);
+  --text: hsl(240 8% 7%);
+  --soft: hsl(240 5% 32%);
+  --line: hsl(240 5% 10% / 0.16);
+  --panel-text: hsl(220 12% 8%);
+  --panel-soft: hsl(220 10% 20%);
+  --field: hsl(0 0% 100% / 0.7);
+  --field-line: hsl(220 8% 30% / 0.6);
+  --hover: hsl(0 0% 0% / 0.08);
+  --chosen: hsl(0 0% 100% / 0.75);
+  --err-bg: hsl(8 90% 93%);
+  --err: hsl(4 75% 34%);
+  --ok: hsl(140 65% 22%);
+  --glass-solid: hsl(210 25% 96% / 0.84);
+  --glass-tint: hsl(0 0% 100% / 0.62);
+  --glass-dim: 1.15;
+  --glass-rim: 1;
+}
+html { scroll-behavior: smooth; }
+.lp :is(h1, h2, p, dl, dd, ol) { margin: 0; }
+.lp :is(h1, h2) { font-weight: 600; letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+.lp button { cursor: pointer; }
+.lp button:disabled { cursor: default; opacity: 0.6; }
+.lp main { display: block; }
+
+/* Øverst: bildet over hele skjermen, teksten til venstre og innloggingen til høyre */
+.lp-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: end;
+  gap: 48px;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 96px 40px 56px;
+}
+.lp-photo { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.lp-photo::before { content: ''; position: absolute; inset: 0; background: url('/images/hub/fjord.webp') center 62% / cover; }
+.lp-photo::after {
+  --left: hsl(216 27% 7% / 0.66);
+  --clear: hsl(216 27% 7% / 0);
+  --top: hsl(216 27% 7% / 0.5);
+  --mid: hsl(216 27% 7% / 0.1);
+  --bottom: hsl(216 27% 7% / 0.72);
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--left), var(--clear) 62%), linear-gradient(var(--top), var(--clear) 30%, var(--mid) 55%, var(--bottom));
+}
+.lp-top { position: absolute; top: 16px; right: 40px; left: 40px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 48px; color: var(--on-photo); }
+.lp-logo { width: 34px; height: 24px; background: currentColor; mask: url('/images/medialab-merke.png') center / contain no-repeat; }
+.lp-brand { margin-right: auto; font-weight: 600; }
+.lp-nav { display: flex; gap: 4px; margin-right: 16px; }
+.lp-nav a { padding: 10px 16px; border-radius: 8px; color: inherit; font-weight: 500; text-decoration: none; }
+.lp-lang { display: flex; gap: 2px; }
+.lp-lang button, .lp-theme { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: var(--none); color: inherit; font-size: 13px; font-weight: 600; }
+.lp-theme { border-radius: 50%; background: var(--on-photo-chip); --on-photo-chip: hsl(0 0% 100% / 0.16); }
+.lp-top { --hover: hsl(0 0% 100% / 0.18); }
+.lp-nav a:hover, .lp-lang button:hover, .lp-lang [aria-pressed='true'], .lp-theme:hover { background: var(--hover); }
+
+.lp-intro { position: relative; display: grid; gap: 16px; max-width: 640px; color: var(--on-photo); }
+.lp-intro h1 { font-size: clamp(34px, 4.4vw, 64px); }
+.lp-intro p { max-width: 480px; color: var(--on-photo-soft); font-size: clamp(16px, 1.3vw, 19px); }
+
+/* Innloggingspanelet */
+.lp-panel { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-self: center; box-sizing: border-box; width: 100%; padding: 28px; border-radius: 28px; color: var(--panel-text); scroll-margin-top: 80px; }
+.lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.lp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.lp-h { font-size: 24px; }
+.lp-p { color: var(--panel-soft); }
+.lp-p b { color: var(--panel-text); font-weight: 600; }
+.lp-small { color: var(--panel-soft); font-size: 13px; }
+.lp-label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.lp-input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--field); color: var(--panel-text); font-size: 16px; font-weight: 400; }
+.lp-pw { position: relative; display: block; }
+.lp-pw .lp-input { padding-right: 48px; }
+.lp-eye { position: absolute; top: 0; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: var(--none); color: var(--panel-soft); }
+.lp-primary, .lp-secondary { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 46px; padding: 10px 20px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: center; text-decoration: none; }
+.lp-primary { background: var(--accent); color: var(--on-photo); }
+.lp-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.lp-secondary { background: var(--hover); color: inherit; }
+.lp-secondary:hover:not(:disabled) { background: var(--chosen); }
+.lp-link { justify-self: start; padding: 4px 0; border: 0; background: var(--none); color: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.lp-p .lp-link { padding: 0; }
+.lp-err, .lp-ok { padding: 10px 14px; border-radius: 12px; background: var(--err-bg); color: var(--err); font-size: 14px; }
+.lp-ok { background: var(--field); color: var(--ok); }
+.lp-checks { display: grid; gap: 4px; margin: 0; padding: 0; color: var(--panel-soft); font-size: 13px; list-style: none; }
+.lp-checks [data-ok] { color: var(--ok); }
+.lp-remember { display: flex; gap: 8px; align-items: center; min-height: 28px; font-size: 13px; cursor: pointer; }
+.lp-remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.lp-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.lp-kinds button { min-height: 40px; padding: 0 6px; border: 0; border-radius: 10px; background: var(--none); color: inherit; font-size: 14px; font-weight: 500; }
+.lp-kinds button:hover { background: var(--hover); }
+.lp-kinds [aria-checked='true'] { background: var(--chosen); font-weight: 600; }
+.lp-qr { --qr: hsl(0 0% 100%); justify-self: center; padding: 8px; border-radius: 12px; background: var(--qr); }
+.lp-secret { font-size: 12px; word-break: break-all; }
+.lp-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.lp-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.lp-chipwrap { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.lp-chip { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 44px; padding: 6px 34px 6px 8px; border: 0; border-radius: 12px; background: var(--hover); color: inherit; font-size: 14px; font-weight: 600; }
+.lp-chip[aria-checked='true'] { background: var(--chosen); box-shadow: inset 0 0 0 2px currentColor; }
+.lp-initials { display: grid; flex: 0 0 auto; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--chosen); font-size: 11px; }
+.lp-chipname, .lp-badge { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.lp-chipname { max-width: 140px; }
+.lp-badge { font-size: 12px; font-weight: 400; }
+.lp-chipx { position: absolute; top: 0; right: 0; width: 32px; height: 100%; padding: 0; border: 0; background: var(--none); color: inherit; font-size: 17px; }
+.lp-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.lp-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Under bildet: luft og store skjermbilder, ingen rammer */
+.lp-section { box-sizing: border-box; max-width: 1280px; margin: 0 auto; padding: 96px 40px 0; scroll-margin-top: -32px; }
+.lp-section > h2, .lp-price h2 { font-size: clamp(28px, 3vw, 42px); }
+.lp-lead { max-width: 640px; color: var(--soft); font-size: 17px; }
+.lp-section > h2 + .lp-lead, .lp-price .lp-lead { margin-top: 12px; }
+.lp-shot { display: block; width: 100%; height: auto; margin-top: 32px; border-radius: 16px; background: var(--shot); --shot: hsl(0 0% 8%); }
+.lp-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
+.lp-steps button { width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-top: 2px solid var(--line); background: var(--none); color: var(--soft); text-align: left; }
+.lp-steps button:hover { color: var(--text); }
+.lp-steps [aria-current] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+
+.lp-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 32px -8px 24px; }
+.lp-tabs button { display: grid; justify-items: center; gap: 8px; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--none); color: var(--soft); font-size: 14px; font-weight: 500; }
+/* de lyse delene av ikonene trenger en kant på lys bakgrunn */
+html[data-ml-mode='light'] .lp-tabs svg { --edge: hsl(220 10% 30%); filter: drop-shadow(0 0 0.5px var(--edge)) drop-shadow(0 0 1px var(--edge)); }
+.lp-tabs button:hover { color: var(--text); }
+.lp-tabs [aria-selected='true'] { background: var(--tab); color: var(--text); --tab: hsl(0 0% 50% / 0.22); }
+
+.lp-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; margin-top: 32px !important; }
+.lp-facts dt { font-size: 20px; font-weight: 600; }
+.lp-facts dd { margin-top: 8px !important; color: var(--soft); font-size: 16px; }
+
+.lp-price { --panel-text: var(--text); --panel-soft: var(--soft); --field: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: center; gap: 48px; }
+.lp-request-price .lp-secondary { width: 100%; min-height: 52px; background: var(--text); color: var(--bg); }
+.lp-request-price .lp-secondary:hover { opacity: 0.88; }
+.lp-footer { padding: 96px 40px 32px; color: var(--soft); font-size: 13px; text-align: center; }
+.lp[data-focused] .lp-footer { display: none; }
+
+@media (max-width: 900px) {
+  .lp-hero, .lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; padding: 88px 16px 32px; }
+  .lp-photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }
+  .lp-photo::after { --top: hsl(216 27% 7% / 0.78); --clear: hsl(216 27% 7% / 0.18); --left: hsl(216 27% 7% / 0.2); }
+  .lp-top { top: 12px; right: 16px; left: 16px; }
+  .lp-nav { display: none; }
+  .lp-lang button, .lp-theme { min-width: 44px; height: 44px; }
+  .lp-intro { gap: 12px; }
+  /* LiquidGlass er bare for PC; på mobil har panelet glasset selv */
+  .lp-panel { padding: 20px; border-radius: 24px; background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7); }
+  .lp-link { min-height: 44px; }
+  .lp-p .lp-link { min-height: 0; }
+  .lp-kinds button { min-height: 44px; }
+  .lp-section { padding: 64px 16px 0; scroll-margin-top: -32px; }
+  .lp-shot { margin-top: 24px; border-radius: 10px; }
+  .lp-steps { grid-template-columns: 1fr; gap: 0; }
+  .lp-steps button { min-height: 44px; padding: 8px 12px; border-top: 0; border-left: 2px solid var(--line); }
+  .lp-tabs { display: flex; overflow-x: auto; margin: 24px -16px 16px; padding: 0 16px; scrollbar-width: none; }
+  .lp-tabs button { flex: 0 0 116px; }
+  .lp-facts { grid-template-columns: 1fr; gap: 24px; }
+  .lp-price { grid-template-columns: 1fr; gap: 24px; }
+  .lp-footer { padding: 64px 16px 32px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
