@@ -3541,3 +3541,19 @@ button:disabled {
   .bEmpty { background-image: url('/images/hub/innsjo-mobil.webp'); }
   .bEmpty::before { background: linear-gradient(hsl(0 0% 0% / 0.15) 20%, hsl(0 0% 0% / 0.75)); }
 }
+
+/* iPhone: mens man skriver i tekstfeltet, legger editoren seg i området over tastaturet (useKeyboardArea): bildet øverst,
+   tekstfeltet under. Linjene øverst og nederst er skjult så lenge. */
+.editor[data-narrow][data-keyboard] {
+  position: fixed;
+  top: var(--kb-top);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  height: var(--kb-height);
+  min-height: 0;
+  border-radius: 0;
+}
+.editor[data-narrow][data-keyboard] > .bar,
+.editor[data-narrow][data-keyboard] [data-dock] { display: none; }
+.editor[data-narrow][data-keyboard] .work[data-mobile] > .stage { min-height: 0; }

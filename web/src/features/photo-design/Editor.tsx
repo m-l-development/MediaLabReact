@@ -7,6 +7,7 @@ import { NumField } from '../../shared/ui/NumField'
 import { ColorSpectrum } from '../../shared/ui/ColorSpectrum'
 import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { useKeyboardArea } from '../../shared/ui/useKeyboardArea'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
@@ -162,6 +163,7 @@ export function Editor(p: EditorProps) {
       window.removeEventListener('scroll', fit)
     }
   }, [S.expOpen, S.narrow])
+  useKeyboardArea(root, S.narrow)
   const d = S.doc
   if (!d) return null
   const mobile = S.narrow && !d.batch

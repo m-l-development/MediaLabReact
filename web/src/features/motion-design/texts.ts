@@ -641,6 +641,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Lås opp sporet': 'Unlock track',
   'Lås sporet': 'Lock track',
   'Vis sporet': 'Show track',
+  'Flere handlinger': 'More actions',
   'Skjul sporet': 'Hide track',
   'Flytt spillehodet hit': 'Move playhead here',
   'Legg til markør her': 'Add marker here',

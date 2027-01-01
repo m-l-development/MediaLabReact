@@ -101,12 +101,16 @@ export interface MState {
    */
   immersive: boolean
   narrow: boolean
+  /** Telefon på siden: lav skjerm med berøring (panelene står ved siden av videoen). */
+  low: boolean
   vw: number
   dragOver: boolean
   clipDrag: { id: string; dx: number } | null
   packing: boolean
   secOpen: Record<string, boolean>
   drawer: 'l' | 'r'
+  /** Smal skjerm: «Legg til»-panelet er lukket (bare fanene vises), så forhåndsvisningen får plassen. */
+  panelShut: boolean
   menu: Menu | null
   /** Music Sync analyserer musikken (lastetilstand) */
   syncBusy: boolean
@@ -375,7 +379,7 @@ export class MotionController {
       ready: false, view: 'home', entries: [], fmt: null, cw: '1080', ch: '1080', tplThumbs: {}, tplTheme: readTheme(st.get('motiondesign.tpltheme')), msg: null, proj: null, projectId: null, sel: null, multi: [], t: 0, playing: false,
       zoom: 60, tab: 'media', replaceFor: null, exp: null, ai: { lang: 'norwegian', model: 'onnx-community/whisper-base', busy: false, msg: null, err: false },
       toast: null, saved: '', autosave: st.get('motiondesign.autosave') === '1', adv: st.get('motiondesign.advanced') === '1', pv: { w: 640, h: 360, cw: 640, ch: 360 }, full: false, immersive: false, narrow: false, vw: 1440, dragOver: false,
-      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, drawer: 'l', menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
+      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
       folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, lastAud: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
     })
   }
@@ -390,6 +394,8 @@ export class MotionController {
     this.state.set((s) => {
       const patch = typeof p === 'function' ? p(s) : p
       if (!patch) return s
+      // en fane eller et panel som velges, åpner panelet igjen på smal skjerm
+      if (s.panelShut && patch.panelShut === undefined && (patch.tab || patch.drawer)) patch.panelShut = false
       // inspektørens kategori beholdes mellom klipp og videospor, men starter på Klipp/Tekst for en annen type element
       // (sammenlignes med forrige valgte element, også når valget var fjernet imellom)
       if (patch.sel) {
@@ -683,7 +689,7 @@ export class MotionController {
     this.lastExpBlob = null
     this.lastAudBlob = null
     this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: 0 }
-    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, lightHave: Object.keys(light), xform: null, menu: null, rev: this.s.rev + 1 })
+    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', drawer: 'l', panelShut: p.media.length + p.texts.length + p.ov.length + p.music.length + p.subs.length > 0, replaceFor: null, exp: null, saved: '', msg: null, folder: fst, lightHave: Object.keys(light), xform: null, menu: null, rev: this.s.rev + 1 })
     void projFonts(p) // fonter fra biblioteket lastes ved bruk; tegnesløyfen bruker dem når de er klare
     this.location()
     if (missing) this.flash(fst.folder && !fst.access ? '{n} filer ligger i prosjektmappen. Gi tilgang under «Prosjektmappe».' : '{n} filer mangler og vises tomme.', { n: missing })
@@ -1755,8 +1761,10 @@ export class MotionController {
     if (!el) return
     const on = () => {
       const w = el.clientWidth
-      const n = w < 760
-      if (n !== this.s.narrow || (w >= 1280) !== (this.s.vw >= 1280)) this.set({ narrow: n, vw: w })
+      // telefon på siden er lav: der står panelene ved siden av videoen også når editoren er litt smalere
+      const low = matchMedia('(max-height: 480px) and (hover: none) and (pointer: coarse)').matches
+      const n = w < (low ? 600 : 760)
+      if (n !== this.s.narrow || low !== this.s.low || (w >= 1280) !== (this.s.vw >= 1280)) this.set({ narrow: n, low, vw: w })
     }
     this.rootRo = new ResizeObserver(on)
     this.rootRo.observe(el)
@@ -4158,6 +4166,18 @@ export class MotionController {
 
   toggleTrack(k: TrackKey, f: 'lock' | 'hide'): void {
     this.setProj((p) => ({ ...p, tracks: { ...p.tracks, [k]: { ...p.tracks[k], [f]: !p.tracks[k][f] } } }))
+  }
+
+  /** Smal skjerm: sporets knapper (vis, lås, tøm) samlet i én meny, så navnet på sporet får plass. */
+  trackMenu(k: TrackKey, nl: number, x: number, y: number): void {
+    const q = this.s.proj?.tracks[k]
+    if (!q) return
+    this.openMenu({ clientX: x, clientY: y, preventDefault: () => undefined, stopPropagation: () => undefined }, [
+      this.mi(q.hide ? 'Vis sporet' : 'Skjul sporet', '', () => this.toggleTrack(k, 'hide')),
+      this.mi(q.lock ? 'Lås opp sporet' : 'Lås sporet', '', () => this.toggleTrack(k, 'lock')),
+      'sep',
+      this.mi(nl > 1 ? 'Fjern lag' : 'Tøm sporet', '', () => this.clearLane0(k, nl), true),
+    ])
   }
 
   addLane(k: LaneKind): void {
