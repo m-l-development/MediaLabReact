@@ -17,7 +17,7 @@ describe('filoversikten', () => {
     expect(keys(inPlace(rows, 'device'))).toEqual(['her', 'c1', 'mistet', 'c3'])
     expect(keys(inPlace(rows, 'cloud'))).toEqual(['c1', 'mistet', 'c2'])
     expect(keys(inPlace(rows, 'shared'))).toEqual(['c3', 'c4'])
-    expect(keys(trashRows([m('x'), m('y', { mine: false })]))).toEqual(['x'])
+    expect(keys(trashRows([m('x'), m('y', { mine: false })], []))).toEqual(['x'])
   })
   it('eierens mapper vises ikke hos andre, og like navn er samme mappe', () => {
     expect(folderList(['Tom', 'HØST'], rows)).toEqual(['HØST', 'Tom'])

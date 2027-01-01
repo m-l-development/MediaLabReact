@@ -111,7 +111,50 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   await page.locator('[data-cs-pick-del]').click()
   await expect.poll(() => names(page)).toEqual(['Gamma'])
   expect(asked).toContain('Slette 2 kampanjer?')
+  expect(asked).toContain('papirkurven')
   await page.reload()
+  await expect(card(page, 'Gamma')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => names(page)).toEqual(['Gamma'])
+  // papirkurven på enheten: hentes tilbake, og slettes igjen
+  await page.locator('[data-cs-place="trash"]').click()
+  await expect(cards(page)).toHaveCount(2)
+  await page.locator('[data-cs-view="home"]').press('Control+a')
+  await page.locator('[data-cs-restore]').click()
+  await expect(toast(page)).toContainText('2 hentet tilbake.')
+  await expect(cards(page)).toHaveCount(0)
+  await page.locator('[data-cs-place="all"]').click()
+  await expect(cards(page)).toHaveCount(3)
+  await expect(page.getByText('Arbeider …')).toHaveCount(0)
+  page.once('dialog', (d) => void d.accept())
+  await cards(page).filter({ hasNotText: 'Gamma' }).first().locator('[data-cs-pick]').check()
+  await cards(page).filter({ hasNotText: 'Gamma' }).nth(1).locator('[data-cs-pick]').check()
+  await page.keyboard.press('Delete')
+  await expect.poll(() => names(page)).toEqual(['Gamma'])
+  // det som har ligget der i mer enn 30 dager, slettes når oversikten åpnes
+  await page.evaluate(async () => {
+    const name = (await indexedDB.databases()).map((d) => d.name ?? '').find((x) => x.startsWith('medialab@'))!
+    await new Promise<void>((ok, no) => {
+      const o = indexedDB.open(name)
+      o.onsuccess = () => {
+        const tx = o.result.transaction('projects', 'readwrite')
+        const s = tx.objectStore('projects')
+        let old = false
+        s.openCursor().onsuccess = (e) => {
+          const c = (e.target as IDBRequest<IDBCursorWithValue | null>).result
+          if (!c) return
+          if (c.value.trashedAt && !old) {
+            old = true
+            c.update({ ...c.value, trashedAt: Date.now() - 31 * 86_400_000 })
+          }
+          c.continue()
+        }
+        tx.oncomplete = () => { o.result.close(); ok() }
+        tx.onerror = () => no(tx.error)
+      }
+    })
+  })
+  await page.reload()
+  await expect(page.locator('[data-cs-place="trash"]')).toContainText('· 1')
   await expect.poll(() => names(page)).toEqual(['Gamma'])
 
   // å fjerne en mappe sletter ikke kampanjene

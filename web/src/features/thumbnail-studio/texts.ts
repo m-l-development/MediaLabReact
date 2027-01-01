@@ -507,7 +507,7 @@ export const EN = {
   'Slette grunnoppsettet «{name}»?\n\nDet slettes for hele menigheten. Maler som allerede er laget fra det, beholdes.': 'Delete the base setup “{name}”?\n\nIt will be deleted for the whole church. Templates already made from it are kept.',
   'Slette kategorien «{name}»?': 'Delete the category “{name}”?',
   'Slette kategorien «{name}»?\nMalene i kategorien slettes også ({n}).': 'Delete the category “{name}”?\nThe templates in the category will also be deleted ({n}).',
-  'Slette malen «{name}»?': 'Delete the template “{name}”?',
+  'Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.': 'Delete the template “{name}”? You can restore it from the trash for 30 days.',
   'Slipp en fane her': 'Drop a panel here',
   'Slipp et bilde her for å legge det til': 'Drop an image here to add it',
   'Slå autolagring av eller på': 'Turn autosave on or off',

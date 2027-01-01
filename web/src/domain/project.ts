@@ -25,6 +25,8 @@ export interface ProjectEnvelope<TDoc = unknown> {
   rev?: number
   /** Kobling til et skyprosjekt (tas i bruk når skylagring finnes). `syncedRev` = lokal `rev` da den sist ble synkronisert. */
   cloud?: ProjectCloudLink
+  /** Ligger i papirkurven på denne enheten siden dette tidspunktet. Lageret viser slike prosjekter bare i `listTrash`. */
+  trashedAt?: number
 }
 
 export interface ProjectCloudLink {

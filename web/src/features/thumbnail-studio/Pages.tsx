@@ -97,7 +97,7 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
           </button>
         )}
       </div>
-      {!S.editCats && files.rows.length > 0 && <AllTemplates c={c} S={S} tx={tx} files={files} />}
+      {!S.editCats && <AllTemplates c={c} S={S} tx={tx} files={files} />}
       <div className={st.foot}>
         <span className={st.note}>{tx('Malene lagres bare i denne nettleseren. Last ned en fil for å ta vare på dem, eller for å flytte dem til en annen maskin.')}</span>
         <div>

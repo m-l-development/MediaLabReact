@@ -5,6 +5,7 @@ import { ServiceError } from '../../services/errors'
 import type { ProjectService } from '../../services/projects/project-service'
 import { exportProjectPackage, importProjectPackage, PACKAGE_EXT } from '../../services/projects/package'
 import { bundle, each, type OpResult } from '../file-browser/ops'
+import type { Trashed } from '../file-browser/trash'
 import type { CampaignCloud } from './cloud'
 import type { CampaignController } from './controller'
 import { deletePlan, type FileRow } from './files'
@@ -68,14 +69,14 @@ export class CampaignFileOps {
       if (skip.has(r)) return false
       const id = r.local?.id as ProjectId | undefined
       if (gone.has(r)) {
+        // skykoblingen beholdes, så kampanjen kan hentes tilbake hel
         if (id) await this.c.remove(id)
-        if (r.local?.cloud) await this.cloud?.sync.forget(r.local.cloud)
         return true
       }
       const cid = r.cloud?.id ?? ''
       if (id && !(await this.cloud?.sync.safeToDrop(id))) return false
       if (trash.has(r)) await this.cloud?.svc.remove(cid)
-      if (id) await this.c.remove(id)
+      if (id) await this.c.remove(id, true)
       await this.cloud?.sync.forget(cid)
       return true
     })
@@ -86,18 +87,29 @@ export class CampaignFileOps {
     return each(rows, async (r) => {
       const id = r.local?.id as ProjectId | undefined
       if (!id || !r.cloud || !(await this.cloud?.sync.safeToDrop(id))) return false
-      await this.c.remove(id)
+      await this.c.remove(id, true)
       await this.cloud?.sync.forget(r.cloud.id)
       return true
     })
   }
 
   restore(rows: readonly FileRow[]): Promise<OpResult> {
-    return each(rows, async (r) => void (await this.cloud?.svc.undelete(r.key)))
+    return each(rows, async (r) => {
+      if (!r.here) return void (await this.cloud?.svc.undelete(r.key))
+      return this.c.untrash(r.here)
+    })
   }
 
-  purge(rows: readonly FileRow[]): Promise<OpResult> {
-    return each(rows, async (r) => void (await this.cloud?.svc.purge(r.key)))
+  purge(rows: readonly FileRow[], local: (p: Trashed) => Promise<void>): Promise<OpResult> {
+    return each(rows, (r) => (r.here ? local(r.here) : this.cloud?.svc.purge(r.key)) ?? Promise.resolve())
+  }
+
+  /** Rydder synkroniseringsdata når en kampanje er slettet for godt herfra (og ingen annen kopi her er koblet til den). */
+  async cleanup(p: Trashed, projects: ProjectService): Promise<void> {
+    const id = p.cloud?.id
+    if (!id) return
+    const rest = [...(await projects.list('campaign-studio')), ...(await projects.listTrash('campaign-studio'))]
+    if (!rest.some((x) => x.cloud?.id === id)) await this.cloud?.sync.forget(id)
   }
 
   /** Én prosjektfil som den er, flere som én ZIP. */

@@ -784,7 +784,7 @@ export const EN = {
   'Slett lag': 'Delete layer',
   'Slett mal': 'Delete template',
   'Slette forhåndsvalget?': 'Delete this preset?',
-  'Slette malen?\n{name}': 'Delete the template?\n{name}',
+  'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.': 'Delete the template?\n{name}\n\nYou can restore it from the trash for 30 days.',
   'Slette prosjektet?\n{name}': 'Delete the project?\n{name}',
   'Slipp bildet her': 'Drop the image here',
   'Klikk: velg et lag': 'Click: select a layer',

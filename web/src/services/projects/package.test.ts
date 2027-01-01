@@ -43,6 +43,10 @@ function memRepo(): ProjectRepository {
       return { ok: true }
     },
     usedBy: async () => [],
+    trash: async (id) => { m.delete(id); return { ok: true } },
+    listTrash: async () => [],
+    untrash: async () => false,
+    purge: async () => undefined,
   }
 }
 

@@ -52,11 +52,9 @@ export function CloudNotices({ c, cloud, tx, readOnly }: { c: CampaignController
   }
   async function removeHere() {
     const id = c.openId
-    if (!id || !window.confirm(tx('Slette kampanjen på denne enheten? Dette kan ikke angres.'))) return
-    const cid = C.link?.id
+    if (!id || !window.confirm(tx('Slette kampanjen på denne enheten? Du kan hente den tilbake fra papirkurven i 30 dager.'))) return
     await c.close()
     await c.remove(id)
-    if (cid) await cloud.sync.forget(cid)
   }
   return (
     <>

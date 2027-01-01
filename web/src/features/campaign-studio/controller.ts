@@ -283,7 +283,8 @@ export class CampaignController {
     const store = this.projects.chunks
     if (!store) return
     try {
-      const rows = await this.projects.list('campaign-studio')
+      // også kampanjene i papirkurven: versjonene deres skal være hele når de hentes tilbake
+      const rows = [...(await this.projects.list('campaign-studio')), ...(await this.projects.listTrash('campaign-studio'))]
       const docs = rows.map((r) => r.doc as Partial<Campaign> | null).filter((d): d is Pick<Campaign, 'versions'> => !!d && Array.isArray(d.versions))
       const cur = this.s.cur
       await sweepChunks(store, referencedChunks(cur ? [...docs, cur] : docs))
@@ -301,11 +302,21 @@ export class CampaignController {
     return copy.id
   }
 
-  async remove(id: string): Promise<void> {
-    await this.projects.remove(id as ProjectId)
+  /** Til papirkurven på enheten. `gone`: kopien her fjernes for godt (når skyen har alt). */
+  async remove(id: string, gone = false): Promise<void> {
+    await (gone ? this.projects.remove(id as ProjectId) : this.projects.trash(id as ProjectId))
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
     void this.sweep()
+  }
+
+  /** Henter en kampanje tilbake fra papirkurven på enheten. → false når den ikke ligger der lenger. */
+  async untrash(p: Pick<ProjectEnvelope, 'id' | 'cloud'>): Promise<boolean> {
+    // skyprosjektet er hentet hit på nytt i mellomtiden: denne blir en egen kampanje, så to kopier aldri lastes opp til samme
+    const taken = !!p.cloud && (await this.projects.list('campaign-studio')).some((x) => x.cloud?.id === p.cloud?.id)
+    if (!(await this.projects.restore(p.id))) return false
+    if (taken) await this.projects.setCloud(p.id, null)
+    return true
   }
 
   /** Svar på «slettet i en annen fane» (endringene her er alt lagret på nytt): behold, eller slett igjen. */

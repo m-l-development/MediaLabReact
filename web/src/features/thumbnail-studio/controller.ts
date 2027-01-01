@@ -1994,7 +1994,7 @@ export class ThumbController {
   }
 
   delTpl(t: Template): void {
-    if (!this.d.confirm('Slette malen «{name}»?', { name: t.name })) return
+    if (!this.d.confirm('Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.', { name: t.name })) return
     void this.persistTpls(this.s.tpls.filter((x) => x.id !== t.id))
   }
 

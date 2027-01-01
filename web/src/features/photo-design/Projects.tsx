@@ -9,6 +9,7 @@ import st from '../../shared/ui/Start.module.css'
 import { FileBrowser } from '../file-browser/FileBrowser'
 import { bundle, download, each } from '../file-browser/ops'
 import type { BrowserRow } from '../file-browser/rows'
+import { TrashButton, TrashView, useLocalTrash } from '../file-browser/trash'
 import { useTx as useFileTx } from '../file-browser/texts'
 import { useFileDrop, useRun } from '../file-browser/use-files'
 import type { PhotoController, PState } from './controller'
@@ -28,6 +29,7 @@ export function Projects({ c, S, tx, entries, below }: { c: PhotoController; S: 
   const flash = (t: string) => c.flash(t as Phrase)
   const { busy, run } = useRun({ flash, after: () => c.refresh() })
   const drop = useFileDrop('photo', rows, busy)
+  const trash = useLocalTrash('photo-design')
 
   /** Leser på nytt og lagrer med revisjonskontroll, så en annen fanes endringer ikke skrives over. */
   const edit = async (id: string, fn: (s: PdStored) => void) => {
@@ -48,7 +50,7 @@ export function Projects({ c, S, tx, entries, below }: { c: PhotoController; S: 
   }), (n) => ft('{n} kopiert.', { n }))
   function remove(list: readonly Row[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Dette kan ikke angres.', { name: one.name }) : ft('Slette {n} prosjekter? Dette kan ikke angres.', { n: list.length }))) return
+    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     // QL-13: et prosjekt som er lagret på nytt i en annen fane siden listen ble lest, slettes ikke
     void run(() => each(list, async (r) => {
       try {
@@ -74,6 +76,9 @@ export function Projects({ c, S, tx, entries, below }: { c: PhotoController; S: 
     return r
   }, (n) => ft('{n} lastet ned som prosjektfil.', { n }), (names) => ft('Ikke lastet ned: {names}.', { names }))
 
+  if (trash.open) return <TrashView trash={trash} id="photo" px="pd" thumb={(p) => (p.doc as Partial<PdStored>).thumb ?? ''} many={(n) => ft('{n} prosjekter', { n })} run={run} busy={busy} flash={flash} restore={(p) => projects.restore(p.id)} />
+  if (!rows.length && !trash.items.length) return null
+
   const loose = rows.some((r) => r.folder === null)
   return (
     <section className={st.section} data-pd-projects="">
@@ -93,6 +98,7 @@ export function Projects({ c, S, tx, entries, below }: { c: PhotoController; S: 
       {known(S.projCat) && <span className={st.note}>{tx('Nye prosjekter lagres i «{name}».', { name: S.projCat ?? '' })}</span>}
       <FileBrowser<Row> id="photo" px="pd" rows={rows} groups={S.cats.map((name) => ({ name }))} folder={S.projCat == null ? undefined : known(S.projCat)}
         words={{ search: ft('Søk i prosjektene'), title: tx('Mine prosjekter'), many: (n) => ft('{n} prosjekter', { n }), move: ft('Flytt til kategori'), outside: tx('Uten kategori') }}
+        tools={<TrashButton trash={trash} px="pd" drop={drop} remove={remove} />}
         ready busy={busy} drop={drop} flash={flash} attrs={(r) => ({ 'data-project': r.name })} open={(r) => void c.open(r.key)}
         status={({ e, folder }) => [e.batch != null ? tx('Bildeserie · {n} bilder', { n: e.batch }) : `${e.w} × ${e.h}`, S.projCat == null ? folder : ''].filter(Boolean).join(' · ')}
         preview={(_, view) => <Icon name="photo-design" size={view === 'list' ? 20 : 40} />} below={(r) => below(r.e)}

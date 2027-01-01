@@ -729,7 +729,7 @@ export class PhotoController {
   }
 
   async delProject(e: PdEntry): Promise<void> {
-    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
+    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
     } catch (err) {

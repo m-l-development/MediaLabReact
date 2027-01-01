@@ -7,13 +7,14 @@ import { FileBrowser } from '../file-browser/FileBrowser'
 import { assign, cleanFolders, FOLDERS, type FolderMap } from '../file-browser/folder-map'
 import { download, each, type OpResult } from '../file-browser/ops'
 import { folderList, type BrowserRow } from '../file-browser/rows'
+import { TrashButton, TrashView, useLocalTrash, type Trashed } from '../file-browser/trash'
 import { useTx as useFileTx } from '../file-browser/texts'
 import { useFileDrop, useRun } from '../file-browser/use-files'
 import { sameFolder } from '../media-library/folders'
 import { fileBase, type MotionController, type MState } from './controller'
 import { fmtD, FORMATS, uid, type Project } from './engine/model'
 import { pack } from './engine/packfile'
-import type { MdEntry } from './repo'
+import type { MdEntry, MdStored } from './repo'
 import type { Phrase, Tx } from './texts'
 import s from './MotionDesign.module.css'
 
@@ -73,7 +74,7 @@ const KEY = FOLDERS('motion')
 /** «Dine prosjekter» i Motion: den felles filoversikten. Mappene ligger i innstillingene, så selve prosjektet røres ikke av en flytting. */
 export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx }) {
   const ft = useFileTx()
-  const { settings } = useWorkspace()
+  const { projects, settings } = useWorkspace()
   const { repo, files } = c.store
   const [map, setMap] = useState<FolderMap>(NONE)
   const [folder, setFolder] = useState<string | null>(null)
@@ -90,6 +91,14 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
   const flash = (t: string) => c.flash(t as Phrase)
   const { busy, run } = useRun({ flash, after: () => c.refresh() })
   const drop = useFileDrop('motion', rows, busy)
+  const docOf = (p: Trashed) => (p.doc as Partial<MdStored>).project
+  const trash = useLocalTrash('motion-design', async (p) => {
+    await change((m) => assign(m, [p.id], null))
+    // filene i prosjektmappen blir liggende; koblingen slippes når ingen andre prosjekter bruker den
+    const id = docOf(p)?.id
+    const used = [...(await projects.list('motion-design')), ...(await projects.listTrash('motion-design'))].some((x) => docOf(x)?.id === id)
+    if (id && !used) await files.forget({ id })
+  })
   const ids = (l: readonly Row[]) => l.map((r) => r.key)
   const all = (n: number): OpResult => ({ ok: n, kept: [], error: null })
 
@@ -113,30 +122,18 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     await repo.save(r.key, p)
     await files.writeProject(p).catch(() => false)
   }), () => ft('Navnet er endret.'))
-  async function remove(list: readonly Row[]) {
+  function remove(list: readonly Row[]) {
     const [one] = list
-    if (!one) return
-    const dirs = new Map<string, string>()
-    for (const r of list) {
-      const f = await files.hasFolder({ id: r.e.docId }).catch(() => null)
-      if (f) dirs.set(r.key, f)
-    }
-    const dir = dirs.get(one.key)
-    const text = list.length > 1
-      ? [ft('Slette {n} prosjekter? Filene ligger fortsatt i Dine medier, der du kan slette dem.', { n: list.length }), dirs.size ? ft('{n} har en prosjektmappe på PC-en. Filene der blir liggende, og prosjektet kan åpnes igjen med «Åpne prosjektmappe».', { n: dirs.size }) : ''].filter(Boolean).join('\n\n')
-      : dir ? tx('Fjerne «{name}» fra listen? Filene i prosjektmappen «{folder}» blir liggende på PC-en, og prosjektet kan åpnes igjen med «Åpne prosjektmappe».', { name: one.name, folder: dir })
-        : tx('Slette «{name}»? Filene ligger fortsatt i Dine medier, der du kan slette dem.', { name: one.name })
-    if (!window.confirm(text)) return
-    void run(async () => {
-      const gone: string[] = []
-      const r = await each(list, async (x) => {
-        if (dirs.has(x.key)) await files.forget({ id: x.e.docId })
-        await repo.remove(x.key)
-        gone.push(x.key)
-      })
-      await change((m) => assign(m, gone, null))
-      return r
-    }, (n) => ft('{n} slettet.', { n }), (names) => ft('Ikke slettet: {names}.', { names }))
+    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
+    // mappen i oversikten og koblingen til prosjektmappen på PC-en beholdes til prosjektet slettes for godt
+    void run(() => each(list, (x) => repo.remove(x.key)), (n) => ft('{n} slettet.', { n }), (names) => ft('Ikke slettet: {names}.', { names }))
+  }
+  async function restore(p: Trashed): Promise<boolean> {
+    if (!(await projects.restore(p.id))) return false
+    // prosjektmappen er åpnet på nytt i mellomtiden: to prosjekter skal ikke skrive i samme mappe
+    const doc = await repo.open(p.id)
+    if (S.entries.some((e) => e.id !== p.id && e.docId === doc.id)) await repo.save(p.id, { ...doc, id: uid('p') })
+    return true
   }
   /** Én .motion-fil per prosjekt (ikke ZIP: videoene er store og skal ikke leses inn i minnet samlet). */
   const save = (list: readonly Row[]) => void run(() => each(list, async (r) => {
@@ -155,7 +152,8 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     download(b, `${fileBase(p)}.motion`)
     return true
   }), (n) => ft('{n} lastet ned som prosjektfil.', { n }), (names) => ft('Ikke lastet ned: {names}. Noen av filene er ikke tilgjengelige her.', { names }))
-  const inside = (f: string) => ids(rows.filter((r) => r.folder !== null && sameFolder(r.folder, f)))
+  // også prosjektene i papirkurven, så en fjernet mappe ikke dukker opp igjen med dem
+  const inside = (f: string) => Object.keys(map.of).filter((id) => sameFolder(map.of[id] ?? '', f))
   const renameFolder = (f: string, n: string) => void run(async () => {
     await change((m) => ({ ...assign(m, inside(f), n), names: [...m.names.filter((x) => !sameFolder(x, f)), n] }))
     if (folder !== null) setFolder(n)
@@ -171,6 +169,8 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
   }
 
   const ratio = (e: MdEntry) => FORMATS.find((x) => x.k === e.fmt)?.ratio ?? `${e.w}×${e.h}`
+  if (trash.open) return <TrashView trash={trash} id="motion" px="md" thumb={(p) => docOf(p)?.thumb ?? ''} many={(n) => ft('{n} prosjekter', { n })} run={run} busy={busy} flash={flash} restore={restore} />
+  if (!rows.length && !trash.items.length) return null
   return (
     <section className={st.section}>
       <h2 className={st.h2}>{tx('Dine prosjekter')}</h2>
@@ -179,7 +179,7 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
         ready busy={busy} drop={drop} flash={flash} attrs={(r) => ({ 'data-project': r.key })} open={(r) => void c.openEntry(r.e)}
         status={({ e, folder: f }) => [ratio(e), fmtD(e.dur), folder === null ? f : ''].filter(Boolean).join(' · ')}
         preview={({ e }, view) => <CardThumb thumb={e.thumb} ratio={ratio(e)} dur={fmtD(e.dur)} small={view === 'list'} />}
-        move={move} duplicate={duplicate} rename={rename} save={save} remove={(l) => void remove(l)}
+        move={move} duplicate={duplicate} rename={rename} save={save} remove={remove} tools={<TrashButton trash={trash} px="md" drop={drop} remove={remove} />}
         folders={{ shown: true, go: setFolder, create: (n, l) => void change((m) => ({ ...assign(m, ids(l), n), names: [...m.names, n] })).catch(() => flash(ft('Kunne ikke lagre. Prøv igjen.'))), rename: renameFolder, remove: removeFolder }}
         newItem={{ label: tx('Nytt prosjekt'), onSelect: () => c.newProject() }}
         onFiles={(l) => { const f = l.find((x) => /\.motion$/i.test(x.name)) ?? l[0]; if (f) void c.openProjectFile(f) }}

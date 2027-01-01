@@ -170,9 +170,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch, onOpenFile }: { o
         {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
         <button type="button" className={st.primary} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
       </StartHead>
-      {projects.length > 0 && (
-        <Projects c={c} S={S} tx={tx} entries={projects} below={(e) => <NewVer c={c} p={e} tx={tx} />} />
-      )}
+      <Projects c={c} S={S} tx={tx} entries={projects} below={(e) => <NewVer c={c} p={e} tx={tx} />} />
       <section className={st.section}>
         <div className={st.sectionHead}>
           <h2 className={st.h2}>{tx('Format')}</h2>

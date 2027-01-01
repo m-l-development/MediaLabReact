@@ -25,7 +25,17 @@ export interface ProjectRepository {
   delete(id: ProjectId): Promise<void>
   /** Sletter i én transaksjon bare hvis lagret revisjon er `expectedRev`; finnes ikke = ok. */
   deleteIf(id: ProjectId, expectedRev: number): Promise<PutIfResult>
-  /** Prosjekter som refererer til et asset (indeksert på `assets`). */
+  /**
+   * Papirkurven på enheten. Prosjektet blir liggende med alt innhold, men `get`, `list`, `putIf` og `deleteIf` ser det som
+   * slettet (en fane som har det åpent, lagrer det på nytt som før). `expectedRev` null = uansett revisjon; finnes ikke = ok.
+   */
+  trash(id: ProjectId, expectedRev: number | null, at: number): Promise<PutIfResult>
+  listTrash(tool: ToolId): Promise<ProjectEnvelope[]>
+  /** → false når prosjektet ikke (lenger) ligger i papirkurven. */
+  untrash(id: ProjectId): Promise<boolean>
+  /** Sletter for godt, bare hvis prosjektet fortsatt ligger i papirkurven. */
+  purge(id: ProjectId): Promise<void>
+  /** Prosjekter som refererer til et asset (indeksert på `assets`), også de i papirkurven. */
   usedBy(assetId: AssetId): Promise<ProjectId[]>
   /** Lager for versjonsdeler (F-08); mangler = versjonene ligger i dokumentet som før. */
   chunks?: ChunkStore

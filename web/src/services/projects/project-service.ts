@@ -63,7 +63,21 @@ export interface ProjectService {
   remove(id: ProjectId): Promise<void>
   /** Sletter bare hvis lagret revisjon er `expectedRev` (ellers ProjectConflictError med det som er lagret). Finnes ikke = ok. */
   removeIfRev<TDoc>(schema: ProjectSchema<TDoc>, id: ProjectId, expectedRev: number): Promise<void>
+  /** Legger prosjektet i papirkurven på enheten, der det kan hentes tilbake i {@link TRASH_DAYS} dager. */
+  trash(id: ProjectId): Promise<void>
+  /** Som `trash`, men bare hvis lagret revisjon er `expectedRev` (ellers ProjectConflictError). Finnes ikke = ok. */
+  trashIfRev<TDoc>(schema: ProjectSchema<TDoc>, id: ProjectId, expectedRev: number): Promise<void>
+  /** Prosjektene i papirkurven, sist slettet først (`trashedAt` = når). */
+  listTrash(tool: ToolId): Promise<ProjectEnvelope[]>
+  /** Henter prosjektet tilbake uendret. → false når det ikke ligger i papirkurven lenger. */
+  restore(id: ProjectId): Promise<boolean>
+  /** Sletter et prosjekt i papirkurven for godt. */
+  purge(id: ProjectId): Promise<void>
 }
+
+/** Så lenge ligger et slettet prosjekt i papirkurven (samme tid som i skyen). */
+export const TRASH_DAYS = 30
+export const purgeAt = (p: Pick<ProjectEnvelope, 'trashedAt'>): number => (p.trashedAt ?? 0) + TRASH_DAYS * 86_400_000
 
 export function createProjectService(repo: ProjectRepository, now: () => number = Date.now): ProjectService {
   const revision = createStore(0)
@@ -177,6 +191,32 @@ export function createProjectService(repo: ProjectRepository, now: () => number 
     async removeIfRev(schema, id, expectedRev) {
       const r = await repo.deleteIf(id, expectedRev)
       if (!r.ok) throw new ProjectConflictError(r.current ? opened(schema, r.current) : null)
+      bump()
+    },
+
+    async trash(id) {
+      await repo.trash(id, null, now())
+      bump()
+    },
+
+    async trashIfRev(schema, id, expectedRev) {
+      const r = await repo.trash(id, expectedRev, now())
+      if (!r.ok) throw new ProjectConflictError(r.current ? opened(schema, r.current) : null)
+      bump()
+    },
+
+    async listTrash(tool) {
+      return (await repo.listTrash(tool)).sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0))
+    },
+
+    async restore(id) {
+      const ok = await repo.untrash(id)
+      bump()
+      return ok
+    },
+
+    async purge(id) {
+      await repo.purge(id)
       bump()
     },
   }

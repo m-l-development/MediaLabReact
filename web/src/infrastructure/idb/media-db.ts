@@ -170,8 +170,39 @@ export function createChunkStore(db: IDBDatabase): ChunkStore {
   }
 }
 
+/**
+ * Hvilke prosjekter som ligger i papirkurven (ID → verktøy), så den kan vises uten å lese alle prosjektene. Fasiten er
+ * `trashedAt` på selve prosjektet; begge skrives i samme transaksjon.
+ */
+const TRASH_KEY = 'projects.trash'
+type TrashIndex = Record<string, string>
+const live = (p: ProjectEnvelope | undefined) => (p && p.trashedAt === undefined ? p : undefined)
+
 export function createProjectRepository(db: IDBDatabase): ProjectRepository {
   const store = (mode: IDBTransactionMode) => db.transaction(STORES.projects, mode).objectStore(STORES.projects)
+  /** Leser prosjektet og listen over papirkurven, og lar `fn` skrive, i én transaksjon (se `putIf` om tilbakekallene). */
+  const inTrash = <T>(id: string, start: T, fn: (o: { s: IDBObjectStore; p: ProjectEnvelope | undefined; mark: (tool: string | null) => void }) => T): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      let out = start
+      const tx = db.transaction([STORES.projects, STORES.settings], 'readwrite')
+      const s = tx.objectStore(STORES.projects)
+      const set = tx.objectStore(STORES.settings)
+      const get = s.get(id) as IDBRequest<ProjectEnvelope | undefined>
+      get.onsuccess = () => {
+        const idx = set.get(TRASH_KEY) as IDBRequest<TrashIndex | undefined>
+        idx.onsuccess = () => {
+          out = fn({
+            s, p: get.result, mark: (tool) => {
+              const { [id]: _old, ...rest } = idx.result ?? {}
+              set.put(tool ? { ...rest, [id]: tool } : rest, TRASH_KEY)
+            },
+          })
+        }
+      }
+      tx.oncomplete = () => resolve(out)
+      tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+    })
   return {
     chunks: createChunkStore(db),
     async put(project) {
@@ -186,7 +217,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
         const s = tx.objectStore(STORES.projects)
         const get = s.get(project.id) as IDBRequest<ProjectEnvelope | undefined>
         get.onsuccess = () => {
-          const current = get.result
+          const current = live(get.result)
           if (revMatches(current, expectedRev)) s.put(withCloud(project, current, opts))
           else result = { ok: false, current }
         }
@@ -196,12 +227,12 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
       })
     },
     async get(id) {
-      return request(store('readonly').get(id) as IDBRequest<ProjectEnvelope | undefined>)
+      return live(await request(store('readonly').get(id) as IDBRequest<ProjectEnvelope | undefined>))
     },
     async list(tool) {
       const s = store('readonly')
       const all = tool ? s.index('tool').getAll(tool) : s.getAll()
-      return request(all as IDBRequest<ProjectEnvelope[]>)
+      return (await request(all as IDBRequest<ProjectEnvelope[]>)).filter(live)
     },
     async delete(id) {
       await written(store('readwrite'), (s) => s.delete(id))
@@ -213,7 +244,7 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
         const s = tx.objectStore(STORES.projects)
         const get = s.get(id) as IDBRequest<ProjectEnvelope | undefined>
         get.onsuccess = () => {
-          const current = get.result
+          const current = live(get.result)
           if (!current) return
           if ((current.rev ?? 0) === expectedRev) s.delete(id)
           else result = { ok: false, current }
@@ -223,6 +254,42 @@ export function createProjectRepository(db: IDBDatabase): ProjectRepository {
         tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
       })
     },
+    trash: (id, expectedRev, at) => inTrash<PutIfResult>(id, { ok: true }, ({ s, p, mark }) => {
+      if (!live(p) || !p) return { ok: true }
+      if (expectedRev !== null && (p.rev ?? 0) !== expectedRev) return { ok: false, current: p }
+      s.put({ ...p, trashedAt: at })
+      mark(p.tool)
+      return { ok: true }
+    }),
+    async listTrash(tool) {
+      const tx = db.transaction([STORES.projects, STORES.settings], 'readonly')
+      const s = tx.objectStore(STORES.projects)
+      return new Promise((resolve, reject) => {
+        const out: ProjectEnvelope[] = []
+        const idx = tx.objectStore(STORES.settings).get(TRASH_KEY) as IDBRequest<TrashIndex | undefined>
+        idx.onsuccess = () => {
+          for (const [id, t] of Object.entries(idx.result ?? {})) {
+            if (t !== tool) continue
+            const g = s.get(id) as IDBRequest<ProjectEnvelope | undefined>
+            g.onsuccess = () => { if (g.result?.trashedAt !== undefined) out.push(g.result) }
+          }
+        }
+        tx.oncomplete = () => resolve(out)
+        tx.onabort = () => reject(tx.error ?? new Error('Transaksjonen ble avbrutt'))
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB-feil'))
+      })
+    },
+    untrash: (id) => inTrash(id, false, ({ s, p, mark }) => {
+      mark(null)
+      if (p?.trashedAt === undefined) return false
+      const { trashedAt: _at, ...rest } = p
+      s.put(rest)
+      return true
+    }),
+    purge: (id) => inTrash<void>(id, undefined, ({ s, p, mark }) => {
+      mark(null)
+      if (p?.trashedAt !== undefined) s.delete(id)
+    }),
     async usedBy(assetId) {
       // A-2/S-P-08: den lagrede `assets`-listen kan være ufullstendig (prosjekter lagret før S-P-08 mangler f.eks.
       // bildefyll i tekst). Derfor leses selve innholdet i alle prosjekter: lag, fyll, gruppemaler, versjoner i dokumentet

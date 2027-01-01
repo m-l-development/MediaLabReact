@@ -7,12 +7,13 @@ import st from '../../shared/ui/Start.module.css'
 import { FileBrowser } from '../file-browser/FileBrowser'
 import { bundle, download, each, type OpResult } from '../file-browser/ops'
 import type { BrowserRow } from '../file-browser/rows'
+import { TrashButton, TrashView, useLocalTrash, type Trashed } from '../file-browser/trash'
 import { useTx as useFileTx } from '../file-browser/texts'
 import { useFileDrop, useRun, type FileDrop } from '../file-browser/use-files'
 import type { State, ThumbController } from './controller'
 import type { Template } from './engine/backup'
 import { clone, MAX_TPL, uid } from './engine/model'
-import { TEMPLATE_SCHEMA } from './repo'
+import { TEMPLATE_SCHEMA, type TplDoc } from './repo'
 import type { Phrase, Tx } from './texts'
 
 export interface TplRow extends BrowserRow { t: Template }
@@ -47,6 +48,16 @@ export function AllTemplates({ c, S, tx, files }: { c: ThumbController; S: State
   const ft = useFileTx()
   const { projects, assets } = useWorkspace()
   const { rows, busy, drop, move, run } = files
+  const trash = useLocalTrash('thumbnail-studio')
+  const docOf = (p: Trashed) => p.doc as Partial<TplDoc>
+  /** Tilbake i kategorien sin; er den full eller borte, i den første med plass. Er alle fulle, blir malen liggende. */
+  async function restore(p: Trashed): Promise<boolean> {
+    const cat = c.packageCat(docOf(p).catId ?? '')
+    if (c.tplsOf(cat).length >= MAX_TPL || !(await projects.restore(p.id))) return false
+    await c.reloadTpls()
+    if (docOf(p).catId !== cat) await c.editTpls((all) => all.map((t) => (t.id === p.id ? { ...t, catId: cat } : t)))
+    return true
+  }
 
   const duplicate = (list: TplRow[]) => {
     const room = new Map(S.cats.map((k) => [k.id, MAX_TPL - c.tplsOf(k.id).length]))
@@ -61,7 +72,7 @@ export function AllTemplates({ c, S, tx, files }: { c: ThumbController; S: State
   }
   function remove(list: TplRow[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Dette kan ikke angres.', { name: one.name }) : ft('Slette {n} maler? Dette kan ikke angres.', { n: list.length }))) return
+    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} maler? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     const ids = new Set(list.map((r) => r.key))
     void run(async () => {
       if (!(await c.editTpls((all) => all.filter((t) => !ids.has(t.id))))) throw new Error('save')
@@ -85,14 +96,17 @@ export function AllTemplates({ c, S, tx, files }: { c: ThumbController; S: State
     return r
   }, (n) => ft('{n} lastet ned som prosjektfil.', { n }), (names) => ft('Ikke lastet ned: {names}.', { names }))
 
+  const flash = (t: string) => c.flash(t as Phrase)
+  if (trash.open) return <TrashView trash={trash} id="thumbnail" px="ts" thumb={(p) => docOf(p).thumb ?? ''} many={(n) => ft('{n} maler', { n })} run={run} busy={busy} flash={flash} restore={restore} />
+  if (!rows.length && !trash.items.length) return null
   return (
     <section className={st.section} data-ts-all="">
       <h2 className={st.h2}>{ft('Alle maler')}</h2>
       <FileBrowser<TplRow> id="thumbnail" px="ts" rows={rows} groups={S.cats.map((k) => ({ name: k.id, label: k.name, full: c.tplsOf(k.id).length >= MAX_TPL }))} folder={undefined}
         words={{ search: ft('Søk i malene'), title: ft('Alle maler'), many: (n) => ft('{n} maler', { n }), move: ft('Flytt til kategori'), outside: null }}
-        ready busy={busy} drop={drop} flash={(t) => c.flash(t as Phrase)} attrs={(r) => ({ 'data-ts-file': r.name })} open={(r) => c.fromHome(r.t.catId, r.t)}
-        status={(r) => r.folderLabel ?? ''} move={move} duplicate={duplicate} rename={rename} save={save} remove={remove}
-        empty={() => <span className={st.note}>{ft('Ingen treff.')}</span>} />
+        ready busy={busy} drop={drop} flash={flash} attrs={(r) => ({ 'data-ts-file': r.name })} open={(r) => c.fromHome(r.t.catId, r.t)}
+        status={(r) => r.folderLabel ?? ''} move={move} duplicate={duplicate} rename={rename} save={save} remove={remove} tools={<TrashButton trash={trash} px="ts" drop={drop} remove={remove} />}
+        empty={(searching) => searching && <span className={st.note}>{ft('Ingen treff.')}</span>} />
     </section>
   )
 }

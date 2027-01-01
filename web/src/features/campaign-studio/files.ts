@@ -1,6 +1,8 @@
 import type { CloudProjectMeta } from '../../services/cloud-projects'
 import type { BrowserRow } from '../file-browser/rows'
+import type { Trashed } from '../file-browser/trash'
 import type { CEntry } from './controller'
+import type { Campaign } from './model'
 
 /** Filoversikten i Campaign: kampanjene på enheten og i skyen som én liste (samme kampanje står aldri to ganger). */
 export const CAMPAIGN_FOLDERS_KEY = 'campaign.folders'
@@ -16,6 +18,8 @@ export interface FileRow extends BrowserRow {
   cloud: CloudProjectMeta | null
   /** Delt med meg (en annen eier den). Mappen er eierens, så den vises og endres ikke her. */
   shared: boolean
+  /** Slettet på denne enheten, og ligger i papirkurven her. */
+  here?: Trashed
 }
 
 const extra = (shared: boolean, role: string | null | undefined, ...words: (string | null | undefined)[]) => ({ shared, fixed: shared, readOnly: role === 'viewer', words: words.filter(Boolean).join(' ') })
@@ -38,8 +42,13 @@ export function fileRows(list: readonly CEntry[], cloud: readonly CloudProjectMe
   return rows
 }
 
-export function trashRows(trash: readonly CloudProjectMeta[] | null): FileRow[] {
-  return (trash ?? []).filter((m) => m.mine).map((m) => ({ key: m.id, name: m.name, folder: null, cat: null, size: null, updated: Date.parse(m.deleted_at ?? m.updated_at) || 0, thumb: '', local: null, cloud: m, ...extra(false, null) }))
+/** Papirkurven: kampanjene som er slettet på denne enheten, og egne som er slettet i skyen. */
+export function trashRows(trash: readonly CloudProjectMeta[] | null, here: readonly Trashed[]): FileRow[] {
+  const mine = here.map((p): FileRow => {
+    const pages = (p.doc as Partial<Campaign>).pages ?? []
+    return { key: p.id, name: p.name, folder: null, cat: null, size: pages.length, updated: p.trashedAt ?? 0, thumb: pages[0]?.stored?.thumb ?? '', local: null, cloud: null, here: p, ...extra(false, null) }
+  })
+  return mine.concat((trash ?? []).filter((m) => m.mine).map((m) => ({ key: m.id, name: m.name, folder: null, cat: null, size: null, updated: Date.parse(m.deleted_at ?? m.updated_at) || 0, thumb: '', local: null, cloud: m, ...extra(false, null) })))
 }
 
 export function inPlace(rows: readonly FileRow[], place: Place): FileRow[] {
@@ -47,8 +56,8 @@ export function inPlace(rows: readonly FileRow[], place: Place): FileRow[] {
 }
 
 /**
- * Hva «Slett» gjør med hver kampanje. `trash`: egen i skyen (papirkurv i 30 dager). `gone`: finnes bare her, eller vi vet
- * ikke om skyen har den. `here`: en annen eier den, så bare kopien her fjernes. `skip`: delt, og ikke på denne enheten.
+ * Hva «Slett» gjør med hver kampanje. `trash`: egen i skyen (papirkurven der i 30 dager). `gone`: finnes bare her, eller vi
+ * vet ikke om skyen har den (papirkurven på denne enheten i 30 dager). `here`: en annen eier den, så bare kopien her fjernes. `skip`: delt, og ikke på denne enheten.
  */
 export function deletePlan(rows: readonly FileRow[], cloudOn: boolean): { trash: FileRow[]; gone: FileRow[]; here: FileRow[]; skip: FileRow[] } {
   const p = { trash: [] as FileRow[], gone: [] as FileRow[], here: [] as FileRow[], skip: [] as FileRow[] }

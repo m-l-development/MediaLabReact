@@ -80,7 +80,7 @@ export function Home({ c, S, tx, folders, onOpenFile, onGrantWaiting }: { c: Mot
           <button type="button" className={st.button} onClick={onGrantWaiting}>{tx('Gi tilgang')}</button>
         </div>
       )}
-      {S.entries.length > 0 && <Projects c={c} S={S} tx={tx} />}
+      <Projects c={c} S={S} tx={tx} />
       <section className={st.section}>
         <h2 className={st.h2}>{tx('Start med et format')}</h2>
         <div className={st.grid}>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createChunkStore, createProjectRepository, openMediaDb } from '../../infrastructure/idb/media-db'
 import { memChunkStore, sweepChunks } from '../../services/projects/chunk-store'
 import { createProjectService } from '../../services/projects/project-service'
@@ -178,6 +178,40 @@ describe('Campaign Studio med versjonslageret', () => {
     expect((await projects.chunks!.list()).length).toBe(n)
     const r = await sweepChunks(projects.chunks!, referencedChunks([c.s.cur!]), { minAgeMs: 0 })
     expect(r.deleted).toBe(n)
+  })
+
+  it('en kampanje i papirkurven beholder versjonene sine, og kan hentes tilbake hel', async () => {
+    const projects = await svc()
+    const env = await projects.create(CAMPAIGN_SCHEMA, 'K', camp(3, 1))
+    const c = new CampaignController(projects, { channel: none() })
+    await c.open(env.id)
+    c.saveVersion('A')
+    await c.close()
+    await c.remove(env.id)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 3_600_000)
+    await c.sweep()
+    later.mockRestore()
+    expect(c.s.list).toEqual([])
+    const [t] = await projects.listTrash('campaign-studio')
+    expect(await c.untrash(t!)).toBe(true)
+    const doc = (await projects.open(CAMPAIGN_SCHEMA, env.id)).doc
+    expect((await versionPages(doc.versions.find((v) => v.name === 'A')!, projects.chunks)).map((p) => p.name)).toEqual(['Side 1', 'Side 2', 'Side 3'])
+  })
+
+  it('er skykampanjen hentet hit på nytt, blir den fra papirkurven en egen kampanje', async () => {
+    const projects = await svc()
+    const c = new CampaignController(projects, { channel: none() })
+    const cloud = { id: 'sky-1', version: 1, churchId: null, syncedRev: 0 }
+    const a = await projects.create(CAMPAIGN_SCHEMA, 'A', camp(1, 0))
+    const b = await projects.create(CAMPAIGN_SCHEMA, 'B', camp(1, 0))
+    await projects.setCloud(a.id, cloud)
+    await projects.trash(a.id)
+    await c.untrash((await projects.listTrash('campaign-studio'))[0]!)
+    expect((await projects.open(CAMPAIGN_SCHEMA, a.id)).cloud?.id).toBe('sky-1')
+    await projects.trash(a.id)
+    await projects.setCloud(b.id, cloud)
+    await c.untrash((await projects.listTrash('campaign-studio'))[0]!)
+    expect((await projects.open(CAMPAIGN_SCHEMA, a.id)).cloud).toBeUndefined()
   })
 })
 

@@ -9,6 +9,7 @@ import type { Ask } from '../file-browser/Dialogs'
 import { FileBrowser } from '../file-browser/FileBrowser'
 import { download, type OpResult } from '../file-browser/ops'
 import { folderList } from '../file-browser/rows'
+import { useLocalTrash, usePurgeDate } from '../file-browser/trash'
 import { useFileDrop, useRun } from '../file-browser/use-files'
 import { sameFolder } from '../media-library/folders'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
@@ -35,12 +36,15 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const { projects, assets, settings } = useWorkspace()
   const media = useMediaCache(assets, 'files')
   const [ops] = useState(() => new CampaignFileOps(c, cloud))
+  const trash = useLocalTrash('campaign-studio', (p) => ops.cleanup(p, projects))
+  const purgeDate = usePurgeDate()
   const [stored, setStored] = useState<string[]>([])
   const on = !!C?.on
-  const place: Place = on || wanted === 'all' ? wanted : 'all'
+  const place: Place = on || wanted === 'trash' ? wanted : 'all'
   const folder = place === 'trash' || place === 'shared' ? null : S.folder
   const all = useMemo(() => fileRows(S.list, on ? (C?.list ?? null) : null), [S.list, C?.list, on])
-  const rows = useMemo(() => (place === 'trash' ? trashRows(C?.trash ?? null) : inPlace(all, place)), [all, place, C?.trash])
+  const rows = useMemo(() => (place === 'trash' ? trashRows(on ? (C?.trash ?? null) : null, trash.items) : inPlace(all, place)), [all, place, on, C?.trash, trash.items])
+  const rowsInTrash = trash.items.length + (on ? (C?.trash ?? []).filter((m) => m.mine).length : 0)
   const folders = useMemo(() => folderList(stored, all), [stored, all])
   const loadFolders = useCallback(() => settings.get<string[]>(CAMPAIGN_FOLDERS_KEY).then((f) => setStored(Array.isArray(f) ? f : []), () => undefined), [settings])
   useEffect(() => void loadFolders(), [loadFolders])
@@ -80,8 +84,8 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const restore = (list: readonly FileRow[]) => void run(() => ops.restore(list), '{n} hentet tilbake.')
   function purge(list: readonly FileRow[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? tx('Slette «{name}» for godt fra skyen? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt fra skyen? Dette kan ikke angres.', { n: list.length }))) return
-    void run(() => ops.purge(list), '{n} slettet for godt.')
+    if (!one || !window.confirm(list.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt? Dette kan ikke angres.', { n: list.length }))) return
+    void run(() => ops.purge(list, trash.purge), '{n} slettet for godt.')
   }
   function remove(list: readonly FileRow[]) {
     if (!list.length || busy) return
@@ -90,11 +94,10 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     const doing = [...p.trash, ...p.gone, ...p.here]
     const [one] = doing
     if (!one) return c.flash('Delte kampanjer kan bare eieren slette.')
-    const linked = p.gone.some((r) => r.local?.cloud)
     const lines = [
       doing.length === 1 ? tx('Slette «{name}»?', { name: one.name }) : tx('Slette {n} kampanjer?', { n: doing.length }),
       p.trash.length ? tx('{n} flyttes til papirkurven i skyen og kan hentes tilbake i 30 dager. Den som en kampanje er delt med, mister den også.', { n: p.trash.length }) : '',
-      p.gone.length ? tx(linked ? '{n} slettes for godt fra denne enheten. Vi vet ikke om alt er lagret i skyen. Dette kan ikke angres.' : '{n} finnes bare på denne enheten og slettes for godt. Dette kan ikke angres.', { n: p.gone.length }) : '',
+      p.gone.length ? tx('{n} flyttes til papirkurven på denne enheten og kan hentes tilbake i 30 dager.', { n: p.gone.length }) : '',
       p.here.length ? tx('{n} er delt med deg og fjernes bare fra denne enheten.', { n: p.here.length }) : '',
       p.skip.length ? tx('{n} kan bare eieren slette, og blir stående.', { n: p.skip.length }) : '',
     ]
@@ -154,7 +157,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     if (c.s.view === 'campaign') c.set({ dialog: { kind: 'cloud' } })
   }
   const local = (l: readonly FileRow[]) => l.filter((x) => !x.cloud && !x.local?.cloud)
-  const cloudPlace = place !== 'all' && place !== 'device'
+  const cloudPlace = on && place !== 'all' && place !== 'device'
   const placeDrop: Partial<Record<Place, (l: FileRow[]) => void>> = place === 'trash'
     ? { all: restore, cloud: restore }
     : { cloud: (l) => upload(local(l)), trash: remove }
@@ -164,13 +167,14 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     folder === null ? r.folder ?? '' : '', r.cat ?? '',
     r.shared ? tx('Delt av {name}', { name: r.cloud?.owner_name ?? tx('en annen') }) : on && (r.cloud || r.local?.cloud) ? tx(r.local ? 'I skyen' : 'Bare i skyen') : '',
     r.cloud?.mine && (r.cloud.shared || r.cloud.member_count > 0) ? tx('Delt') : '',
+    r.here && on ? tx('På denne enheten') : '', r.here ? purgeDate(r.here) : '',
     place === 'trash' && r.cloud?.purge_at ? tx('Slettes {date}', { date: new Date(r.cloud.purge_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'nb-NO') }) : '',
   ].filter(Boolean).join(' · ')
 
   return (
     <FileBrowser<FileRow> id="campaign" px="cs" rows={rows} all={all} groups={folders.map((name) => ({ name }))} folder={place === 'trash' || place === 'shared' ? undefined : folder}
       words={{ search: tx('Søk i kampanjene'), title: tx('Kampanjer'), many: (n) => tx('{n} kampanjer', { n }), size: tx('Antall sider'), move: tx('Flytt til mappe'), outside: tx('Utenfor mapper') }}
-      ready={S.ready} loading={cloudPlace && !C?.list && !C?.listError} busy={busy} blocked={!!S.dialog} drop={drop} flash={(t) => c.flash(t as Phrase)}
+      ready={S.ready} loading={cloudPlace && !rows.length && !C?.list && !C?.listError} busy={busy} blocked={!!S.dialog} drop={drop} flash={(t) => c.flash(t as Phrase)}
       attrs={(r) => ({ 'data-cs-campaign': r.name })} open={open} status={status}
       preview={(r, view) => (r.local?.doc ? <DocPreview doc={r.local.doc} max={300} label={tx('Bilde')} media={media} lazy /> : <Icon name={r.cloud ? 'cloud' : 'campaign-studio'} size={view === 'list' ? 20 : 40} />)}
       move={move} duplicate={duplicate} save={save} remove={remove}
@@ -195,8 +199,8 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
       }}
       folders={{ shown: place !== 'trash' && place !== 'shared', go: (f) => go(place, f), create: newFolder, rename: renameFolder, remove: removeFolder }}
       newItem={{ label: tx('Ny kampanje'), onSelect: () => c.set({ dialog: { kind: 'new' } }) }} onFiles={(f) => void take(f)}
-      tools={on && <div className={st.filter} role="group" aria-label={tx('Sted')}>
-        {PLACES.map(([k, l, icon]) => <button key={k} type="button" aria-pressed={place === k} onClick={() => go(k)} data-cs-place={k} {...(placeDrop[k] ? drop.target(`place:${k}`, placeDrop[k]) : {})}><Icon name={icon} size={16} /> {tx(l)}</button>)}
+      tools={(on || all.length > 0 || trash.items.length > 0 || place === 'trash') && <div className={st.filter} role="group" aria-label={tx('Sted')}>
+        {PLACES.filter(([k]) => on || k === 'all' || k === 'trash').map(([k, l, icon]) => <button key={k} type="button" aria-pressed={place === k} onClick={() => go(k)} data-cs-place={k} {...(placeDrop[k] ? drop.target(`place:${k}`, placeDrop[k]) : {})}><Icon name={icon} size={16} /> {tx(l)}{k === 'trash' && rowsInTrash ? ` · ${rowsInTrash}` : ''}</button>)}
       </div>}
       notice={C?.listError && <div className={base.bulk} role="alert" data-cs-cloud-msg=""><span className={base.fill}>{tx(C.listError as Phrase)}</span><button type="button" className={base.ghost} onClick={() => void reload()}>{tx('Prøv igjen')}</button></div>}
       empty={(searching) => (place === 'all' && folder === null && !searching

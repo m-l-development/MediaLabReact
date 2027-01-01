@@ -138,8 +138,9 @@ export class MdRepo {
     return env.id
   }
 
+  /** Til papirkurven på enheten. */
   async remove(id: string): Promise<void> {
-    await this.projects.remove(id as ProjectId)
+    await this.projects.trash(id as ProjectId)
     this.envs.delete(id)
   }
 
