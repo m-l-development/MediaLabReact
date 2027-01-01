@@ -188,13 +188,13 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
         </ul>
       )}
       {owner && meta?.church_id && (
-        <div className={s.rowWrap}>
+        <div className={`${s.rowWrap} ${s.shareRow}`}>
           <select className={s.grow} value={who} aria-label={tx('Del med')} onChange={(e) => setWho(e.target.value)} data-cs-share-who="">
             <option value="">{tx('Velg person eller gruppe …')}</option>
             {GROUPS.filter(([k]) => !members.some((m) => m.principal === k)).map(([k, l]) => <option key={k} value={k}>{tx(l)}</option>)}
             {free.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <select value={role} aria-label={tx('Deling')} onChange={(e) => setRole(e.target.value as CloudShareRole)} data-cs-share-role="">
+          <select className={s.grow} value={role} aria-label={tx('Deling')} onChange={(e) => setRole(e.target.value as CloudShareRole)} data-cs-share-role="">
             <option value="viewer">{tx('Kan se')}</option><option value="editor">{tx('Kan redigere')}</option>
           </select>
           <button type="button" className={s.primary} disabled={!who || C.busy} onClick={() => {

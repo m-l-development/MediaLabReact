@@ -207,7 +207,7 @@ export function mountAccountMenu(me, realMe = me, testAllowed = false) {
         try { await privacy.deleteMe(); } catch (e) { alert(T(e && e.code === 'invalid' ? 'Kontoen kan ikke slettes nå. Er du den eneste Developer, må rollen først gis til en annen.' : 'Kontoen kunne ikke slettes. Prøv igjen.')); no.disabled = false; ok.onchange(); return; }
         forgetAccount(realMe.email); await clearMyLocalData().catch(() => {}); await auth.signOut().catch(() => {}); location.replace(auth.loginUrl());
       };
-      return [head('Slette kontoen?'), note('Kontoen din slettes permanent: navn, e-post, medlemskap, roller, varsler og private filer. Bilder du har lagt i menighetens fellesmapper blir liggende uten navnet ditt. Prosjekter på denne enheten slettes også.'),
+      return [head('Slette kontoen?'), note('Kontoen din slettes permanent: navn, e-post, medlemskap, roller, varsler og private filer. Bilder du har lagt i menighetens fellesmapper blir liggende uten navnet ditt. Prosjekter på denne enheten slettes også. Kampanjene dine i skyen slettes, og de du har delt, forsvinner for de andre.'),
         lab, no, go];
     };
 

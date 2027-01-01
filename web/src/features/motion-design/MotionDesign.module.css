@@ -2224,7 +2224,7 @@
   padding: 10px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   color: var(--color-text-strong);
   font-size: 13px;
@@ -2501,7 +2501,6 @@
 }
 :root[data-theme='light'] .ctxMenu,
 :root[data-theme='light'] .ghost,
-:root[data-theme='light'] .toast,
 :root[data-theme='light'] .modal,
 :root[data-theme='light'] .modalWide {
   border-color: var(--color-border);

@@ -95,21 +95,21 @@ export class CampaignFileOps {
 
   restore(rows: readonly FileRow[]): Promise<OpResult> {
     return each(rows, async (r) => {
-      if (!r.here) return void (await this.cloud?.svc.undelete(r.key))
-      return this.c.untrash(r.here)
+      if (r.cloud) await this.cloud?.svc.undelete(r.cloud.id)
+      return r.here ? (await this.c.untrash(r.here)) || !!r.cloud : true
     })
   }
 
   purge(rows: readonly FileRow[], local: (p: Trashed) => Promise<void>): Promise<OpResult> {
-    return each(rows, (r) => (r.here ? local(r.here) : this.cloud?.svc.purge(r.key)) ?? Promise.resolve())
+    return each(rows, async (r) => {
+      if (r.cloud) await this.cloud?.svc.purge(r.cloud.id)
+      if (r.here) await local(r.here)
+    })
   }
 
-  /** Rydder synkroniseringsdata når en kampanje er slettet for godt herfra (og ingen annen kopi her er koblet til den). */
-  async cleanup(p: Trashed, projects: ProjectService): Promise<void> {
-    const id = p.cloud?.id
-    if (!id) return
-    const rest = [...(await projects.list('campaign-studio')), ...(await projects.listTrash('campaign-studio'))]
-    if (!rest.some((x) => x.cloud?.id === id)) await this.cloud?.sync.forget(id)
+  /** Rydder synkroniseringsdata når en kampanje er slettet for godt herfra. */
+  async cleanup(p: Trashed): Promise<void> {
+    if (p.cloud) await this.cloud?.sync.forget(p.cloud.id)
   }
 
   /** Én prosjektfil som den er, flere som én ZIP. */

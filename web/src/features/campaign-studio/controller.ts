@@ -33,7 +33,7 @@ const csSig = (c: Campaign): string => sigOf({ name: c.name, folder: c.folder, c
 import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
-export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string; /** Første side når den ikke har en skisse ennå (tegnes i oversikten). */ doc?: PdDoc | null; /** Skyprosjektet kampanjen er koblet til. */ cloud: string | null; role: CloudRole | null; /** Versjonen i skyen som er hentet hit. */ ver: number }
+export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string; /** Første side når den ikke har en skisse ennå (tegnes i oversikten). */ doc?: PdDoc | null; /** Skyprosjektet kampanjen er koblet til. */ cloud: string | null; role: CloudRole | null; /** Versjonen i skyen som er hentet hit. */ ver: number; /** Versjoner som bare ligger på denne enheten. */ versions?: number }
 
 export type Dialog =
   | { kind: 'new' }
@@ -198,7 +198,7 @@ export class CampaignController {
       try {
         const env = await this.projects.open(CAMPAIGN_SCHEMA, r.id)
         const c = env.doc
-        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '', doc: c.pages[0]?.stored.thumb ? null : c.pages[0]?.stored.doc ?? null, cloud: env.cloud?.id ?? null, role: env.cloud?.role ?? null, ver: env.cloud?.version ?? 0 })
+        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '', doc: c.pages[0]?.stored.thumb ? null : c.pages[0]?.stored.doc ?? null, cloud: env.cloud?.id ?? null, role: env.cloud?.role ?? null, ver: env.cloud?.version ?? 0, versions: c.versions.length })
       } catch {
         // en kampanje som ikke kan leses, hoppes over (originalen blir liggende)
       }
@@ -302,8 +302,12 @@ export class CampaignController {
     return copy.id
   }
 
-  /** Til papirkurven på enheten. `gone`: kopien her fjernes for godt (når skyen har alt). */
+  /**
+   * Til papirkurven på enheten. `gone`: skyen har kampanjen, så kopien her fjernes for godt. Versjonene lastes aldri opp,
+   * så har den noen, går den likevel i papirkurven (med skykoblingen, så den hentes tilbake hel).
+   */
   async remove(id: string, gone = false): Promise<void> {
+    if (gone) gone = !(await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)).doc.versions.length
     await (gone ? this.projects.remove(id as ProjectId) : this.projects.trash(id as ProjectId))
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()

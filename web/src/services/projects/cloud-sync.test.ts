@@ -3,11 +3,15 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { UserId } from '../../domain/ids'
 import { CAMPAIGN_CLOUD } from '../../features/campaign-studio/cloud-codec'
+import { CampaignController } from '../../features/campaign-studio/controller'
+import { CampaignFileOps } from '../../features/campaign-studio/file-ops'
+import { fileRows, trashRows } from '../../features/campaign-studio/files'
 import { CAMPAIGN_SCHEMA, newCampaign, newPage, type Campaign, type Page } from '../../features/campaign-studio/model'
 import { createWorkspace, type Workspace } from '../../app/workspace-factory'
 import type { DataAdapter } from '../auth/types'
 import { createCloudProjectsService, type CloudProjectsService } from '../cloud-projects'
 import { fromSqlState, ServiceError } from '../errors'
+import type { ProjectChannel } from './project-channel'
 import { CloudSync, getText, putText } from './cloud-sync'
 import { sha256 } from '../assets/hash'
 import type { Conflict } from '../../features/campaign-studio/merge'
@@ -406,5 +410,71 @@ describe('bilder', () => {
     expect(await b.sync.relink(bid, [new File([new Blob(['annet'])], 'x.png', { type: 'image/png' })])).toBe(0)
     expect(await b.sync.relink(bid, [new File([png()], 'nytt navn.png', { type: 'image/png' })])).toBe(1)
     expect((await b.sync.media(bid)).missing).toEqual([])
+  })
+})
+
+describe('versjonene som bare ligger på enheten', () => {
+  const none = (): ProjectChannel => ({ live: false, post: () => undefined, subscribe: () => () => undefined, close: () => undefined })
+  /** En skykampanje med en lokal versjon, og handlingene i filoversikten. */
+  async function versioned(d: Pc, id: ProjectId) {
+    const c = new CampaignController(d.ws.projects, { channel: none() })
+    await c.open(id)
+    c.saveVersion('Første')
+    await c.close()
+    await d.sync.sync(id)
+    const ops = new CampaignFileOps(c, { s: { on: true }, sync: d.sync, svc: d.cloud } as never)
+    const row = async () => { await c.refresh(); return fileRows(c.s.list, await d.cloud.list('campaign-studio')) }
+    const trash = async () => trashRows(await d.cloud.list('campaign-studio', { trash: true }), await d.ws.projects.listTrash('campaign-studio'))
+    return { c, ops, row, trash }
+  }
+  const names = async (d: Pc, id: ProjectId) => (await read(d, id)).doc.versions.filter((v) => v.kind === 'manual').map((v) => v.name)
+
+  it('«Slett»: én rad i papirkurven, og «Hent tilbake» gir både skyen og versjonene', async () => {
+    const a = await pc(USERS.anna)
+    const { id, cid } = await start(a)
+    const { ops, row, trash } = await versioned(a, id)
+    expect(await ops.remove(await row())).toMatchObject({ ok: 1, kept: [] })
+    expect(await row()).toEqual([])
+    const t = await trash()
+    expect(t.map((r) => [r.key, !!r.here, r.cloud?.id])).toEqual([[id, true, cid]])
+    expect(await ops.restore(t)).toMatchObject({ ok: 1, kept: [] })
+    expect(await trash()).toEqual([])
+    expect((await row()).map((r) => [r.local?.id, r.cloud?.id])).toEqual([[id, cid]])
+    expect(await names(a, id)).toEqual(['Første'])
+    // fortsatt koblet til skyen, uten konflikt
+    await edit(a, id, setText('A', 'Etterpå'))
+    expect((await a.sync.sync(id)).state).toBe('synced')
+    // «Slett for godt» tar begge
+    await ops.remove(await row())
+    await ops.purge(await trash(), async (p) => { await a.ws.projects.purge(p.id); await ops.cleanup(p) })
+    expect([await trash(), await row()]).toEqual([[], []])
+    expect(await a.ws.settings.get(`cloudbase:${cid}`) ?? null).toBeNull()
+  })
+
+  it('«Fjern fra denne enheten»: åpnes kampanjen igjen, følger versjonene med og innholdet er det nyeste', async () => {
+    const { a, b, id, cid, bid } = await shared()
+    const { ops, row, trash } = await versioned(b, bid)
+    expect(await ops.dropLocal(await row())).toMatchObject({ ok: 1, kept: [] })
+    expect((await row()).map((r) => [r.local, r.cloud?.id])).toEqual([[null, cid]])
+    expect((await trash()).map((r) => [!!r.here, r.cloud])).toEqual([[true, null]])
+    await edit(a, id, setText('A', 'Nyere'))
+    await a.sync.sync(id)
+    expect(await b.sync.fetch(cid)).toBe(bid)
+    expect(await names(b, bid)).toEqual(['Første'])
+    expect(text((await read(b, bid)).doc, 'A')).toBe('Nyere')
+    expect(await trash()).toEqual([])
+    expect((await row()).length).toBe(1)
+  })
+
+  it('uten versjoner fjernes kopien helt, for da har skyen alt', async () => {
+    const a = await pc(USERS.anna)
+    const { id, cid } = await start(a)
+    const c = new CampaignController(a.ws.projects, { channel: none() })
+    await c.refresh()
+    const ops = new CampaignFileOps(c, { s: { on: true }, sync: a.sync, svc: a.cloud } as never)
+    expect(await ops.dropLocal(fileRows(c.s.list, await a.cloud.list('campaign-studio')))).toMatchObject({ ok: 1 })
+    expect(await a.ws.projects.listTrash('campaign-studio')).toEqual([])
+    expect(await a.ws.settings.get(`cloudbase:${cid}`) ?? null).toBeNull()
+    expect(await a.sync.fetch(cid)).not.toBe(id)
   })
 })

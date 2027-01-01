@@ -1,10 +1,10 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { devices, expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 
 /** Skyprosjekter i Campaign: to brukere, og en ny «PC» = en ny nettleserkontekst (egen IndexedDB). */
 const MAIL = { anna: 'anna@test.invalid', bo: 'bo@test.invalid' }
 
-async function pc(browser: Browser, who: keyof typeof MAIL): Promise<Page> {
-  const page = await (await browser.newContext()).newPage()
+async function pc(browser: Browser, who: keyof typeof MAIL, device: BrowserContextOptions = {}): Promise<Page> {
+  const page = await (await browser.newContext(device)).newPage()
   page.on('dialog', (d) => void d.accept())
   if (process.env.SKY_LOG) page.on('console', (m) => console.log(who, m.type(), m.text().slice(0, 300)))
   await page.goto('/app/campaign-studio')
@@ -275,4 +275,63 @@ test('filoversikten: dra til skyen, slett flere samtidig, hent tilbake og delte 
   await expect(card(a, 'Fil En')).toBeVisible()
   await card(a, 'Fil En').locator('button').first().click()
   await expect(a.locator('[data-cs-page]')).toHaveCount(2)
+})
+
+test('to telefoner: lagre i skyen, dele, redigere begge veier, og slette uten å miste versjonene', async ({ browser }) => {
+  const phone = (n: string): BrowserContextOptions => {
+    const { defaultBrowserType: _, ...d } = devices[n]!
+    return d
+  }
+  const a = await pc(browser, 'anna', phone('iPhone 15'))
+  const b = await pc(browser, 'bo', phone('Pixel 7'))
+  const fits = async (p: Page) => expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await create(a, 'Telefon')
+  await a.locator('[data-cs-versions-open]').tap()
+  await a.locator('[data-cs-ver-name]').fill('Første utkast')
+  await a.locator('[data-cs-ver-save]').tap()
+  await expect(a.locator('[data-cs-versions]')).toContainText('Første utkast')
+  await closeDlg(a)
+  await toCloud(a)
+  await fits(a)
+  await a.screenshot({ path: 'test-results/sky-telefon-deling.png' })
+  await share(a, 'Test Bo', 'editor')
+  await closeDlg(a)
+  await wake(b)
+  await openFromCloud(b, 'Telefon', 'shared')
+  await fits(b)
+  await rename(b, 0, 'Fra Bo')
+  await synced(b)
+  await wake(a)
+  await expect(a.locator('[data-cs-page="Fra Bo"]')).toBeVisible()
+  await rename(a, 1, 'Fra Anna')
+  await synced(a)
+  await wake(b)
+  await expect(b.locator('[data-cs-page="Fra Anna"]')).toBeVisible()
+  await b.screenshot({ path: 'test-results/sky-telefon-bo.png' })
+  // slettes og hentes tilbake: én rad, og versjonen er med
+  await a.locator('[data-cs-back]').tap()
+  const card = a.locator('[data-cs-campaign="Telefon"]')
+  await card.locator('[data-cs-pick]').tap()
+  await a.locator('[data-cs-pick-del]').tap()
+  await expect(a.locator('[data-cs-toast]')).toContainText('1 slettet')
+  await a.reload()
+  await a.locator('[data-cs-place="trash"]').tap()
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('på denne enheten')
+  await card.scrollIntoViewIfNeeded()
+  await a.screenshot({ path: 'test-results/sky-telefon-papirkurv.png' })
+  await card.locator('[data-cs-pick]').tap()
+  await a.locator('[data-cs-restore]').tap()
+  await expect(card).toHaveCount(0)
+  await a.locator('[data-cs-place="all"]').tap()
+  // bare kopien på enheten fjernes; åpnes kampanjen igjen, følger versjonen med
+  await card.locator('[data-cs-file-menu]').tap()
+  await a.getByRole('menuitem', { name: /^Fjern fra denne enheten/ }).tap()
+  await expect(card).toContainText('Bare i skyen')
+  await openFromCloud(a, 'Telefon', 'mine')
+  await expect(a.locator('[data-cs-page="Fra Bo"]')).toBeVisible()
+  await synced(a)
+  await a.locator('[data-cs-versions-open]').tap()
+  await expect(a.locator('[data-cs-versions]')).toContainText('Første utkast')
+  await fits(a)
 })
