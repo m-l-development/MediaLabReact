@@ -11,7 +11,7 @@ import type { FontEntry } from '../../../components/fontpicker/FontPicker.jsx'
  */
 import {
   clamp, easeBack, easeInOut, easeOut, fmtCount, hidden, layout, ovDur,
-  type Clip, type Crop, type Curves, type Grade, type Overlay, type Placed, type Project, type Pt, type Sub, type SubStyle, type TextItem,
+  type Clip, type MediaClip, type Crop, type Curves, type Grade, type Overlay, type Placed, type Project, type Pt, type Sub, type SubStyle, type TextItem,
 } from './model'
 import { fxAlpha, fxBars, fxBlur, fxFilter, type Effect } from './fx'
 import { animAt } from './kf'
@@ -24,6 +24,8 @@ type Src = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | ImageBitmap
 export interface MediaEls {
   vids: Record<string, HTMLVideoElement>
   imgs: Record<string, HTMLImageElement | HTMLCanvasElement | ImageBitmap>
+  /** Masken for personen i en fil ved en tid i kilden (null = ikke laget). Brukes når tekst ligger bak personen. */
+  person?: (media: string, t: number) => CanvasImageSource | null
 }
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -490,6 +492,31 @@ export function boxFrac(it: { kind: string; scale?: number; zoom?: number; fit?:
   return [(cr[2] * sc) / W, (cr[3] * sc) / H]
 }
 
+/** Legger bildet til et klipp på plass. `has` er målene på det som tegnes (en maske er mindre enn kilden, `sz`). */
+function putClip(ctx: Ctx2D, W: number, H: number, c: MediaClip, s: CanvasImageSource, sz: [number, number], has: [number, number], lt: number, dur: number): void {
+  const qx = has[0] / sz[0], qy = has[1] / sz[1]
+  const cr = cropRect(c, sz)
+  let sc = c.fit === 'contain' ? Math.min(W / cr[2], H / cr[3]) : Math.max(W / cr[2], H / cr[3])
+  let z = (c.zoom || 1) * (c.scale || 1)
+  if (c.kb) z *= 1 + 0.08 * clamp(lt / dur, 0, 1)
+  sc *= z
+  const dw = cr[2] * sc
+  const dh = cr[3] * sc
+  const fx = c.fx ?? 0.5
+  const fy = c.fy ?? 0.5
+  ctx.save()
+  // ankerpunkt (0 = midten, som før): x/y er der ankeret står, og skalering (også med keyframes), rotasjon og
+  // speiling skjer rundt det – ankeret blir stående når størrelsen endres. Endres ankeret, flytter editoren x/y
+  // tilsvarende (controller.setProp), så klippet ikke hopper.
+  const ax = (c.ax || 0) * dw, ay = (c.ay || 0) * dh
+  ctx.translate(W / 2 + (c.x || 0) * W, H / 2 + (c.y || 0) * H)
+  if (c.rot) ctx.rotate((c.rot * Math.PI) / 180)
+  if (c.flipH || c.flipV) ctx.scale(c.flipH ? -1 : 1, c.flipV ? -1 : 1)
+  if (ax || ay) ctx.translate(-ax, -ay)
+  ctx.drawImage(s, cr[0] * qx, cr[1] * qy, cr[2] * qx, cr[3] * qy, -dw / 2 + (W - dw) * (fx - 0.5), -dh / 2 + (H - dh) * (fy - 0.5), dw, dh)
+  ctx.restore()
+}
+
 function paintClipRaw(ctx: Ctx2D, W: number, H: number, p: Project, c: Clip, M: MediaEls, lt: number, dur: number, blur: number, t: number, mid: (() => void) | null): void {
   const F = hasFilter()
   if (c.kind === 'color') {
@@ -523,26 +550,7 @@ function paintClipRaw(ctx: Ctx2D, W: number, H: number, p: Project, c: Clip, M: 
     if (ready && s) {
       const f = filterOf(c, blur)
       if (f && F) ctx.filter = f
-      const cr = cropRect(c, sz)
-      let sc = c.fit === 'contain' ? Math.min(W / cr[2], H / cr[3]) : Math.max(W / cr[2], H / cr[3])
-      let z = (c.zoom || 1) * (c.scale || 1)
-      if (c.kb) z *= 1 + 0.08 * clamp(lt / dur, 0, 1)
-      sc *= z
-      const dw = cr[2] * sc
-      const dh = cr[3] * sc
-      const fx = c.fx ?? 0.5
-      const fy = c.fy ?? 0.5
-      ctx.save()
-      // ankerpunkt (0 = midten, som før): x/y er der ankeret står, og skalering (også med keyframes), rotasjon og
-      // speiling skjer rundt det – ankeret blir stående når størrelsen endres. Endres ankeret, flytter editoren x/y
-      // tilsvarende (controller.setProp), så klippet ikke hopper.
-      const ax = (c.ax || 0) * dw, ay = (c.ay || 0) * dh
-      ctx.translate(W / 2 + (c.x || 0) * W, H / 2 + (c.y || 0) * H)
-      if (c.rot) ctx.rotate((c.rot * Math.PI) / 180)
-      if (c.flipH || c.flipV) ctx.scale(c.flipH ? -1 : 1, c.flipV ? -1 : 1)
-      if (ax || ay) ctx.translate(-ax, -ay)
-      ctx.drawImage(s, cr[0], cr[1], cr[2], cr[3], -dw / 2 + (W - dw) * (fx - 0.5), -dh / 2 + (H - dh) * (fy - 0.5), dw, dh)
-      ctx.restore()
+      putClip(ctx, W, H, c, s, sz, sz, lt, dur)
     }
   }
   if (F) ctx.filter = 'none'
@@ -627,12 +635,12 @@ function inPath(ctx: Ctx2D, W: number, H: number, ty: string, e: number): void {
 }
 const CLIPT = ['wipe-r', 'wipe-l', 'wipe-d', 'wipe-u', 'iris', 'diamond', 'clock', 'blinds', 'doors', 'bars']
 
-function drawClip(ctx: Ctx2D, W: number, H: number, p: Project, l: Placed, M: MediaEls, t: number, S: number, outTy: string | null, outK: number): void {
+/** Hvor langt et klipp er inn i (eller ut av) overgangen sin ved tiden `t`. */
+function phase(p: Project, l: Placed, t: number): { c: Clip; lt: number; k: number; ty: string } {
   const c = l.c
   const lt = t - l.start
   let k = l.tr ? clamp(lt / l.tr, 0, 1) : 1
   let ty = k < 1 ? c.trans.type : 'none'
-  let blur = 0
   if (p.tin.type !== 'none' && p.clips[0]?.id === c.id) {
     const k0 = clamp(lt / Math.min(p.tin.dur, l.dur / 2), 0, 1)
     if (k0 < k) {
@@ -647,15 +655,13 @@ function drawClip(ctx: Ctx2D, W: number, H: number, p: Project, l: Placed, M: Me
       ty = p.tout.type
     }
   }
-  const e = easeInOut(k)
-  ctx.save()
-  if (outTy && outK > 0) blur = outFx(ctx, W, H, outTy, outK) * S
-  if (ty === 'dip' || ty === 'dipw') {
-    ctx.fillStyle = ty === 'dip' ? '#000' : '#fff'
-    ctx.globalAlpha = clamp(k * 2, 0, 1)
-    ctx.fillRect(0, 0, W, H)
-    ctx.globalAlpha = clamp(k * 2 - 1, 0, 1)
-  } else if (ty === 'fade') ctx.globalAlpha = e
+  return { c, lt, k, ty }
+}
+
+/** Plassering, synlighet og utsnitt for et klipp på vei inn i en overgang. Gir uskarpheten når overgangen har det. */
+function enter(ctx: Ctx2D, W: number, H: number, ty: string, k: number, e: number, S: number): number | undefined {
+  let blur: number | undefined
+  if (ty === 'fade') ctx.globalAlpha = e
   else if (ty === 'flash') ctx.globalAlpha = k > 0.5 ? 1 : 0
   else if (/^push-/.test(ty) || ty === 'whip') {
     const d = ty === 'whip' ? 'l' : ty.slice(5)
@@ -702,6 +708,21 @@ function drawClip(ctx: Ctx2D, W: number, H: number, p: Project, l: Placed, M: Me
     ctx.rect(0, 0, Math.max(0, mbx), H)
     ctx.clip()
   } else if (CLIPT.includes(ty)) inPath(ctx, W, H, ty, e)
+  return blur
+}
+
+function drawClip(ctx: Ctx2D, W: number, H: number, p: Project, l: Placed, M: MediaEls, t: number, S: number, outTy: string | null, outK: number): void {
+  const { c, lt, k, ty } = phase(p, l, t)
+  let blur = 0
+  const e = easeInOut(k)
+  ctx.save()
+  if (outTy && outK > 0) blur = outFx(ctx, W, H, outTy, outK) * S
+  if (ty === 'dip' || ty === 'dipw') {
+    ctx.fillStyle = ty === 'dip' ? '#000' : '#fff'
+    ctx.globalAlpha = clamp(k * 2, 0, 1)
+    ctx.fillRect(0, 0, W, H)
+    ctx.globalAlpha = clamp(k * 2 - 1, 0, 1)
+  } else blur = enter(ctx, W, H, ty, k, e, S) ?? blur
   if (ty === 'glitch' || ty === 'pixel' || ty === 'chroma') {
     const sc = scratch('tr', W, H)
     paintClip(ctx2d(sc), W, H, p, c, M, lt, l.dur, 0, t)
@@ -790,6 +811,70 @@ function drawClip(ctx: Ctx2D, W: number, H: number, p: Project, l: Placed, M: Me
     ctx.fillRect(0, 0, W, H)
     ctx.restore()
   }
+}
+
+/* ---------- tekst bak personen ---------- */
+
+/** Personen i klippet, på samme plass som i bildet. Gir false når masken ikke er laget. */
+function personIn(g: Ctx2D, W: number, H: number, c: Clip, M: MediaEls, lt: number, dur: number): boolean {
+  if (c.kind === 'color') return true
+  const s = c.kind === 'video' ? M.vids[c.id] : M.imgs[c.media]
+  const sz = srcSize(s)
+  if (!s || !sz[0]) return true
+  // tiden videoen faktisk viser, ikke den den skulle vist: ellers kan masken komme et bilde foran eller bak
+  const m = M.person?.(c.media, c.kind === 'video' ? (s as HTMLVideoElement).currentTime : 0)
+  if (!m) return false
+  putClip(g, W, H, c, m, sz, srcSize(m as HTMLCanvasElement), lt, dur)
+  return true
+}
+
+/**
+ * Det som skal ligge bak personen tegnes med `behind`, og personen fra videoen legges oppå igjen. Masken følger klippenes
+ * plassering og overganger. Mangler masken, blir teksten liggende foran.
+ */
+function behindPerson(ctx: Ctx2D, W: number, H: number, p: Project, M: MediaEls, t: number, behind: () => void): void {
+  const S = W / p.w
+  const mask = scratch('pm', W, H)
+  const g = ctx2d(mask)
+  const L = layout(p)
+  let ok = false
+  L.forEach((l0, i) => {
+    if (t < l0.start || t >= l0.end) return
+    const nx = L[i + 1]
+    const out = nx && nx.tr && t >= nx.start ? clamp((t - nx.start) / nx.tr, 0, 1) : 0
+    const l = l0.c.kf ? { ...l0, c: animAt(l0.c, t - l0.start) } : l0
+    const { c, lt, k, ty } = phase(p, l, t)
+    g.save()
+    if (out && nx) outFx(g, W, H, nx.c.trans.type, out)
+    if (ty === 'dip' || ty === 'dipw') g.globalAlpha = clamp(k * 2, 0, 1)
+    else enter(g, W, H, ty, k, easeInOut(k), S)
+    // klippet dekker det som var under, og så kommer personen i dette klippet
+    const a = g.globalAlpha
+    g.globalCompositeOperation = 'destination-out'
+    g.fillRect(0, 0, W, H)
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = (ty === 'dip' || ty === 'dipw' ? clamp(k * 2 - 1, 0, 1) : a) * fxAlpha(c.effects, lt, l.dur)
+    if (personIn(g, W, H, c, M, lt, l.dur)) ok = ok || c.kind !== 'color'
+    g.restore()
+  })
+  if (!ok) return behind()
+  // bildet slik det er uten teksten, klippet til personen
+  const tf = ctx.getTransform()
+  const cw = ctx.canvas.width, ch = ctx.canvas.height
+  const base = scratch('pb', cw, ch)
+  const b = ctx2d(base)
+  b.drawImage(ctx.canvas, 0, 0)
+  b.globalCompositeOperation = 'destination-in'
+  b.setTransform(tf)
+  b.drawImage(mask, 0, 0, W, H)
+  b.setTransform(1, 0, 0, 1, 0, 0)
+  b.globalCompositeOperation = 'source-over'
+  behind()
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalAlpha = 1
+  ctx.drawImage(base, 0, 0)
+  ctx.restore()
 }
 
 /* ---------- overlegg ---------- */
@@ -2039,18 +2124,11 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, p: Project, M: Media
       drawClip(ctx, W, H, p, l.c.kf ? { ...l, c: animAt(l.c, t - l.start) } : l, M, t, S, ok && nx ? nx.c.trans.type : null, ok)
     })
   }
-  if (!hidden(p, 'ov')) {
-    for (const o of p.ov.slice().sort((a, b) => (b.lane || 0) - (a.lane || 0))) {
-      if (!(t >= o.start && t < o.start + ovDur(o))) continue
-      const mt = o.matte ? p.texts.find((x) => x.id === o.matte?.text) : null
-      if (o.matte && mt) drawMatted(ctx, W, H, animAt(o, t - o.start), M, t, rects, mt, U)
-      else drawOv(ctx, W, H, animAt(o, t - o.start), M, t, rects)
-    }
-  }
-  if (!hidden(p, 'text')) {
+  const texts = (back: boolean) => {
+    if (hidden(p, 'text')) return
     const mattes = new Set(p.ov.filter((o) => o.matte).map((o) => o.matte?.text))
     for (const x of p.texts.slice().sort((a, b) => (b.lane || 0) - (a.lane || 0))) {
-      if (!(t >= x.start && t < x.start + x.dur)) continue
+      if (!!x.behind !== back || !(t >= x.start && t < x.start + x.dur)) continue
       // tekst som er maske for et overlegg: bare valgrammen (tegnes som en del av overlegget)
       if (mattes.has(x.id)) {
         if (rects) { const r0: Rects = {}; drawText(scratchCtx(), W, H, animAt(x, t - x.start), t - x.start, U, r0, t); if (r0[x.id]) rects[x.id] = r0[x.id] as Rect }
@@ -2059,10 +2137,27 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, p: Project, M: Media
       drawText(ctx, W, H, animAt(x, t - x.start), t - x.start, U, rects, t)
     }
   }
-  if (!hidden(p, 'subs')) {
-    const sub = p.subs.find((s) => t >= s.start && t < s.end)
-    if (sub?.text) drawSub(ctx, W, H, p.subStyle, sub, U, t, rects)
+  const sub = hidden(p, 'subs') ? undefined : p.subs.find((s) => t >= s.start && t < s.end)
+  const subs = () => { if (sub?.text) drawSub(ctx, W, H, p.subStyle, sub, U, t, rects) }
+  // tekst bak personen hører til videoen: den ligger under overleggene
+  if ((p.subStyle.behind && sub?.text) || p.texts.some((x) => x.behind && t >= x.start && t < x.start + x.dur)) {
+    const back = () => {
+      texts(true)
+      if (p.subStyle.behind) subs()
+    }
+    if (hidden(p, 'video')) back()
+    else behindPerson(ctx, W, H, p, M, t, back)
   }
+  if (!hidden(p, 'ov')) {
+    for (const o of p.ov.slice().sort((a, b) => (b.lane || 0) - (a.lane || 0))) {
+      if (!(t >= o.start && t < o.start + ovDur(o))) continue
+      const mt = o.matte ? p.texts.find((x) => x.id === o.matte?.text) : null
+      if (o.matte && mt) drawMatted(ctx, W, H, animAt(o, t - o.start), M, t, rects, mt, U)
+      else drawOv(ctx, W, H, animAt(o, t - o.start), M, t, rects)
+    }
+  }
+  texts(false)
+  if (!p.subStyle.behind) subs()
   const lg = p.logo
   if (lg.on && lg.src) {
     const im = M.imgs[lg.src]

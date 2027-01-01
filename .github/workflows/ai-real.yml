@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main, connecthub]
-    paths: [.github/workflows/ai-real.yml, web/e2e-real/ai-speed.mjs, 'web/src/services/ai/**', 'web/src/features/isolate-subject/engine/**', 'web/src/features/motion-design/engine/transcribe*']
+    paths: [.github/workflows/ai-real.yml, web/e2e-real/ai-speed.mjs, 'web/src/services/ai/**', 'web/src/features/isolate-subject/engine/**', 'web/src/features/motion-design/engine/transcribe*', 'web/src/features/motion-design/engine/person*', web/e2e-real/motion-person.spec.ts]
 
 permissions:
   contents: read
