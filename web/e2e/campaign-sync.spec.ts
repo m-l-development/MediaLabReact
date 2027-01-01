@@ -13,9 +13,9 @@ async function storedPages(page: Page, name: string): Promise<string[] | null> {
     for (const d of (await indexedDB.databases()).filter((x) => x.name?.startsWith('medialab@'))) {
       const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(d.name as string); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
       if (!db.objectStoreNames.contains('projects')) { db.close(); continue }
-      const all = await new Promise<{ tool: string; doc: { name: string; pages: { name: string }[] } }[]>((res) => { const r = db.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => res(r.result) })
+      const all = await new Promise<{ tool: string; trashedAt?: number; doc: { name: string; pages: { name: string }[] } }[]>((res) => { const r = db.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => res(r.result) })
       db.close()
-      const c = all.find((e) => e.tool === 'campaign-studio' && e.doc.name === nm)
+      const c = all.find((e) => e.tool === 'campaign-studio' && !e.trashedAt && e.doc.name === nm)
       if (c) return c.doc.pages.map((p) => p.name)
     }
     return null
@@ -222,7 +222,8 @@ for (const bc of [true, false]) {
       const name = `Slettet ${bc ? 'bc' : 'uten'}`
       const { p1, p2, errors } = await setup(context, name)
       await p1.locator('[data-cs-back]').click()
-      await p1.locator(`[data-cs-campaign="${name}"]`).getByRole('button', { name: 'Slett', exact: true }).click()
+      await p1.locator(`[data-cs-campaign="${name}"] [data-cs-file-menu]`).click()
+      await p1.getByRole('menuitem', { name: 'Slett …' }).click()
       await expect(p1.locator(`[data-cs-campaign="${name}"]`)).toHaveCount(0)
       if (!bc) await focusTab(p2)
       await expect(p2.locator('[data-cs-view="campaign"]')).toHaveCount(0, { timeout: 10_000 })

@@ -39,6 +39,9 @@ const SQL_STATE: Record<string, string> = {
   CH054: 'cloud_quota_user',
   CH055: 'cloud_quota_church',
   CH056: 'cloud_quota_total',
+  CH057: 'cloud_quota_owner',
+  CH058: 'parts_missing',
+  CH059: 'keep_limit',
   // som media-lab/src/services/errors.js
   '22023': 'invalid',
   '23514': 'invalid',

@@ -1994,7 +1994,7 @@ export class ThumbController {
   }
 
   delTpl(t: Template): void {
-    if (!this.d.confirm('Slette malen «{name}»?', { name: t.name })) return
+    if (!this.d.confirm('Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.', { name: t.name })) return
     void this.persistTpls(this.s.tpls.filter((x) => x.id !== t.id))
   }
 
@@ -3486,6 +3486,14 @@ export class ThumbController {
   }
 
   /** Henter malene på nytt fra lageret (etter import av en prosjektpakke). */
+  /** Oversikten på startsiden: én eller flere maler endret i samme lagring. → false når det ikke ble lagret (listen er da som før). */
+  async editTpls(fn: (tpls: Template[]) => Template[]): Promise<boolean> {
+    await this.persistTpls(fn(this.s.tpls.slice()))
+    const ok = !this.persistFailed
+    if (!ok) await this.reloadTpls()
+    return ok
+  }
+
   async reloadTpls(): Promise<void> {
     const tpls = await this.d.repo.listTpls().catch(() => null)
     if (tpls && this.alive) this.set({ tpls })

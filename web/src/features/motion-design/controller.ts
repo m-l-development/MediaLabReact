@@ -500,6 +500,11 @@ export class MotionController {
   }
   private checking = false
 
+  /** Lageret og filene bak oversikten på startsiden. */
+  get store(): { repo: MdRepo; files: MotionFiles } {
+    return { repo: this.d.repo, files: this.d.files }
+  }
+
   async refresh(): Promise<void> {
     try {
       const entries = await this.d.repo.list()
@@ -762,21 +767,6 @@ export class MotionController {
     this.closeMedia()
     this.set({ view: 'home', proj: null, projectId: null, sel: null, multi: [], exp: null, xform: null, menu: null, folderDlg: false })
     this.location()
-    void this.refresh()
-  }
-
-  async delProject(e: MdEntry): Promise<void> {
-    const folder = await this.d.files.hasFolder({ id: e.docId }).catch(() => null)
-    const ok = folder
-      ? this.d.confirm('Fjerne «{name}» fra listen? Filene i prosjektmappen «{folder}» blir liggende på PC-en, og prosjektet kan åpnes igjen med «Åpne prosjektmappe».', { name: e.name, folder })
-      : this.d.confirm('Slette «{name}»? Filene ligger fortsatt i Dine medier, der du kan slette dem.', { name: e.name })
-    if (!ok) return
-    try {
-      if (folder) await this.d.files.forget({ id: e.docId })
-      await this.d.repo.remove(e.id)
-    } catch {
-      // listen hentes på nytt under
-    }
     void this.refresh()
   }
 

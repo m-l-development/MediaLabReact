@@ -208,6 +208,11 @@ test('feilkoder for kvotene på skyprosjekter (CH054–CH056)', async () => {
   assert.deepEqual(['CH054', 'CH055', 'CH056'].map(code => dbError({ code })), [
     { status: 413, error: 'cloud_quota_user' }, { status: 413, error: 'cloud_quota_church' }, { status: 507, error: 'cloud_quota_total' }]);
 });
+test('feilkoder for eierens kvote, manglende deler og beskyttede versjoner (CH057–CH059)', async () => {
+  const { dbError } = await import('../lib/http.js');
+  assert.deepEqual(['CH057', 'CH058', 'CH059'].map(code => dbError({ code })), [
+    { status: 413, error: 'cloud_quota_owner' }, { status: 409, error: 'parts_missing' }, { status: 409, error: 'keep_limit' }]);
+});
 
 /* --- Opprydning av private filer fra fjernede medlemmer --- */
 const Q1 = '77777777-7777-4777-8777-777777777777', Q2 = '88888888-8888-4888-8888-888888888888';

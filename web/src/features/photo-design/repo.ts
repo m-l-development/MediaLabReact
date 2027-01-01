@@ -197,7 +197,7 @@ export class PdRepo implements PdStore {
   async resolve(o: Extract<PdSaveOutcome, { kind: 'conflict' }>, choice: 'both' | 'mine' | 'theirs', mine: PdStored): Promise<string> {
     if (choice === 'both') return o.copyId
     if (choice === 'theirs') {
-      await this.remove(o.copyId)
+      await this.drop(o.copyId)
       return o.originalId
     }
     // «Bruk mine»: over originalen (med revisjonskontroll mot den andre fanens lagring), deretter bort med kopien
@@ -206,7 +206,7 @@ export class PdRepo implements PdStore {
     const saved = await this.projects.saveIfRev(PROJECT_SCHEMA, { ...orig, name: o.name, doc: { ...mine, doc } }, { expectedRev: revOf(orig) })
     this.envs.set(saved.id, saved)
     this.post(saved.id, revOf(saved))
-    await this.remove(o.copyId)
+    await this.drop(o.copyId)
     return saved.id
   }
 
@@ -244,10 +244,19 @@ export class PdRepo implements PdStore {
   }
 
   /**
-   * Sletter prosjektet – bare hvis det ikke er lagret på nytt i en annen fane siden denne fanen leste det (QL-13).
+   * Legger prosjektet i papirkurven på enheten – bare hvis det ikke er lagret på nytt i en annen fane siden denne fanen leste det (QL-13).
    * Ellers ProjectConflictError (ingenting slettes).
    */
   async remove(id: string): Promise<void> {
+    const env = this.envs.get(id)
+    if (env) await this.projects.trashIfRev(PROJECT_SCHEMA, id as ProjectId, revOf(env))
+    else await this.projects.trash(id as ProjectId)
+    this.envs.delete(id)
+    this.post(id, -1, 'removed')
+  }
+
+  /** Kopien fra en konflikt, når brukeren har valgt: bort for godt (revisjonskontroll som i `remove`). */
+  private async drop(id: string): Promise<void> {
     const env = this.envs.get(id)
     if (env) await this.projects.removeIfRev(PROJECT_SCHEMA, id as ProjectId, revOf(env))
     else await this.projects.remove(id as ProjectId)

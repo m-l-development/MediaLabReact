@@ -358,6 +358,11 @@ export class PhotoController {
 
   // ---------- prosjekter ----------
 
+  /** Lageret bak oversikten på startsiden. */
+  get store(): PdStore {
+    return this.d.repo
+  }
+
   async refresh(): Promise<void> {
     try {
       const entries = await this.d.repo.list()
@@ -726,7 +731,7 @@ export class PhotoController {
   }
 
   async delProject(e: PdEntry): Promise<void> {
-    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
+    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
     } catch (err) {
@@ -960,20 +965,6 @@ export class PhotoController {
   }
 
   /** Flytter et lagret prosjekt til en annen kategori (null = uten kategori) uten å åpne det. */
-  async moveProject(e: PdEntry, cat: string | null): Promise<void> {
-    try {
-      const s = await this.d.repo.open(e.id)
-      if (cat) s.doc.cat = cat
-      else delete s.doc.cat
-      await this.d.repo.save(e.id, s)
-      if (this.s.projectId === e.id && this.s.doc) this.set({ doc: { ...this.s.doc, ...(cat ? { cat } : { cat: null }) } })
-      this.flash(cat ? 'Prosjektet ligger nå i «{name}».' : 'Prosjektet er uten kategori.', { name: cat ?? '' })
-    } catch {
-      this.flash('Kunne ikke lagre. Nettleseren kan være full.')
-    }
-    void this.refresh()
-  }
-
   /** Kategorien til prosjektet som er åpent (endres i editoren under Stil). */
   setDocCat(cat: string | null): void {
     this.setDoc((q) => {

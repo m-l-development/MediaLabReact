@@ -5,7 +5,8 @@ import { retryRead } from '../../services/retry'
 
 /** Funksjoner som bare leser (stable i databasen). Bare disse prøves på nytt ved forbigående feil. */
 const READS = new Set(['whoami', 'church_settings_get', 'church_settings_head', 'my_groups', 'my_admin_access',
-  'church_permissions_list', 'storage_usage', 'member_usage', 'church_peers', 'my_item_shares', 'cloud_project_list', 'cloud_project_get', 'cloud_project_head'])
+  'church_permissions_list', 'storage_usage', 'member_usage', 'church_peers', 'my_item_shares', 'cloud_project_list', 'cloud_project_get', 'cloud_project_head', 'cloud_project_parts_get',
+  'cloud_project_members', 'cloud_project_versions', 'cloud_project_version_get'])
 const PAGE = 1000
 
 interface Failed { error: unknown; status?: number }

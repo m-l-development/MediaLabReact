@@ -2,7 +2,7 @@ import type { ToolId } from '../../domain/tool'
 
 export type IconName =
   | ToolId
-  | 'hub' | 'folder' | 'back' | 'external' | 'sun' | 'moon' | 'globe' | 'shield' | 'logout' | 'menu' | 'close'
+  | 'hub' | 'folder' | 'cloud' | 'back' | 'external' | 'sun' | 'moon' | 'globe' | 'shield' | 'logout' | 'menu' | 'close'
   | 'alert' | 'refresh' | 'collab' | 'check' | 'trash' | 'trashRead' | 'download' | 'upload' | 'move' | 'library' | 'edit' | 'inbox' | 'plus' | 'text' | 'shapes' | 'star' | 'undo' | 'redo' | 'minus' | 'cut' | 'trimStart' | 'trimEnd' | 'left' | 'right' | 'up' | 'down' | 'toEnd' | 'swap' | 'subject' | 'copy' | 'duplicate' | 'marker' | 'color' | 'frame' | 'qr' | 'unlink' | 'link' | 'playhead'
 
 const PATHS: Record<IconName, string> = {
@@ -15,6 +15,7 @@ const PATHS: Record<IconName, string> = {
   mockups: 'M3 4h18v12H3zM8 20h8M12 16v4',
   hub: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  cloud: 'M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.5a4.3 4.3 0 0 1-.5 8.5z',
   collab: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M21 20a6 6 0 0 0-4-5.7',
   back: 'M19 12H5M12 19l-7-7 7-7',
   external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
