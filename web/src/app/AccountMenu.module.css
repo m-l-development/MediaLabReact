@@ -406,3 +406,12 @@ a.nav { text-decoration: none; }
 
 /* på forsiden står knappene i linjen øverst */
 :root:has([data-ml-hub], [data-ml-start]) .menu { top: 72px; bottom: auto; }
+
+/* Reservekoder: markeres samlet med ett trykk */
+.codes {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  columns: 1;
+  user-select: all;
+}

@@ -2584,6 +2584,115 @@ set local role postgres;
 select ch_test.cnt('Dropbox: koblingen er borte', $q$select 1 from public.dropbox_links$q$, 0);
 select ch_test.atleast('Dropbox: tilkobling og frakobling er loggført', $q$select 1 from public.audit_logs where action in ('dropbox.connect', 'dropbox.disconnect') and actor_user_id = '00000000-0000-4000-8000-0000000000c2'$q$, 2);
 
+-- ---------- Nullstille totrinn (mistet autentiseringsapp) ----------
+set local role postgres;
+insert into public.app_users (id, email, full_name, status) values
+  ('70000000-0000-4000-8000-000000000001', 'mfa-dev1@test.invalid', 'Dev 1', 'active'), ('70000000-0000-4000-8000-000000000002', 'mfa-dev2@test.invalid', 'Dev 2', 'active'),
+  ('70000000-0000-4000-8000-000000000003', 'mfa-mod1@test.invalid', 'Mod 1', 'active'), ('70000000-0000-4000-8000-000000000004', 'mfa-mod2@test.invalid', 'Mod 2', 'active'),
+  ('70000000-0000-4000-8000-000000000005', 'mfa-adm@test.invalid', 'Adm', 'active'), ('70000000-0000-4000-8000-000000000006', 'mfa-bru@test.invalid', 'Bru', 'active'),
+  ('70000000-0000-4000-8000-000000000007', 'mfa-annen@test.invalid', 'Annen', 'active');
+insert into public.user_identities (provider, subject, user_id) select 'https://test.invalid/auth/v1', 'sub-mfa' || right(id::text, 1), id from public.app_users where email like 'mfa-%@test.invalid';
+insert into public.churches (id, name) values ('71000000-0000-4000-8000-000000000001', 'MFA A'), ('71000000-0000-4000-8000-000000000002', 'MFA B');
+insert into public.user_roles (user_id, role, church_id) values ('70000000-0000-4000-8000-000000000001', 'developer', null), ('70000000-0000-4000-8000-000000000002', 'developer', null),
+  ('70000000-0000-4000-8000-000000000003', 'moderator', null), ('70000000-0000-4000-8000-000000000004', 'moderator', null);
+insert into public.memberships (user_id, church_id) values ('70000000-0000-4000-8000-000000000004', '71000000-0000-4000-8000-000000000001'), ('70000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000001'),
+  ('70000000-0000-4000-8000-000000000006', '71000000-0000-4000-8000-000000000001'), ('70000000-0000-4000-8000-000000000007', '71000000-0000-4000-8000-000000000002');
+insert into public.user_roles (user_id, role, church_id) values ('70000000-0000-4000-8000-000000000005', 'church_admin', '71000000-0000-4000-8000-000000000001');
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
+select ch_test.ok('Totrinn: Developer nullstiller for en annen Developer', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000002')$q$);
+select ch_test.ok('Totrinn: Developer nullstiller for Moderator', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000003')$q$);
+select ch_test.err('Totrinn: ingen nullstiller for seg selv', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$, '42501');
+select ch_test.cnt('Totrinn: svaret er brukerens id hos innloggingsleverandøren', $q$select 1 where public.mfa_reset_check('70000000-0000-4000-8000-000000000006') = 'sub-mfa6'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal1"}';
+select ch_test.err('Totrinn: Developer uten totrinn i økten avvises', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal2"}';
+select ch_test.ok('Totrinn: Moderator nullstiller for Admin', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000005')$q$);
+select ch_test.ok('Totrinn: Moderator nullstiller for bruker', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$);
+select ch_test.err('Totrinn: Moderator kan ikke nullstille for Developer', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$, '42501');
+select ch_test.err('Totrinn: Moderator kan ikke nullstille for en annen Moderator', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000004')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal1"}';
+select ch_test.err('Totrinn: Moderator uten totrinn i økten avvises', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
+select ch_test.ok('Totrinn: Admin nullstiller for bruker i egen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$);
+select ch_test.err('Totrinn: Admin kan ikke nullstille for Moderator i egen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000004')$q$, '42501');
+select ch_test.err('Totrinn: Admin kan ikke nullstille i en annen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000007')$q$, '42501');
+select ch_test.err('Totrinn: Admin kan ikke nullstille for Developer', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$, '42501');
+select ch_test.err('Totrinn: Admin kan ikke kalle serverens del', $q$select public.mfa_reset_finish('70000000-0000-4000-8000-000000000006')$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa6","aal":"aal1"}';
+select ch_test.err('Totrinn: vanlig bruker avvises', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000007')$q$, '42501');
+set local role postgres;
+update public.memberships set status = 'disabled' where user_id = '70000000-0000-4000-8000-000000000006';
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
+select ch_test.err('Totrinn: Admin kan ikke nullstille for et deaktivert medlemskap', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
+set local role postgres;
+insert into public.audit_logs (actor_user_id, action) select '70000000-0000-4000-8000-000000000003', 'mfa.reset' from generate_series(1, 20);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal2"}';
+select ch_test.err('Totrinn: høyst 20 nullstillinger per time', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '54000');
+set local role postgres;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.ok('Totrinn: serveren fullfører', $q$select public.mfa_reset_finish('70000000-0000-4000-8000-000000000006')$q$);
+select ch_test.ok('Totrinn: utsendingsloggen godtar sikkerhetsmeldingen', $q$select public.register_mail('mfa_reset', 'mfa_reset', 'mfa-bru@test.invalid', null, null, 'sent', null)$q$);
+set local role postgres;
+select ch_test.cnt('Totrinn: brukeren er varslet i appen', $q$select 1 from public.notifications where user_id = '70000000-0000-4000-8000-000000000006' and title like 'Totrinnsbekreftelsen%'$q$, 1);
+select ch_test.cnt('Totrinn: nullstillingen er loggført med menighet', $q$select 1 from public.audit_logs where action = 'mfa.reset' and actor_user_id = '70000000-0000-4000-8000-000000000005' and target_id = '70000000-0000-4000-8000-000000000006' and church_id = '71000000-0000-4000-8000-000000000001'$q$, 1);
+
+-- reservekoder (bare Developer)
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal1"}';
+select ch_test.err('Reservekoder: Developer uten totrinn i økten kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal2"}';
+select ch_test.err('Reservekoder: Moderator kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
+select ch_test.cnt('Reservekoder: Moderator får ikke noe antall', $q$select 1 where public.recovery_codes_left() is null$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
+select ch_test.cnt('Reservekoder: ingen fra før', $q$select 1 where public.recovery_codes_left() = 0$q$, 1);
+select ch_test.err('Reservekoder: må være ti forskjellige', $q$select public.recovery_codes_replace((select array_agg(repeat('a', 64)) from generate_series(1, 10) g))$q$, '22023');
+select ch_test.ok('Reservekoder: Developer lager ti', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$);
+select ch_test.cnt('Reservekoder: ti ubrukte', $q$select 1 where public.recovery_codes_left() = 10$q$, 1);
+select ch_test.err('Reservekoder: tabellen kan ikke leses', $q$select 1 from public.recovery_codes$q$, '42501');
+select ch_test.err('Reservekoder: klienten kan ikke bruke en kode selv', $q$select public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, '42501');
+set local role postgres;
+insert into public.recovery_codes (user_id, code_hash) values ('70000000-0000-4000-8000-000000000003', repeat('e', 64));
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
+select ch_test.cnt('Reservekoder: feil kode avvises', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('f', 64), null)$q$, 0);
+select ch_test.cnt('Reservekoder: en annens kode avvises', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa2', repeat('1', 64), null)$q$, 0);
+select ch_test.cnt('Reservekoder: virker bare for Developer', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa3', repeat('e', 64), null)$q$, 0);
+select ch_test.cnt('Reservekoder: riktig kode godtas', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, 1);
+select ch_test.cnt('Reservekoder: samme kode virker ikke to ganger', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, 0);
+select ch_test.ok('Reservekoder: serveren fullfører', $q$select public.recovery_code_finish('https://test.invalid/auth/v1', 'sub-mfa1', null)$q$);
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
+select ch_test.cnt('Reservekoder: ni igjen', $q$select 1 where public.recovery_codes_left() = 9$q$, 1);
+set local role postgres;
+-- etter en nullstilling: passordet byttet før ny app er satt opp → rollen gir ingenting (e-post alene er ikke nok)
+create temp table ch_def on commit drop as select pg_get_functiondef('app.parish_pw_hash(uuid)'::regprocedure) d union all select pg_get_functiondef('app.session_live()'::regprocedure);
+create or replace function app.parish_pw_hash(p_user uuid) returns text language sql stable security definer set search_path = '' as $f$ select 'nytt passord'::text $f$;
+set local role authenticated;
+select ch_test.cnt('Etter nullstilling: byttet passord gir ingen Developer-rettigheter', $q$select 1 where app.is_developer()$q$, 0);
+select ch_test.cnt('Etter nullstilling: innloggingen får beskjed', $q$select 1 where public.mfa_recovery_state() = 'blocked'$q$, 1);
+set local role postgres;
+do $$ declare x text; begin for x in select d from ch_def loop execute x; end loop; end $$;
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal1"}';
+select ch_test.cnt('Etter nullstilling: uten ny app skal den settes opp', $q$select 1 where public.mfa_recovery_state() = 'enroll'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
+select ch_test.cnt('Etter nullstilling: ny app og samme passord fullfører', $q$select 1 where public.mfa_recovery_state() = 'ok'$q$, 1);
+set local role postgres;
+select ch_test.cnt('Etter nullstilling: merket er borte', $q$select 1 from public.mfa_resets where user_id = '70000000-0000-4000-8000-000000000001'$q$, 0);
+create or replace function app.session_live() returns boolean language sql stable security definer set search_path = '' as $f$ select false $f$;
+set local role authenticated;
+select ch_test.cnt('Utlogget økt: totrinn i tokenet gir ikke Developer-rettigheter', $q$select 1 where app.is_developer()$q$, 0);
+select ch_test.err('Utlogget økt: kan ikke lage reservekoder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
+set local role postgres;
+do $$ declare x text; begin for x in select d from ch_def loop execute x; end loop; end $$;
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa2","aal":"aal2"}';
+select ch_test.ok('Reservekoder: en annen Developer nullstiller', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$);
+set local role postgres;
+select ch_test.cnt('Reservekoder: ingen igjen etter nullstilling', $q$select 1 from public.recovery_codes where user_id = '70000000-0000-4000-8000-000000000001'$q$, 0);
+
 -- ---------- Logging ----------
 select ch_test.atleast('Logg: rolletildeling er loggført med utfører', $q$select 1 from public.audit_logs where action = 'user_roles.insert' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);
 select ch_test.atleast('Logg: tilbakekalling er loggført', $q$select 1 from public.audit_logs where action = 'user_roles.update' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);

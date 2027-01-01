@@ -22,6 +22,17 @@ function writeCookie(s) {
 let watching = false;
 function watch() { if (watching || !hasBackend()) return; watching = true; A.onChange((_ev, s) => writeCookie(s)); }
 
+/* Kall til /api/ch med brukerens token. Kaster aldri: { ok, error, … }. */
+async function serverCall(action, body) {
+  const s = await A.getSession().catch(() => null);
+  if (!s) return { ok: false, error: 'session_expired' };
+  try {
+    const r = await fetch('/api/ch?a=' + action, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.accessToken }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(30000) });
+    const j = await r.json().catch(() => null);
+    return j && j.ok && r.ok ? j : { ok: false, error: (j && j.error) || 'ukjent' };
+  } catch (e) { return { ok: false, error: 'network' }; }
+}
+
 /* Skybilder som den nye appen husker i nettleseren (web/src/services/file-cache.ts), skal ikke ligge igjen på en delt PC. */
 export function clearCloudImages() { try { if (typeof caches !== 'undefined') caches.delete('ch-files-v1').catch(() => {}); } catch (e) { /* ingenting å tømme */ } }
 
@@ -62,6 +73,10 @@ export const auth = {
   signOutOthers: () => A.signOutOthers(),
   mfaStatus: () => A.mfaStatus(),
   mfaEnroll: () => A.mfaEnroll(),
+  /* Reservekoder (bare Developer). Ti nye koder vises én gang; serveren lagrer bare hash. */
+  createRecoveryCodes: () => serverCall('mfa.codes_create'),
+  /* Passord er godkjent, men appen er borte: koden fjerner den gamle appen, og en ny settes opp etterpå. */
+  useRecoveryCode: code => serverCall('mfa.recover', { code: String(code || '') }),
   mfaVerify: (id, code) => A.mfaVerify(id, code),
   loginUrl(next) { return LOGIN_PATH + (next ? '?next=' + encodeURIComponent(next) : ''); },
 };

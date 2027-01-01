@@ -12,7 +12,7 @@ export function useAdminT(): (s: string) => string {
 
 const ERR: Record<string, string> = {
   forbidden: 'Du har ikke tilgang til dette.', conflict: 'Finnes allerede (eller menigheten har allerede en admin).',
-  invalid: 'Ugyldige opplysninger.', rate_limited: 'For mange forsøk. Vent litt.', quota_exceeded: 'Lagringskvoten er brukt opp.', network: 'Ingen forbindelse. Prøv igjen.',
+  mfa_required: 'Logg inn på nytt med koden fra autentiseringsappen din først.', invalid: 'Ugyldige opplysninger.', rate_limited: 'For mange forsøk. Vent litt.', quota_exceeded: 'Lagringskvoten er brukt opp.', network: 'Ingen forbindelse. Prøv igjen.',
   unauthorized: 'Økten er utløpt. Last siden på nytt.', timeout: 'Serveren svarte ikke i tide. Prøv igjen.', overloaded: 'Mange bruker MediaLab akkurat nå. Prøv igjen om litt.', upstream_timeout: 'Databasen eller lagringen svarte ikke i tide. Prøv igjen.', not_found: 'Fant ikke det du lette etter.',
   video_not_allowed: 'Video kan aldri lastes opp. Videoer skal ligge i prosjektmappen på PC-en.', type_not_allowed: 'Bare bilder (PNG, JPG, WebP eller GIF) kan lastes opp.',
   storage_full: 'Lagringsplassen i ConnectHub er full. Kontakt Developer.',
@@ -84,7 +84,7 @@ const ACTIONS: Record<string, string> = {
   'groups.remove_church': 'Menighet fjernet fra samarbeidsgruppe', 'groups.end': 'Samarbeidsgruppe avsluttet', 'groups.reopen': 'Samarbeidsgruppe gjenåpnet', 'groups.delete': 'Samarbeidsgruppe slettet',
   'subscription_requests.insert': 'Abonnement forespurt', 'subscription_requests.update': 'Abonnementsforespørsel endret',
   'church_subscriptions.insert': 'Abonnement satt', 'church_subscriptions.update': 'Abonnement endret',
-  'account.delete': 'Konto slettet', 'plans.update': 'Abonnementsplan endret', 'churches.quota': 'Lagringskvote endret', 'storage.limit': 'Samlet lagringsgrense endret', 'feedback.create': 'Tilbakemelding sendt inn', 'feedback.status': 'Tilbakemelding: status endret', 'feedback.note': 'Tilbakemelding: notat', 'audit_logs.purge': 'Gammel logg slettet',
+  'mfa.reset': 'Totrinnsbekreftelse nullstilt', 'mfa.codes_create': 'Nye reservekoder laget', 'mfa.code_used': 'Reservekode brukt', 'account.delete': 'Konto slettet', 'plans.update': 'Abonnementsplan endret', 'churches.quota': 'Lagringskvote endret', 'storage.limit': 'Samlet lagringsgrense endret', 'feedback.create': 'Tilbakemelding sendt inn', 'feedback.status': 'Tilbakemelding: status endret', 'feedback.note': 'Tilbakemelding: notat', 'audit_logs.purge': 'Gammel logg slettet',
 }
 export const actionName = (a: string): string => ACTIONS[a] ?? a
 

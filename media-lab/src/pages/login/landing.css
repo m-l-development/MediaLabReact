@@ -129,6 +129,7 @@ html { scroll-behavior: smooth; }
 .lp-kinds button:hover { background: var(--hover); }
 .lp-kinds [aria-checked='true'] { background: var(--chosen); font-weight: 600; }
 .lp-qr { --qr: hsl(0 0% 100%); justify-self: center; padding: 8px; border-radius: 12px; background: var(--qr); }
+.lp-codes { margin: 0; padding: 12px; border-radius: 12px; background: var(--hover); font-size: 15px; line-height: 1.7; text-align: center; user-select: all; }
 .lp-secret { font-size: 12px; word-break: break-all; }
 .lp-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .lp-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }

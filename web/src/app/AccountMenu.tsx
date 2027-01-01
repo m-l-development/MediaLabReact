@@ -94,7 +94,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSi
 
   let body: ReactNode
   if (view === 'notifications') body = <Notifications list={list} refresh={refresh} back={back()} close={() => setOpen(false)} />
-  else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} />
+  else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} developer={realMe.roles.some((r) => r.role === 'developer' && !r.church_id)} />
   else if (view === 'password' || view === 'password-done') body = <Password realMe={realMe} done={view === 'password-done'} back={back('account')} go={setView} />
   else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
   else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
@@ -297,7 +297,7 @@ function EmailPrefsBlock({ realMe }: { realMe: Me }) {
   )
 }
 
-function Security({ back, go, parish = false }: { back: ReactNode; go: (v: View) => void; parish?: boolean }) {
+function Security({ back, go, parish = false, developer = false }: { back: ReactNode; go: (v: View) => void; parish?: boolean; developer?: boolean }) {
   const t = useT()
   const { account } = useServices()
   const [busy, setBusy] = useState(false)
@@ -308,6 +308,7 @@ function Security({ back, go, parish = false }: { back: ReactNode; go: (v: View)
       <span className={s.head}>{t('acc.security')}</span>
       {/* Menighetsbrukeren: passordet byttes bare i den årlige popupen eller av Admin; kontoen slettes bare av Admin (deaktiveres). */}
       {!parish && <button type="button" className={`${s.btn} ${s.light}`} data-ch-pwchange="" onClick={() => go('password')}>{t('acc.pw.title')}</button>}
+      {developer && <RecoveryCodes />}
       <button type="button" className={`${s.btn} ${s.light}`} data-ch-export="" disabled={busy}
         onClick={async () => {
           setBusy(true)
@@ -332,6 +333,56 @@ function Security({ back, go, parish = false }: { back: ReactNode; go: (v: View)
         <button type="button" className={`${s.btn} ${s.dangerLine}`} data-ch-delete="" onClick={() => go('delete')}>{t('acc.del.open')}</button>
       </div>}
     </>
+  )
+}
+
+/** Reservekoder (bare Developer): vei inn når autentiseringsappen er borte. Kodene vises bare når de lages. */
+function RecoveryCodes() {
+  const t = useT()
+  const { account } = useServices()
+  const [left, setLeft] = useState<number | null>(null)
+  const [codes, setCodes] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<MessageKey | null>(null)
+  useEffect(() => {
+    let live = true
+    account.recoveryCodesLeft().then((n) => live && setLeft(typeof n === 'number' ? n : null), () => undefined)
+    return () => { live = false }
+  }, [account])
+  if (left == null) return null
+  const text = (codes ?? []).join('\n')
+  const create = async () => {
+    if (left > 0 && !window.confirm(t('acc.codes.replaceQ'))) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      setCodes(await account.createRecoveryCodes())
+      setLeft(10)
+    } catch {
+      setMsg('acc.codes.failed')
+    }
+    setBusy(false)
+  }
+  return (
+    <div className={s.pref} data-ch-codes="">
+      <span className={s.prefTitle}>{t('acc.codes.title')}</span>
+      {codes ? (
+        <>
+          <p className={`${s.note} ${s.small}`}>{t('acc.codes.save')}</p>
+          <pre className={s.codes}>{text}</pre>
+          <div className={s.row}>
+            <button type="button" className={s.btn} onClick={() => void navigator.clipboard.writeText(text).then(() => setMsg('acc.codes.copied'), () => setMsg('acc.codes.copyFailed'))}>{t('acc.codes.copy')}</button>
+            <button type="button" className={`${s.btn} ${s.light}`} onClick={() => { setCodes(null); setMsg(null) }}>{t('acc.codes.saved')}</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={`${s.note} ${s.small}`}>{t(left ? 'acc.codes.left' : 'acc.codes.none', { n: left })}</p>
+          <button type="button" className={`${s.btn} ${s.light}`} disabled={busy} onClick={() => void create()}>{t('acc.codes.create')}</button>
+        </>
+      )}
+      {msg && <span className={msg === 'acc.codes.copied' ? s.ok : s.err} role="status">{t(msg)}</span>}
+    </div>
   )
 }
 

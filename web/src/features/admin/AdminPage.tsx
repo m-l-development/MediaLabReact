@@ -383,6 +383,15 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const memberCard = useRef<HTMLDivElement>(null)
   const uid = u?.id
   useEffect(() => { if (staff && uid) admin.userActivity(uid).then(setActivity, () => undefined) }, [admin, staff, uid])
+  const canMfa = !!u && u.id !== me.id && !isInternalKey(u.email)
+  const [mfa, setMfa] = useState<{ id: string; on: boolean | null } | null>(null)
+  const mfaOn = mfa && mfa.id === uid ? mfa.on : null
+  useEffect(() => {
+    if (!canMfa || !uid) return
+    let live = true
+    void admin.mfaOn(uid).then((v) => { if (live) setMfa({ id: uid, on: v }) })
+    return () => { live = false }
+  }, [admin, canMfa, uid])
   if (!u) return <Drawer title={t('Bruker')} onClose={onClose}><Empty>{t('Fant ikke brukeren, eller du har ikke tilgang.')}</Empty></Drawer>
   const self = u.id === me.id
   const roles = d.roles.filter((r) => r.user_id === u.id), global = roles.filter((r) => !r.church_id)
@@ -516,6 +525,24 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
           )}
           {!dev && <p className="ch-muted" data-ch-devonly="">{t('Bare Developer kan gi eller fjerne rollene Developer og Moderator.')}</p>}
           <p className="ch-muted">{t('Developer og Moderator må bruke totrinnsbekreftelse for at rollen skal virke.')}</p>
+        </Card>
+      )}
+
+      {canMfa && mfaOn !== null && (
+        <Card title="Totrinnsbekreftelse">
+          <div data-ch-mfareset="">
+            {mfaOn ? (
+              <>
+                <p className="ch-muted">{t('Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
+                <Btn onClick={runMsg(async () => {
+                  confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.'))
+                  const r = await admin.resetMfa(u.id)
+                  setMfa({ id: u.id, on: false })
+                  return t(r.email_sent ? 'Totrinnsbekreftelsen er nullstilt. Brukeren har fått beskjed på e-post.' : 'Totrinnsbekreftelsen er nullstilt, men e-posten ble ikke sendt. Gi brukeren beskjed selv.')
+                })}>{t('Nullstill totrinnsbekreftelse')}</Btn>
+              </>
+            ) : <p className="ch-muted">{t('Brukeren har ikke satt opp en autentiseringsapp.')}</p>}
+          </div>
         </Card>
       )}
 

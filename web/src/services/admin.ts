@@ -100,6 +100,12 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
 
     users: async () => data().select<AppUser>('app_users', { columns: USER_COLS, order: ['email', 'id'], all: true }),
     setUserStatus: async (userId: string, status: string) => data().rpc('set_user_status', { p_user: userId, p_status: status }),
+    /** Totrinn for en annen bruker. null = du kan ikke nullstille for denne brukeren (databasen avgjør). */
+    mfaOn: async (userId: string): Promise<boolean | null> => {
+      try { return !!(await call<{ on?: boolean }>('mfa.status', { user: userId })).on } catch { return null }
+    },
+    /** Nullstiller totrinn: brukeren logges ut, får beskjed og setter opp ny autentiseringsapp ved neste innlogging. */
+    resetMfa: async (userId: string) => call<{ email_sent?: boolean }>('mfa.reset', { user: userId }),
     assignRole: async (userId: string, role: string, churchId: string | null, reason?: string) => data().rpc('assign_role', { p_user: userId, p_role: role, p_church: churchId || null, p_reason: reason || null }),
     revokeRole: async (roleId: string, reason?: string) => data().rpc('revoke_role', { p_role_id: roleId, p_reason: reason || null }),
     /** Tillatelser du kan se: alle i menigheter der du er Admin (alle for stab), ellers bare dine egne. null = alle menigheter. */

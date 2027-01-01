@@ -73,6 +73,39 @@ export function renderMail(tpl, opts = {}) {
 
 /* Standardmalene (kan gjenopprettes i Mail-fanen). */
 export const DEFAULT_TEMPLATES = {
+  /* Sikkerhetsmeldinger med fast tekst: ikke i TEMPLATE_KEYS, så de kan ikke redigeres i Mail-fanen. */
+  mfa_codes_new: {
+    subject: 'Nye reservekoder er laget – ConnectHub',
+    blocks: [
+      { t: 'logo' },
+      { t: 'h', text: 'Nye reservekoder er laget' },
+      { t: 'p', text: 'Det er laget nye reservekoder for kontoen din i ConnectHub. De gamle kodene virker ikke lenger.' },
+      { t: 'link', label: 'Logg inn' },
+      { t: 'small', text: 'Var det ikke deg, må du straks velge nytt passord med «Glemt passordet?» på innloggingssiden, og lage nye koder.' },
+    ],
+  },
+  mfa_code_used: {
+    subject: 'En reservekode er brukt – ConnectHub',
+    blocks: [
+      { t: 'logo' },
+      { t: 'h', text: 'En reservekode er brukt' },
+      { t: 'p', text: 'Noen logget inn på kontoen din i ConnectHub med passord og en reservekode. Den gamle autentiseringsappen er fjernet, og andre enheter er logget ut.' },
+      { t: 'p', text: 'Var det deg, setter du opp en ny autentiseringsapp med en gang.' },
+      { t: 'link', label: 'Logg inn' },
+      { t: 'small', text: 'Var det ikke deg, må du straks velge nytt passord med «Glemt passordet?» på innloggingssiden.' },
+    ],
+  },
+  mfa_reset: {
+    subject: 'Totrinnsbekreftelsen din er nullstilt – ConnectHub',
+    blocks: [
+      { t: 'logo' },
+      { t: 'h', text: 'Totrinnsbekreftelsen din er nullstilt' },
+      { t: 'p', text: 'En administrator har nullstilt totrinnsbekreftelsen for kontoen din i ConnectHub. Du er logget ut på alle enheter.' },
+      { t: 'p', text: 'Logg inn med e-post og passord som vanlig. Blir du bedt om det, setter du opp autentiseringsappen på nytt. Gjør det med en gang.' },
+      { t: 'link', label: 'Logg inn' },
+      { t: 'small', text: 'Har du ikke bedt om dette, må du velge nytt passord med «Glemt passordet?» på innloggingssiden og si fra til administratoren din.' },
+    ],
+  },
   welcome: {
     subject: 'Velkommen til ConnectHub',
     blocks: [

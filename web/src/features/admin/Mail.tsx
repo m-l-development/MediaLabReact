@@ -14,7 +14,7 @@ import { Badge, Btn, Card, Empty, Field, List } from './ui'
  * sandkasset iframe uten skript. Databasen kontrollerer rolle, MFA og malens innhold på nytt, og loggfører alt.
  */
 const BLOCK_NAME: Record<string, string> = { logo: 'Logo', h: 'Overskrift', p: 'Avsnitt', small: 'Liten tekst', hr: 'Skillelinje', link: 'Lenkeboks' }
-const KIND: Record<string, string> = { invite: 'Invitasjon', recovery: 'Nytt passord', test: 'Test', request_received: 'Forespørsel mottatt', request_notify: 'Ny forespørsel (til stab)' }
+const KIND: Record<string, string> = { mfa_reset: 'Totrinn nullstilt', mfa_code_used: 'Reservekode brukt', mfa_codes_new: 'Nye reservekoder laget', invite: 'Invitasjon', recovery: 'Nytt passord', test: 'Test', request_received: 'Forespørsel mottatt', request_notify: 'Ny forespørsel (til stab)' }
 const copy = (t: Template): Template => JSON.parse(JSON.stringify(t)) as Template
 const toDataUrl = (blob: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(blob) })
 /** Malene, status, innstillinger og utsendinger på én gang; status uten oppsett gir «ikke satt opp». */

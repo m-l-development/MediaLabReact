@@ -216,6 +216,8 @@ export function SignIn({ state, auth }: SignInProps) {
             <Field label={t('auth.mfa.code')} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={(e) => setCode(e.target.value)} />
             {error && <p className={styles.error} role="alert">{t(error)}</p>}
             <Button type="submit" variant="primary" block disabled={busy}>{t('auth.mfa.verify')}</Button>
+            <p className={styles.small} data-mfa-lost="">{t('auth.mfa.lost')}</p>
+            <a className={styles.link} href="/login">{t('auth.mfa.useCode')}</a>
             <button type="button" className={styles.link} onClick={() => void run(() => auth.signOut())}>{t('auth.mfa.cancel')}</button>
           </form>
         )}

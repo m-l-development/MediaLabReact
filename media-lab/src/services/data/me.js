@@ -7,6 +7,12 @@ export async function whoami() {
   return r || null;
 }
 
+/* Etter at totrinn er nullstilt: 'enroll' (sett opp ny app), 'blocked' (må nullstilles på nytt) eller 'ok'. */
+export const mfaRecoveryState = () => withTimeout(data().rpc('mfa_recovery_state'), 10000);
+
+/* Ubrukte reservekoder (bare Developer med totrinn i økten, ellers null). */
+export async function recoveryCodesLeft() { const n = await withTimeout(data().rpc('recovery_codes_left'), 10000); return typeof n === 'number' ? n : null; }
+
 /* Menighetsbrukerens egen status (også når tilgangen er sperret, f.eks. passordet må byttes). null = ikke Menighetsbruker. */
 export async function parishSelf() { return (await withTimeout(data().rpc('parish_self'), 20000)) || null; }
 

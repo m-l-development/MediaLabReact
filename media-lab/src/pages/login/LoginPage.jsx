@@ -1,8 +1,9 @@
 import React from 'react';
 import { auth, clearCloudImages, safeNext, passwordProblem, passwordChecks } from '../../services/auth.js';
-import { whoami, isStaff, parishSelf } from '../../services/data/me.js';
+import { whoami, isStaff, isDeveloper, recoveryCodesLeft, mfaRecoveryState, parishSelf } from '../../services/data/me.js';
 import { writeMe } from '../../services/me-cache.js';
 import { acceptInvitation } from '../../services/admin.js';
+import RecoveryCodes from './RecoveryCodes.jsx';
 import RequestPanel from './RequestPanel.jsx';
 import { Field, PwField, T } from './fields.jsx';
 import Landing from './Landing.jsx';
@@ -14,6 +15,7 @@ const ERR = {
   email_not_confirmed: 'E-posten er ikke bekreftet ennå. Bruk lenken i invitasjonen.',
   over_request_rate_limit: 'For mange forsøk. Vent litt og prøv igjen.',
   over_email_send_rate_limit: 'For mange forsøk. Vent litt og prøv igjen.',
+  recovery_code_invalid: 'Koden stemmer ikke, eller den er brukt før. Prøv en annen av kodene.',
   mfa_verification_failed: 'Feil kode. Prøv igjen.',
   invalid_credentials_mfa: 'Feil kode. Prøv igjen.',
   weak_password: 'Passordet er for svakt.',
@@ -81,6 +83,8 @@ export default function LoginPage() {
   const [code, setCode] = React.useState('');
   const [mfa, setMfa] = React.useState(null);
   const [enroll, setEnroll] = React.useState(null);
+  const [needsMfa, setNeedsMfa] = React.useState(true);      // rollen krever totrinn (ellers: nullstilt av en administrator)
+  const [recovered, setRecovered] = React.useState(false);   // en reservekode er brukt: ny app må settes opp nå
   const [me, setMe] = React.useState(null);   // innlogget bruker som besøker hovedsiden
   const [recovery, setRecovery] = React.useState(false);   // nytt passord via «Glemt passord» (ikke invitasjon)
   const [linkKind, setLinkKind] = React.useState(null);
@@ -135,7 +139,11 @@ export default function LoginPage() {
     if (me.parish) { const c = (me.churches || []).find(x => x.id === me.parish.church_id); rememberAccount({ email: PARISH + me.parish.username, name: (c && c.name) || me.parish.username }); }
     writeMe(await auth.session().catch(() => null), me);   /* første side etter innlogging vises straks */
     if (rememberRef.current) { rememberAccount({ email: me.email, name: me.full_name }); rememberRef.current = false; }
-    if (isStaff(me) && st && !st.factors.length) { setMode('enroll'); return; }
+    const reset = me.parish ? 'ok' : await mfaRecoveryState().catch(() => null);
+    if (reset === 'blocked') { setMode('resetagain'); return; }
+    if (st && !st.factors.length && (isStaff(me) || reset === 'enroll')) { setNeedsMfa(isStaff(me)); setMode('enroll'); return; }
+    /* Developer har ingen over seg som kan nullstille, så reservekoder må finnes. Spør til de er laget. */
+    if (isDeveloper(me) && st && st.current === 'aal2' && await recoveryCodesLeft().catch(() => null) === 0) { setMode('codes'); return; }
     go();
   }, []);
 
@@ -191,7 +199,14 @@ export default function LoginPage() {
   const onEnroll = run(async () => {
     const r = await auth.mfaVerify(enroll.factorId, code); setCode('');
     if (!r.ok) { setErr(msg(r.error === 'invalid_credentials' ? 'invalid_credentials_mfa' : r.error)); return; }
-    await auth.session(); go();
+    await auth.session(); setEnroll(null); setRecovered(false);
+    if (recovery) { await mfaRecoveryState().catch(() => null); setMode('setpw'); return; }   // nytt passord etter en reservekode
+    await proceed();
+  });
+  const onRecoveryCode = run(async () => {
+    const r = await auth.useRecoveryCode(code);
+    if (!r.ok) { setErr(msg(r.error)); return; }
+    setCode(''); setRecovered(true); setInfo(T('Koden er godkjent. Sett opp autentiseringsappen på nytt nå.')); setMode('enroll');
   });
   const onForgot = run(async () => { await auth.requestPasswordReset(email).catch(() => null); setMode('forgot-sent'); });
   /* Kontoer med totrinnsbekreftelse må bekrefte koden (aal2) før Supabase tillater nytt passord. */
@@ -289,19 +304,35 @@ export default function LoginPage() {
     <p className="lp-p">{T('Skriv inn den 6-sifrede koden fra autentiseringsappen din.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
     <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
+    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Be en administrator med høyere rolle enn deg om å nullstille totrinnsbekreftelsen.')}</p>
+    <button type="button" className="lp-link" data-use-code onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
     <button type="button" className="lp-link" onClick={onLogout}>{T('Avbryt og logg ut')}</button>
   </form>;
   if (mode === 'enroll') body = <form onSubmit={onEnroll} className="lp-form">
     <h1 className="lp-h">{T('Sett opp totrinnsbekreftelse')}</h1>
-    <p className="lp-p">{T('Rollen din (Developer eller Moderator) krever totrinnsbekreftelse. Skann koden med en autentiseringsapp og skriv inn koden appen viser. Uten dette er de utvidede rettighetene dine ikke aktive.')}</p>
+    <p className="lp-p">{T(needsMfa ? 'Rollen din (Developer eller Moderator) krever totrinnsbekreftelse. Skann koden med en autentiseringsapp og skriv inn koden appen viser. Uten dette er de utvidede rettighetene dine ikke aktive.' : 'Totrinnsbekreftelsen din er nullstilt. Skann koden med en autentiseringsapp og skriv inn koden appen viser.')}</p>
     {!enroll ? <button type="button" className="lp-primary" onClick={startEnroll} disabled={busy}>{T('Vis QR-kode')}</button> : <>
       <img src={enroll.qr} alt={T('QR-kode for autentiseringsapp')} width="180" height="180" className="lp-qr" />
       <p className="lp-secret" data-no-i18n="1">{enroll.secret}</p>
       <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e => setCode(e.target.value)} />
       <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft og fortsett')}</button>
     </>}
-    <button type="button" className="lp-link" onClick={go}>{T('Hopp over for nå')}</button>
+    {!recovered && <button type="button" className="lp-link" onClick={go}>{T('Hopp over for nå')}</button>}
   </form>;
+  if (mode === 'usecode') body = <form onSubmit={onRecoveryCode} className="lp-form" data-recovery-code>
+    <h1 className="lp-h">{T('Bruk en reservekode')}</h1>
+    <p className="lp-p">{T('Skriv inn en av reservekodene du tok vare på. Bare Developer har slike koder. Etterpå setter du opp autentiseringsappen på nytt.')}</p>
+    <Field label="Reservekode" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={24} required value={code} onChange={e => setCode(e.target.value)} autoFocus />
+    <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
+    <button type="button" className="lp-link" onClick={() => { setErr(null); setCode(''); setMode(recovery ? 'recovery-mfa' : mfa ? 'mfa' : 'resetagain'); }}>{T('Tilbake')}</button>
+  </form>;
+  if (mode === 'resetagain') body = <div className="lp-form" data-reset-again>
+    <h1 className="lp-h">{T('Totrinnsbekreftelsen må nullstilles på nytt')}</h1>
+    <p className="lp-p">{T('Passordet ble byttet før den nye autentiseringsappen var satt opp. Av sikkerhetshensyn er rollen din ikke aktiv. Be en administrator om å nullstille totrinnsbekreftelsen en gang til, eller bruk en reservekode hvis du er Developer.')}</p>
+    <button type="button" className="lp-primary" onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
+    <button type="button" className="lp-link" onClick={onLogout}>{T('Logg ut')}</button>
+  </div>;
+  if (mode === 'codes') body = <RecoveryCodes onDone={go} />;
   if (mode === 'forgot') body = <form onSubmit={onForgot} className="lp-form">
     <h2 className="lp-h">{T('Glemt passordet')}</h2>
     <p className="lp-p">{T('Skriv inn e-postadressen din. Har du en konto, får du en lenke for å sette nytt passord. Åpne lenken i denne nettleseren.')}</p>
@@ -327,6 +358,8 @@ export default function LoginPage() {
     <p className="lp-p">{T('Kontoen din har totrinnsbekreftelse. Skriv inn den 6-sifrede koden fra autentiseringsappen før du velger nytt passord.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
     <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
+    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Be en administrator med høyere rolle enn deg om å nullstille totrinnsbekreftelsen.')}</p>
+    <button type="button" className="lp-link" data-use-code onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
     <button type="button" className="lp-link" onClick={cancelRecovery}>{T('Avbryt')}</button>
   </form>;
   if (mode === 'setpw') body = <form onSubmit={onSetPw} className="lp-form" data-setpw>

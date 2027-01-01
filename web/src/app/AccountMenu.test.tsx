@@ -47,6 +47,26 @@ function setup(me: Me, opts: { rpc?: (fn: string) => unknown; server?: () => Pro
 
 beforeEach(() => vi.useRealTimers())
 
+describe('reservekoder (bare Developer)', () => {
+  it('Developer lager koder, ser dem én gang, og andre ser ikke valget', async () => {
+    const { server } = setup(DEV, { rpc: (fn) => (fn === 'recovery_codes_left' ? 0 : null), server: async () => ({ ok: true, codes: ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'] }) })
+    fireEvent.click(screen.getByRole('button', { name: /Konto og sikkerhet/ }))
+    expect(await screen.findByText(/Du har ingen reservekoder/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Lag nye reservekoder' }))
+    expect(await screen.findByText(/AAAA-BBBB-CCCC-DDDD/)).toBeTruthy()
+    expect(server).toHaveBeenCalledWith('tok', 'mfa.codes_create')
+    fireEvent.click(screen.getByRole('button', { name: 'Jeg har lagret kodene' }))
+    expect(screen.queryByText(/AAAA-BBBB/)).toBe(null)
+    expect(screen.getByText(/10 ubrukte koder/)).toBeTruthy()
+  })
+  it('vanlig bruker har ikke valget', () => {
+    const { data } = setup(USER)
+    fireEvent.click(screen.getByRole('button', { name: /Konto og sikkerhet/ }))
+    expect(screen.queryByText('Reservekoder')).toBe(null)
+    expect(data.rpc).not.toHaveBeenCalledWith('recovery_codes_left')
+  })
+})
+
 describe('kontomenyen (AUTH-08)', () => {
   it('hovedmenyen: navn, e-post, rolle og menighet, varsler med antall uleste, logg ut', async () => {
     const { signOut, menu } = setup(USER)

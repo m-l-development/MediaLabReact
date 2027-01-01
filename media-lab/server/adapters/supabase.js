@@ -82,6 +82,11 @@ export function supabaseServer(cfg, fetchFn = fetch) {
       for (const f of list) await call('/auth/v1/admin/users/' + encodeURIComponent(id) + '/factors/' + encodeURIComponent(f.id), { method: 'DELETE', headers: asServer });
       return list.length;
     },
+    /* Har kontoen en bekreftet totrinnsfaktor? */
+    async hasFactor(id) {
+      const u = await call('/auth/v1/admin/users/' + encodeURIComponent(id), { headers: asServer });
+      return ((u && u.factors) || []).some(f => f.status === 'verified');
+    },
     /* Innlogging med passord for en Menighetsbruker (nøkkelen slås opp på serveren). Gir leverandørens økt. */
     passwordGrant: (email, password) => call('/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: cfg.publishableKey }, body: { email, password } }),
     /* Innboksen (Menighetsbruker): egen privat bøtte med flere filtyper; samme bruk som over. */
