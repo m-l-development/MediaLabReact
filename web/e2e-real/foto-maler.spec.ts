@@ -9,7 +9,8 @@ import { expect, test } from '@playwright/test'
 const NO_CUT = /Fant ikke noe tydelig motiv|Motivet dekker for mye|Motivet kunne ikke klippes ut/
 test('ekte utklipp av egne bilder i fotomaler', async ({ page }) => {
   test.setTimeout(900_000)
-  const behind = page.locator('[data-pd-behind]')
+  // den øverste teksten på bildet i lista er tittelen
+  const behind = page.locator('[data-pd-depths] [data-pd-depth]').first().locator('[data-pd-depth-set="behind"]')
   const out: string[] = []
   for (const [tpl, owns] of [['F-001', ['middag-6073811', 'kaffe-30546464', 'daap-10629783']], ['F-012', ['vaar-1713953', 'musikk-64057', 'jul-14683182']]] as const) {
     await page.goto('/app/photo-design')

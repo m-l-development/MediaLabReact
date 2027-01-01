@@ -682,6 +682,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Nettleseren støtter ikke opptak. Bruk Chrome eller Edge.': 'The browser doesn\'t support recording. Use Chrome or Edge.',
   'Nettside': 'Website',
   'Nettside, skjema, «mailto:adresse» eller «tel:nummer». Tomt felt skjuler QR-koden.': 'Website, form, «mailto:address» or «tel:number». An empty field hides the QR code.',
+  'Enheten klarte ikke å lage videoen, fordi videokoderen sluttet å svare. Lukk andre faner og apper, og prøv igjen.': 'The device could not make the video because the video encoder stopped responding. Close other tabs and apps, and try again.',
   'Noe gikk galt:': 'Something went wrong:',
   'Nullstill': 'Reset',
   'Nullstill toning og varme': 'Reset tone and warmth',

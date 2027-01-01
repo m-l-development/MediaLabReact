@@ -74,3 +74,16 @@
   color: var(--color-text-muted);
   opacity: 1;
 }
+
+/* Berøringsskjerm: små knapper er like store å se på, men trykkflaten er minst 44 px høy */
+@media (hover: none) and (pointer: coarse) {
+  .small {
+    position: relative;
+  }
+
+  .small::after {
+    position: absolute;
+    inset: -7px -3px;
+    content: '';
+  }
+}

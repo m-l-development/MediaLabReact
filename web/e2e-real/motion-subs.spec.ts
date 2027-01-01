@@ -79,14 +79,26 @@ test('Motion design: AI-undertekster av ekte tale (Whisper, engelsk)', async ({ 
     return parts.join(' ') + ' ' + (el.textContent ?? '')
   })).toLowerCase()
   const found = WORDS.filter((w) => text.includes(w))
+  // tiden for hvert ord (prosjektfilen har hele prosjektet som JSON)
+  const dl = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Lagre prosjektfil' }).click()
+  const raw = fs.readFileSync(await (await dl).path()).toString('utf8')
+  const list = /"subs":(\[.*?\]),"subStyle"/s.exec(raw)?.[1] ?? '[]'
+  const subs = JSON.parse(list) as { start: number; end: number; text: string; w?: number[] }[]
+  const spoken = subs.flatMap((x) => x.text.split(/\s+/).map((word, i) => ({ word, t: x.w ? x.start + (x.w[i] ?? NaN) * (x.end - x.start) : NaN })))
   const report = [
     '| Kontroll | Resultat |', '|---|---|',
     `| Melding | «${msg}» etter ${secs} s |`,
     `| Ord som ble sagt og står i undertekstene | ${found.length} av ${WORDS.length}: ${found.join(', ') || '–'} |`,
+    `| Ord og tid | ${spoken.map((x) => `${x.word} ${x.t.toFixed(2)}`).join(' · ')} |`,
     `| Konsoll (WebGPU/WASM/feil) | ${log.slice(0, 4).join(' · ') || '–'} |`,
   ].join('\n')
   console.log(`\n${report}\n`)
   await info.attach('md11', { body: report, contentType: 'text/markdown' })
   expect(msg).toMatch(/undertekster er laget/)
   expect(found.length).toBeGreaterThanOrEqual(3)
+  // hvert ord er målt, i stigende rekkefølge, og de er spredt utover talen
+  expect(subs.every((x) => x.w?.length === x.text.split(/\s+/).length)).toBe(true)
+  for (let i = 1; i < spoken.length; i++) expect(spoken[i]!.t).toBeGreaterThanOrEqual(spoken[i - 1]!.t)
+  expect(new Set(spoken.map((x) => x.t.toFixed(2))).size).toBeGreaterThan(spoken.length * 0.7)
 })

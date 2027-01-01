@@ -7,6 +7,7 @@ import { NumField } from '../../shared/ui/NumField'
 import { ColorSpectrum } from '../../shared/ui/ColorSpectrum'
 import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { useKeyboardArea } from '../../shared/ui/useKeyboardArea'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
@@ -28,6 +29,7 @@ import { PAL, type Interaction, type PhotoController, type PState, type Pt } fro
 import { isEdited } from './engine/batch'
 import { BLEED, dims, LOOKS, SHAPES, type PdDoc, type PdLayer } from './engine/model'
 import { applyScheme, liveScheme } from './engine/palette'
+import { isFront } from './engine/front'
 import { docFonts, hit, pdStyled, render, shapePath } from './engine/render'
 import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
@@ -162,6 +164,7 @@ export function Editor(p: EditorProps) {
       window.removeEventListener('scroll', fit)
     }
   }, [S.expOpen, S.narrow])
+  useKeyboardArea(root, S.narrow)
   const d = S.doc
   if (!d) return null
   const mobile = S.narrow && !d.batch
@@ -246,7 +249,7 @@ export function Editor(p: EditorProps) {
         )}
         <span className={s.flex} />
         <span className={S.saved?.kind === 'unsaved' ? s.savedWarn : s.saved}>{saved}</span>
-        {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
+        {!S.autosave && <button type="button" className={s.barBtn} data-bar-save="" title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
         {S.narrow && toggles}
         {!(emptyBatch && S.narrow) && <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>}
         {!S.narrow && expMenu}
@@ -260,7 +263,7 @@ export function Editor(p: EditorProps) {
           <Stage {...p} />
           {S.maskEdit && <MaskDialog {...p} />}
           <ExportQueuePanel flow />
-          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={setMtab}
+          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={(k) => { if (S.expOpen) c.ui({ expOpen: false }); setMtab(k) }}
             bar={L0 ? (
               <>
                 <button type="button" className={s.smallBtn} onClick={() => setMtab('edit')}>{tx('Rediger')}</button>
@@ -639,8 +642,10 @@ function MaskDialog({ c, S, tx }: EditorProps) {
   if (!e) return null
   // «Fjern objekt» og lokal maske: det som merkes rødt (Fjern) er det som fjernes / justeres; bildet vises som original
   const mark = e.purpose !== 'cut'
-  const title = e.purpose === 'remove' ? 'Fjern objekt' : e.purpose === 'local' ? 'Maske for lokal justering' : 'Finjuster masken'
-  const lead = e.purpose === 'remove'
+  const title = e.purpose === 'behind' ? 'Velg objektet teksten skal stå bak' : e.purpose === 'remove' ? 'Fjern objekt' : e.purpose === 'local' ? 'Maske for lokal justering' : 'Finjuster masken'
+  const lead = e.purpose === 'behind'
+    ? 'Trykk på objektet, så blir det merket rødt. Trykk på flere om du vil, og rett kanten med penselen.'
+    : e.purpose === 'remove'
     ? 'Merk det som skal fjernes (rødt) med pensel, former eller «Velg objekt». «Fyll med AI» tegner det som var bak; «Gjør uskarp» gjør bare området uskarpt.'
     : e.purpose === 'local'
       ? 'Mal over området justeringen skal gjelde (rødt) med pensel, former eller «Velg objekt». Justeringene stilles inn etterpå.'
@@ -653,7 +658,7 @@ function MaskDialog({ c, S, tx }: EditorProps) {
         <span>{tx(lead)}</span>
       </div>
       <div className={s.maskBody}>
-        <MaskEditor image={e.image} mask={e.mask} onChange={() => undefined} selectObject={(x, y) => c.selectInMask(x, y)} {...(mark ? { startKeep: false, startView: 'original' as const } : {})} />
+        <MaskEditor image={e.image} mask={e.mask} onChange={() => undefined} selectObject={(x, y) => c.selectInMask(x, y)} {...(mark ? { startKeep: false, startView: 'original' as const } : {})} {...(e.purpose === 'behind' ? { startTool: 'select' as const, labels: { keep: tx('Ta bort merking'), remove: tx('Merk') } } : {})} />
       </div>
       {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
       <div className={s.row2}>
@@ -929,7 +934,7 @@ function LayerList({ c, S, tx }: EditorProps) {
   const ids = new Set(c.selIds())
   return (
     <div className={s.layers}>
-      <div className={s.layersHead}><span className={s.eyebrowSm}>{tx('Lag')}</span><span className={s.dimSm}>{d.layers.length || ''}</span></div>
+      <div className={s.layersHead}><span className={s.eyebrowSm}>{tx('Lag')}</span><span className={s.dimSm}>{d.layers.filter((q) => !(isFront(q) && q.behind)).length || ''}</span></div>
       {d.layers.length > 0 && (
         <div className={s.layersTools} data-pd-layer-tools="">
           <button type="button" className={s.layerTool} aria-pressed={pick} data-pd-pick-many="" title={tx('Trykk på lagene for å velge flere (som Shift-klikk)')} onClick={() => setPick((v) => !v)}>{tx('Velg flere')}</button>
@@ -940,7 +945,8 @@ function LayerList({ c, S, tx }: EditorProps) {
       )}
       <div className={s.layersList}>
         {!d.layers.length && <span className={s.note}>{tx('Ingen lag ennå. Legg til et bilde, en tekst eller en form.')}</span>}
-        {d.layers.slice().reverse().map((q) => {
+        {/* motivet som skjuler en tekst, styres fra teksten og har ingen egen rad */}
+        {d.layers.filter((q) => !(isFront(q) && q.behind)).reverse().map((q) => {
           const txt = q.type === 'text' ? String(q.upper ? q.text.toUpperCase() : q.text).replace(/\s+/g, ' ').trim().slice(0, 40) : ''
           const label = txt && txt.toLowerCase() !== String(q.name || '').toLowerCase() ? `${q.name || tx('Tekst')} – ${txt}` : q.name
           const grpC = q.grp ? `hsl(${[...q.grp].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7)},70%,60%)` : 'transparent'
@@ -972,6 +978,7 @@ function LayerList({ c, S, tx }: EditorProps) {
               <span className={s.layerIcon}><Icon name={q.type === 'image' ? 'photo-design' : q.type === 'text' ? 'text' : q.type === 'fx' ? 'star' : q.type === 'glow' ? 'sun' : 'shapes'} size={16} /></span>
               {q.grp && <span className={s.grpDot} title={tx('Gruppe')} aria-label={tx('Gruppe')} style={{ background: grpC }} />}
               <LayerName value={q.name} display={label} tx={tx} onRename={(v) => v && c.patchL(q.id, { name: v })} />
+              {q.type === 'text' && c.depth(q.id) !== 'front' && <span className={s.depthTag} data-pd-depth-tag={c.depth(q.id)}>{tx(c.depth(q.id) === 'behind' ? 'Bak objekt' : 'Av')}</span>}
               <button type="button" className={s.layerBtn} data-on={q.hidden ? '1' : undefined} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
                 e.stopPropagation()
                 c.patchL(q.id, { hidden: !q.hidden })

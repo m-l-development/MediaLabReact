@@ -5,6 +5,7 @@
  * og hvert bilde for seg (dra bildet i forhåndsvisningen eller bruk glidebryterne; ta bilder ut og inn).
  * «Bruk» lager panoramaet i full oppløsning som et bildelag med oppskriften, så det kan redigeres igjen senere.
  */
+import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react'
 import type { PhotoController, PState } from './controller'
 import { baseOf, canvasFits, mk } from './engine/render'
@@ -229,11 +230,7 @@ export function PanoDialog({ c, S, tx }: { c: PhotoController; S: PState; tx: Tx
   const download = async () => {
     const r = await fullOf()
     if (!r) return
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(r.blob)
-    a.download = r.blob.type === 'image/png' ? 'Panorama.png' : 'Panorama.jpg'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+    downloadBlob(r.blob, r.blob.type === 'image/png' ? 'Panorama.png' : 'Panorama.jpg', 4000)
   }
 
   // forventet størrelse i full oppløsning

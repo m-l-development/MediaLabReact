@@ -128,7 +128,7 @@ export const EN = {
   'Bytt bilde': 'Replace image',
   'Bytt oppsett': 'Change layout',
   'Bytt person, navn og tema her. Vil du endre noe annet, klikker du på det i bildet eller i laglisten.': 'Swap the person, name and theme here. To change anything else, click it in the image or in the layer list.',
-  'Bytt person, navn og tema i panelet til høyre.': 'Swap the person, name and theme in the panel on the right.',
+  'Bytt person, navn og tema i panelet.': 'Swap the person, name and theme in the panel.',
   'Bytt til 1080p': 'Switch to 1080p',
   'Bytt til JPG': 'Switch to JPG',
   'Bytte grunnoppsett? Ditt lagrede grunnoppsett for kategorien blir erstattet.': 'Change base layout? Your saved base layout for this category will be replaced.',

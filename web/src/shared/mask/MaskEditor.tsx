@@ -48,6 +48,10 @@ export interface MaskEditorProps {
   startKeep?: boolean
   /** Visningen ved start (ellers den sist brukte) – «original» viser bildet med det merkede området i rødt */
   startView?: View
+  /** Verktøyet ved start (ellers pensel) */
+  startTool?: Tool
+  /** Andre navn på «Behold» og «Fjern» når masken brukes til noe annet enn å klippe ut */
+  labels?: { keep: string; remove: string }
 }
 
 interface Drag {
@@ -66,13 +70,15 @@ interface Drag {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
-export function MaskEditor({ image, mask, onChange, selectObject, startKeep = true, startView }: MaskEditorProps) {
+export function MaskEditor({ image, mask, onChange, selectObject, startKeep = true, startView, startTool = 'brush', labels }: MaskEditorProps) {
   const t = useT()
+  const keepText = labels?.keep ?? t('mask.keep')
+  const removeText = labels?.remove ?? t('mask.remove')
   const W = image.width
   const H = image.height
   const wrap = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLCanvasElement>(null)
-  const [tool, setTool] = useState<Tool>('brush')
+  const [tool, setTool] = useState<Tool>(startTool)
   const [keep, setKeep] = useState(startKeep)
   const [size, setSize] = useState(() => Math.max(4, Math.round(Math.max(W, H) / 40)))
   const [hard, setHard] = useState(0.8)
@@ -619,8 +625,8 @@ export function MaskEditor({ image, mask, onChange, selectObject, startKeep = tr
       draw()
     }
     return [
-      { label: t('mask.keep'), keys: 'X', checked: keep, onSelect: () => setKeep(true) },
-      { label: t('mask.remove'), keys: 'X', checked: !keep, onSelect: () => setKeep(false) },
+      { label: keepText, keys: 'X', checked: keep, onSelect: () => setKeep(true) },
+      { label: removeText, keys: 'X', checked: !keep, onSelect: () => setKeep(false) },
       ...TOOLS.map(([k, l], i): MenuItem => ({ label: t(l as never), keys: ({ brush: 'B', rect: 'R', ellipse: 'E', lasso: 'L', select: 'V' } as Record<Tool, string>)[k], checked: tool === k, separator: i === 0, onSelect: () => setTool(k) })),
       { label: t('mask.undo'), keys: 'Ctrl+Z', disabled: !h?.canUndo, separator: true, onSelect: () => { const b = h?.undo(mask); if (b) changed(b) } },
       { label: t('mask.redo'), keys: 'Ctrl+Shift+Z', disabled: !h?.canRedo, onSelect: () => { const b = h?.redo(mask); if (b) changed(b) } },
@@ -649,8 +655,8 @@ export function MaskEditor({ image, mask, onChange, selectObject, startKeep = tr
           {TOOLS.map(([k, l]) => <button key={k} type="button" aria-pressed={tool === k} data-mask-tool={k} onClick={() => setTool(k)}>{t(l as never)}</button>)}
         </div>
         <div className={styles.group} role="group" aria-label={t('mask.mode')}>
-          <button type="button" aria-pressed={keep} data-mask-keep="1" onClick={() => setKeep(true)}><i className={styles.dot} style={{ background: '#3ddc84' }} />{t('mask.keep')}</button>
-          <button type="button" aria-pressed={!keep} data-mask-keep="0" onClick={() => setKeep(false)}><i className={styles.dot} style={{ background: '#ff5a5a' }} />{t('mask.remove')}</button>
+          <button type="button" aria-pressed={keep} data-mask-keep="1" onClick={() => setKeep(true)}><i className={styles.dot} style={{ background: '#3ddc84' }} />{keepText}</button>
+          <button type="button" aria-pressed={!keep} data-mask-keep="0" onClick={() => setKeep(false)}><i className={styles.dot} style={{ background: '#ff5a5a' }} />{removeText}</button>
         </div>
         {tool === 'brush' && (
           <>
@@ -720,7 +726,7 @@ export function MaskEditor({ image, mask, onChange, selectObject, startKeep = tr
           }} />
         {msg && <div className={styles.msg} role="status">{msg}</div>}
       </div>
-      <p className={styles.help}>{t('mask.help')}</p>
+      {!labels && <p className={styles.help}>{t('mask.help')}</p>}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t('mask.menu')} onClose={() => setMenu(null)} items={menu.items} />}
     </div>
   )

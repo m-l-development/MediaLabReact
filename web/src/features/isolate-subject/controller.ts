@@ -8,7 +8,7 @@ import { pendingMask, applyKeyMask, hitMark, type Mark } from './engine/marks'
 import { colorKey, cropBox, hasContent, invertMask, isGraphic, maxMask, refineMask, subtractMask, textStrokes, type Mask } from './engine/mask'
 import { ACCEPT, cloneCanvas, crop, keyBox, loadToCanvas, makeCanvas, maskCanvas, MAX_BYTES, putRgba, rgbaOf, toBlob } from './engine/raster'
 import { AiSegmenter, CancelledError } from './engine/segment-client'
-import { StallError, type ModelKey, type Phase } from './engine/segmenter'
+import { StallError, type CutKey, type Phase } from './engine/segmenter'
 
 export type Kind = 'person' | 'object' | 'logo' | 'text'
 /** Valgene i fanene «Hva skal beholdes» og «Hva skal fjernes» (typene + bakgrunnen). */
@@ -477,13 +477,14 @@ export class IsolateController {
     if (keepAll && !s.removeSet.includes('background')) want.delete('background')
     this.set({ busy: 'run', pct: 0, error: null, note: null })
     try {
-      const model = async (key: ModelKey): Promise<Mask | null> => {
+      const model = async (key: CutKey): Promise<Mask | null> => {
         if (stale()) return null
         this.set({ busy: this.segmenter.isModelLoaded(key) ? 'run' : 'model', pct: 0 })
         return this.segmenter.removeBackground(key, src, (b) => !stale() && this.set({ busy: b }), (p) => !stale() && this.set({ pct: p }))
       }
       let note: MessageKey | null = null
-      const P = want.has('person') ? await model('fast') : null
+      // sammen med «Objekt» eller «Bakgrunn» må personen være nettopp personen (uten det hen holder), ellers den beste masken
+      const P = want.has('person') ? await model(want.has('object') || want.has('background') ? 'fast' : 'people') : null
       const F = want.has('object') || want.has('background') ? await model('fine') : null
       let L: Mask | null = null
       const textish = (t: Target) => t === 'logo' || t === 'text'

@@ -3,6 +3,7 @@
  * Bygger på den eksisterende modellen: hovedsporet (`clips`, sammenhengende), videospor over det (`ov`, lag), lydspor
  * (`music`, lag), tekst og undertekst. Alle funksjoner returnerer et nytt prosjekt eller en feilmelding.
  */
+import { cutSub, retime } from './subs'
 import { shiftKeys } from './kf'
 import { clipDur, layout, ovDur, uid, type Clip, type Music, type Overlay, type Project, type Sub, type TextItem } from './model'
 
@@ -113,7 +114,7 @@ export function trimAt(p: Project, kind: EditKind, id: string, t: number, edge: 
     const map = (x: TextItem): TextItem => (x.id !== id ? x : edge === 'l' ? withKf({ ...x, ...cdAfter(x, off), start: t, dur: x.dur - off }, -off) : { ...x, ...cdBefore(x), dur: off })
     return { p: { ...p, texts: p.texts.map(map) } }
   }
-  const map = (x: Sub): Sub => (x.id !== id ? x : edge === 'l' ? { ...x, start: t } : { ...x, end: t })
+  const map = (x: Sub): Sub => (x.id !== id ? x : retime(x, edge === 'l' ? { start: t } : { end: t }))
   return { p: { ...p, subs: p.subs.map(map) } }
 }
 
@@ -143,8 +144,9 @@ export function splitSub(p: Project, id: string, t: number): EditResult {
   const s = p.subs.find((x) => x.id === id)
   if (!s) return { err: 'none' }
   if (!inside(s, t)) return { err: 'outside' }
-  const b: Sub = { ...s, id: uid('s'), start: t }
-  return { p: { ...p, subs: p.subs.flatMap((x) => (x.id === id ? [{ ...x, end: t }, b] : [x])) }, id: b.id }
+  const [l, r] = cutSub(s, t)
+  const b: Sub = { ...s, id: uid('s'), start: t, ...r }
+  return { p: { ...p, subs: p.subs.flatMap((x) => (x.id === id ? [{ ...x, end: t, ...l }, b] : [x])) }, id: b.id }
 }
 
 type LaneK = 'ov' | 'music' | 'text'

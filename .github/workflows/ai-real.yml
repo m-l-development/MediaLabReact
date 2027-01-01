@@ -61,6 +61,12 @@ jobs:
         run: |
           (cd media-lab && npm ci --no-audit --no-fund) & (cd web && npm ci --no-audit --no-fund) & wait
           cd web && npx playwright install chrome
+      - name: Bilder av folk (COCO og Pexels, brukes bare her)
+        run: |
+          curl -sLo /tmp/c.zip https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip && unzip -qj /tmp/c.zip '*.jpg' -d /tmp/folk
+          for i in 13740384 20070322 2927988 10669133 15318499 18809834 8910365; do curl -sfo /tmp/folk/skarp-$i.jpg "https://images.pexels.com/photos/$i/pexels-photo-$i.jpeg?cs=srgb&fm=jpg&fit=max&w=2400&h=2400" || rm -f /tmp/folk/skarp-$i.jpg; done
       - name: Ekte modeller (masker, utfylling og undertekster)
         working-directory: web
+        env:
+          ML_FOLK: /tmp/folk
         run: npx playwright test -c e2e-real --trace off --shard=${{ matrix.del }}/4

@@ -37,7 +37,7 @@ export type ProgressInfo = { status?: string; file?: string; loaded?: number; to
 export type ProgressCallback = (p: ProgressInfo) => void
 
 export interface TransformersLib {
-  env: { allowLocalModels: boolean; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
+  env: { allowLocalModels: boolean; localModelPath?: string; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
   pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: unknown) => Promise<RawImageLike | RawImageLike[]>>
   SamModel: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamModelLike> }
   AutoProcessor: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamProcessorLike> }
