@@ -27,6 +27,8 @@
     width: auto;
   }
 }
+/* aldri oppå en åpen dialog: kortet kommer fram igjen når den lukkes */
+:global(body:has([aria-modal='true'])) .card { display: none; }
 @keyframes in {
   from { opacity: 0; transform: translateY(12px); }
 }

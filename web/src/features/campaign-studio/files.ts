@@ -44,11 +44,15 @@ export function fileRows(list: readonly CEntry[], cloud: readonly CloudProjectMe
 
 /** Papirkurven: kampanjene som er slettet på denne enheten, og egne som er slettet i skyen. */
 export function trashRows(trash: readonly CloudProjectMeta[] | null, here: readonly Trashed[]): FileRow[] {
+  // slettet både i skyen og her: én rad, og «Hent tilbake» henter begge (versjonene ligger bare i kopien her)
+  const left = new Map((trash ?? []).filter((m) => m.mine).map((m) => [m.id, m]))
   const mine = here.map((p): FileRow => {
     const pages = (p.doc as Partial<Campaign>).pages ?? []
-    return { key: p.id, name: p.name, folder: null, cat: null, size: pages.length, updated: p.trashedAt ?? 0, thumb: pages[0]?.stored?.thumb ?? '', local: null, cloud: null, here: p, ...extra(false, null) }
+    const m = (p.cloud && left.get(p.cloud.id)) || null
+    if (m) left.delete(m.id)
+    return { key: p.id, name: p.name, folder: null, cat: null, size: pages.length, updated: p.trashedAt ?? 0, thumb: pages[0]?.stored?.thumb ?? '', local: null, cloud: m, here: p, ...extra(false, null) }
   })
-  return mine.concat((trash ?? []).filter((m) => m.mine).map((m) => ({ key: m.id, name: m.name, folder: null, cat: null, size: null, updated: Date.parse(m.deleted_at ?? m.updated_at) || 0, thumb: '', local: null, cloud: m, ...extra(false, null) })))
+  return mine.concat([...left.values()].map((m) => ({ key: m.id, name: m.name, folder: null, cat: null, size: null, updated: Date.parse(m.deleted_at ?? m.updated_at) || 0, thumb: '', local: null, cloud: m, ...extra(false, null) })))
 }
 
 export function inPlace(rows: readonly FileRow[], place: Place): FileRow[] {

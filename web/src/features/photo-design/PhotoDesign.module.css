@@ -1765,7 +1765,7 @@ button:disabled {
   padding: 10px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   color: var(--color-text-strong);
   font-size: 13px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);

@@ -234,11 +234,16 @@ export class CloudSync<TDoc, TConflict> {
     return (await this.d.projects.list(this.d.adapter.tool)).find((p) => p.cloud?.id === cloudId)?.id ?? null
   }
 
-  /** «Åpne fra skyen»: bruker den lokale kopien hvis den finnes, ellers lages den. */
+  /** «Åpne fra skyen»: bruker kopien her hvis den finnes, også fra papirkurven (da følger versjonene med), ellers lages den. */
   async fetch(cloudId: string): Promise<ProjectId> {
     return exclusive(`fetch:${cloudId}`, async () => {
       const local = await this.localOf(cloudId)
       if (local) return local
+      for (const t of await this.d.projects.listTrash(this.d.adapter.tool)) {
+        if (t.cloud?.id !== cloudId || !(await this.d.projects.restore(t.id))) continue
+        await this.sync(t.id)
+        return t.id
+      }
       const p = await this.d.cloud.get<CloudSkeleton>(cloudId)
       if (!p) throw new ServiceError('forbidden')
       const parts = await this.partsOf(cloudId, p.parts)
@@ -261,8 +266,10 @@ export class CloudSync<TDoc, TConflict> {
     })
   }
 
-  /** Rydder synkroniseringsdata for et skyprosjekt som ikke lenger finnes på enheten. */
+  /** Rydder synkroniseringsdata for et skyprosjekt når ingen kopi på enheten er koblet til det, heller ikke i papirkurven. */
   async forget(cloudId: string): Promise<void> {
+    const { projects, adapter } = this.d
+    if ([...(await projects.list(adapter.tool)), ...(await projects.listTrash(adapter.tool))].some((p) => p.cloud?.id === cloudId)) return
     for (const k of ['cloudbase', 'cloudmedia', 'cloudtry', 'cloudcopy']) await this.d.store.set(`${k}:${cloudId}`, null)
   }
 
