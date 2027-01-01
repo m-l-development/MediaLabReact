@@ -8,18 +8,23 @@ permissions:
 jobs:
   proeve:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - bg|onnx-community/ormbg-ONNX|uint8
+          - bg|onnx-community/ormbg-ONNX|fp32
+          - bg|Xenova/modnet|fp32
+          - bg|onnx-community/ISNet-ONNX|q8
+          - bg|BritishWerewolf/U-2-Net-Human-Seg|fp32
+          - bg|onnx-community/BiRefNet_lite-ONNX|fp16
+          - pan|Xenova/detr-resnet-50-panoptic|q8
+          - pan|Xenova/detr-resnet-50-panoptic|fp32
+          - box|Xenova/yolos-tiny|q8
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q onnxruntime pillow numpy
-      - run: python3 .github/probe/modeller.py
+      - run: curl -sLo c.zip https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip && unzip -q c.zip && cp .github/probe/prove.mjs . && npm init -y >/dev/null && npm i --no-audit --no-fund @huggingface/transformers@3.5.1 sharp
+      - run: timeout 360 node prove.mjs
         env:
-          MODELS: >-
-            onnx-community/ormbg-ONNX|onnx/model_uint8.onnx
-            onnx-community/ormbg-ONNX|onnx/model.onnx
-            Xenova/modnet|onnx/model.onnx
-            onnx-community/ISNet-ONNX|onnx/model.onnx
-            onnx-community/BiRefNet_lite-ONNX|onnx/model_fp16.onnx
-            onnx-community/BiRefNet_512x512-ONNX|onnx/model_fp16.onnx
-            onnx-community/BiRefNet-portrait-ONNX|onnx/model_fp16.onnx
-            onnx-community/BEN2-ONNX|onnx/model_fp16.onnx
+          M: ${{ matrix.m }}
