@@ -244,6 +244,7 @@ export const EN = {
   'Høyst {n} sider i en kampanje.': 'At most {n} pages in a campaign.',
   'Lagt til: {name}': 'Added: {name}',
   'Arrangementsinformasjonen er lagret.': 'The event details have been saved.',
+  'Kampanjen er lagret.': 'The campaign has been saved.',
   'Versjonen er lagret.': 'The version has been saved.',
   'Versjonen er gjenopprettet. Tilstanden før er lagret som egen versjon.': 'The version has been restored. The state before was saved as its own version.',
   'Oppdatert: {n} tekster.': 'Updated: {n} texts.',

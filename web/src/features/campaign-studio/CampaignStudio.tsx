@@ -535,6 +535,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (c.s.view !== 'campaign' || c.s.dialog || c.s.busy || e.altKey || popupOpen() || document.querySelector('[data-ctx-menu]')) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        // kampanjen lagres av seg selv; Ctrl+S lagrer med en gang og sier fra (ellers åpner nettleseren «Lagre siden»)
+        e.preventDefault()
+        void c.flush().then(() => { if (!c.dirty) c.flash('Kampanjen er lagret.') })
+        return
+      }
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'))) return
       const key = e.key.toLowerCase()

@@ -5119,9 +5119,10 @@ export class MotionController {
       return
     }
     const tg = e.target as HTMLElement | null
-    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     const mod = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
+    // i et skrivefelt er tastene feltets egne; bare Ctrl+S lagrer prosjektet derfra også
+    if (!(mod && k === 's') && tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     this.poke()
     if (mod && k === 'z') {
       e.preventDefault()

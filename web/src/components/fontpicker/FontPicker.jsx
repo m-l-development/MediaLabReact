@@ -91,8 +91,8 @@ function FontRow({ fit, font, active, selected, fav, sample, onPick, onHover, on
         </span>
       </div>
       <div className="fp-cuts" aria-label="Snitt som finnes">
-        <span className={s.bold ? "" : "off"} title={fit && !s.bold ? "Denne fonten støtter ikke Bold" : "Fet"}>B</span>
-        <span className={s.italic ? "fp-i" : "fp-i off"} title={fit && !s.italic ? "Denne fonten støtter ikke Italic" : "Kursiv"}>I</span>
+        <span className={s.bold ? "" : "off"} title={fit && !s.bold ? "Denne fonten har ikke fet skrift" : "Fet"}>B</span>
+        <span className={s.italic ? "fp-i" : "fp-i off"} title={fit && !s.italic ? "Denne fonten har ikke kursiv skrift" : "Kursiv"}>I</span>
       </div>
       <button
         type="button"
@@ -683,9 +683,9 @@ function TopBar({ st, setSt, font, ulOpen, setUlOpen, baseSize, fit }) {
         {fit ? <>
         {/* fit: forklaringen vises også når knappen ikke kan brukes (aria-disabled, ikke disabled) */}
         <button type="button" className={st.bold ? "on" : ""} aria-disabled={!canB && !st.bold ? "true" : undefined} aria-pressed={!!st.bold}
-          title={canB ? "Fet" : "Denne fonten støtter ikke Bold"} onClick={() => { if (canB || st.bold) setSt({ bold: !st.bold }); }}><b>B</b></button>
+          title={canB ? "Fet" : "Denne fonten har ikke fet skrift"} onClick={() => { if (canB || st.bold) setSt({ bold: !st.bold }); }}><b>B</b></button>
         <button type="button" className={st.italic ? "on" : ""} aria-disabled={!canI && !st.italic ? "true" : undefined} aria-pressed={!!st.italic}
-          title={canI ? "Kursiv" : "Denne fonten støtter ikke Italic"} onClick={() => { if (canI || st.italic) setSt({ italic: !st.italic }); }}>
+          title={canI ? "Kursiv" : "Denne fonten har ikke kursiv skrift"} onClick={() => { if (canI || st.italic) setSt({ italic: !st.italic }); }}>
           <i style={{ fontFamily: "Georgia, serif" }}>I</i></button>
         </> : <>
         <button type="button" className={st.bold ? "on" : ""} disabled={!canB && !st.bold}

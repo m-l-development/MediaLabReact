@@ -65,6 +65,11 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault()
           finish()
+        } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+          // Ctrl+S mens man skriver: teksten er ferdig, og editoren lagrer som ellers (ikke nettleserens «Lagre siden»)
+          e.preventDefault()
+          finish()
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }))
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}

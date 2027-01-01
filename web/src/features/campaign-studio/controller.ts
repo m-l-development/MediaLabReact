@@ -106,7 +106,7 @@ export class CampaignController {
   /** Revisjonen `base` har på lagringen; null = finnes ikke der (slettet et annet sted, lagres på nytt). */
   private baseRev: number | null = 0
   /** Endringer i minnet som ikke er lagret. */
-  private dirty = false
+  dirty = false
   /** Automatisk versjon er tatt i denne økten (ved første faktiske endring, ikke ved åpning). */
   private versioned = false
   private saving: Promise<void> | null = null

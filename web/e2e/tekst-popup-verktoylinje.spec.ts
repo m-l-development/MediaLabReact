@@ -187,14 +187,14 @@ test('2B/2C: verktøylinjen og popupen viser og endrer samme verdier; lagret og 
   await expect(tq(page, 'underline')).toHaveAttribute('aria-pressed', want.underline!)
   if (want.bold !== 'true') {
     await expect(tq(page, 'bold')).toHaveAttribute('aria-disabled', 'true')
-    await expect(tq(page, 'bold')).toHaveAttribute('title', 'Denne fonten støtter ikke Bold')
+    await expect(tq(page, 'bold')).toHaveAttribute('title', 'Denne fonten har ikke fet skrift')
   }
-  if (want.italic !== 'true') await expect(tq(page, 'italic')).toHaveAttribute('title', 'Denne fonten støtter ikke Italic')
+  if (want.italic !== 'true') await expect(tq(page, 'italic')).toHaveAttribute('title', 'Denne fonten har ikke kursiv skrift')
   await openPop(page)
   if (want.bold !== 'true') {
-    await expect(pop(page).locator('.fp-top').getByTitle('Denne fonten støtter ikke Bold')).toHaveAttribute('aria-disabled', 'true')
+    await expect(pop(page).locator('.fp-top').getByTitle('Denne fonten har ikke fet skrift')).toHaveAttribute('aria-disabled', 'true')
     // klikk gjør ingenting (ingen simulering)
-    await pop(page).locator('.fp-top').getByTitle('Denne fonten støtter ikke Bold').click({ force: true })
+    await pop(page).locator('.fp-top').getByTitle('Denne fonten har ikke fet skrift').click({ force: true })
     await expect(tq(page, 'bold')).toHaveAttribute('aria-pressed', 'false')
   }
   await page.keyboard.press('Escape')
