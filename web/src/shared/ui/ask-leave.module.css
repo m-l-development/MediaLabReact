@@ -10,13 +10,12 @@
 
 .modal {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   width: min(100%, 460px);
-  padding: 20px;
-  border-radius: 16px;
+  padding: 24px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
-  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
-  box-shadow: var(--shadow-md);
+  background: var(--color-surface-raised);
   color: var(--color-text-strong);
 }
 
@@ -41,7 +40,7 @@
 .foot button {
   font: inherit;
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   min-height: 38px;
   padding: 0 16px;
   border: 1px solid var(--color-border);

@@ -142,6 +142,10 @@ export interface ImageLayer extends Base {
    * med til et felt med en annen form. Brukes bare så lenge det stemmer med cx/cy (ellers vinner utsnittet). Tegnes ikke.
    */
   focus?: { x: number | null; y: number | null } | null
+  /** «Tekst bak motivet»: laget er motivet (utklippet) fra bildelaget med denne ID-en, og følger det. Se engine/front.ts. */
+  cutOf?: string
+  /** Bildet (`src`) motivet ble klippet fra; er bildet under byttet, brukes utklippet ikke. */
+  cutSrc?: string | null
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */
@@ -157,6 +161,8 @@ export interface PanoRecipe {
 
 export interface TextLayer extends Base {
   type: 'text'
+  /** Fargen malen har satt etter bildet bak; lik `color` til brukeren velger en annen. Se engine/readable.ts. */
+  autoC?: string
   text: string
   font: string
   weight: number
@@ -180,6 +186,8 @@ export interface TextLayer extends Base {
   italic?: boolean
   /** Fontbredde i prosent (fonter med bredde-akse); mangler = 100. */
   stretch?: number
+  /** brukeren satte bredden selv (følger med ved fontbytte) */
+  stretchSrc?: 'user' | null
   /** Gradient/tekstur i bokstavene (maling, engine/paint.ts i Thumbnail Studio). */
   paint?: Paint[] | null
   /** Bilde i bokstavene (Dine medier); null = plass for et bilde. */
@@ -193,6 +201,8 @@ export interface TextLayer extends Base {
   /** Blokkjustering (CSS text-align: justify): alle linjer unntatt den siste fylles ut til bredden `jw` (mangler = bredeste linje). */
   justify?: boolean
   jw?: number
+  /** Fast tekstbredde i px (før strekk): teksten brytes automatisk til den. Mangler = bare linjeskiftene i teksten. */
+  bw?: number | null
   /** Grunnlinjen til første linje målt fra toppen av tekstboksen (px, før strekk). Mangler = linjene midtstilles som før. */
   bl?: number
   /**
@@ -204,6 +214,10 @@ export interface TextLayer extends Base {
 
 export interface ShapeLayer extends Base {
   type: 'shape'
+  /** Toning mellom bildet og teksten i malene; regnes ut på nytt når bildet byttes. Se engine/readable.ts. */
+  tone?: 'full' | 'top' | 'low'
+  /** Som i tekstlag: linjer og streker som følger tekstfargen. */
+  autoC?: string
   kind: string
   w: number
   h: number
@@ -312,14 +326,65 @@ export function pdFont(L: TextLayer, size = L.size): string {
   return `${f.italic ? 'italic ' : ''}${f.weight} ${size}px "${fam}", Archivo, sans-serif`
 }
 
+/**
+ * Bryter teksten til bredden `max`: ved mellomrom, og midt i ord som er bredere enn boksen. `ends` = siste linje i hvert
+ * avsnitt (de blokkjusteres ikke).
+ */
+export function wrapText(lines: string[], max: number, measure: (s: string) => number): { lines: string[]; ends: boolean[] } {
+  const out: string[] = []
+  const ends: boolean[] = []
+  for (const para of lines) {
+    let cur = ''
+    // innrykk først i avsnittet beholdes; mellomrom der linjen brytes, gjør ikke det
+    let first = true
+    for (const word of para.split(/ /)) {
+      let w = word
+      const next = first ? w : `${cur} ${w}`
+      first = false
+      if (measure(next) <= max) {
+        cur = next
+        continue
+      }
+      if (cur.trim()) {
+        out.push(cur.trimEnd())
+        ends.push(false)
+      }
+      while (w.length > 1 && measure(w) > max) {
+        const ch = Array.from(w)
+        // fra starten: et svært langt ord uten mellomrom må ikke måles i full lengde for hver linje
+        let n = 1
+        while (n < ch.length - 1 && measure(ch.slice(0, n + 1).join('')) <= max) n++
+        out.push(ch.slice(0, n).join(''))
+        ends.push(false)
+        w = ch.slice(n).join('')
+      }
+      cur = w
+      first = !w
+    }
+    out.push(cur)
+    ends.push(true)
+  }
+  return { lines: out, ends }
+}
+
+/** Fast tekstbredde gjelder ikke for tekst på bue og andre former: der bestemmer formen. */
+export function fixedW(L: TextLayer): number | null {
+  if (!L.bw || L.arc) return null
+  const st = L.textStyle ? normalizeStyle(L.textStyle) : null
+  const kind = st ? TS_SHAPES.find((x) => x.type === st.shape.type)?.kind : undefined
+  return kind && kind !== 'css' ? null : L.bw
+}
+
 /** Tekstboksens størrelse (bredeste linje × antall linjer), med strekk (tsx/tsy). */
-export function textBox(L0: TextLayer): { w: number; h: number; lines: string[] } {
+export function textBox(L0: TextLayer): { w: number; h: number; lines: string[]; ends?: boolean[] } {
   // fontpopupens stil: boksen måles med stilens størrelse, tykkelse, kursiv, linje- og bokstavavstand
   const st = L0.textStyle ? normalizeStyle(L0.textStyle) : null
   const L: TextLayer = st ? { ...L0, size: st.size || L0.size, weight: wOf(st), italic: st.italic, lh: st.lineHeight, ls: (st.tracking / 1000) * (st.size || L0.size), strokeW: 0 } : L0
   if (!MC) MC = document.createElement('canvas').getContext('2d')
   const g = MC
-  const lines = String(L.upper ? L.text.toUpperCase() : L.text).split('\n')
+  let lines = String(L.upper ? L.text.toUpperCase() : L.text).split('\n')
+  const fix = fixedW(L0)
+  let ends: boolean[] | undefined
   let w = 0
   if (g) {
     g.font = pdFont(L)
@@ -328,10 +393,13 @@ export function textBox(L0: TextLayer): { w: number; h: number; lines: string[] 
     } catch {
       // eldre nettlesere uten letterSpacing
     }
+    // stilen fra fontpopupen tegnes av nettleseren selv: litt margin, så den ikke bryter en gang til
+    if (fix) ({ lines, ends } = wrapText(lines, (fix - (L.strokeW || 0)) * (st ? 0.99 : 1), (s) => g.measureText(s).width))
     for (const s of lines) w = Math.max(w, g.measureText(s || ' ').width)
     if (L.justify && L.jw) w = Math.max(w, L.jw)
   } else {
     // uten lerret (tester): anslag ut fra antall tegn
+    if (fix) ({ lines, ends } = wrapText(lines, fix, (s) => s.length * (L.size * 0.56 + (L.ls || 0))))
     for (const s of lines) w = Math.max(w, (s || ' ').length * (L.size * 0.56 + (L.ls || 0)))
   }
   let bw = Math.max(L.size * 0.4, w + (L.strokeW || 0))
@@ -342,7 +410,8 @@ export function textBox(L0: TextLayer): { w: number; h: number; lines: string[] 
     const kind = TS_SHAPES.find((x) => x.type === st.shape.type)?.kind
     if (kind && kind !== 'css') bh = Math.max(bh, bw * 0.55)
   }
-  return { w: bw * (L.tsx || 1), h: bh * (L.tsy || 1), lines }
+  if (fix) bw = fix
+  return { w: bw * (L.tsx || 1), h: bh * (L.tsy || 1), lines, ...(ends ? { ends } : {}) }
 }
 
 export function dims(L: PdLayer): { w: number; h: number } {
@@ -755,7 +824,9 @@ export function fromCMYK(c: readonly number[]): string {
 
 /** Malens første tomme bildeplass (synlig og ulåst, nederst først), eller null. */
 export function emptySlot(d: Pick<PdDoc, 'layers'>): ImageLayer | null {
-  return (d.layers.find((L) => L.type === 'image' && !L.src && !L.hidden && !L.locked) as ImageLayer | undefined) ?? null
+  const ims = d.layers.filter((L): L is ImageLayer => L.type === 'image' && !L.hidden && !L.locked && !L.cutOf)
+  // eksempelbildet i en mal («t:…») er også en plass brukerens bilde skal fylle
+  return ims.find((L) => !L.src) ?? ims.find((L) => /^t:/.test(L.src ?? '')) ?? null
 }
 
 /**

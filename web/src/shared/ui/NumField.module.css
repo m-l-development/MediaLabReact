@@ -19,12 +19,12 @@
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--color-border, rgba(255, 255, 255, 0.16));
-  background: var(--color-surface-hover, rgba(255, 255, 255, 0.06));
+  border-color: var(--color-border, var(--color-border));
+  background: var(--color-surface-hover, var(--color-surface-hover));
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--color-text-strong, #f3f1ec);
+  outline: 2px solid var(--color-text-strong, var(--color-border-strong));
   outline-offset: 1px;
 }
 
@@ -42,22 +42,22 @@
 .input {
   width: 5.5em;
   padding: 0 4px;
-  border: 1px solid var(--color-border-strong, rgba(255, 255, 255, 0.55));
+  border: 1px solid var(--color-border-strong, var(--color-border-strong));
   border-radius: var(--radius-xs, 4px);
-  background: var(--color-bg, #000);
-  color: var(--color-text-strong, #f3f1ec);
+  background: var(--color-bg, var(--color-surface));
+  color: var(--color-text-strong, var(--color-text-strong));
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .input:focus-visible {
-  outline: 2px solid var(--color-text-strong, #f3f1ec);
+  outline: 2px solid var(--color-text-strong, var(--color-border-strong));
   outline-offset: 1px;
 }
 
 .input[aria-invalid='true'] {
-  border-color: var(--color-danger, #ff8a8a);
+  border-color: var(--color-danger, var(--color-danger));
 }
 
 .err {
@@ -68,9 +68,9 @@
   width: max-content;
   max-width: 240px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: #2a1414;
-  color: var(--color-danger, #ff8a8a);
+  color: var(--color-danger, var(--color-danger));
   font-size: 12px;
   font-weight: 500;
   white-space: normal;

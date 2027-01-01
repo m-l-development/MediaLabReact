@@ -39,9 +39,11 @@ interface Props {
   open: boolean
   setOpen: (v: boolean) => void
   fabClass: string | undefined
+  /** Adressen til Admin, for dem som har tilgang. */
+  adminHref?: string | undefined
 }
 
-export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, open, setOpen, fabClass }: Props) {
+export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSignOutNow, open, setOpen, fabClass, adminHref }: Props) {
   const t = useT()
   const { account } = useServices()
   const box = useRef<HTMLDivElement>(null)
@@ -116,6 +118,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSi
         {staff && <EmailPrefsBlock realMe={realMe} />}
         {onSignOut && <button type="button" className={s.btn} data-ch-logout="" onClick={() => void onSignOut()}>{t('auth.signOut')}</button>}
         <Nav label={t('acc.security')} onClick={() => setView('account')} />
+        {adminHref && <a className={s.nav} href={adminHref} data-ch-admin-link=""><span className={s.navLabel}>{t('nav.admin')}</span><span className={s.chev} aria-hidden="true">›</span></a>}
       </>
     )
   }

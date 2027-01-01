@@ -1,16 +1,22 @@
 'use no memo'
 // Komponentene leser fra kontrollerne (c.s, photo.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { PHOTO_FAVS } from '../../shared/templates/favorites'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
 import { useServices } from '../../app/services'
-import { useStore } from '../../shared/lib/store'
+import { subscribeSettled, useStore } from '../../shared/lib/store'
 import { ZipWriter } from '../../shared/lib/zip'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import type { AssetService } from '../../services/assets/asset-service'
-import { exportMissing, useLostSrcs } from './export-missing'
+import { exportMissing, pageUses, useLostSrcs } from './export-missing'
+import { errorMessage, extOf } from '../../shared/export'
+import { MissingMedia } from '../missing-media/MissingMedia'
+import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { CAMPAIGN_SCHEMA } from './model'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
-import { FORMATS, type Format, type PdDoc } from '../photo-design/engine/model'
+import { FORMATS, mmOf, type Format, type PdDoc } from '../photo-design/engine/model'
+import { TplThumb } from '../photo-design/TplThumb'
 import { LIB_CATS, loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
 import type { PhotoController } from '../photo-design/controller'
 import PhotoWorkspace from '../photo-design/PhotoWorkspace'
@@ -20,7 +26,7 @@ import { ConflictDialog as SharedConflictDialog } from '../cloud-projects/Confli
 import { GroupDialog, MoveGroupDialog, ThemeDialog } from './GroupDialogs'
 import { LayoutPicker } from './LayoutPicker'
 import { layoutById } from './layouts'
-import { EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
+import { defaultGroup, EMPTY_EVENT, EVENT_KEYS, formatOf, groupOf, MAX_SAVED, savedOverLimit, themeOfPage, versionSize, type Campaign, type EventInfo, type EventKey, type Page, type Version } from './model'
 import { NewPages } from './NewPages'
 import { ThreadDialog } from './ThreadDialog'
 import { EN, useTx, type Phrase, type Tx, type Vars } from './texts'
@@ -28,10 +34,25 @@ import { groupTplName } from './GroupDialogs'
 import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { pasteStamp, readPaste } from '../../shared/lib/app-clipboard'
+import { useMockupPopup } from '../mockups/useMockupPopup'
+import { SuggestDialog } from '../photo-design/SuggestPanel'
 import { popupOpen } from '../../shared/lib/popup'
 import type { AssetId } from '../../domain/ids'
-import { DocPreview, Modal, useMediaCache, type MediaCache } from './ui'
+import type { ToolId } from '../../domain/tool'
+import { sendTargets } from '../../app/send-targets'
+import { toolTitleKey } from '../../shared/i18n/messages'
+import { useT } from '../../shared/i18n/i18n'
+import { AskDialog, DocPreview, Modal, useMediaCache, type Ask, type MediaCache } from './ui'
 import { exportBase } from './export-names'
+import { MakeSlides } from './MakeSlides'
+import { bookletPages } from './make-pages'
+import { Presenter, type Slide } from './Presenter'
+import { imposition, pagesPdf, sheetsOf, type PageImage } from '../../shared/export/pages-pdf'
+import { pptx } from '../../shared/export/pptx'
+import { fileSlug } from '../../shared/export/filename'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
+import { Icon } from '../../shared/ui/Icon'
 import s from './CampaignStudio.module.css'
 
 const KEY_LABEL: Record<EventKey, Phrase> = { title: 'Tittel', when: 'Dato og klokkeslett', date: 'Dato', time: 'Klokkeslett', place: 'Sted', desc: 'Beskrivelse', contact: 'Kontakt' }
@@ -52,6 +73,13 @@ function Thumb({ p, tx, max = 180, media }: { p: Page; tx: Tx; max?: number; med
   if (p.stored.thumb) return <img src={p.stored.thumb} alt="" style={{ maxWidth: max, maxHeight: max }} />
   return <DocPreview doc={p.stored.doc} max={max} label={tx('Bilde')} media={media ?? null} />
 }
+
+type ExpFmt = 'png' | 'jpg' | 'webp' | 'tiff' | 'pdf'
+const EXP_FMTS: readonly ExpFmt[] = ['png', 'jpg', 'webp', 'tiff', 'pdf']
+/** Alle de valgte sidene i én fil: PDF, hefte (to sider per ark, klart til å brettes) eller PowerPoint. */
+type JoinFmt = 'pdf1' | 'booklet' | 'pptx'
+const JOIN: readonly (readonly [JoinFmt, Phrase])[] = [['pdf1', 'Samlet PDF'], ['booklet', 'Hefte til bretting (PDF)'], ['pptx', 'PowerPoint']]
+const isJoin = (f: ExpFmt | JoinFmt): f is JoinFmt => JOIN.some(([k]) => k === f)
 
 /** Hva siden er laget av: tema og layout, annen mal, blank eller kopi. */
 function pageKind(tx: Tx, c: Campaign, p: Page): string {
@@ -119,23 +147,43 @@ function TplPick({ tx, onPick, onClose }: { tx: Tx; onPick: (t: LibPhoto) => voi
   return (
     <TemplatePicker title={tx('Velg mal')} lead={tx('Malen blir første side. Flere formater legger du til etterpå.')} onClose={onClose}
       libLabel={tx('Ferdige maler')} cancelLabel={tx('Avbryt')}
-      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', preview: (x) => <DocPreview doc={x.t.doc} max={160} label={tx('Bilde')} />, onPick: (x) => onPick(x.t) }} />
+      lib={{ items, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: lib == null, aspect: '1 / 1', attr: 'data-cs-tpl', favKey: PHOTO_FAVS, preview: (x) => <TplThumb id={x.id} w={x.t.doc.w} h={x.t.doc.h} />, onPick: (x) => onPick(x.t) }} />
   )
 }
 
 function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
-  const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event'>('pages')
+  const [mode, setMode] = useState<'pages' | 'tpl' | 'blank' | 'event' | 'slides' | 'booklet'>('pages')
   const [name, setName] = useState('')
   const [ev, setEv] = useState<EventInfo>({ ...EMPTY_EVENT })
   const [fmts, setFmts] = useState<string[]>(['sq', 'story'])
   const [pick, setPick] = useState(false)
+  const [sug, setSug] = useState(false)
+  const [count, setCount] = useState(8)
+  const [making, setMaking] = useState(false)
   const close = () => c.set({ dialog: null })
   const nm = () => name.trim() || ev.title.trim() || tx('Ny kampanje')
   const blankDocs = () => FORMATS.filter((f) => fmts.includes(f.k)).map((f) => ({ doc: { ...blankDoc(f), name: f.l }, name: tx(f.l as Phrase) }))
+  // ferdige sider (lysbilder, hefte) legges i kampanjen akkurat slik de er laget
+  const createWith = async (pages: Page[]) => {
+    if (!pages.length) return false
+    await c.create(nm(), ev, [], { groups: [defaultGroup()], pages })
+    return true
+  }
+  const makeBooklet = async () => {
+    setMaking(true)
+    try {
+      await createWith(await bookletPages(count, nm(), { cover: tx('Forside'), page: (n) => tx('Side {n}', { n }), back: tx('Bakside'), head: tx('Overskrift'), body: tx('Skriv teksten her. Teksten brytes automatisk til bredden på siden.') }, defaultGroup().id))
+    } catch (e) {
+      console.warn(e)
+      c.flash('Noe gikk galt. Prøv igjen.')
+    } finally {
+      setMaking(false)
+    }
+  }
   return (
     <Modal label={tx('Ny kampanje')} onClose={close} wide={mode !== 'pages'} xl={mode === 'pages'}>
       <div className={s.tabs} role="tablist">
-        {([['pages', 'Sider og temaer'], ['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement']] as const).map(([k, l]) => (
+        {([['pages', 'Sider og temaer'], ['tpl', 'Fra mal'], ['blank', 'Tomt prosjekt'], ['event', 'Fra arrangement'], ['slides', 'Lysbilder fra tekst'], ['booklet', 'Hefte']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={mode === k} className={s.tab} onClick={() => setMode(k)} data-cs-mode={k}>{tx(l)}</button>
         ))}
       </div>
@@ -149,14 +197,28 @@ function NewDialog({ c, tx }: { c: CampaignController; tx: Tx }) {
         </details>
         <NewPages c={c} tx={tx} name={nm} event={ev} />
       </>}
-      {mode !== 'pages' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
+      {mode === 'slides' && <MakeSlides tx={tx} pages={[]} title={name} onCancel={close} onMake={createWith} groupId={defaultGroup().id} />}
+      {mode === 'booklet' && <>
+        <div className={s.rowWrap} role="group" aria-label={tx('Antall sider')}>
+          <span className={s.note}>{tx('Antall sider')}</span>
+          {[4, 8, 12, 16, 20, 24].map((n) => <button key={n} type="button" className={s.chip} aria-pressed={count === n} onClick={() => setCount(n)} data-cs-booklet-n={n}>{n}</button>)}
+        </div>
+        <p className={s.note}>{tx('Sider i A5 med forside, overskrifter, tekst og sidetall. Når heftet er ferdig, velger du «Hefte til bretting» i eksporten og skriver ut på vanlige A4-ark.')}</p>
+        <div className={s.modalFoot}>
+          <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
+          <button type="button" className={s.primary} disabled={making} onClick={() => void makeBooklet()} data-cs-booklet-make="">{tx('Lag hefte')}</button>
+        </div>
+      </>}
+      {mode !== 'pages' && mode !== 'slides' && mode !== 'booklet' && <><p className={s.note}>{tx(mode === 'tpl' ? 'Velg en ferdig mal. Alt er vanlige lag som kan endres.' : mode === 'blank' ? 'Én tom side per format. Du kan legge til flere sider og formater senere.' : 'Informasjonen fylles inn i sidene, og kan oppdateres senere for alle eller utvalgte sider.')}</p>
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={close}>{tx('Avbryt')}</button>
         {mode === 'blank'
           ? <button type="button" className={s.primary} disabled={!fmts.length} onClick={() => void c.create(nm(), ev, blankDocs())} data-cs-create="">{tx('Opprett kampanje')}</button>
           : <button type="button" className={s.primary} onClick={() => setPick(true)} data-cs-choose-tpl="">{tx('Velg mal …')}</button>}
+        {mode !== 'blank' && <button type="button" className={s.ghost} onClick={() => setSug(true)} data-cs-suggest="">{tx('Designforslag …')}</button>}
         {mode === 'event' && <button type="button" className={s.ghost} onClick={() => void c.create(nm(), ev, [])} data-cs-create-empty="">{tx('Opprett uten mal')}</button>}
       </div></>}
+      {sug && <SuggestDialog mode="new" onClose={() => setSug(false)} onUse={(d) => { setSug(false); void c.create(nm(), ev, [{ doc: d, name: d.name }]) }} />}
       {pick && <TplPick tx={tx} onClose={() => setPick(false)} onPick={(t) => {
         setPick(false)
         void c.create(nm(), ev, [{ doc: structuredClone(t.doc), name: t.name }])
@@ -337,15 +399,26 @@ function ConflictDialog({ c, tx, S, media }: { c: CampaignController; tx: Tx; S:
   )
 }
 
-function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) => void }) {
+function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController; tx: Tx; S: CState; media: MediaCache; assets: AssetService; run: (ids: string[], fmt: ExpFmt | JoinFmt, scale: 1 | 2, to?: ToolId | 'media') => void }) {
+  const t = useT()
   const pages = S.cur?.pages ?? []
   const [ids, setIds] = useState<string[]>(() => (S.sel.length ? S.sel : pages.map((p) => p.id)))
-  const [fmt, setFmt] = useState<'png' | 'jpg' | 'pdf'>('png')
+  const [fmt, setFmt] = useState<ExpFmt | JoinFmt>('png')
   const [scale, setScale] = useState<1 | 2>(1)
   // F-10: varsel om det som mangler på de valgte sidene (stopper ikke eksporten)
   const chosen = pages.filter((p) => ids.includes(p.id))
+  // prosjektfilen leses fra det lagrede prosjektet, så det siste lagres først
+  const saveFirst = async () => {
+    await c.flush()
+    return !c.unsaved
+  }
   const lost = useLostSrcs(pages, media, assets)
   const miss = exportMissing(chosen, fmt === 'pdf', lost, tx('Bilde'))
+  const go = (to?: ToolId | 'media') => run(chosen.map((p) => p.id), fmt, scale, to)
+  const join = isJoin(fmt)
+  const mixed = join && new Set(chosen.map((p) => `${p.stored.doc.w}x${p.stored.doc.h}`)).size > 1
+  const backs = chosen.filter((p) => join && p.stored.doc.back)
+  const blanks = fmt === 'booklet' && chosen.length ? imposition(chosen.length).flat().filter((x) => x === null).length : 0
   const byFmt = (() => {
     const m = new Map<string, string[]>()
     for (const p of pages) {
@@ -366,14 +439,51 @@ function ExportDialog({ c, tx, S, media, assets, run }: { c: CampaignController;
         ))}
       </ul>
       <div className={s.rowWrap}>
-        {(['png', 'jpg', 'pdf'] as const).map((f) => <button key={f} type="button" className={s.chip} aria-pressed={fmt === f} onClick={() => setFmt(f)} data-cs-exp={f}>{f.toUpperCase()}</button>)}
-        {fmt !== 'pdf' && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
+        {EXP_FMTS.map((f) => <button key={f} type="button" className={s.chip} aria-pressed={fmt === f} onClick={() => setFmt(f)} data-cs-exp={f}>{f.toUpperCase()}</button>)}
+        {JOIN.map(([k, l]) => <button key={k} type="button" className={s.chip} aria-pressed={fmt === k} onClick={() => setFmt(k)} data-cs-exp={k}>{tx(l)}</button>)}
+        {fmt !== 'pdf' && !join && ([1, 2] as const).map((k) => <button key={k} type="button" className={s.chip} aria-pressed={scale === k} onClick={() => setScale(k)}>{k}×</button>)}
       </div>
-      <p className={s.note}>{tx('Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      <p className={s.note}>{tx(fmt === 'pdf1' ? 'Alle de valgte sidene i én PDF, til deling og vanlig skriver.' : fmt === 'booklet' ? 'To sider på hvert ark, i riktig rekkefølge for bretting på midten. Skriv ut på begge sider av arket og velg «vend på kortsiden».' : fmt === 'pptx' ? 'Hver side blir et lysbilde som ser likt ut på alle maskiner. Teksten kan ikke redigeres i PowerPoint, men ligger som notat.' : 'Én side lastes ned som fil; flere sider samles i en ZIP-fil. PDF er til trykk (CMYK, 300 dpi).')}</p>
+      {blanks > 0 && <p className={s.note} data-cs-exp-blanks="">{tx('Et hefte trenger et sidetall som går opp i fire. Blanke sider som legges til bakerst: {n}.', { n: blanks })}</p>}
+      {mixed && <p className={s.note} role="status" data-cs-exp-mixed="">{tx('De valgte sidene har ulike formater. Alle får målene til den første, med luft rundt der formen ikke passer.')}</p>}
+      {backs.length > 0 && <p className={s.note} role="status">{tx('Baksiden er ikke med her: {names}. Velg PDF for å få begge sider.', { names: backs.map((p) => p.name).join(', ') })}</p>}
       <MissingNotice {...miss} />
+      {/* «Bruk i …» (SHR-02): sidene lagres i Dine medier, og én side kan åpnes rett i et annet studio (nettleseren kan ikke vise TIFF) */}
+      {fmt !== 'pdf' && fmt !== 'tiff' && !join && (
+        <>
+          <div className={s.rowWrap} data-cs-send="">
+            <button type="button" className={s.ghost} disabled={!ids.length || !!S.busy} onClick={() => go('media')} data-cs-send-to="media">{tx('Lagre i Dine medier')}</button>
+            {ids.length === 1 && sendTargets('campaign-studio', 'image').map((x) => (
+              <button key={x.id} type="button" className={s.ghost} disabled={!!S.busy} onClick={() => go(x.id)} data-cs-send-to={x.id}>{t('share.useIn', { tool: t(toolTitleKey(x.id)) })}</button>
+            ))}
+          </div>
+          {ids.length !== 1 && <p className={s.note}>{tx('Velg én side for å åpne den rett i et annet studio.')}</p>}
+        </>
+      )}
+      <div className={s.rowWrap} data-cs-exp-project="">
+        <span className={s.note}>{tx('Prosjektfil')}</span>
+        <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={c.openId ? [{ id: c.openId, name: S.cur?.name ?? '' }] : []} buttonClassName={s.chip} hideImport beforeExport={saveFirst} />
+      </div>
       <div className={s.modalFoot}>
         <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Avbryt')}</button>
-        <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => run(pages.filter((p) => ids.includes(p.id)).map((p) => p.id), fmt, scale)} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
+        <button type="button" className={s.primary} disabled={!ids.length || !!S.busy} onClick={() => go()} data-cs-exp-run="">{tx('Eksporter ({n})', { n: ids.length })}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Sidene som ikke kom med i eksporten, og hva som kan gjøres. */
+function ExportFailedDialog({ c, tx, dlg }: { c: CampaignController; tx: Tx; dlg: Extract<NonNullable<CState['dialog']>, { kind: 'exportFailed' }> }) {
+  return (
+    <Modal label={tx('Noen sider ble ikke eksportert')} onClose={() => c.set({ dialog: null })}>
+      <p className={s.note}>{dlg.done ? tx(dlg.to ? '{n} sider er lagret i Dine medier. Disse kom ikke med:' : '{n} sider er lastet ned. Disse kom ikke med:', { n: dlg.done }) : tx('Ingen fil er lastet ned. Kampanjen er ikke endret.')}</p>
+      <ul className={s.updList} data-cs-exp-failed="">
+        {dlg.pages.map((p, i) => <li key={i}><span><b>{p.name}</b> <small>{tx(p.why)}</small></span></li>)}
+      </ul>
+      <p className={s.note}>{tx('Prøv igjen med 1× eller JPG, og lukk andre faner hvis enheten har lite minne.')}</p>
+      <div className={s.modalFoot}>
+        <button type="button" className={s.ghost} onClick={() => c.set({ dialog: null })}>{tx('Lukk')}</button>
+        <button type="button" className={s.primary} onClick={() => c.set({ sel: dlg.ids.filter((id) => c.page(id)), dialog: { kind: 'export' } })} data-cs-exp-again="">{tx('Prøv disse igjen …')}</button>
       </div>
     </Modal>
   )
@@ -425,6 +535,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   // bildene i forhåndsvisningene: ett lager per åpen kampanje, frigjøres når kampanjen lukkes
   const cid = S.cur?.id ?? null
   const media = useMediaCache(assets, cid)
+  const [ask, setAsk] = useState<Ask | null>(null)
+  // ST-03: et bilde som manglet, kan være lagt inn igjen (også fra editoren eller en annen fane)
+  useEffect(() => subscribeSettled(assets.revision, () => { if (media.lost) media.retry() }), [assets, media])
 
   // tastene i sideoversikten: angre/gjør om, og de vanlige for det som er valgt (editoren har sine egne)
   useEffect(() => {
@@ -484,6 +597,11 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   // høyreklikkmenyen for en side (oversikten og sidelisten i editoren)
   const [ctx, setCtx] = useState<{ x: number; y: number; id: string } | null>(null)
   const [photo, setPhoto] = useState<PhotoController | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const photoRef = useRef<PhotoController | null>(null)
   /** Bildet som venter på at en side åpnes (?asset=…). */
   const asset = useRef<AssetId | null>(null)
@@ -492,6 +610,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   }, [photo])
   // oversikten: kampanjens forløp (rekkefølgen) eller sidene etter mal
   const [ov, setOv] = useState<'seq' | 'groups'>('seq')
+  const mock = useMockupPopup()
+  const [show, setShow] = useState<Slide[] | null>(null)
   const pending = useRef<((p: PhotoController) => void) | null>(null)
 
   useEffect(() => {
@@ -513,8 +633,9 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       // endringer vare på i nødlageret før opprydding
       dispose: () => {
         const p = photoRef.current
-        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
-        c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+        const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && p.s.projectId ? p.currentStored() : null
+        // siden innholdet hører til, også når en annen side er valgt og på vei inn
+        c.rescueNow(st && p?.s.projectId ? { pageId: p.s.projectId, stored: st } : null)
         c.dispose()
       },
     })
@@ -522,8 +643,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     // åpning), deretter lagres de vanlig så langt nettleseren rekker
     const hide = () => {
       const p = photoRef.current
-      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && c.s.active ? p.currentStored() : null
-      c.rescueNow(st && c.s.active ? { pageId: c.s.active, stored: st } : null)
+      const st = p && c.s.view === 'edit' && p.s.view === 'edit' && p.dirty && p.s.projectId ? p.currentStored() : null
+      c.rescueNow(st && p?.s.projectId ? { pageId: p.s.projectId, stored: st } : null)
       void saveAll()
     }
     window.addEventListener('pagehide', hide)
@@ -563,6 +684,17 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
     asset.current = assetParam as AssetId
     c.flash('Åpne en kampanje og en side, så legges bildet inn.')
   }, [assetParam, c])
+
+  // «Fortsett» på forsiden (?p=…): kampanjen åpnes, og adressen ryddes så omlasting ikke åpner den en gang til
+  const projectParam = query?.p
+  useEffect(() => {
+    if (!projectParam) return
+    const r = router.route.get()
+    if (r.name !== 'tool' || r.query.p !== projectParam) return
+    const { p: _p, ...rest } = r.query
+    router.navigate({ ...r, query: rest }, { replace: true })
+    if (!c.s.cur) void c.open(projectParam)
+  }, [projectParam, router, c])
 
   // et layoutbytte, malbytte eller angre/gjør om som endret den åpne siden: editoren leser siden på nytt
   const seen = useRef(0)
@@ -622,51 +754,210 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       ...(one ? [
         { label: tx('Bytt layout …'), separator: true, onSelect: () => void openLayout(id) },
         { label: tx('Gi nytt navn'), onSelect: () => renamePage(id) },
+        { label: tx('Vis i mockup …'), disabled: !!S.busy, onSelect: () => void showMockup(id) },
       ] : []),
       { label: tx('Slett'), keys: edit ? '' : 'Delete', separator: true, onSelect: () => { if (confirmDelete(c, tx, ids)) void dropPages(ids, (x) => c.removePages(x)) } },
     ]
   }
   function renamePage(id: string) {
-    const v = window.prompt(tx('Navn på siden'), c.page(id)?.name ?? '')
-    if (v) c.renamePage(id, v)
+    setAsk({ title: tx('Gi nytt navn'), label: tx('Navn på siden'), value: c.page(id)?.name ?? '', save: (v) => c.renamePage(id, v) })
+  }
+
+  /** Photo-editoren til eksport: den som er åpen (med endringene lagret), ellers åpnes den med siden `id`. */
+  async function exportEditor(id: string | null): Promise<PhotoController> {
+    const p = photo && S.view === 'edit' ? photo : await new Promise<PhotoController>((res) => {
+      pending.current = res
+      c.set({ view: 'edit', active: id })
+    })
+    if (p.s.view === 'edit' && p.dirty) await p.saveNow()
+    return p
+  }
+
+  /** Brukeren gikk ut av editoren eller verktøyet (eller åpnet siden på nytt i en ny editor) mens eksporten gikk. */
+  const leftEditor = (p: PhotoController | null) => !mounted.current || c.s.view !== 'edit' || !!p?.closed
+
+  /** Åpner en side i editoren. Det brukeren har rukket å endre på siden som står der (editoren kan brukes under eksporten), lagres først; lar det seg ikke lagre, blir siden stående (`false`). Er siden slettet, finnes det ingenting å lagre til. */
+  async function openSaved(p: PhotoController, id: string): Promise<boolean> {
+    if (p.s.view === 'edit' && p.dirty) await p.saveNow()
+    if (p.s.view === 'edit' && p.dirty && p.s.busy !== 'load' && p.s.projectId && c.page(p.s.projectId)) return false
+    await p.open(id)
+    return true
+  }
+
+  /**
+   * Tegner én side med Photo Designs egen eksport. Åpnes en annen side i editoren imens, eller lastes siden på nytt,
+   * gjelder ikke bildet denne siden: prøv igjen, og gi aldri feil bilde. `null` = brukeren gikk ut.
+   */
+  async function renderPage(p: PhotoController, id: string, fmt: ExpFmt, scale: 1 | 2): Promise<{ b: Blob | null; why: Phrase } | null> {
+    try {
+      for (let i = 0; i < 3; i++) {
+        // åpnes siden en gang til samtidig (editoren og eksporten hver for seg), tømmes bildene under tegningen
+        const n = p.opens + 1
+        const ok = await openSaved(p, id)
+        if (leftEditor(p)) return null
+        if (!ok && i === 2) return { b: null, why: 'Siden som er åpen i editoren, kunne ikke lagres.' }
+        if (p.s.projectId !== id || p.opens !== n) continue
+        p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false }, toast: null })
+        const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+        if (leftEditor(p)) return null
+        if (p.s.projectId !== id || p.s.busy === 'load' || p.opens !== n) continue
+        // Photo-editoren forklarer selv hvorfor det ikke ble noen fil (for stort, avbrutt)
+        return { b, why: !b && p.s.toast ? p.s.toast.p as Phrase : 'Noe gikk galt under eksporten.' }
+      }
+    } catch (e) {
+      if (leftEditor(p)) return null
+      console.warn(e)
+      return { b: null, why: errorMessage(e) as Phrase }
+    }
+    return { b: null, why: 'Noe gikk galt under eksporten.' }
+  }
+
+  /** «Vis i mockup …» på en side: siden tegnes med Photo Designs egen eksport og vises i Mockups. */
+  async function showMockup(id: string) {
+    if (c.s.busy) return
+    const back = S.view === 'edit' ? S.active : null
+    c.set({ busy: 'exp' })
+    let p: PhotoController | null = null
+    try {
+      p = await exportEditor(id)
+      const exp = p.s.exp
+      const r = await renderPage(p, id, 'png', 1)
+      if (!r) return
+      p.set({ exp })
+      if (back) await openSaved(p, c.s.active ?? back)
+      else c.backToPages()
+      if (r.b) mock.open(r.b, c.page(id)?.name ?? 'side')
+      else c.flash(r.why)
+    } catch (e) {
+      console.warn(e)
+      if (leftEditor(p)) return
+      if (!back) c.backToPages()
+      c.flash('Noe gikk galt under eksporten.')
+    } finally {
+      c.set({ busy: '' })
+    }
+  }
+
+  /** De tegnede sidene i én fil. */
+  async function joinPages(out: { id: string; blob: Blob }[], join: JoinFmt): Promise<Blob> {
+    const pages: (PageImage & { name: string; text: string })[] = []
+    for (const o of out) {
+      const pg = c.page(o.id)
+      if (!pg) throw new Error('page_gone')
+      const { w, h, layers } = pg.stored.doc
+      const text = layers.flatMap((l) => (l.type === 'text' && !l.hidden ? [l.text] : [])).join('\n')
+      pages.push({ jpeg: new Uint8Array(await o.blob.arrayBuffer()), w, h, name: pg.name, text })
+    }
+    const first = pages[0]!
+    return join === 'pptx' ? pptx(pages, first) : pagesPdf(pages, sheetsOf(pages, mmOf(first), join === 'booklet'))
+  }
+
+  /** «Vis lysbilder»: alle sidene (eller de valgte) tegnes ferdig først, så visningen ikke er avhengig av nettet. */
+  async function startShow() {
+    if (c.s.busy) return
+    const all = c.s.cur?.pages ?? []
+    const ids = (S.sel.length ? all.filter((p) => S.sel.includes(p.id)) : all).map((p) => p.id)
+    c.set({ busy: 'show' })
+    const made: Slide[] = []
+    let p: PhotoController | null = null
+    let ok = false
+    try {
+      p = await exportEditor(ids[0] ?? null)
+      const bad: string[] = []
+      for (const id of ids) {
+        const r = await renderPage(p, id, 'jpg', 1)
+        if (!r) return c.flash('Visningen ble avbrutt.')
+        const name = c.page(id)?.name ?? ''
+        if (r.b) made.push({ id, name, url: URL.createObjectURL(r.b) })
+        else bad.push(name)
+      }
+      c.backToPages()
+      if (bad.length) return c.flash('Kunne ikke vise disse sidene: {names}', { names: bad.join(', ') })
+      ok = made.length > 0
+      if (ok) setShow(made)
+    } catch (e) {
+      console.warn(e)
+      if (leftEditor(p)) return
+      c.backToPages()
+      c.flash('Noe gikk galt. Prøv igjen.')
+    } finally {
+      if (!ok) for (const x of made) URL.revokeObjectURL(x.url)
+      c.set({ busy: '' })
+    }
+  }
+  const endShow = () => {
+    for (const x of show ?? []) URL.revokeObjectURL(x.url)
+    setShow(null)
   }
 
   // eksport: sidene åpnes i den samme editoren og eksporteres med Photo Designs egen eksport (masker, effekter, PDF)
-  async function runExport(ids: string[], fmt: 'png' | 'jpg' | 'pdf', scale: 1 | 2) {
+  // `to`: til Dine medier i stedet for nedlasting, og én side kan åpnes rett i et annet studio
+  async function runExport(ids: string[], want: ExpFmt | JoinFmt, scale: 1 | 2, to?: ToolId | 'media') {
+    const join = isJoin(want) ? want : null
+    const fmt: ExpFmt = isJoin(want) ? 'jpg' : want
+    let open: { tool: ToolId; id: AssetId } | null = null
     const back = S.view === 'edit' ? S.active : null
     c.set({ dialog: null, busy: 'exp' })
+    let p: PhotoController | null = null
+    const left = () => leftEditor(p)
     try {
-      const p = photo && S.view === 'edit' ? photo : await new Promise<PhotoController>((res) => {
-        pending.current = res
-        c.set({ view: 'edit', active: ids[0] ?? null })
-      })
-      if (p.s.view === 'edit' && p.dirty) await p.saveNow()
-      const out: { name: string; blob: Blob }[] = []
+      p = await exportEditor(ids[0] ?? null)
+      const out: { id: string; name: string; blob: Blob }[] = []
+      const bad: { id: string; name: string; why: Phrase }[] = []
       for (const id of ids) {
         const pg = c.page(id)
         if (!pg) continue
-        await p.open(id)
-        p.set({ exp: { fmt: fmt === 'pdf' ? 'png' : fmt, scale, t: false } })
-        const b = fmt === 'pdf' ? await p.printPdf() : await p.outBlob()
+        // en side som feiler, stopper ikke de andre: den meldes med årsaken etterpå
+        const r = await renderPage(p, id, fmt, scale)
+        if (!r) return c.flash('Eksporten ble avbrutt.')
+        const { b, why } = r
+        if (!b) bad.push({ id, name: pg.name, why })
         // samme navn som eksport fra editoren (exportBases: unikt i kampanjen; PDF som editorens «-trykk.pdf»)
         const base = exportBase(c.s.cur?.pages ?? [], id) ?? 'side'
-        if (b) out.push({ name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${fmt}`, blob: b })
+        if (b) out.push({ id, name: fmt === 'pdf' ? `${base}-trykk.pdf` : `${base}.${extOf(b, fmt)}`, blob: b })
       }
-      if (!out.length) c.flash('Eksporten feilet.')
+      let done = out.length
+      // én samlet fil lages bare når alle sidene er med: et hefte eller en visning med hull oppdages ofte for sent
+      if (join) {
+        if (bad.length || !out.length) done = 0
+        else download(await joinPages(out, join), `${fileSlug(c.s.cur?.name ?? 'kampanje')}${join === 'booklet' ? '-hefte' : ''}.${join === 'pptx' ? 'pptx' : 'pdf'}`)
+      }
+      else if (to && out.length) {
+        const saved: AssetId[] = []
+        for (const f of out) {
+          const a = await assets.register(f.blob, { name: f.name, origin: { type: 'generated', tool: 'campaign-studio' } }).catch(() => null)
+          if (!a) break
+          saved.push(a.id)
+        }
+        for (const f of out.slice(saved.length)) bad.push({ id: f.id, name: c.page(f.id)?.name ?? f.name, why: 'Kunne ikke lagre i Dine medier.' })
+        done = saved.length
+        const id = saved[0]
+        // sidene som ikke kom med, står i dialogen under
+        if (id && saved.length === ids.length) {
+          if (to !== 'media') open = { tool: to, id }
+          else c.flash('Lagret i Dine medier: {n} sider.', { n: saved.length })
+        }
+      }
       else if (out.length === 1) download((out[0] as { blob: Blob }).blob, (out[0] as { name: string }).name)
-      else {
+      else if (out.length) {
         const z = new ZipWriter()
         for (const f of out) await z.add(f.name, f.blob)
         download(z.blob(), `${S.cur?.name ?? 'kampanje'}.zip`)
       }
-      if (out.length) c.flash('Eksportert: {n} sider.', { n: out.length })
-      if (back) await p.open(back)
+      if (done && !to) c.flash('Eksportert: {n} sider.', { n: out.length })
+      const gone = left()
+      if (gone) open = null
+      else if (back) await openSaved(p, c.s.active ?? back)
       else c.backToPages()
-    } catch {
-      c.flash('Eksporten feilet.')
+      if (bad.length && !gone) c.set({ dialog: { kind: 'exportFailed', ids: bad.map((x) => x.id), pages: bad.map(({ name, why }) => ({ name, why })), done, ...(to ? { to: true } : {}) } })
+    } catch (e) {
+      if (left()) return c.flash('Eksporten ble avbrutt.')
+      console.warn(e)
+      c.set({ dialog: { kind: 'exportFailed', ids, pages: ids.map((id) => ({ name: c.page(id)?.name ?? '', why: errorMessage(e) as Phrase })), done: 0 } })
     } finally {
       c.set({ busy: '' })
     }
+    if (open && mounted.current) router.navigate({ name: 'tool', tool: open.tool, query: { asset: open.id } })
   }
 
   /** Tilbake til sideoversikten: endringer i editoren lagres først (oversikten og layoutvelgeren viser dem straks). */
@@ -725,26 +1016,32 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
   return (
     <div className={s.tool} data-cs-view={S.ready ? S.view : 'loading'}>
       {S.view === 'home' && (
-        <div className={s.home}>
-          <header className={s.head}>
-            <div><h1>{tx('Campaign Studio')}</h1><p className={s.lead}>{tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}</p></div>
-            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
-          </header>
-          <div className={s.rowWrap} role="group" aria-label={tx('Mapper')}>
-            <button type="button" className={s.chip} aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
-            {c.folders().map((f) => <button key={f} type="button" className={s.chip} aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
-          </div>
+        <div className={st.page}>
+          <StartHead title={tx('Campaign Studio')} lead={tx('Hele kampanjen samlet: flere sider og formater med felles arrangementsinformasjon.')}>
+            <ProjectPackageButtons schema={CAMPAIGN_SCHEMA} projects={[]} buttonClassName={s.ghost} onImported={() => void c.refresh()} />
+            <button type="button" className={st.primary} onClick={() => c.set({ dialog: { kind: 'new' } })} data-cs-new="">{tx('+ Ny kampanje')}</button>
+          </StartHead>
+          {c.folders().length > 0 && <div className={st.filter} role="group" aria-label={tx('Mapper')}>
+            <button type="button" aria-pressed={S.folder == null} onClick={() => c.set({ folder: null })}>{tx('Alle')}</button>
+            {c.folders().map((f) => <button key={f} type="button" aria-pressed={S.folder === f} onClick={() => c.set({ folder: f })}>{f}</button>)}
+          </div>}
           {!S.ready && <p className={s.note}>{tx('Laster …')}</p>}
-          {S.ready && !list.length && <p className={s.note}>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>}
-          <div className={s.grid}>
+          {S.ready && !list.length && (
+            <div className={st.empty}>
+              <svg width="200" height="112" viewBox="0 0 200 112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="2" width="108" height="62" rx="4" /><path d="M14 38h52M14 50h30" /><rect x="122" y="2" width="34" height="62" rx="4" /><path d="M130 44h18M130 52h10" /><rect x="168" y="22" width="30" height="42" rx="4" /><path d="M175 48h16M175 55h9M56 64v14h127V64M139 64v14M120 78v10" /><path d="M96 88h48v22H96zM106 99h28" /></svg>
+              <h2 className={st.h2}>{tx('Lag ett budskap i alle formater')}</h2>
+              <p>{tx('Ingen kampanjer ennå. Trykk «Ny kampanje» for å starte fra en mal, et tomt prosjekt eller et arrangement.')}</p>
+            </div>
+          )}
+          <div className={st.grid} data-size="l">
             {list.map((e) => (
-              <div key={e.id} className={s.card} data-cs-campaign={e.name}>
-                <button type="button" className={s.cardThumb} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
-                <div className={s.cardText}><b>{e.name}</b><span>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span></div>
+              <div key={e.id} className={st.tile} data-cs-campaign={e.name}>
+                <button type="button" className={st.pic} onClick={() => void c.open(e.id)} aria-label={tx('Åpne «{name}»', { name: e.name })} style={{ backgroundImage: e.thumb ? `url("${e.thumb}")` : 'none' }} />
+                <span className={st.name}>{e.name}</span><span className={st.meta}>{tx('{n} sider', { n: e.pages })}{e.folder ? ` · ${e.folder}` : ''}{e.cat ? ` · ${e.cat}` : ''}</span>
                 <div className={s.cardActions}>
-                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Nytt navn'), e.name); if (v) void c.organize(e.id, { name: v }) }}>{tx('Gi nytt navn')}</button>
-                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Mappe (tomt = ingen)'), e.folder ?? ''); if (v != null) void c.organize(e.id, { folder: v }) }} data-cs-folder="">{tx('Mappe')}</button>
-                  <button type="button" className={s.ghost} onClick={() => { const v = window.prompt(tx('Kategori (tomt = ingen)'), e.cat ?? ''); if (v != null) void c.organize(e.id, { cat: v }) }}>{tx('Kategori')}</button>
+                  <button type="button" className={s.ghost} onClick={() => setAsk({ title: tx('Gi nytt navn'), label: tx('Nytt navn'), value: e.name, save: (v) => void c.organize(e.id, { name: v }) })} data-cs-rename="">{tx('Gi nytt navn')}</button>
+                  <button type="button" className={s.ghost} onClick={() => setAsk({ title: tx('Mappe'), label: tx('Mappe (tomt = ingen)'), value: e.folder ?? '', optional: true, hints: c.folders(), save: (v) => void c.organize(e.id, { folder: v }) })} data-cs-folder="">{tx('Mappe')}</button>
+                  <button type="button" className={s.ghost} onClick={() => setAsk({ title: tx('Kategori'), label: tx('Kategori (tomt = ingen)'), value: e.cat ?? '', optional: true, hints: c.cats(), save: (v) => void c.organize(e.id, { cat: v }) })} data-cs-cat="">{tx('Kategori')}</button>
                   <button type="button" className={s.ghost} onClick={() => void c.duplicate(e.id)} data-cs-dup="">{tx('Dupliser')}</button>
                   <button type="button" className={s.danger} onClick={() => { if (window.confirm(tx('Slette «{name}»? Dette kan ikke angres.', { name: e.name }))) void c.remove(e.id) }}>{tx('Slett')}</button>
                 </div>
@@ -758,21 +1055,25 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         <div className={s.home}>
           <header className={s.head}>
             <div>
-              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back="">← {tx('Alle kampanjer')}</button>
+              <button type="button" className={s.back} onClick={() => void c.close()} data-cs-back=""><Icon name="back" size={16} /> {tx('Alle kampanjer')}</button>
               <h1 data-cs-title="">{cur.name}</h1>
               <p className={s.lead}>{cur.event.title ? [cur.event.title, cur.event.date, cur.event.time, cur.event.place].filter(Boolean).join(' · ') : tx('Ingen arrangementsinformasjon ennå.')}</p>
             </div>
-            <div className={s.rowWrap}>
-              <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={osKeys(tx('Angre (Ctrl+Z)'))} data-cs-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} data-cs-redo="">↷ {tx('Gjør om')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
-              <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
-              <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
-              <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
-              <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
-            </div>
+            <button type="button" className={s.primary} onClick={() => c.set({ dialog: { kind: 'picker', mode: 'add', groupId: lastGroupId } })} data-cs-add="">{tx('+ Legg til side')}</button>
           </header>
+          <div className={`${s.rowWrap} ${s.tools}`}>
+            <button type="button" className={s.ghost} disabled={!S.hist.undo} onClick={() => c.undo()} title={osKeys(tx('Angre (Ctrl+Z)'))} data-cs-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+            <button type="button" className={s.ghost} disabled={!S.hist.redo} onClick={() => c.redo()} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} data-cs-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'suggest' } })} data-cs-suggest-open="">{tx('Designforslag …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'event' } })} data-cs-event-open="">{tx('Arrangement …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'versions' } })} data-cs-versions-open="">{tx('Versjoner …')}</button>
+            <button type="button" className={s.ghost} disabled={!cur.pages.length} onClick={() => c.set({ dialog: { kind: 'export' } })} data-cs-export="">{tx('Eksporter …')}</button>
+            <button type="button" className={s.ghost} disabled={!cur.pages.length || !!S.busy} onClick={() => void startShow()} title={tx('Vis sidene på storskjerm under møtet')} data-cs-show-open="">{tx('Vis lysbilder')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'slides' } })} data-cs-slides-open="">{tx('Lysbilder fra tekst …')}</button>
+            <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'group', groupId: null } })} data-cs-group-new="">{tx('+ Ny gruppe')}</button>
+            <button type="button" className={s.ghost} aria-pressed={!!cur.thread} onClick={() => c.set({ dialog: { kind: 'thread' } })} title={tx('Felles skrift, farger og detaljer for hele kampanjen')} data-cs-thread-open={cur.thread ? 'on' : 'off'}>{tx(cur.thread ? 'Rød tråd: på …' : 'Rød tråd …')}</button>
+          </div>
+          <MissingMedia uses={pageUses(cur.pages, tx('Bilde'))} onFound={() => media.retry()} />
           {(cur.pages.length > 0 || c.hasPageClip()) && (
             <div className={s.bulk} role="toolbar" aria-label={tx('Valgte sider')}>
               {cur.pages.length > 0 && <label className={s.check}><input type="checkbox" checked={S.sel.length === cur.pages.length} onChange={(e) => c.selectAll(e.target.checked)} data-cs-all="" /><span>{tx('Velg alle')}</span></label>}
@@ -815,7 +1116,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
                   <h2>{g.name}</h2>
                   <span className={s.note} data-cs-group-info="">{groupTplName(tx, g)} · {tx('{n} sider', { n: gp.length })}</span>
                   <span className={s.groupTools}>
-                    <button type="button" className={s.mini} onClick={() => { const v = window.prompt(tx('Navn på gruppen'), g.name); if (v) c.renameGroup(g.id, v) }} data-cs-group-rename="">{tx('Gi nytt navn')}</button>
+                    <button type="button" className={s.mini} onClick={() => setAsk({ title: tx('Gi nytt navn'), label: tx('Navn på gruppen'), value: g.name, save: (v) => c.renameGroup(g.id, v) })} data-cs-group-rename="">{tx('Gi nytt navn')}</button>
                     <button type="button" className={s.mini} disabled={!gp.length} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: [], groupId: g.id } })} data-cs-group-theme-open="">{tx('Bytt mal …')}</button>
                     {cur.groups.length > 1 && <>
                       <button type="button" className={s.mini} disabled={gi === 0} onClick={() => c.moveGroup(g.id, -1)} aria-label={tx('Flytt gruppen opp')}>↑</button>
@@ -845,7 +1146,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.view === 'edit' && cur && (
         <div className={s.editWrap}>
           <aside className={s.rail} aria-label={tx('Sider')}>
-            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages="">← {tx('Alle sider')}</button>
+            <button type="button" className={s.back} onClick={() => void leaveEditor()} data-cs-pages=""><Icon name="back" size={16} /> {tx('Alle sider')}</button>
             <ol className={s.railList}>
               {cur.pages.map((p) => (
                 <li key={p.id} className={s.railLi} onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, id: p.id }) }}>
@@ -862,8 +1163,8 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
               </li>
             </ol>
             <div className={s.rowWrap}>
-              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={osKeys(tx('Angre (Ctrl+Z)'))} data-cs-rail-undo="">↶ {tx('Angre')}</button>
-              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} data-cs-rail-redo="">↷ {tx('Gjør om')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.undo} onClick={() => void saveEditor().then(() => c.undo())} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre i kampanjen')} data-cs-rail-undo=""><Icon name="undo" size={16} /> {tx('Angre')}</button>
+              <button type="button" className={s.mini} disabled={!S.hist.redo} onClick={() => void saveEditor().then(() => c.redo())} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om i kampanjen')} data-cs-rail-redo=""><Icon name="redo" size={16} /> {tx('Gjør om')}</button>
             </div>
             {photo && active && <BindBox c={c} photo={photo} tx={tx} page={active} />}
           </aside>
@@ -890,6 +1191,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       {S.dialog?.kind === 'moveGroup' && <MoveGroupDialog c={c} tx={tx} pageIds={S.dialog.pageIds} />}
       {S.dialog?.kind === 'group' && <GroupDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'format' && <FormatDialog c={c} tx={tx} pageId={S.dialog.pageId} media={media} />}
+      {S.dialog?.kind === 'suggest' && <SuggestDialog mode="new" format={cur?.pages[0]?.stored.doc ?? null} onClose={() => c.set({ dialog: null })} onUse={(d) => c.addPages([{ doc: d, name: d.name }])} />}
+      {S.dialog?.kind === 'slides' && cur && (
+        <Modal label={tx('Lysbilder fra tekst')} onClose={() => c.set({ dialog: null })} wide>
+          <MakeSlides tx={tx} pages={cur.pages} title="" groupId={lastGroupId} onCancel={() => c.set({ dialog: null })} onMake={(p) => c.addReady(p)} />
+        </Modal>
+      )}
       {S.dialog?.kind === 'event' && <EventDialog c={c} tx={tx} />}
       {S.dialog?.kind === 'update' && <UpdateDialog c={c} tx={tx} S={S} />}
       {S.dialog?.kind === 'versions' && <VersionsDialog c={c} tx={tx} S={S} />}
@@ -905,7 +1212,12 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
           </div>
         </Modal>
       )}
-      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k) => void runExport(ids, f, k)} />}
+      {S.dialog?.kind === 'export' && <ExportDialog c={c} tx={tx} S={S} media={media} assets={assets} run={(ids, f, k, to) => void runExport(ids, f, k, to)} />}
+      {S.dialog?.kind === 'exportFailed' && <ExportFailedDialog c={c} tx={tx} dlg={S.dialog} />}
+      {ask && <AskDialog ask={ask} ok={tx('Lagre')} cancel={tx('Avbryt')} onClose={() => setAsk(null)} />}
+      {mock.popup}
+      {show && <Presenter slides={show} tx={tx} onClose={endShow} />}
+      {S.busy === 'show' && <div className={s.busy} role="status">{tx('Gjør klar lysbildene …')}</div>}
       {S.busy === 'exp' && <div className={s.busy} role="status">{tx('Eksporterer …')}</div>}
       {S.toast && <div className={s.toast} role="status" data-cs-toast="">{tx(S.toast.p, trVars(tx, S.toast.v))}</div>}
     </div>

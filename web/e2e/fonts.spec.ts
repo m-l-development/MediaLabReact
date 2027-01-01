@@ -47,6 +47,16 @@ test('Photo Design: fontvelgeren laster fonten, viser bare ekte vekter og behold
   await pickFont(panel, page, 'Fraunces')
   await loaded(page, '400 40px "Fraunces"')
   await expect(page.locator('link[href$="fonts/fraunces.css"]').first()).toBeAttached()
+  // Esc med fokus utenfor popupen lukker bare popupen: laget er fortsatt valgt
+  for (const focus of ['trigger', 'body']) {
+    await page.locator('[data-fontpop] .fp-trigger').first().click()
+    await expect(page.getByRole('dialog', { name: 'Velg font' })).toBeVisible()
+    await page.waitForTimeout(200)
+    await page.locator('[data-fontpop] .fp-trigger').first().evaluate((t, f) => (f === 'body' ? (document.activeElement as HTMLElement).blur() : t.focus()), focus)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Velg font' })).toHaveCount(0)
+    await expect(page.locator('[data-pd-selbox]').first()).toBeVisible()
+  }
   // Bebas Neue har bare én vekt: Fet er av (ingen kunstig fet)
   await pickFont(panel, page, 'Bebas Neue')
   expect(await cut(page, panel, 'Fet')).toBe(false)

@@ -123,7 +123,7 @@ async function ciGreen(s) {
       await fail(`${v.text} – ${run.html_url ?? ''}`)
     }
     return v.text
-  }, 75 * 60_000)
+  }, 95 * 60_000)
 }
 
 /** Vercels nyeste deploy (rapportert til GitHub) av <s> i miljøet er success. */

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
+import { type LibPhoto } from '../photo-design/engine/templates'
 import { themeFromTemplate } from './derive-theme'
 import { contrast, spotFor, worstContrast } from './free-area'
 import { identityOpts } from './identity'

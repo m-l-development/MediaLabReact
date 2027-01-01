@@ -15,6 +15,10 @@ import { AssetPicker } from '../media-library/AssetPicker'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
 import { COLORS, IsolateController, type Aspect, type CropRect, type FillMode, type ImagePoint, type Target, type UiState } from './controller'
 import { aiCapable } from './engine/fill'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { Icon } from '../../shared/ui/Icon'
+import { StartHead } from '../../shared/ui/StartHead'
+import st from '../../shared/ui/Start.module.css'
 import styles from './IsolateSubject.module.css'
 import { copyImage } from '../../shared/lib/clipboard'
 
@@ -49,6 +53,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   const [dragOver, setDragOver] = useState(false)
   const [savedId, setSavedId] = useState<AssetId | null>(null)
   const source = useRef<{ blob: Blob; name: string; assetId: AssetId | null } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -174,7 +179,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
   return (
-    <div className={styles.tool} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+    <div ref={root} className={styles.tool} data-ml-workspace={!embed && s.phase === 'work' ? 'pro' : undefined} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
       <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp" onChange={(e) => {
         const f = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
@@ -195,17 +200,19 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {s.phase === 'empty' && (
-        <section className={styles.empty}>
-          <h1 className={styles.title} data-ml-title="">{t('tool.isolate-subject.title')}</h1>
+        <section className={embed ? styles.empty : st.page}>
+          {!embed && <StartHead title={t('tool.isolate-subject.title')} lead={t('isolate.privacy')}>
+            <button type="button" className={st.button} onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</button>
+            <button type="button" className={st.primary} onClick={() => fileInput.current?.click()}>{t('isolate.choose')}</button>
+          </StartHead>}
           <button type="button" className={styles.drop} data-active={dragOver} onClick={() => fileInput.current?.click()}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
+            <Icon name="upload" size={48} />
             <span className={styles.dropTitle}>{t('isolate.drop')}</span>
             <span className={styles.dropHint}>{t('isolate.dropHint')}</span>
-            <span className={styles.dropButton}>{t('isolate.choose')}</span>
           </button>
-          <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>
+          {embed && <Button variant="ghost" onClick={() => setPicking(true)}>{t('isolate.fromMedia')}</Button>}
           {s.error && <p className={styles.error} role="alert">{t(s.error)}</p>}
-          <p className={styles.privacy}>{t('isolate.privacy')}</p>
+          {embed && <p className={styles.privacy}>{t('isolate.privacy')}</p>}
         </section>
       )}
 
@@ -336,7 +343,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
             )}
 
             <h2 className={styles.step}>{t('isolate.step4')}</h2>
-            <Button variant="primary" block disabled={!s.ready} onClick={() => void download()}>{t('isolate.download')}</Button>
+            <div className={s.ready ? styles.download : undefined}><Button variant="primary" block disabled={!s.ready} onClick={() => void download()}>{t('isolate.download')}</Button></div>
             <div className={styles.row}>
               <Button size="small" disabled={!s.ready} onClick={() => void copy()}>{t('isolate.copy')}</Button>
               <Button size="small" disabled={!s.ready} onClick={() => void saveToMedia()}>{t('isolate.saveMedia')}</Button>
@@ -367,6 +374,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
       )}
 
       {picking && <AssetPicker kinds={['image']} onPick={pickAsset} onClose={() => setPicking(false)} />}
+      {!embed && s.phase === 'work' && <WorkspaceBackdrop />}
     </div>
   )
 }
@@ -508,6 +516,7 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
       <div className={styles.checker}>
         <canvas
           ref={view}
+          data-ml-artboard=""
           className={styles.view}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {

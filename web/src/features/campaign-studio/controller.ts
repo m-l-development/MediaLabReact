@@ -37,11 +37,16 @@ export interface CEntry { id: string; name: string; folder: string | null; cat: 
 export type Dialog =
   | { kind: 'new' }
   | { kind: 'event' }
+  | { kind: 'suggest' }
   | { kind: 'update'; items: UpdateItem[]; event: EventInfo }
   | { kind: 'versions' }
   | { kind: 'addPage' }
+  /** Lysbilder laget av tekst (sangtekst). */
+  | { kind: 'slides' }
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
+  /** Sidene som ikke kunne eksporteres, og hvorfor. */
+  | { kind: 'exportFailed'; ids: string[]; pages: { name: string; why: Phrase }[]; done: number; /** til Dine medier, ikke lastet ned */ to?: boolean }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
   | { kind: 'picker'; mode: 'add'; groupId: string; /** plass i kampanjen (indeks); mangler = sist */ at?: number }
   | { kind: 'thread' }
@@ -192,6 +197,10 @@ export class CampaignController {
     if (this.alive) this.set({ list, ready: true })
   }
 
+  cats(): string[] {
+    return [...new Set(this.s.list.map((e) => e.cat).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
+  }
+
   folders(): string[] {
     return [...new Set(this.s.list.map((e) => e.folder).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
   }
@@ -335,6 +344,10 @@ export class CampaignController {
     this.versioned = false
     this.pending = null
     this.lastAuto = Date.now()
+  }
+
+  get openId(): ProjectId | null {
+    return this.env?.id ?? null
   }
 
   /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */
@@ -898,6 +911,20 @@ export class CampaignController {
     const add = docs.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), cur.event))
     this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
     this.set({ dialog: null })
+  }
+
+  /** Ferdige sider (lysbilder fra tekst), sist i kampanjen og nøyaktig slik de er laget. */
+  addReady(add: Page[]): boolean {
+    const cur = this.s.cur
+    if (!cur || !add.length) return false
+    if (cur.pages.length + add.length > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return false
+    }
+    this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
+    this.set({ dialog: null })
+    this.flash('{n} sider er lagt til.', { n: add.length })
+    return true
   }
 
   addBlank(f: Format): void {

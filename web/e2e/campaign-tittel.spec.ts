@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { oldTemplates } from './gamle-maler'
 
 /**
  * F-06 med ekte fonter: arrangementsinformasjon som settes inn automatisk, holder seg innenfor lerretet.
@@ -49,6 +50,8 @@ async function outside(page: Page, name: string) {
   }, name)
 }
 
+test.beforeEach(({ page }) => oldTemplates(page))
+
 test('F-06: «Vårkonsert REV» i mal P1-09 (10 sider) går ikke ut over lerretet, og eksporten virker', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(300_000)
@@ -95,7 +98,7 @@ test('F-06: alle Photo-malene og layoutene med lange og korte titler (ekte fonte
     const TH = await import('/app/src/features/campaign-studio/themes.ts' as string)
     const RM = await import('/app/src/features/campaign-studio/remap.ts' as string)
     const FL = await import('/app/src/shared/fonts/loader.ts' as string)
-    const lib = (await import('/app/src/features/photo-design/engine/templates/photos.json' as string)).default as { id: string; doc: TDoc }[]
+    const lib = (await import('/app/src/test/gamle-maler/photos.json' as string)).default as { id: string; doc: TDoc }[]
     const E = CM.EMPTY_EVENT
     const events = [
       { ...E, title: 'Vårkonsert REV', date: 'Søndag 25. april', time: '18:00', place: 'Nordre kirke' },

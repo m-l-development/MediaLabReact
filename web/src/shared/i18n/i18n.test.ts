@@ -16,7 +16,7 @@ describe('i18n', () => {
   it('fyller inn plassholdere', () => {
     expect(format('Hei, {name}', { name: 'Kari' })).toBe('Hei, Kari')
     expect(format('{x} og {y}', { x: 1 })).toBe('1 og {y}')
-    expect(translate('en', 'hub.greeting', { name: 'Kari' })).toBe('Hi, Kari')
+    expect(translate('en', 'hub.evening', { name: 'Kari' })).toBe('Good evening, Kari')
   })
 
   it('lagrer språket under samme nøkkel som dagens app', () => {

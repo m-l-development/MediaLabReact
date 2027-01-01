@@ -7,6 +7,15 @@
 import type { Lang } from '../../shared/i18n/i18n'
 
 export const EN: Readonly<Record<string, string>> = {
+  'Bruk i et annet studio': 'Use in another studio',
+  'Videoen': 'The video',
+  'Lagre i Dine medier': 'Save to Your media',
+  'Lag en MP4 eller ta opp videoen først. Da kan den sendes videre herfra.': 'Make an MP4 or record the video first. Then you can send it on from here.',
+  'Stillbilde av forhåndsvisningen': 'Still image of the preview',
+  'Loopen er endret etter at videoen ble laget. Lag videoen på nytt for å få med endringene.': 'The loop has changed since the video was made. Make the video again to include the changes.',
+  'Videoen er lagret i Dine medier.': 'The video has been saved in Your media.',
+  'Stillbildet er lagret i Dine medier.': 'The still image has been saved in Your media.',
+  'Kunne ikke lagre i Dine medier.': 'Could not save to Your media.',
   '– dra logoen i forhåndsvisningen (dobbeltklikk for å bytte), eller velg et hjørne:': '– drag the logo in the preview (double-click to replace it), or pick a corner:',
   '– musikken slutter før loopen': '– the music ends before the loop',
   '— Som standard': '— As default',
@@ -977,6 +986,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Velg egen farge': 'Choose custom colour',
   'Velg et bilde, så får «': 'Choose an image, and «',
   'Velg farge': 'Choose colour',
+  'Lysbilder som går i ring før og etter møtet. Velg en mal, bytt innhold, og last ned som video.': 'Slides that loop before and after the meeting. Choose a template, change the content, and download it as a video.',
   'Alle maler …': 'All templates …',
   'Maler': 'Templates',
   'Velg en mal for en ny loop. Velg farger øverst; Standard beholder malens egne farger.': 'Choose a template for a new loop. Choose colours at the top; Standard keeps the template’s own colours.',

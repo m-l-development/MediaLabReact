@@ -7,12 +7,14 @@
 import { useEffect, useState } from 'react'
 import { tlEnd, ZMAX, ZMIN, type ExpAdv, type MotionController, type MState } from './controller'
 import { fmtHMS, fmtTC, parseTime, spanOf, trackName } from './engine/edit'
-import { contentDur, exportSize, totalDur, type Media, type Project } from './engine/model'
+import { audioDur, contentDur, exportSize, totalDur, type Media, type Project } from './engine/model'
 import { FX_DEFS, FX_KINDS, type FxDef, type FxKind } from './engine/fx'
 import { EASES, KF_PROPS, keyAt, keysOutside, type Ease, type PropDef } from './engine/kf'
+import { LightCopy } from './LightCopy'
 import type { Phrase, Tx } from './texts'
 import { NumField } from '../../shared/ui/NumField'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { Icon } from '../../shared/ui/Icon'
 import s from './MotionDesign.module.css'
 
 const KIND: Record<Media['kind'], Phrase> = { video: 'Video', image: 'Bilde', audio: 'Lyd' }
@@ -32,8 +34,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
       )}
       <button type="button" className={s.bigLight} data-md-bin-import="" onClick={() => c.pickMedia()}>{tx('Importer video, lyd og bilder …')}</button>
       <div className={s.binBtns}>
-        <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}>{tx('Fra Dine medier')}</button>
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-color="" title={tx('Ensfarget flate eller fargeovergang på V1')} onClick={() => c.addColor()}>{tx('+ Fargeflate')}</button>}
+        <button type="button" className={`${s.barBtn} ${s.small}`} onClick={onShared}><Icon name="library" size={16} />{tx('Fra Dine medier')}</button>
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-color="" title={tx('Ensfarget flate eller fargeovergang på V1')} onClick={() => c.addColor()}><Icon name="color" size={16} />{tx('+ Fargeflate').replace('+ ', '')}</button>}
         {!rep && c.phList().length > 0 && (
           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} data-md-ph-list="">
             {c.phList().slice(0, 12).map((x) => <button key={x.ph} type="button" className={`${s.barBtn} ${s.small}`} data-md-ph={x.ph} title={tx('Last opp bilde eller video …')} onClick={() => c.uploadInto(x.id)}>{x.ph}</button>)}
@@ -41,8 +43,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
           </span>
         )}
         {!rep && c.placeholders().length > 0 && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-fill-ph="" title={tx('Fyller malens plassholdere med de importerte bildene og videoene, i rekkefølge')} onClick={() => c.fillPlaceholders()}>{tx('Fyll plassholderne med mine filer')}</button>}
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}>{tx('+ Ramme (bilde-i-bilde)')}</button>}
-        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}>{tx('+ QR-kode')}</button>}
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-frame="" title={tx('Ramme for bilde eller video over hovedvideoen; bytt inn innhold, flytt, skaler og animer den')} onClick={() => c.addFrame()}><Icon name="frame" size={16} />{tx('+ Ramme (bilde-i-bilde)').replace(/^\+ | \(.*\)$/g, '')}</button>}
+        {!rep && <button type="button" className={`${s.barBtn} ${s.small}`} data-md-add-qr="" title={tx('QR-kode over videoen, til en nettside, e-post, telefon, SMS eller tekst')} onClick={() => void c.addQr()}><Icon name="qr" size={16} />{tx('+ QR-kode').replace('+ ', '')}</button>}
       </div>
       <span className={s.hint}>{tx('MP4, MOV, WebM, PNG, JPG, WebP, GIF, MP3, WAV, M4A, AAC, OGG og FLAC. Du kan også dra filer inn i vinduet.')}</span>
       {S.binErr.length > 0 && (
@@ -53,6 +55,7 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
         </div>
       )}
       {!p.media.length && <span className={s.note}>{tx('Biblioteket er tomt. Importer filer for å legge dem på tidslinjen.')}</span>}
+      <LightCopy c={c} S={S} p={p} tx={tx} />
       <ul className={s.binList} aria-label={tx('Mediebibliotek')}>
         {p.media.map((m) => (
           <li key={m.id} className={s.binItem} data-md-bin-item={m.name} data-kind={m.kind} onContextMenu={(e) => c.binMenu(e, m)} onPointerDown={(e) => c.medDown(e, m)}>
@@ -64,8 +67,8 @@ export function AdvBin({ c, S, p, tx, onShared }: { c: MotionController; S: MSta
             </span>
             <span className={s.binBtns}>
               {rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-use="" onClick={() => c.replaceAny(rep, m)}>{tx('Bruk her')}</button>}
-              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v1" title={tx('Legg på hovedsporet V1 (etter valgt klipp, ellers sist)')} onClick={() => c.addToTrack(m, 'v1')}>V1</button>}
-              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v"title={tx('Legg på et nytt videospor øverst ved spillehodet (dekker sporene under)')} onClick={() => c.addToTrack(m, 'v')}>{tx('V+')}</button>}
+              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v1" title={tx('Legg på hovedsporet V1 (etter valgt klipp, ellers sist)')} onClick={() => c.addToTrack(m, 'v1')}>{tx('Hovedvideo')}</button>}
+              {!rep && m.kind !== 'audio' && <button type="button" className={s.mini} data-md-to="v" title={tx('Legg på et nytt videospor øverst ved spillehodet (dekker sporene under)')} onClick={() => c.addToTrack(m, 'v')}>{tx('Nytt lag over')}</button>}
               {!rep && m.kind === 'audio' && <button type="button" className={s.mini} data-md-to="a" title={tx('Legg på et lydspor ved spillehodet')} onClick={() => c.addToTrack(m, 'a')}>{tx('Lydspor')}</button>}
             </span>
           </li>
@@ -113,17 +116,17 @@ export function AdvTiming({ c, S, p, tx }: { c: MotionController; S: MState; p: 
       </div>
       {sel.type === 'clip' && <span className={s.hint}>{tx('V1 er sammenhengende: klippene følger hverandre. Endre rekkefølgen med Alt+← / → eller ved å dra.')}</span>}
       <div className={s.acts}>
-        <button type="button" className={s.act} data-md-act="trim-l" title={tx('Q')} onClick={() => c.trimSel('l')}>{tx('Trim start hit')}</button>
-        <button type="button" className={s.act} data-md-act="trim-r" title={tx('W')} onClick={() => c.trimSel('r')}>{tx('Trim slutt hit')}</button>
-        <button type="button" className={s.act} data-md-act="split" title={tx('S')} onClick={() => c.split()}>{tx('Del ved spillehodet')}</button>
+        <button type="button" className={s.act} data-md-act="trim-l" title={tx('Q')} onClick={() => c.trimSel('l')}><Icon name="trimStart" size={16} />{tx('Trim start hit')}</button>
+        <button type="button" className={s.act} data-md-act="trim-r" title={tx('W')} onClick={() => c.trimSel('r')}><Icon name="trimEnd" size={16} />{tx('Trim slutt hit')}</button>
+        <button type="button" className={s.act} data-md-act="split" title={tx('S')} onClick={() => c.split()}><Icon name="cut" size={16} />{tx('Del ved spillehodet')}</button>
         {sp.end < totalDur(p) - 0.05 && (sel.type !== 'clip' || p.clips[p.clips.length - 1]?.id === sel.id) && (
-          <button type="button" className={s.act} data-md-act="to-end" title={tx('Varer til prosjektslutt ({t})', { t: fmtHMS(totalDur(p)) })} onClick={() => c.toEnd()}>{tx('Til prosjektslutt')}</button>
+          <button type="button" className={s.act} data-md-act="to-end" title={tx('Varer til prosjektslutt ({t})', { t: fmtHMS(totalDur(p)) })} onClick={() => c.toEnd()}><Icon name="toEnd" size={16} />{tx('Til prosjektslutt')}</button>
         )}
-        {lanes && <button type="button" className={s.act} data-md-act="up" title={tx('Alt+↑')} onClick={() => c.moveLaneSel(-1)}>{tx('Spor opp')}</button>}
-        {lanes && <button type="button" className={s.act} data-md-act="down" title={tx('Alt+↓')} onClick={() => c.moveLaneSel(1)}>{tx('Spor ned')}</button>}
-        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="left" title={tx('Alt+←')} onClick={() => c.moveClip(-1)}>{tx('Tidligere')}</button>}
-        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="right" title={tx('Alt+→')} onClick={() => c.moveClip(1)}>{tx('Senere')}</button>}
-        <button type="button" className={`${s.act} ${s.danger}`} data-md-act="del" title={tx('Delete')} onClick={() => c.delSel()}>{tx('Slett')}</button>
+        {lanes && <button type="button" className={s.act} data-md-act="up" title={tx('Alt+↑')} onClick={() => c.moveLaneSel(-1)}><Icon name="up" size={16} />{tx('Spor opp')}</button>}
+        {lanes && <button type="button" className={s.act} data-md-act="down" title={tx('Alt+↓')} onClick={() => c.moveLaneSel(1)}><Icon name="down" size={16} />{tx('Spor ned')}</button>}
+        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="left" title={tx('Alt+←')} onClick={() => c.moveClip(-1)}><Icon name="left" size={16} />{tx('Tidligere')}</button>}
+        {sel.type === 'clip' && <button type="button" className={s.act} data-md-act="right" title={tx('Alt+→')} onClick={() => c.moveClip(1)}><Icon name="right" size={16} />{tx('Senere')}</button>}
+        <button type="button" className={`${s.act} ${s.danger}`} data-md-act="del" title={tx('Delete')} onClick={() => c.delSel()}><Icon name="trash" size={16} />{tx('Slett')}</button>
       </div>
       <span className={s.keys}>{tx('Q/W: trim til spillehodet · S: del · ←/→: ett bilde · Shift+←/→: ett sekund')}</span>
     </div>
@@ -443,6 +446,43 @@ function useCodec(w: number, h: number, fps: number): string | null {
  * Eksport i Avansert: oppløsning, bildefrekvens, kvalitet, lyd, undertekster i bildet og område. Formatet er MP4 med
  * H.264 og AAC der nettleseren kan kode det; ellers sier panelet hva som blir laget.
  */
+/** Området som eksporteres: hele prosjektet eller fra–til (både for video og for bare lyd). */
+export function ExpRange({ c, S, p, tx }: { c: MotionController; S: MState; p: Project; tx: Tx }) {
+  const A = S.exp?.adv
+  const T = S.exp?.kind === 'audio' ? audioDur(p) : totalDur(p)
+  if (!A) return null
+  const busy = !!S.exp?.busy
+  return (
+    <>
+      <div className={s.expRow}>
+        <span>{tx('Område')}</span>
+        <div className={s.segRow}>
+          <button type="button" className={s.mini} aria-pressed={A.range === 'all'} disabled={busy} data-md-exp-range="all" onClick={() => c.setExpAdv({ range: 'all', from: 0, to: T })}>{tx('Hele prosjektet')} · 0–{fmtHMS(T)}</button>
+          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.range === 'custom' ? A.to : T })}>{tx('Egendefinert')}</button>
+        </div>
+      </div>
+      {A.range === 'custom' && (
+        <div className={s.expRow}>
+          <TimeField k="exp-from" label="Fra" title="Start på eksporten (TT:MM:SS)" tx={tx} value={fmtHMS(A.from)} commit={(raw) => {
+            const t = parseTime(raw)
+            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
+            if (t >= Math.min(T, A.to)) return 'Starten må være før slutten.'
+            c.setExpAdv({ from: t })
+            return null
+          }} />
+          <TimeField k="exp-to" label="Til" title="Slutt på eksporten (TT:MM:SS), høyst prosjektslutt" tx={tx} value={fmtHMS(A.to)} commit={(raw) => {
+            const t = parseTime(raw)
+            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
+            if (t <= A.from) return 'Slutten må være etter starten.'
+            c.setExpAdv({ to: Math.min(T, t) })
+            return t > T ? 'Etter prosjektslutt: eksporten stopper ved prosjektslutt.' : null
+          }} />
+        </div>
+      )}
+    </>
+  )
+}
+
 export function AdvExport({ c, S, p, tx }: { c: MotionController; S: MState; p: Project; tx: Tx }) {
   const A = S.exp?.adv
   const T = totalDur(p)
@@ -479,31 +519,7 @@ export function AdvExport({ c, S, p, tx }: { c: MotionController; S: MState; p: 
       <label className={s.expChk}><input type="checkbox" checked={A.audio} disabled={busy} data-md-exp-audio="" onChange={() => c.setExpAdv({ audio: !A.audio })} /> {tx('Med lyd (alle lydspor som ikke er dempet)')}</label>
       <label className={s.expChk}><input type="checkbox" checked={A.subs} disabled={busy} data-md-exp-subs="" onChange={() => c.setExpAdv({ subs: !A.subs })} /> {tx('Undertekster brent inn i bildet')}</label>
       {!A.subs && p.subs.length > 0 && <span className={s.hint}>{tx('Undertekstene kommer ikke med i videoen. Som egen fil: «Last ned .srt» under Undertekst.')}</span>}
-      <div className={s.expRow}>
-        <span>{tx('Område')}</span>
-        <div className={s.segRow}>
-          <button type="button" className={s.mini} aria-pressed={A.range === 'all'} disabled={busy} data-md-exp-range="all" onClick={() => c.setExpAdv({ range: 'all', from: 0, to: T })}>{tx('Hele prosjektet')} · 0–{fmtHMS(T)}</button>
-          <button type="button" className={s.mini} aria-pressed={A.range === 'custom'} disabled={busy} data-md-exp-range="custom" onClick={() => c.setExpAdv({ range: 'custom', to: A.to > A.from ? A.to : T })}>{tx('Egendefinert')}</button>
-        </div>
-      </div>
-      {A.range === 'custom' && (
-        <div className={s.expRow}>
-          <TimeField k="exp-from" label="Fra" title="Start på eksporten (TT:MM:SS)" tx={tx} value={fmtHMS(A.from)} commit={(raw) => {
-            const t = parseTime(raw)
-            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
-            if (t >= Math.min(T, A.to)) return 'Starten må være før slutten.'
-            c.setExpAdv({ from: t })
-            return null
-          }} />
-          <TimeField k="exp-to" label="Til" title="Slutt på eksporten (TT:MM:SS), høyst prosjektslutt" tx={tx} value={fmtHMS(A.to)} commit={(raw) => {
-            const t = parseTime(raw)
-            if (t == null) return 'Ugyldig tid. Bruk TT:MM:SS, for eksempel 00:00:05.'
-            if (t <= A.from) return 'Slutten må være etter starten.'
-            c.setExpAdv({ to: Math.min(T, t) })
-            return t > T ? 'Etter prosjektslutt: eksporten stopper ved prosjektslutt.' : null
-          }} />
-        </div>
-      )}
+      <ExpRange c={c} S={S} p={p} tx={tx} />
       <span className={s.dim} data-md-exp-sum="">{tx('Eksporterer {len} · {w}×{h} · {fps} fps', { len: fmtHMS(len), w: sz.w, h: sz.h, fps: A.fps })}</span>
     </div>
   )

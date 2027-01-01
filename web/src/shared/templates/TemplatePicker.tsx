@@ -11,7 +11,7 @@ export interface StartItem { id: string; name: string; desc?: string; preview: R
  * tittel og forklaring med fargevelgeren til høyre, «Start fra» (ny mal), og «Ferdige maler» i det felles
  * malbiblioteket (Alle maler, kategorier, søk, sortering). Escape og klikk utenfor lukker.
  */
-export function TemplatePicker<T extends TplItem>({ title, lead, head, onClose, start, startLabel, startAspect = '16 / 9', startAttr = 'data-layout', libLabel, libNote, cancelLabel, lib }: {
+export function TemplatePicker<T extends TplItem>({ title, lead, head, onClose, start, startLabel, startAspect = '16 / 9', startAttr = 'data-layout', compact, libLabel, libNote, cancelLabel, lib }: {
   title: string
   lead?: string
   /** Fargevelgeren (eller annet) øverst til høyre. */
@@ -21,6 +21,8 @@ export function TemplatePicker<T extends TplItem>({ title, lead, head, onClose, 
   startLabel?: string
   startAspect?: string
   startAttr?: string
+  /** «Start fra» som smale kort, så de ferdige malene synes med en gang. */
+  compact?: boolean
   libLabel: string
   libNote?: string
   cancelLabel: string
@@ -44,7 +46,7 @@ export function TemplatePicker<T extends TplItem>({ title, lead, head, onClose, 
         {start && start.length > 0 && (
           <>
             {startLabel && <div className={s.section} data-new-head="">{startLabel}</div>}
-            <div className={s.grid} data-tpl-start="">
+            <div className={compact ? `${s.grid} ${s.compact}` : s.grid} data-tpl-start="">
               {start.map((o) => (
                 <button key={o.id} type="button" className={s.card} {...{ [startAttr]: o.id }} onClick={o.onPick}>
                   <span className={s.thumb} style={{ aspectRatio: startAspect }}>{o.preview}</span>

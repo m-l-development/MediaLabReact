@@ -1,8 +1,12 @@
 'use no memo'
 // Visningen leser fra kontrollerne (c.state …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { useMedia } from '../../shared/ui/useMedia'
+import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import { LoopTemplates } from './LoopTemplates'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { hrefFor } from '../../app/router'
+import { ToolMenu } from '../../app/ToolMenu'
+import type { Me } from '../../domain/account'
 import { useServices } from '../../app/services'
 import type { ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -166,6 +170,8 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
     : null
   const basesX = { ...bases, prepare, by: me ? displayName(me) : '' }
   const editing = ready && isEditor(query)
+  // PC med mus: samme ramme som de andre verktøyene (820 px er grensen for mobilvisningen i kontrolleren)
+  const pro = useMedia('(min-width: 821px) and (hover: hover) and (pointer: fine)')
   // Lyst tema som i dagens app: nøytrale farger regnes om på Loop-siden og i dens egne stilark
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -174,9 +180,8 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
     return applyLight(root, [...Object.values(L), ...Object.values(LS), ...Object.values(H)].filter((x): x is string => !!x))
   }, [theme])
   return (
-    <div data-loop-view={!ready ? 'loading' : editing ? 'edit' : 'home'} className={L.page} ref={rootRef}>
+    <div data-loop-view={!ready ? 'loading' : editing ? 'edit' : 'home'} data-ml-workspace={editing && pro ? 'pro' : undefined} className={L.page} ref={rootRef}>
       {!ready && <div className={L.loading}>{tx('LASTER …')}</div>}
-      {ready && !editing && <LoopTemplates kv={base.kv} tx={tx} openEditor={openEditor} />}
       {ready && !editing && (
         <Home
           key="home"
@@ -197,6 +202,7 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
         <Editor
           key={'e' + session}
           query={query}
+          me={me}
           registerLifecycle={registerLifecycle}
           deps={{
             t: (s) => trLoop(langRef.current, s),
@@ -226,6 +232,8 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
             alert: (m) => window.alert(m),
             confirm: (m) => window.confirm(m),
             download,
+            toMedia: async (blob, name) => (await assets.register(blob, { name, origin: { type: 'generated', tool: 'loop-studio' } })).id,
+            openIn: (tool, id) => void router.navigate({ name: 'tool', tool, query: { asset: id } }),
           }}
           tx={tx}
           homeHref={hrefFor({ name: 'tool', tool: 'loop-studio', query: {} })}
@@ -246,10 +254,11 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
         />
       )}
       {toast && (
-        <div role="status" style={{ position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 2147480000, maxWidth: 'calc(100% - 24px)', padding: '10px 16px', border: '1px solid #2b2b2b', borderRadius: '16px', background: '#121212', color: '#f3f1ec', font: '500 13px Archivo,system-ui,sans-serif', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}>
+        <div role="status" style={{ position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 2147480000, maxWidth: 'calc(100% - 24px)', padding: '10px 16px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', font: '500 13px system-ui,sans-serif', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}>
           {toast}
         </div>
       )}
+      {editing && pro && <WorkspaceBackdrop of={EDITOR_KEYS.map((k) => query[k]).join()} />}
     </div>
   )
 }
@@ -285,10 +294,10 @@ function Home(p: {
     c.themeChanged(p.light)
   }, [c, p.light])
   const v = { ...c.vals(), bases: { personal: p.bases.personal, central: p.bases.central, prepare: p.bases.prepare ?? null, by: p.bases.by ?? '', editorHref: p.editorHref, open: p.openEditor, confirm: (m: string) => window.confirm(m) }, sharedDisk: p.sharedDisk }
-  return <HomeView v={v} tx={p.tx} />
+  return <HomeView v={v} tx={p.tx} allTemplates={<LoopTemplates kv={p.kv} tx={p.tx} openEditor={p.openEditor} />} />
 }
 
-function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx: (s: unknown) => string; homeHref: string; query: Readonly<Record<string, string>>; registerLifecycle: ToolProps['registerLifecycle'] }) {
+function Editor({ deps, tx, homeHref, registerLifecycle, me, query }: { me: Me | null; deps: LoopDeps; tx: (s: unknown) => string; homeHref: string; query: Readonly<Record<string, string>>; registerLifecycle: ToolProps['registerLifecycle'] }) {
   const [, tick] = useReducer((n: number) => n + 1, 0)
   const pending = useRef<(() => void)[]>([])
   const [c] = useState(() => new LoopController(deps))
@@ -329,7 +338,7 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
       <Banners c={c} tx={tx} />
       {/* TB-596FE4: redigeringen vises først når loopen (f.eks. et felles grunnoppsett) er lastet – ellers overskrev
           innlastingen det brukeren rakk å skrive, og «Oppdater grunnoppsettet» lagret det gamle innholdet */}
-      {c.state.ready ? <EditorView v={{ ...v, homeHref, goHome }} tx={tx} /> : <div className={L.loading} data-loop-loading="1">{tx('LASTER …')}</div>}
+      {c.state.ready ? <EditorView v={{ ...v, homeHref, goHome, toolMenu: <ToolMenu route={{ name: 'tool', tool: 'loop-studio', query }} me={me} compact /> }} tx={tx} /> : <div className={L.loading} data-loop-loading="1">{tx('LASTER …')}</div>}
       {c.state.pvMenu && (
         <ContextMenu x={c.state.pvMenu.x} y={c.state.pvMenu.y} label={tx('Forhåndsvisning')} items={() => c.pvMenuItems()} onClose={() => c.setState({ pvMenu: null })} />
       )}
@@ -343,52 +352,52 @@ function Editor({ deps, tx, homeHref, registerLifecycle }: { deps: LoopDeps; tx:
 /** Merknader øverst (demo, serie fra grunnoppsett, gammelt eksempel lagt til side) og dialogen «Lagre som grunnoppsett». */
 function Banners({ c, tx }: { c: LoopController; tx: (s: unknown) => string }) {
   const B = c.baseDialog
-  const bar = { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', zIndex: 2147480000, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'center', maxWidth: 'calc(100% - 24px)', borderRadius: '999px', boxShadow: '0 10px 30px rgba(0,0,0,.5)' } as const
+  const bar = { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', zIndex: 2147480000, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'center', maxWidth: 'calc(100% - 24px)', borderRadius: 'var(--radius-pill)', boxShadow: '0 10px 30px rgba(0,0,0,.5)' } as const
   const openHref = B.openHref
   return (
     <>
       {c.banner === 'demo' && (
-        <div data-ch-demo-banner="1" role="status" style={{ ...bar, padding: '8px 10px 8px 16px', border: '1px solid #f5b82c', background: '#1b1607', color: '#f5d38f', font: '600 13px Archivo,system-ui,sans-serif' }}>
+        <div data-ch-demo-banner="1" className={L.baseBanner} role="status" style={{ ...bar, padding: '8px 10px 8px 16px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', font: '600 13px system-ui,sans-serif' }}>
           <span>{tx('DEMO – eksempel med genererte bakgrunner. Ingenting lagres.')}</span>
           {openHref && (
-            <a data-ch-base-open="1" style={{ color: '#f5d38f' }} href="#" onClick={(e) => { e.preventDefault(); const [mal = 'week', grunn = ''] = openHref.split('|'); c.deps.open({ mal, grunn }) }}>
+            <a data-ch-base-open="1" style={{ color: 'var(--color-text-strong)' }} href="#" onClick={(e) => { e.preventDefault(); const [mal = 'week', grunn = ''] = openHref.split('|'); c.deps.open({ mal, grunn }) }}>
               {tx('Åpne grunnoppsettet')}
             </a>
           )}
-          <button type="button" data-ch-demo-save="1" onClick={c.openBaseDialog} style={{ height: '32px', padding: '0 14px', border: '1px solid #f5b82c', borderRadius: '999px', background: 'transparent', color: '#f5d38f', font: 'inherit', cursor: 'pointer' }}>
+          <button type="button" data-ch-demo-save="1" onClick={c.openBaseDialog} style={{ height: '32px', padding: '0 14px', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-strong)', font: 'inherit', cursor: 'pointer' }}>
             {tx('Lagre som grunnoppsett')}
           </button>
-          <a href="#" data-ch-demo-exit="1" onClick={(e) => { e.preventDefault(); c.deps.open({ mal: c.state.tpl || 'week' }) }} style={{ height: '32px', display: 'inline-flex', alignItems: 'center', padding: '0 14px', borderRadius: '999px', background: '#f5b82c', color: '#111', textDecoration: 'none' }}>
+          <a href="#" data-ch-demo-exit="1" onClick={(e) => { e.preventDefault(); c.deps.open({ mal: c.state.tpl || 'week' }) }} style={{ height: '32px', display: 'inline-flex', alignItems: 'center', padding: '0 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-chip-on)', color: 'var(--color-text-strong)', textDecoration: 'none' }}>
             {tx('Avslutt demo')}
           </a>
         </div>
       )}
       {c.banner === 'base' && c.fromBase && (
         <div data-ch-base-banner="1" className={L.baseBanner} role="status" title={tx('Serie fra grunnoppsettet') + ' «' + c.fromBase.name + '» (' + tx(c.fromBase.kind === 'f' ? 'felles for menigheten' : 'personlig') + '). ' + tx('Endringer her endrer ikke grunnoppsettet.')}
-          style={{ ...bar, top: '6px', gap: '6px', flexWrap: 'nowrap', maxWidth: 'min(calc(100% - 24px), 520px)', padding: '2px 2px 2px 10px', border: '1px solid #2b2b2b', background: 'rgba(18,18,18,.9)', color: '#d9d5cc', font: '500 11px/1.2 Archivo,system-ui,sans-serif', boxShadow: '0 4px 12px rgba(0,0,0,.35)' }}>
+          style={{ ...bar, top: '6px', gap: '6px', flexWrap: 'nowrap', maxWidth: 'min(calc(100% - 24px), 520px)', padding: '2px 2px 2px 10px', border: '1px solid var(--color-border)', background: 'var(--color-surface-raised)', color: 'var(--color-text)', font: '500 11px/1.2 system-ui,sans-serif', boxShadow: '0 4px 12px rgba(0,0,0,.35)' }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{tx('Fra grunnoppsettet') + ' «' + c.fromBase.name + '»'}</span>
-          <button type="button" data-ch-base-update="1" onClick={() => void c.updateBase()} style={{ flex: 'none', height: '22px', padding: '0 9px', border: '1px solid #6f6b63', borderRadius: '999px', background: 'transparent', color: '#f3f1ec', font: 'inherit', whiteSpace: 'nowrap', cursor: 'pointer' }}>
+          <button type="button" data-ch-base-update="1" onClick={() => void c.updateBase()} style={{ flex: 'none', height: '22px', padding: '0 9px', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-strong)', font: 'inherit', whiteSpace: 'nowrap', cursor: 'pointer' }}>
             {tx('Oppdater grunnoppsettet')}
           </button>
-          <button type="button" aria-label={tx('Lukk')} onClick={c.closeBanner} style={{ flex: 'none', width: '22px', height: '22px', border: 0, borderRadius: '999px', background: 'transparent', color: '#9d998f', font: 'inherit', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label={tx('Lukk')} onClick={c.closeBanner} style={{ flex: 'none', width: '22px', height: '22px', border: 0, borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-muted)', font: 'inherit', cursor: 'pointer' }}>✕</button>
         </div>
       )}
       {c.banner === 'legacy' && (
-        <div data-ch-legacy-notice="1" role="status" style={{ ...bar, top: 'auto', bottom: '22px', borderRadius: '16px', padding: '10px 12px 10px 16px', border: '1px solid #2b2b2b', background: '#121212', color: '#f3f1ec', font: '500 13px Archivo,system-ui,sans-serif' }}>
+        <div data-ch-legacy-notice="1" role="status" style={{ ...bar, top: 'auto', bottom: '22px', borderRadius: 'var(--radius-md)', padding: '10px 12px 10px 16px', border: '1px solid var(--color-border)', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)', font: '500 13px system-ui,sans-serif' }}>
           <span>{tx('Det gamle eksempelinnholdet er lagt til side, og du starter med en tom serie.')}</span>
-          <button type="button" data-ch-legacy-restore="1" onClick={() => void c.restoreArchived()} style={{ height: '30px', padding: '0 14px', border: '1px solid #f3f1ec', borderRadius: '999px', background: 'transparent', color: '#f3f1ec', font: 'inherit', fontWeight: 700, cursor: 'pointer' }}>
+          <button type="button" data-ch-legacy-restore="1" onClick={() => void c.restoreArchived()} style={{ height: '30px', padding: '0 14px', border: '1px solid #f3f1ec', borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-strong)', font: 'inherit', fontWeight: 700, cursor: 'pointer' }}>
             {tx('Hent tilbake')}
           </button>
-          <button type="button" aria-label={tx('Lukk')} onClick={c.closeBanner} style={{ width: '30px', height: '30px', border: 0, borderRadius: '999px', background: 'transparent', color: '#9d998f', font: 'inherit', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label={tx('Lukk')} onClick={c.closeBanner} style={{ width: '30px', height: '30px', border: 0, borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-muted)', font: 'inherit', cursor: 'pointer' }}>✕</button>
         </div>
       )}
       {B.open && (
-        <div data-ch-base-dialog="1" style={{ position: 'fixed', inset: 0, zIndex: 2147481000, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', font: '500 14px Archivo,system-ui,sans-serif' }}>
+        <div data-ch-base-dialog="1" style={{ position: 'fixed', inset: 0, zIndex: 2147481000, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', font: '500 14px system-ui,sans-serif' }}>
           <form
             role="dialog"
             aria-modal="true"
             onSubmit={(e) => { e.preventDefault(); void c.saveBase() }}
-            style={{ width: 'min(440px,100%)', display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px', border: '1px solid #2b2b2b', borderRadius: '18px', background: '#121212', color: '#f3f1ec' }}
+            style={{ width: 'min(440px,100%)', display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px', border: '1px solid var(--color-border)', borderRadius: '18px', background: 'var(--color-surface-raised)', color: 'var(--color-text-strong)' }}
           >
             <b style={{ fontSize: '17px' }}>{tx('Lagre som grunnoppsett')}</b>
             <p style={{ margin: 0, fontSize: '13px', color: '#b3afa6' }}>{tx('Lagrer slidene, tekstene, stilen og de genererte bakgrunnene som et nytt grunnoppsett. Demoen og dine andre serier endres ikke.')}</p>
@@ -401,7 +410,7 @@ function Banners({ c, tx }: { c: LoopController; tx: (s: unknown) => string }) {
                 data-ch-base-name="1"
                 value={B.name}
                 onChange={(e) => c.setBaseDialog({ name: e.target.value })}
-                style={{ height: '36px', padding: '0 10px', border: '1px solid #2b2b2b', borderRadius: '10px', background: '#000', color: '#f3f1ec', font: 'inherit' }}
+                style={{ height: '36px', padding: '0 10px', border: '1px solid var(--color-border)', borderRadius: '10px', background: '#000', color: 'var(--color-text-strong)', font: 'inherit' }}
               />
             </label>
             <fieldset style={{ margin: 0, padding: 0, border: 0, display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px' }}>
@@ -414,8 +423,8 @@ function Banners({ c, tx }: { c: LoopController; tx: (s: unknown) => string }) {
             </fieldset>
             <p role="status" style={{ margin: 0, fontSize: '13px', color: B.busy ? '#b3afa6' : '#ff8f7d', minHeight: 0 }}>{B.msg ? tx(B.msg) : ''}</p>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={B.busy} style={{ height: '34px', padding: '0 16px', border: 0, borderRadius: '999px', background: '#f3f1ec', color: '#111', font: 'inherit', fontWeight: 700, cursor: 'pointer' }}>{tx('Lagre')}</button>
-              <button type="button" onClick={c.closeBaseDialog} style={{ height: '34px', padding: '0 14px', border: '1px solid #2b2b2b', borderRadius: '999px', background: 'transparent', color: '#f3f1ec', font: 'inherit', cursor: 'pointer' }}>{tx('Avbryt')}</button>
+              <button type="submit" disabled={B.busy} style={{ height: '34px', padding: '0 16px', border: 0, borderRadius: 'var(--radius-pill)', background: 'var(--color-text-strong)', color: '#111', font: 'inherit', fontWeight: 700, cursor: 'pointer' }}>{tx('Lagre')}</button>
+              <button type="button" onClick={c.closeBaseDialog} style={{ height: '34px', padding: '0 14px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-pill)', background: 'transparent', color: 'var(--color-text-strong)', font: 'inherit', cursor: 'pointer' }}>{tx('Avbryt')}</button>
             </div>
           </form>
         </div>

@@ -60,10 +60,10 @@ function tail(n: number, size: number, offset: number): Uint8Array {
   return new Uint8Array(e.buffer)
 }
 
-/** Filene → Uint8Array-deler (til new Blob(deler, { type: 'application/zip' })). */
-export function zipParts(files: { name: string; data: Uint8Array; date?: Date | undefined }[], now: Date = new Date()): Uint8Array[] {
+/** Filene → Uint8Array-deler (til new Blob(deler, { type: 'application/zip' })). `raw`: navnene brukes nøyaktig som de er (faste stier i et filformat, aldri navn fra brukeren). */
+export function zipParts(files: { name: string; data: Uint8Array; date?: Date | undefined }[], now: Date = new Date(), raw = false): Uint8Array[] {
   if (files.length > 65535) throw new Error('too_many_files')
-  const enc = new TextEncoder(), names = uniqueNames(files.map((f) => f.name)), parts: Uint8Array[] = [], central: Uint8Array[] = []
+  const enc = new TextEncoder(), names = raw ? files.map((f) => f.name) : uniqueNames(files.map((f) => f.name)), parts: Uint8Array[] = [], central: Uint8Array[] = []
   let offset = 0
   files.forEach((f, i) => {
     const name = enc.encode(names[i] ?? 'fil'), data = f.data

@@ -40,6 +40,10 @@
   z-index: 50;
 }
 
+.shell:not(:has([data-ml-workspace='pro'], [data-loop-view='home'])) .barLoop {
+  display: none;
+}
+
 .bar > * {
   pointer-events: auto;
 }
@@ -58,16 +62,16 @@
   color: var(--color-text-strong);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: var(--tracking-button);
+  letter-spacing: 0;
   text-decoration: none;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .backPill:hover {
   border-color: var(--color-border-strong);
 }
 
-/* «← Media Lab» og «← SoMe-mappen» side om side; brytes til to linjer på smale skjermer */
+/* «← Media Lab» og «Verktøy» side om side; brytes til to linjer på smale skjermer */
 .backGroup {
   display: flex;
   flex-wrap: wrap;
@@ -81,10 +85,54 @@
   }
 }
 
-/* «SoMe» skrives slik (ikke «SOME») */
-.backPill[data-ml-back="some"] {
-  text-transform: none;
+/* «Verktøy»: rett til et annet verktøy eller filene */
+.toolMenu { position: relative; flex: 0 0 auto; }
+.menuChevron { flex: 0 0 auto; transition: transform var(--duration) var(--ease); }
+.backPill[aria-expanded='true'] > .menuChevron { transform: rotate(180deg); }
+.toolList {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 80px);
+  max-height: calc(100dvh - 88px);
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
+.toolList > div { display: grid; align-content: start; min-width: 0; }
+.menuItem, .menuHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-strong);
+  font-size: var(--type-caption);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.menuItem:hover, .menuHead:hover, .menuItem[aria-current] { background: var(--color-surface-hover); }
+/* bare ikon: i Loop Studios egen linje på mobil */
+.toolMenu .menuIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-strong);
+}
+.menuFiles { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--color-border); }
 
 /* NO / EN øverst til høyre på forsiden */
 .lang {
@@ -108,7 +156,7 @@
   color: var(--color-text-dim);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0;
 }
 
 .lang button[aria-pressed='true'] {
@@ -131,9 +179,9 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.3em;
+  letter-spacing: 0;
   text-align: center;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 /* Flytende knapper */
@@ -156,13 +204,9 @@
   color: var(--color-text-strong);
 }
 
-.adminFab {
-  position: fixed;
-  bottom: 20px;
-  left: 20px;
-  z-index: 20;
-  width: 38px;
-  height: 38px;
+/* smal skjerm i verktøyene: Admin står i kontomenyen */
+@media (max-width: 900px) {
+  .adminTop { display: none; }
 }
 
 .dock {
@@ -179,7 +223,7 @@
   color: var(--color-text-strong);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .account {
@@ -194,9 +238,9 @@
   gap: 6px;
   width: min(300px, calc(100vw - 32px));
   padding: 16px;
-  border-radius: 18px;
-  background: #f3f1ec;
-  color: #111;
+  border-radius: var(--radius-lg);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   font-size: var(--text-sm);
 }
@@ -206,7 +250,7 @@
 }
 
 .menu span {
-  color: #3b3934;
+  color: var(--color-on-accent);
   overflow-wrap: anywhere;
 }
 
@@ -215,8 +259,8 @@
   margin-top: 8px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: #111;
-  color: #f3f1ec;
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
   font-weight: 700;
 }
 
@@ -233,16 +277,16 @@
 /* «Logg ut og fjern mine lokale data» (PLT-17) */
 .wipe {
   height: 36px;
-  border: 1px solid rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: #111;
+  color: var(--color-on-accent);
   font-weight: 700;
 }
 
 .menu .hint {
   font-size: 11.5px;
-  color: #6b675f;
+  color: var(--color-text-muted);
 }
 
 /*
@@ -282,10 +326,6 @@
     bottom: 8px;
     right: 12px;
   }
-  .shell:has([data-ml-workspace]) .adminFab {
-    bottom: 6px;
-    left: 12px;
-  }
   /* beholderne mellom hovedområdet og editoren (verktøyets egen rot) gir høyden videre */
   .main:has([data-ml-workspace]) :has([data-ml-workspace]) {
     display: flex;
@@ -311,22 +351,19 @@
     bottom: auto;
   }
 
-  .shell:has([data-ml-workspace]) .adminFab {
-    display: none;
-  }
 
   /* tilbakeknappene får plassen til venstre for de runde knappene (34 px + 8 px mellomrom per knapp) og brytes ikke;
      med begge knapper vises bare pilen på «Media Lab», og lange navn kortes med … */
   .shell:has([data-ml-workspace]) {
     --dock-w: 50px;
   }
-  .shell:has([data-ml-workspace]):has(.dock > :nth-child(2)) {
+  .shell:has([data-ml-workspace]):has(.dock > :nth-child(2 of :not(.adminTop))) {
     --dock-w: 92px;
   }
-  .shell:has([data-ml-workspace]):has(.dock > :nth-child(3)) {
+  .shell:has([data-ml-workspace]):has(.dock > :nth-child(3 of :not(.adminTop))) {
     --dock-w: 134px;
   }
-  .shell:has([data-ml-workspace]):has(.dock > :nth-child(4)) {
+  .shell:has([data-ml-workspace]):has(.dock > :nth-child(4 of :not(.adminTop))) {
     --dock-w: 176px;
   }
   .shell:has([data-ml-workspace]) .backGroup {
@@ -343,7 +380,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .shell:has([data-ml-workspace]) .backGroup:has([data-ml-back='some']) .backPill:first-child .pillText {
+  .shell:has([data-ml-workspace]) .backGroup > .backPill .pillText {
     display: none;
   }
 }
@@ -354,4 +391,297 @@
     min-width: 44px;
     min-height: 40px;
   }
+}
+
+/* Verktøyutseendet (data-ml-workspace="pro"): editoren fyller vinduet. Tilbakeknappene og de runde knappene
+   (tilbakemelding, konto, hurtigtaster, tema) står på én smal linje øverst, krediteringen og admin nederst. Alt er med som før. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .shell:has([data-ml-workspace='pro']) {
+    --pro-bar: #141414;
+    --pro-text: #a5a5ad;
+    --pro-strong: #f4f4f6;
+    --pro-hover: #3a3a41;
+    font-family: var(--font-sans);
+  }
+  :root[data-theme='light'] .shell:has([data-ml-workspace='pro']) {
+    --pro-bar: #dedee2;
+    --pro-text: #4b4b53;
+    --pro-strong: #111114;
+    --pro-hover: #c6c6cb;
+  }
+  .shell:has([data-ml-workspace='pro']) .bar {
+    height: 32px;
+    align-items: center;
+    padding: 0 6px;
+    background: var(--pro-bar);
+  }
+  .shell:has([data-ml-workspace='pro']) .backGroup {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .shell:has([data-ml-workspace='pro']) .backPill {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    backdrop-filter: none;
+    color: var(--pro-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .shell:has([data-ml-workspace='pro']) .backPill:hover,
+  .shell:has([data-ml-workspace='pro']) .fab:hover {
+    background: var(--pro-hover);
+    color: var(--pro-strong);
+  }
+  .shell:has([data-ml-workspace='pro']) .main {
+    padding: 32px 0 0;
+    background: var(--pro-bar);
+  }
+  .shell:has([data-ml-workspace='pro']) .main [data-ml-workspace] {
+    min-height: min(480px, calc(100dvh - 32px));
+  }
+  .shell:has([data-ml-workspace='pro']) .main > .credit {
+    min-height: 26px;
+    padding: 0;
+    color: var(--pro-text);
+    font-size: 11.5px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .shell:has([data-ml-workspace='pro']) .dock {
+    top: 3px;
+    right: 6px;
+    bottom: auto;
+    z-index: 52;
+    gap: 2px;
+  }
+  .shell:has([data-ml-workspace='pro']) .fab {
+    width: 28px;
+    height: 26px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    backdrop-filter: none;
+    color: var(--pro-text);
+  }
+  /* rapportknappen skal være lett å finne: ikon og tekst (teksten er knappens egen tittel, så den følger språket) */
+  .shell:has([data-ml-workspace='pro']) .dock [data-ch-feedback] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 6px;
+    padding: 0 9px;
+    color: var(--pro-strong);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .shell:has([data-ml-workspace='pro']) .dock [data-ch-feedback]::after {
+    content: attr(title);
+  }
+}
+
+/* Én menylinje (data-ml-onebar): verktøyets egen linje går helt opp, og appens knapper står i den. Editoren får vite hvor mye
+   plass de tar (--onebar-left/right). Tilbakemelding er et ikon her; teksten står i knappens tittel. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .shell:has([data-ml-onebar]) {
+    --onebar-left: 208px;
+    --onebar-right: calc(var(--onebar-n, 1) * 40px + 8px);
+    .bar { z-index: 51; top: 8px; left: 12px; width: 200px; right: auto; height: 48px; padding: 0 0 0 8px; background: transparent; }
+    .backPill { height: 32px; border-radius: 6px; font-size: 13px; font-weight: 400; }
+    .main { position: relative; padding-top: 0; }
+    .main [data-ml-workspace] { min-height: min(480px, 100dvh); }
+    .main > .credit { position: absolute; bottom: 0; left: 50%; z-index: 3; min-height: 32px; transform: translateX(-50%); pointer-events: none; }
+    &:has([data-pd-batch-empty]) .main > .credit { color: hsl(0 0% 100% / 0.86); }
+    .dock { top: 15px; right: 16px; gap: 6px; }
+    /* runde knapper som på forsiden */
+    .fab { width: 34px; height: 34px; border-radius: 50%; background: hsl(0 0% 50% / 0.22); color: var(--pro-strong); }
+    .dock [data-ch-feedback] { justify-content: center; width: 34px; padding: 0; color: var(--pro-text); }
+    .dock [data-ch-feedback]::after { content: none; }
+  }
+  /* «Verktøy»-menyen er samme svarte glass som resten av redigeringssiden */
+  .shell:has([data-ml-onebar]) .toolList { border: 0; background: hsl(0 0% 98% / 0.9); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.4), inset 0 0 0 1px hsl(0 0% 100% / 0.14), 0 16px 48px hsl(0 0% 0% / 0.4); backdrop-filter: blur(24px) saturate(1.5); }
+  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) { --pro-text: hsl(0 0% 80%); --pro-hover: hsl(0 0% 100% / 0.16); }
+  :root:not([data-theme='light']) .shell:has([data-ml-onebar]) .toolList { --color-surface-hover: hsl(0 0% 100% / 0.16); --color-border: hsl(0 0% 100% / 0.14); background: hsl(0 0% 5% / 0.84); }
+  /* rett på det mørke bildet i en tom bildeserie: hvitt også i lys visning */
+  :root .shell:has([data-ml-onebar]):has([data-pd-batch-empty]) { --pro-text: hsl(0 0% 100% / 0.86); --pro-strong: hsl(0 0% 100%); --pro-hover: hsl(0 0% 100% / 0.2); }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(2)) { --onebar-n: 2; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(3)) { --onebar-n: 3; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(4)) { --onebar-n: 4; }
+  .shell:has([data-ml-onebar]):has(.dock > :nth-child(5)) { --onebar-n: 5; }
+}
+
+/* Forsiden: språk, tilbakemelding, konto og tema står i linjen øverst til høyre */
+.shell:has([data-ml-hub]) .dock {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: auto;
+  align-items: center;
+  height: 48px;
+}
+.shell:has([data-ml-hub]) .dock > .lang { border: 0; background: transparent; backdrop-filter: none; }
+@media (min-width: 901px) {
+  .shell:has([data-ml-hub]) .dock { right: 32px; }
+  /* språkvalget har samme høyde som de runde knappene ved siden av */
+  .shell:has([data-ml-hub]) .lang { padding: 0; }
+  .shell:has([data-ml-hub]) .lang button { height: 34px; min-width: 36px; font-size: 12px; }
+  .shell:has([data-ml-hub]) .main { padding-inline: 24px; }
+}
+
+/* Forsiden: Admin, konto og lys/mørk er runde knapper i toppmenyen, og rapportknappen står alene nede til høyre */
+@media (min-width: 901px) {
+  /* plassen snarveiene på forsiden (Hub.module.css) skal la stå igjen: språk og tema, og Admin og konto når de er med */
+  .shell:has([data-ml-hub]) { --hub-admin: 0px; --hub-account: 0px; --hub-right: calc(160px + var(--hub-admin) + var(--hub-account)); }
+  .shell:has([data-ml-hub]):has(.dock > a) { --hub-admin: 42px; }
+  .shell:has([data-ml-hub]):has(.dock [data-ch-account]) { --hub-account: 42px; }
+  /* rett på bildet: alltid hvitt, også i lys visning */
+  .shell:has([data-ml-hub]) .dock > .lang button { color: hsl(0 0% 100%); }
+  .shell:has([data-ml-hub]) .dock > .lang button[aria-pressed='true'] { background: hsl(0 0% 100% / 0.18); }
+  .shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]) { color: hsl(0 0% 100%); background: hsl(0 0% 100% / 0.18); }
+  .shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]):hover { background: hsl(0 0% 100% / 0.3); }
+  .shell:has([data-ml-hub]) .dock .fab { border: 0; backdrop-filter: none; color: var(--color-text-strong); }
+}
+.shell:has([data-ml-hub]) .dock [data-ch-feedback] {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: 44px;
+  height: 44px;
+  background: var(--color-glass);
+  box-shadow: var(--glass-edge);
+  backdrop-filter: var(--glass-blur);
+}
+@media (min-width: 901px) {
+  .shell:has([data-ml-hub]) .dock [data-ch-feedback] { right: 24px; bottom: 24px; }
+}
+
+/* Forsidens bilde ligger bak alt; det som står utenfor glasset er alltid hvitt */
+.shell:has([data-ml-hub]) .credit { position: relative; z-index: 1; padding-top: 16px; color: hsl(0 0% 100% / 0.9); }
+.shell:has([data-ml-hub]) .dock { --color-text: var(--color-text-strong); --color-text-dim: var(--color-text-strong); --color-chip-on: var(--glass-hover); }
+
+@media (max-width: 900px) {
+  .shell:has([data-ml-hub]) .lang button { color: hsl(0 0% 100%); }
+  .shell:has([data-ml-hub]) .lang button[aria-pressed='true'] { background: hsl(0 0% 100% / 0.22); }
+}
+
+/* Startsidene: forsidens bilde ligger bak, roligere, og flisene og feltene er glass over det */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  --color-surface: hsl(0 0% 100% / 0.1);
+  --color-surface-raised: hsl(0 0% 100% / 0.16);
+  --color-surface-hover: hsl(0 0% 100% / 0.2);
+  --color-chip-on: hsl(0 0% 100% / 0.26);
+  --color-border: hsl(0 0% 100% / 0.16);
+  --color-text: hsl(0 0% 91%);
+  --color-text-muted: hsl(0 0% 80%);
+  --color-text-dim: hsl(0 0% 76%);
+  > [data-ml-backdrop] {
+    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), url('/images/hub/fjord.webp') center 62% / cover;
+  }
+}
+:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  --color-surface: hsl(0 0% 100% / 0.5);
+  --color-surface-raised: hsl(0 0% 100% / 0.72);
+  --color-surface-hover: hsl(0 0% 100% / 0.8);
+  --color-chip-on: hsl(0 0% 100% / 0.95);
+  --color-border: hsl(215 15% 30% / 0.2);
+  --color-text: hsl(220 10% 16%);
+  --color-text-muted: hsl(220 9% 24%);
+  --color-text-dim: hsl(220 9% 26%);
+  > [data-ml-backdrop] { background: linear-gradient(hsl(210 30% 96% / 0.74), hsl(210 25% 94% / 0.82)), url('/images/hub/fjord.webp') center 62% / cover; }
+}
+
+/* bildet erstatter den jevne flaten */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) > [data-ml-backdrop] > * { display: none; }
+
+/* dialoger og menyer på startsidene har tette flater, så teksten ikke blander seg med siden bak */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup], [data-ml-menu]) {
+  --color-surface: #212121;
+  --color-surface-raised: #303030;
+  --color-surface-hover: #3a3a3a;
+  --color-chip-on: #444444;
+  --color-border: #343434;
+  --color-text: #c8c8c8;
+  --color-text-muted: #a0a0a0;
+  --color-text-dim: #949494;
+}
+:root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) :is(dialog, [role='dialog'], [role='menu'], [data-ctx-menu], [data-ml-popup], [data-ml-menu]) {
+  --color-surface: #f8f8f9;
+  --color-surface-raised: #ffffff;
+  --color-surface-hover: #e2e2e6;
+  --color-chip-on: #d6d6db;
+  --color-border: #c6c6cc;
+  --color-text: #35353b;
+  --color-text-muted: #54545c;
+  --color-text-dim: #5c5c65;
+}
+
+/* Startsidene: samme flytende linje øverst som på forsiden. Tilbake til venstre, rapport, konto, taster og tema til høyre.
+   Gjelder ikke når en editor er åpen (den har sin egen linje). */
+.start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+  .bar {
+    position: fixed;
+    top: 16px;
+    right: 24px;
+    left: 24px;
+    z-index: 50;
+    align-items: center;
+    height: 48px;
+    padding: 0 8px;
+    border-radius: var(--radius-lg);
+    background: var(--color-glass);
+    box-shadow: var(--glass-edge);
+    backdrop-filter: var(--glass-blur);
+  }
+  .backGroup { flex-wrap: nowrap; gap: 0; min-width: 0; }
+  .backPill, .fab {
+    height: 40px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    backdrop-filter: none;
+    font-size: var(--type-caption);
+    font-weight: 400;
+  }
+  .backPill { padding: 0 12px; color: var(--color-text-strong); }
+  .backPill:hover, .fab:hover { background: var(--glass-hover); color: var(--color-text-strong); }
+  .fab { width: 40px; }
+  .dock { top: 16px; right: 32px; bottom: auto; z-index: 52; align-items: center; height: 48px; gap: 0; }
+  .main { padding: 112px 24px 24px; }
+}
+@media (min-width: 901px) {
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) .dock [data-ch-feedback] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 8px;
+    padding: 0 12px;
+    color: var(--color-text-strong);
+  }
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) .dock [data-ch-feedback]::after { content: attr(title); }
+}
+@media (max-width: 640px) {
+  .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
+    .bar { top: 8px; right: 8px; left: 8px; padding: 0 4px; }
+    .dock { top: 8px; right: 12px; }
+    .main { padding: 80px 16px 24px; }
+    .backGroup > .backPill .pillText { display: none; }
+  }
+}
+
+/* Telefon på siden: editoren får nok høyde til hele ikonlinjen, og siden kan rulles (Loop har sin egen visning). */
+@media (max-height: 480px) and (hover: none) and (pointer: coarse) {
+  .main:has([data-ml-workspace]) [data-ml-workspace='pro']:not([data-loop-view]) {
+    flex-shrink: 0;
+    min-height: 320px;
+  }
+}
+
+/* Loop Studio, redigering på mobil: de runde knappene på krediteringslinjen nederst, under «Forhåndsvis» og «Rediger» */
+@media (max-width: 820px) {
+  .shell:has([data-loop-view='edit']:not([data-ml-workspace])) .dock { right: 8px; bottom: 1px; }
 }

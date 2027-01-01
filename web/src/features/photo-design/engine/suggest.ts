@@ -1,5 +1,6 @@
 import type { CatalogEntry, Look, TemplateTags } from '../../../shared/suggest/tags'
 import { catalogColors, deriveTags } from '../../../shared/suggest/tags'
+import { isFront, reid } from './front'
 import { changeFormat } from './layout'
 import { uid, type PdDoc, type PdLayer, type Scheme, type TextLayer } from './model'
 import { applyScheme } from './palette'
@@ -116,8 +117,10 @@ export interface SuggestionOpts {
 /** Forslaget som dokument: en kopi av malen med egne ID-er, i ønsket format, farger og fonter. */
 export function suggestionDoc(t: LibPhoto, o: SuggestionOpts = {}, now = Date.now()): PdDoc {
   const base = structuredClone(t.doc)
-  let d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: base.layers.map((L) => ({ ...L, id: uid(L.type[0]) }) as PdLayer) }
+  let d: PdDoc = { ...base, id: uid('p'), name: t.name, created: now, updated: now, layers: reid(base.layers) }
   if (o.format && (o.format.w !== d.w || o.format.h !== d.h)) d = changeFormat(d, o.format, null, null).doc
+  // fotomaler: motivet står et annet sted i et nytt format (utklippet tømmes, teksten står foran)
+  if (d.w !== base.w || d.h !== base.h) d = { ...d, layers: d.layers.map((L) => (isFront(L) ? { ...L, src: null } : L)) }
   if (o.scheme) d = applyScheme(d, o.scheme)
   if (o.fonts) d = applyFonts(d, o.fonts)
   return d

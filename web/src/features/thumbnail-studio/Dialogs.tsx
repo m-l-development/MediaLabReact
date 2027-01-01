@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { THUMB_FAVS } from '../../shared/templates/favorites'
 import { ThemePicker } from '../../shared/templates/ThemePicker'
 import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
@@ -70,7 +71,7 @@ export function NewDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }
       })}
       libLabel={tx('Ferdige maler')} libNote={tx('Alle ferdige maler samlet. Alt er vanlige lag: bytt tekst, bilder og farger.')} cancelLabel={tx('Avbryt')}
       lib={{
-        items: c.readyList(cat), cats: READY_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, attr: 'data-layout',
+        items: c.readyList(cat), cats: READY_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, attr: 'data-layout', favKey: THUMB_FAVS,
         onShow: (list) => void c.genReady(list),
         preview: (x) => {
           const img = c.readyPreviewOf(x)

@@ -57,12 +57,11 @@ test('bildeserie: import, egne innstillinger per bilde, batchhandlinger, ZIP-eks
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-batch-new]').click()
-  await expect(page.locator('[data-pd-batch-strip]')).toBeVisible()
-  await expect(pos(page)).toHaveText('Ingen bilder ennå')
-
-  // tom serie: forståelig melding, ingen nedlasting
-  await page.locator('[data-pd-batch-zip]').click()
-  await expect(page.getByRole('status').filter({ hasText: 'Bildeserien er tom. Legg til bilder først.' })).toBeVisible()
+  // tom serie: bare flaten der bildene legges til, én hovedknapp og ingenting å laste ned
+  await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
+  await expect(page.locator('[data-pd-batch-add]')).toHaveCount(1)
+  await expect(page.locator('[data-pd-batch-zip], [data-pd-batch-strip], [data-pd-wrap]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Eksporter', exact: true })).toBeDisabled()
 
   // import: 12 bilder + én fil som ikke kan leses
   await addImages(page, [...files(), { name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('ikke et bilde') }])
@@ -94,7 +93,7 @@ test('bildeserie: import, egne innstillinger per bilde, batchhandlinger, ZIP-eks
   await expect(page.locator('[data-pd-batch-item][data-edited]')).toHaveCount(2)
 
   // batch: forhåndsvalg bare på de valgte (bilde 5 og 6)
-  await page.locator('[data-pd-batch-apply]').isDisabled()
+  await expect(page.locator('[data-pd-batch-apply]')).toHaveCount(0)
   await item(page, 4).locator('input[type="checkbox"]').check()
   await item(page, 5).locator('input[type="checkbox"]').check()
   await expect(page.locator('[data-pd-batch-selcount]')).toHaveText('2 av 12 valgt')
@@ -201,21 +200,21 @@ test('bildeserie med 120 bilder: import i bakgrunnen, grensesnittet svarer, navi
   await expect(pos(page)).toHaveText('Bilde 119 av 120')
 })
 
-test('startsiden: «Mange bilder» står over malene og åpner bildeserien', async ({ page }) => {
+test('startsiden: bildeserien står ved siden av «Tomt» og åpner', async ({ page }) => {
   await page.goto('/app/photo-design')
   const sec = page.locator('[data-pd-batch-home]')
   await expect(sec).toContainText('Mange bilder')
-  await expect(sec).toContainText('Rediger mange separate bilder i én serie')
+  await expect(sec).toContainText('Ny bildeserie')
   await expect(page.locator('[data-pd-batch-new]')).toHaveCount(1)
   const a = await sec.boundingBox()
   const t = await page.locator('[data-tpl]').first().boundingBox()
-  expect(a && t && a.y + a.height <= t.y, 'før den første malen').toBe(true)
+  expect(a && t && Math.abs(a.y - t.y) < 400, 'i samme gruppe som «Tomt»').toBe(true)
   // på startsiden: «Tomt»; de ferdige malene står i den felles malpopupen («Ny mal …»)
   await expect(page.locator('[data-tpl]')).toHaveCount(1)
   await expect(page.locator('[data-pd-lib-open]')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'ingen vannrett rulling').toBe(true)
   await page.locator('[data-pd-batch-new]').click()
-  await expect(page.locator('[data-pd-batch-strip]')).toBeVisible()
+  await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
   await expect(page.locator('[data-pd-batch-add]')).toBeVisible()
 })
 
@@ -228,8 +227,7 @@ test('bildeserie: slett valgte (før det aktive, det aktive, avbryt, ZIP, lagrin
   await expect(page.locator('[data-pd-batch-count]')).toHaveText('6 bilder · 0 redigert · 6 uendret', { timeout: 30_000 })
   const names = () => page.locator('[data-pd-batch-item]').evaluateAll((els) => els.map((e) => e.getAttribute('data-pd-batch-item')))
   const del = page.locator('[data-pd-batch-del]')
-  await expect(del).toBeDisabled()
-  await expect(del).toHaveText('Slett valgte')
+  await expect(del, 'vises når noe er valgt').toHaveCount(0)
 
   // bilde 4 er åpent og redigert; bilde 1 og 2 (før det) slettes
   await item(page, 3).locator('button').click()
@@ -283,11 +281,7 @@ test('bildeserie: slett valgte (før det aktive, det aktive, avbryt, ZIP, lagrin
   page.once('dialog', (d) => void d.accept())
   await del.click()
   await expect(page.locator('[data-pd-batch-item]')).toHaveCount(0)
-  await expect(pos(page)).toHaveText('Ingen bilder ennå')
-  await expect(page.locator('[data-pd-batch-props]')).toContainText('Legg til bilder for å begynne')
-  await expect(page.locator('[data-pd-batch-add]')).toBeVisible()
-  await page.locator('[data-pd-batch-zip]').click()
-  await expect(page.getByRole('status').filter({ hasText: 'Bildeserien er tom.' })).toBeVisible()
+  await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
   await addImages(page, files().slice(0, 1))
   await expect(pos(page)).toHaveText('Bilde 1 av 1', { timeout: 20_000 })
 })

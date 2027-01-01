@@ -1,0 +1,209 @@
+# Hverdag, kafé, info og sosiale medier
+p|bak|1727123|br|Kaffe|Etter gudstjenesten|Alle er velkomne
+p|topp|30546464|gl|Ferske boller|Kafeen er åpen onsdag 11–14|Kirkestua
+q|bunn|1058920|it|En kaffe/til?|Kirkekaffe hver søndag|Alle er velkomne
+p|bak|7054718|br|Lytt|Ny podkast hver mandag|Der du hører podkast
+w|topp|131056|fg|Vaffeltorsdag|Hver torsdag kl. 12–14|Kirkestua
+p|bak|8976495|gl|Takk|for alt dere har bidratt med i år|Hilsen staben
+s|topp|39019581|gl|God/natt|Herren er din vokter|Salme 121,5
+p|bak|18285112|br!|Søndag|Gudstjeneste kl. 11|Kirkekaffe etterpå
+q|topp|1727123|fg|En kopp kaffe/og en god prat|Besøkstjenesten søker flere|Ta kontakt med oss
+p|topp|1713953|it|Stille uke/på kontoret|Vi er tilbake mandag kl. 9|Haster det, ring 00 00 00 00
+p|bak|11675594|lc|Gratulerer|med dagen|Hilsen alle oss i menigheten
+w|bunn|332786|ho|Lær å lese Bibelen|Kurs over seks tirsdager|Start 12. januar kl. 19
+q|topp|5243951|sg|Les Bibelen/på ett år|Bli med fra 1. januar|Leseplan på nettsiden
+s|bak|18285112|br|Hei!|Ny her?|Si hei til oss etter møtet
+p|topp|1058920|ga|Kafé|Onsdag 11–14|Kirkestua
+w|bak|7054718|sg|Hør gudstjenesten|Direkte hver søndag kl. 11|Lenke på nettsiden
+q|delt|11883638|fg|Varm suppe|Vi serverer gratis suppe hver torsdag|Vipps 00000 hvis du vil gi
+p|delt|3971211|br|Bli frivillig|Vi trenger deg på kjøkkenet, i lydteamet og som vert|Send oss en melding
+s|bak|1727123|ga|Kafé|I dag fra kl. 12|Vi ses i Kirkestua
+q|bunn|11188134|lc|Hva kan vi be for?|Send oss et bønneemne|Vi ber hver torsdag kl. 11
+p|bak|27361967|it|På tur|Turgruppa går hver lørdag kl. 10|Oppmøte ved kirken
+w|topp|18285112|lc|Åpen kirke|Hver dag 10–15|Kom inn og tenn et lys
+p|topp|12618967|gl|Et stille rom|Kirken er åpen mandag til fredag|Fra kl. 10 til 15
+q|bak|64057|ho|Ordet er ditt|Fortellerkveld tirsdag kl. 19|Kaffe og kake
+p|delt|30546464|sg|Kake og prat|Seniortreff hver torsdag kl. 11|Alle er velkomne
+s|bak|7054718|bc|NY EPISODE|Hør den på vei til jobb|Der du hører podkast
+p|topp|17637250|lc|God sommer|Kontoret åpner igjen 3. august|Haster det, ring 00 00 00 00
+w|topp|37275876|gl|Velkommen hit|Gudstjeneste hver søndag kl. 11|Kirkekaffe etterpå
+q|bunn|131056|br|Vaffel?|Kirkestua fredag kl. 12|Gratis for alle
+p|topp|1727123|fg|Ta med en venn|Kafé på lørdag kl. 11|Første kopp er gratis
+s|bunn|30546464|it|Rett fra/ovnen|Bakeriet i kirken er åpent|I dag til kl. 14
+p|bak|5023701|br|Kom inn|Kirken er åpen for deg|Hver dag 10–15
+w|bak|5243951|lc|Bibelgruppe|Tirsdager kl. 19|Hjemme hos noen i nærheten
+q|topp|4467127|is|Hilsen oss|Gudstjeneste søndag kl. 11|Velkommen
+# Arrangement og plakater
+p|bak|6073811|lc|Middag|Tirsdag kl. 17|Kirkekjelleren, 50 kr
+p|bak|5419303|ga|Pizza|Fredag kl. 18|For unge voksne
+p|topp|16501548|it|Langbord|Fredag kl. 19|Ta med en rett
+p|bak|8612884|fg:#ffffff|Dugnad|Lørdag kl. 10|Vi griller etterpå
+p|topp|5208689|ga|Barnekirke|Søndag kl. 11|Fra 3 til 10 år
+p|bak|5538149|ga|Utedag|Lørdag kl. 10|Oppmøte ved kirken
+w|bunn|16501548|lc|Søndagsmiddag|Etter gudstjenesten|Meld deg på innen fredag
+q|topp|5419303|fg|Pizzakveld|Fredag kl. 18|Ta med en venn
+p|topp|7304419|lg|LEKELØRDAG|Lørdag kl. 10|For små barn og foreldre
+w|topp|5907666|br|Babysang|Onsdager kl. 11|Kaffe og lunsj etterpå
+p|topp|7304419|fg|Bygg og lek|Hver mandag kl. 17|For barn fra 5 år
+q|topp|5208689|ho|Verksted|Lørdag 10–13|Ta med klær som tåler maling
+w|topp|5208689|sg|Skolestart|Gudstjeneste for alle førsteklassinger|Søndag 23. august kl. 11
+w|topp|7304419|gl|Klosseklubb|Hver onsdag kl. 17|For barn fra 5 år
+p|topp|3971211|br|Vårrengjøring|Lørdag 25. april kl. 10|Vi griller kl. 13
+p|topp|4503269|it|Plantedag|Lørdag kl. 11|Vi har spader og jord
+w|topp|4503269|fg|Hagegruppa|Møtes hver onsdag kl. 18|Ingen erfaring trengs
+p|topp|1477199|lc|Høsttur|Lørdag 10. oktober kl. 11|Ta med niste
+s|topp|13149428|br|Fottur|Lørdag kl. 10|Åtte kilometer i rolig tempo
+q|topp|11883638|sg|Gryterett til alle|Hver tirsdag kl. 16.30|Voksne 60 kr, barn 30 kr
+p|topp|11883638|br|Suppekveld|Onsdag kl. 18|Inntektene går til nødhjelp
+q|bunn|16501548|lc|Høstmiddag|Lørdag 17. oktober kl. 18|Meld deg på innen onsdag
+p|topp|6073811|gl|Festmiddag|Lørdag kl. 19|Billetter på nettsiden
+w|topp|29018850|br|Vårlunsj|Lørdag 25. april kl. 13|Kirkestua
+p|topp|16501548|ga|Lunsj|Hver onsdag kl. 12|Kirkestua
+w|topp|135157|it|Vennetur|Lørdag kl. 11|For deg mellom 18 og 30 år
+p|bunn|29018850|sg|Friluftshelg|Første helg i mai|Vi låner ut telt
+q|bak|8612884|ga|Regntur|Lørdag kl. 10|Klær etter været
+s|topp|3971211|fg|Ryddedag|Lørdag kl. 10|Mange hender gjør det lett
+w|topp|1058920|bc|FELLES FROKOST|Søndag kl. 9.30|Gudstjeneste kl. 11
+q|topp|7304419|lc|Småbarnstreff|Tirsdager kl. 10|Kaffe til de store
+p|topp|5208689|gl|Tegn og fortell|Lørdag kl. 11|For barn fra 6 år
+w|topp|10570833|sg|Jentekveld|Fredag kl. 19|Kake, kaffe og god tid
+s|bunn|6073811|lc|Fest i/kveld|Dørene åpner kl. 19|Vel møtt
+p|topp|131056|fg|Vaffeldag|Lørdag 25. mars kl. 12|Inntektene går til leiren
+q|topp|30546464|br|Bakekveld|Torsdag kl. 18|Vi lager boller fra bunnen av
+p|bak|8976495|sg|Vårfest|Lørdag kl. 17|Middag, sang og taler
+# Festival og konsert
+p|bak|3660866|lg|KONSERT|Lørdag kl. 20|Billetter i døra
+p|bak|15681829|br|Gitarkurs|Mandager kl. 18|Vi låner ut gitar
+p|bak|64057|sg:#14171a|Åpen scene|Fredag kl. 19|Alle får fem minutter
+w|topp|7807298|fg|Åpen mikrofon|Fredag kl. 19|Meld deg på med én sang
+p|topp|31742153|gl|Pianokveld|Fredag kl. 19|Chopin, Grieg og salmer
+q|topp|18844613|gl|Syng/med oss|Koret øver tirsdager kl. 19|Ingen opptaksprøve
+s|topp|35484518|it|Stille/musikk|Onsdag kl. 21|Gitar og sang
+p|topp|31526888|it|Vårkonsert|Søndag kl. 18|Fri inngang
+p|topp|15681829|lc|Visekveld|Torsdag kl. 19.30|Kafeen er åpen
+s|bak|64057|bc|I KVELD|Dørene åpner kl. 19|Konserten starter kl. 20
+w|bak|3660866|sg|Akustisk|Torsdag kl. 20|Kirkerommet
+q|bak|15681829|ga|Lovsang|Søndag kl. 19|Fri inngang
+s|bak|7807298|lg|LIVE|Fredag kl. 20|Billetter på nett
+w|bak|64057|bc|GOSPEL|Lørdag kl. 19|Korseminar fra kl. 10
+p|topp|7807298|br|Hele helgen|Festival 12. til 14. juni|Billetter på nett
+s|topp|2113567|lg|FESTIVAL|12. til 14. juni|Se programmet på nettsiden
+p|bunn|10570833|is|Korkonsert|Søndag kl. 18|Fri inngang, kollekt
+q|topp|1713953|lc|Kammermusikk|Søndag kl. 17|Fri inngang
+w|topp|12618967|gl|Orgelets dag|Lørdag kl. 12|Barn får prøve
+p|bak|7054718|bc|DISKO|Fredag kl. 18|Stille disko i kjelleren
+q|topp|31742153|br|Visefestival|Tre kvelder i mars|Billetter på nettsiden
+p|topp|18285112|sg|Orgelkonsert|Lørdag kl. 15|Fri inngang
+w|topp|3384692|lc|Musikk i mørket|Onsdag kl. 21|Fri inngang
+p|topp|35484518|gl|Aftensang|Hver onsdag kl. 20|En halv time med musikk
+s|topp|3660866|fg|Bli med/i bandet|Vi trenger gitar, bass og sang|Øving torsdag kl. 18
+q|topp|7807298|ho|Tusen takk/for i går|Neste konsert er 14. mars|Følg oss for mer
+# Program, ukeplan og kalender
+p|prog|3933497|sg|Denne uken|Tirsdag;Middag;17.00|Onsdag;Kafé;11.00|Torsdag;Bønn;11.00|Fredag;Ungdomskveld;19.00|Søndag;Gudstjeneste;11.00
+p|prog|7419390|it|Uke 3|Mandag;Kor;19.00|Onsdag;Kafé;11.00|Torsdag;Bønn;11.00|Lørdag;Dugnad;10.00|Søndag;Gudstjeneste;11.00
+p|prog|904404|lc|Januar|4. januar;Gudstjeneste;11.00|11. januar;Familiegudstjeneste;11.00|18. januar;Nattverd;11.00|25. januar;Sang og bønn;18.00
+p|prog|30426573|gl|Februar|1. februar;Gudstjeneste;11.00|8. februar;Karneval;12.00|15. februar;Gudstjeneste;11.00|22. februar;Temakveld;18.00
+p|prog|5396098|fg|April|5. april;Påskedag;11.00|12. april;Gudstjeneste;11.00|19. april;Dåp;12.00|26. april;Vårkonsert;18.00
+p|prog|31526888|ga|Mai|3. mai;Konfirmasjon;11.00|10. mai;Konfirmasjon;11.00|17. mai;Festgudstjeneste;12.00|24. mai;Pinse;11.00
+s|prog|37275876|sg|Sommer|21. juni;Friluftsgudstjeneste;11.00|28. juni;Gudstjeneste;11.00|12. juli;Sang ved sjøen;19.00|26. juli;Olsok;18.00
+s|prog|29127076|gl|Oktober|4. oktober;Høsttakkefest;11.00|11. oktober;Gudstjeneste;11.00|18. oktober;Temakveld;19.00|25. oktober;Bots- og bønnedag;11.00
+p|prog|41257718|br|Desember|6. desember;Lysmesse;17.00|13. desember;Julekonsert;18.00|24. desember;Julaften;16.00|25. desember;Høytid;11.00
+s|prog|6753767|gl|Advent|29. november;Lystenning;17.00|6. desember;Lysmesse;17.00|13. desember;Lucia;17.00|20. desember;Vi synger julen inn;18.00
+p|prog|12618967|lc|Stille uke|Skjærtorsdag;Nattverd;19.00|Langfredag;Pasjon;11.00|Påskenatt;Vigilie;23.00|Påskedag;Høytid;11.00
+p|prog|13149428|sg|Fasten|18. februar;Askeonsdag;19.00|25. februar;Kveldsbønn;19.00|4. mars;Suppekveld;18.00|11. mars;Kveldsbønn;19.00
+s|prog|3933497|br|Hva skjer?|Tirsdag;Middag;17.00|Onsdag;Konfirmanter;18.00|Torsdag;Bønn;11.00|Fredag;Ungdomskveld;19.00|Søndag;Gudstjeneste;11.00
+p|prog|10570833|gl|Uken vår|Mandag;Språkkafé;17.00|Tirsdag;Middag;17.00|Torsdag;Seniortreff;11.00|Søndag;Gudstjeneste;11.00
+s|prog|2113567|bc|FESTIVALHELG|Fredag;Åpning og konsert;19.00|Lørdag;Seminarer;11.00|Lørdag;Konsert;20.00|Søndag;Gudstjeneste;11.00
+p|prog|30563252|sg|Leirprogram|Fredag;Bål og sang;20.00|Lørdag;Kanotur;10.00|Lørdag;Leirkveld;19.00|Søndag;Avslutning;12.00
+w|prog|135157|it|Neste søndager|1. mars;Gudstjeneste;11.00|8. mars;Familiegudstjeneste;11.00|15. mars;Lovsangskveld;18.00
+w|prog|35918800|ho|Dagens program|11.00;Gudstjeneste;Kirken|12.15;Kirkekaffe;Kirkestua|13.00;Tur;Oppmøte ute
+w|prog|28842699|lc|I dag|11.00;Gudstjeneste;Kirken|12.30;Kirkekaffe;Kirkestua|18.00;Kveldsbønn;Kapellet
+s|prog|38658944|lc|Denne/uken|Onsdag;Kafé;11.00|Torsdag;Bønn;11.00|Fredag;Klubb;18.00|Søndag;Gudstjeneste;11.00
+p|prog|5208689|br|For barna|Mandag;Tegneklubb;17.00|Onsdag;Babysang;11.00|Torsdag;Barnekor;17.00|Søndag;Barnekirke;11.00
+s|prog|35578121|lg|UNGDOM|Tirsdag;Bandøving;18.00|Torsdag;Mat og prat;18.00|Fredag;Klubb;19.00|Søndag;Møte;19.00
+w|topp|35918800|sg|Neste søndag|Gudstjeneste med nattverd kl. 11|Kirkekaffe etterpå
+w|topp|5396098|gl|Vårens program|er klart|Last det ned på nettsiden
+q|topp|18285112|gl|Søndag|kl. 11.00|Gudstjeneste
+q|prog|40432520|fg|I helgen|Fredag;Klubb;19.00|Lørdag;Dugnad;10.00|Søndag;Gudstjeneste;11.00
+w|prog|5243951|gl|Bibelkurs|13. januar;Hva er Bibelen?;19.00|20. januar;Fortellingene;19.00|27. januar;Evangeliene;19.00
+p|prog|29018850|lc|Koret i vår|Tirsdag 13. januar;Øving;19.00|Tirsdag 10. februar;Øving;19.00|Lørdag 14. mars;Seminar;10.00|Søndag 26. april;Konsert;18.00
+# Bibelvers, sitat og typografi
+p|vers|3933497|lc|Han leder meg til hvilens vann|Salme 23,2
+p|vers|34465251|gl|Vær stille og kjenn at jeg er Gud|Salme 46,11
+s|vers|17637250|it|Min fred gir jeg dere|Johannes 14,27
+p|vers|6753767|lc|Jeg er verdens lys|Johannes 8,12
+p|vers|37696325|gl|Lyset skinner i mørket|Johannes 1,5
+s|vers|35484518|lc|Be, så skal dere få|Matteus 7,7
+p|vers|1477199|is|Alt har sin tid|Forkynneren 3,1
+p|vers|31742153|is|Størst av alt er kjærligheten|1. Korinter 13,13
+q|vers|18844613|gl|Se, jeg gjør noe nytt|Jesaja 43,19
+p|vers|4467127|is|Se på liljene på marken|Matteus 6,28
+w|vers|29018850|lc|Hver morgen er hans nåde ny|Klagesangene 3,23
+p|vers|38658944|br|Løft blikket|Salme 121,1
+s|vers|2113567|gl|Det folk som vandrer i mørket, ser et stort lys|Jesaja 9,2
+p|topp|5243951|lc|Ditt ord er en lykt for min fot|Salme 119,105
+q|topp|5243951|gl|I begynnelsen var Ordet|Johannes 1,1
+q|bak|8976495|gl|Halleluja|Alt som har ånde, skal love Herren|Salme 150,6
+w|vers|17637250|it|Herren er min hyrde, jeg mangler ingen ting|Salme 23,1
+s|vers|14278524|gl|Her er jeg, send meg|Jesaja 6,8
+q|vers|40432520|is|Kom til meg, alle dere som strever|Matteus 11,28
+q|vers|10996743|lc|Dere er verdens lys|Matteus 5,14
+w|vers|35918800|sg|Hvor skal min hjelp komme fra?|Salme 121,1
+p|bak|11675594|br|Gled dere|alltid i Herren|Filipperne 4,4
+s|vers|30580374|gl|Alt som lever, holder du oppe|Nehemja 9,6
+w|vers|39019581|gl|Mørket er ikke mørkt for deg|Salme 139,12
+s|vers|36612667|sg|Vær ikke redd, for jeg er med deg|Jesaja 41,10
+w|vers|12467060|lc|Jeg er livets brød|Johannes 6,35
+p|vers|37275876|br|Alt blir nytt|2. Korinter 5,17
+# Advent og jul
+p|bak|14683182|gl<|God jul|Julaften kl. 14, 16 og 23|Kirken
+p|bak|41890053|lc!|Advent|Lystenning søndag kl. 17|Ute ved treet
+q|bunn|41257718|gl|Jul for/de minste|Lørdag 12. desember kl. 11|Gløgg og pepperkaker
+w|bunn|14683182|fg|Vi pynter treet|Onsdag 9. desember kl. 17|Ta med noe å henge på
+w|topp|801787|lc|Vi synger/julen inn|Søndag 20. desember kl. 18|Fri inngang
+p|topp|6073811|ga|Julebord|Fredag 11. desember kl. 18|Meld deg på innen 1. desember
+w|topp|29917906|gl|Advent|Første lys tennes søndag kl. 17|Ute ved treet
+s|bak|14683182|lg<|JULAFTEN|Familiegudstjeneste kl. 14 og 16|Kom i god tid
+p|topp|11188134|gl|Lysmesse|Søndag 6. desember kl. 17|Med konfirmantene
+p|topp|2113567|lc|Det lyser/i stille/grender|Julekonsert 13. desember kl. 18|Billetter 200 kr
+s|topp|6753767|gl|Et barn/er født|Julenatt kl. 23|Musikk og lystenning
+q|topp|29917906|br|Julebasar|Lørdag 28. november kl. 12|Lotteri, vafler og håndarbeid
+p|bunn|41257718|sg|Juletrefest|Lørdag 2. januar kl. 15|Gang rundt treet og godteposer
+p|topp|29917906|it|Fire lys|Adventskveld søndag kl. 18|Sang, lys og kaffe
+q|bak|14683182|gl:#ffffff|Glade jul|Vi ønsker dere en fredelig høytid|Hilsen staben
+s|topp|3384692|it|Godt/nytt år|Nyttårsgudstjeneste 1. januar kl. 12|Alle er velkomne
+p|topp|801787|lc|Julekonsert|Søndag 13. desember kl. 18|Billetter 200 kr
+# Faste og påske
+p|bak|6341403|gl|God påske|Påskedag kl. 11|Festgudstjeneste
+p|bak|6958012|br|Påskefrokost|Første påskedag kl. 9|Gudstjeneste kl. 11
+p|topp|10996743|lc|Langfredag|Pasjonsgudstjeneste kl. 11|Uten orgel
+q|topp|12467060|gl|Skjærtorsdag|Måltid og nattverd kl. 19|Kirkerommet
+p|topp|13149428|it|Askeonsdag|Gudstjeneste kl. 19|Fasten begynner
+s|topp|31526888|br|Han/lever!|Påskedag kl. 11|Kirken
+p|bunn|12618967|gl|Påskenatt|Vigilie lørdag kl. 23|Vi tenner lys sammen
+q|topp|5396098|sg|Palmesøndag|Familiegudstjeneste kl. 11|Barna får palmegrener
+p|topp|5907666|is|Alt blir/nytt|Påskedag kl. 11|Kirkekaffe etterpå
+s|bunn|11188134|lc|Vær med/og våk|Skjærtorsdag til langfredag|Åpen kirke hele natten
+w|topp|1018048|gl|Påskedag|Høytidsgudstjeneste kl. 11|Alle er velkomne
+p|topp|11675594|sg|Påskelunsj|Andre påskedag kl. 13|Meld deg på innen fredag
+w|topp|8814951|lc|Nattverd|Skjærtorsdag kl. 19|Kirkerommet
+# Kirkelige handlinger
+p|bak|35119986|gl|Dåp|Søndag 14. mars kl. 11|Velkommen til dåpsfesten
+p|topp|10629783|is|Dåpssøndag|Hver første søndag kl. 11|Meld dere på nettsiden
+w|topp|10629783|lc|Dåpsprat|Tirsdag kl. 11|For nye foreldre
+p|bak|30770344|is:#ffffff|Bryllup|Drop-in lørdag 12–18|Vi ordner prest og musikk
+p|topp|33741754|gl|Gift dere hos oss|Ledige lørdager i sommer|Ta kontakt med kontoret
+s|topp|30770344|lc|Ja!|Drop-in-bryllup 27. juni|Fra kl. 12 til 18
+q|topp|35119986|sg|Velkommen,/lille du|Dåp søndag kl. 11|Kirken
+p|bak|332786|br|Konfirmant|Påmelding til neste år er åpen|Infomøte tirsdag kl. 19
+q|topp|27361967|lg|KONFIRMANTLEIR|Bål, venner og store spørsmål|Meld deg på innen 1. juni
+s|topp|11188134|is|Vi minnes|Allehelgen søndag kl. 18|Vi leser navnene og tenner lys
+w|topp|1713953|is|I kjærlig minne|Minnestund fredag kl. 13|Kapellet
+# Kirkeårets merkedager og leir
+p|bak|5023701|gl|Olsok|Friluftsgudstjeneste 29. juli|Vi går fra kirken kl. 9
+p|bunn|30563252|br|Sommerleir|22. til 26. juni|Påmelding på nettsiden
+p|topp|16586368|gl|Sankthans|Bål og sang|Tirsdag 23. juni kl. 19
+s|topp|30563252|lg|LEIRLIV|Fem dager uten mobil|Påmelding innen 1. mai
+w|topp|30563252|fg|Teltleir|Første helg i august|Vi låner ut telt
+w|topp|40432520|lc|Fjellmesse|Søndag 16. august kl. 13|Ta med noe å sitte på
+p|topp|30580374|lc|Høsttakkefest|Søndag 4. oktober kl. 11|Ta med noe fra hagen

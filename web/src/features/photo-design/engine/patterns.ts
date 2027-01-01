@@ -48,3 +48,15 @@ export function patternPaint(k: string, c: string, w: number, h: number, s = 24)
   }
   return []
 }
+
+/** Avstanden (px) mønsteret er laget med, lest tilbake fra malingen; null når mønsteret ikke har en slik avstand (G12). */
+export function patternSize(k: string, paint: readonly Paint[] | null | undefined): number | null {
+  const p = paint?.[0]
+  if (!p || p.k === 'grain') return null
+  if (k === 'stripes') return p.k === 'lin' ? Math.max(Math.abs(p.x2 - p.x1), Math.abs(p.y2 - p.y1)) : null
+  if (k === 'grid' || k === 'dots') return p.tile?.[0] ?? null
+  if (k === 'waves') return p.k === 'rad' ? p.rx : null
+  return k === 'stars' && p.tile ? p.tile[0] / 2.2 : null
+}
+
+export const DEFAULT_PATTERN = (w: number, h: number): number => Math.max(8, Math.round(Math.min(w, h) / 12))

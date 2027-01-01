@@ -1,3 +1,4 @@
+import { isBundled } from './engine/bundled'
 import { readLegacyPhoto } from '../../infrastructure/legacy-import/photodesign'
 import type { AssetService } from '../../services/assets/asset-service'
 import type { PdDoc, PdLayer } from './engine/model'
@@ -33,7 +34,7 @@ async function convert(p: Record<string, unknown>, media: (k: string) => Promise
   const masks: Record<string, string> = {}
   for (const L of allLayers(doc)) {
     if (L.type !== 'image') continue
-    if (L.src && !L.src.startsWith('m:')) {
+    if (L.src && !L.src.startsWith('m:') && !isBundled(L.src)) {
       let to = srcMap.get(L.src)
       if (!to) {
         const b = await media(L.src)
@@ -55,6 +56,8 @@ async function convert(p: Record<string, unknown>, media: (k: string) => Promise
       else L.mask = null
     }
   }
+  // utklippet hører til bildet under, som nettopp fikk ny referanse
+  for (const L of allLayers(doc)) if (L.type === 'image' && L.cutSrc) L.cutSrc = srcMap.get(L.cutSrc) ?? L.cutSrc
   const tpl = doc.tpl === true && typeof doc.cat === 'string' ? { cat: doc.cat } : null
   const thumb = typeof doc.thumb === 'string' && /^data:image\/(jpeg|png);base64,/.test(doc.thumb) ? doc.thumb : ''
   delete doc.tpl
@@ -103,6 +106,7 @@ export async function backupPhoto(repo: PdRepo, assets: AssetService): Promise<B
         }
         L.src = k
       }
+      if (L.cutSrc) L.cutSrc = key(L.cutSrc)
       if (L.mask && s.masks[L.mask]) media[L.mask] = s.masks[L.mask] as string
     }
     projects.push({ ...doc, id: doc.id, updated: e.updated, thumb: s.thumb, ...(s.tpl ? { tpl: true, cat: s.tpl.cat } : {}) })

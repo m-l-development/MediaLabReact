@@ -110,7 +110,7 @@ fra push-kjøringen på samme commit er det GitHub håndhever.
 - **Ny kjøring av en CI-jobb:** bare det nyeste forsøket teller; en eldre vellykket kjøring kan ikke skjule en nyere feil.
 - **Samtidige pushes:** release-kjøringene står i kø; en ventende kjøring erstattes av den nyeste. Den som kjører,
   sjekker toppen før start, etter kontrollene og rett før grønn status.
-- **Tidsavbrudd** (CI 75 min, Vercel 30 min): failure. **Avbrutt jobb** (Actions-tidsgrense 120 min): statusen blir
+- **Tidsavbrudd** (CI 95 min, Vercel 30 min): failure. **Avbrutt jobb** (Actions-tidsgrense 150 min): statusen blir
   stående pending og blokkerer merge – kjør «Release» på nytt (Actions → Release → «Run workflow» på `connecthub`).
 - **Vercel-deployen av produksjon feiler:** Vercel beholder forrige produksjon. Ingen `deployment_status` success ⇒
   release-verify kjører ikke, `connecthub` spoles ikke fram. Rett feilen på `connecthub` etter `git merge origin/main`.

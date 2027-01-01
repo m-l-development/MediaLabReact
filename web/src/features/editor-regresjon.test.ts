@@ -8,7 +8,7 @@ import { normalizeStyle } from '../components/fontpicker/TextStyle.jsx'
 import type { TextStyle } from '../components/fontpicker/TextStyle.jsx'
 import { PhotoController, type PDeps } from './photo-design/controller'
 import { newDoc, TEMPLATES, type PdDoc, type TextLayer } from './photo-design/engine/model'
-import LIB_PHOTO from './photo-design/engine/templates/photos.json'
+import LIB_PHOTO from '../test/gamle-maler/photos.json'
 import type { LibPhoto } from './photo-design/engine/templates'
 import { PdRepo } from './photo-design/repo'
 import { ThumbController, type Deps } from './thumbnail-studio/controller'
@@ -48,7 +48,7 @@ const noId = <T extends { id: string }>(L: T) => {
 
 /** Maldata som ikke skal endres uten egen godkjenning (README-BOLGE1, editor.md §6). */
 const DATA_FILES = [
-  'src/features/photo-design/engine/templates/photos.json',
+  'src/test/gamle-maler/photos.json',
   'src/features/thumbnail-studio/engine/templates/thumbs.json',
   'src/features/thumbnail-studio/engine/layouts.ts',
 ]

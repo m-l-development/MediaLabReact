@@ -18,6 +18,8 @@ const TEXT = {
   imported: { no: 'Importert som nytt prosjekt: «{name}».', en: 'Imported as a new project: “{name}”.' },
   external: { no: '{n} bilde(r) fra Fellesmappe/Dropbox er ikke med i pakken og hentes derfra.', en: '{n} image(s) from the shared folder/Dropbox are not in the package and are loaded from there.' },
   missing: { no: '{n} medium/medier mangler og må legges inn på nytt.', en: '{n} media file(s) are missing and must be added again.' },
+  versions: { no: '{n} eldre versjon(er) kunne ikke leses og er ikke med.', en: '{n} older version(s) could not be read and are not included.' },
+  unsaved: { no: 'Det siste du gjorde, er ikke lagret ennå, så prosjektfilen er ikke laget. Prøv igjen når alt er lagret.', en: 'Your latest changes are not saved yet, so the project file was not created. Try again when everything is saved.' },
   failExport: { no: 'Kunne ikke lage prosjektpakken.', en: 'Could not create the project package.' },
 } as const
 const t = (lang: Lang, k: keyof typeof TEXT, v?: Record<string, string | number>) => format(TEXT[k][lang], v)
@@ -45,6 +47,8 @@ export interface ProjectPackageButtonsProps<TDoc> {
   onMessage?: (text: string) => void
   buttonClassName?: string | undefined
   selectClassName?: string | undefined
+  /** Lagrer det siste før eksporten; false = noe er fortsatt ulagret, og eksporten stopper. */
+  beforeExport?: () => Promise<boolean>
   /** Skjul eksport eller import. */
   hideExport?: boolean
   hideImport?: boolean
@@ -55,7 +59,7 @@ export interface ProjectPackageButtonsProps<TDoc> {
  * Bruker arbeidsflaten (WorkspaceContext); uten den tegnes ingenting.
  */
 export function ProjectPackageButtons<TDoc>(props: ProjectPackageButtonsProps<TDoc>) {
-  const { schema, projects, onImported, adjust, onMessage, buttonClassName, selectClassName, hideExport, hideImport } = props
+  const { schema, projects, onImported, adjust, onMessage, buttonClassName, selectClassName, hideExport, hideImport, beforeExport } = props
   const ws = use(WorkspaceContext)
   const lang = useLang()
   const input = useRef<HTMLInputElement>(null)
@@ -71,6 +75,10 @@ export function ProjectPackageButtons<TDoc>(props: ProjectPackageButtonsProps<TD
     setBusy(true)
     say(t(lang, 'busyExport'))
     try {
+      if (beforeExport && !(await beforeExport())) {
+        say(t(lang, 'unsaved'))
+        return
+      }
       const project = await ws.projects.open(schema, chosen.id as ProjectId)
       const est = await estimatePackage(project, ws.assets, schema)
       if (est.warn && !est.tooLarge && !window.confirm(t(lang, 'big', { mb: Math.round(est.bytes / 1024 / 1024) }))) {
@@ -80,10 +88,11 @@ export function ProjectPackageButtons<TDoc>(props: ProjectPackageButtonsProps<TD
       const r = await exportProjectPackage({ projects: ws.projects, assets: ws.assets }, schema, chosen.id as ProjectId)
       download(r.blob, r.fileName)
       const extra = r.manifest.missing.length ? ' ' + t(lang, 'missing', { n: r.manifest.missing.length }) : ''
-      say(t(lang, 'done') + extra)
+      const lost = r.versionsLeftOut ? ' ' + t(lang, 'versions', { n: r.versionsLeftOut }) : ''
+      say(t(lang, 'done') + extra + lost)
     } catch (e) {
-      const m = packageErrorText(e)
-      say(m === packageErrorText(null) ? t(lang, 'failExport') : m)
+      const m = packageErrorText(e, lang)
+      say(m === packageErrorText(null, lang) ? t(lang, 'failExport') : m)
     } finally {
       setBusy(false)
     }
@@ -101,7 +110,7 @@ export function ProjectPackageButtons<TDoc>(props: ProjectPackageButtonsProps<TD
       say(parts.join(' '))
       onImported?.(r)
     } catch (e) {
-      say(packageErrorText(e))
+      say(packageErrorText(e, lang))
     } finally {
       setBusy(false)
     }

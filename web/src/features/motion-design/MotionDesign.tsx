@@ -44,8 +44,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
   const tx = useTx()
   const tApp = useT()
   // «Bruk i …» (SHR-02) for stillbildet og den siste eksporterte videoen
-  const targetsFor = (kind: 'image' | 'video', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
-  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)') }
+  const targetsFor = (kind: 'image' | 'video' | 'audio', suffix: string) => sendTargets('motion-design', kind).map((tool) => ({ id: tool.id, label: tApp('share.useIn', { tool: tApp(toolTitleKey(tool.id)) }) + suffix }))
+  const sendTo = { image: targetsFor('image', ''), video: targetsFor('video', ' (video)'), audio: targetsFor('audio', '') }
   const lang = useLang()
   const { router } = useServices()
   const { assets, projects, folders, userId } = useWorkspace()
@@ -214,7 +214,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
 
   const picker = S.picker
   return (
-    <div className={s.tool} data-md-view={S.ready ? S.view : 'loading'}>
+    <div className={`${s.tool} ${S.view === 'edit' ? s.pro : ''}`} data-md-view={S.ready ? S.view : 'loading'}>
       {!S.ready && <div className={s.loading}>{tx('LASTER …')}</div>}
       {iso.popup}
       {S.ready && S.view !== 'edit' && (

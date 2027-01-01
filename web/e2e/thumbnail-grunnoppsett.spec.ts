@@ -72,7 +72,7 @@ async function backupJson(page: Page, info: { outputPath: (n: string) => string 
   await page.getByRole('button', { name: 'Last ned sikkerhetskopi' }).click()
   const file = info.outputPath(name)
   await (await dl).saveAs(file)
-  await page.getByRole('button', { name: /Søndagsmøte/ }).click()
+  await page.getByRole('button', { name: /Søndagsmøte/ }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Søndagsmøte' })).toBeVisible()
   return JSON.parse(fs.readFileSync(file, 'utf8')) as { cats: { id: string; baseDoc: { layers: { hidden?: boolean }[] } | null }[]; tpls: { id: string; name: string }[] }
 }
@@ -89,7 +89,7 @@ test('grunnoppsettet: skissen under «Start fra» og ny mal følger siste lagred
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/app/thumbnail-studio')
-  await page.getByRole('button', { name: /Søndagsmøte/ }).click()
+  await page.getByRole('button', { name: /Søndagsmøte/ }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Søndagsmøte' })).toBeVisible()
 
   // En ferdig mal fra det opprinnelige grunnoppsettet (skal ikke endres av senere endringer i grunnoppsettet)

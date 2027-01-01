@@ -34,7 +34,7 @@ async function hashOf(s: string): Promise<string> {
   return h
 }
 
-async function encodePage(p: Page, out: Map<string, string>, masks: Set<string>): Promise<string> {
+export async function encodePage(p: Page, out: Map<string, string>, masks: Set<string>): Promise<string> {
   const m: Record<string, string> = {}
   for (const [k, v] of Object.entries(p.stored.masks)) {
     const h = await hashOf(v)
@@ -134,4 +134,27 @@ export function referencedChunks(docs: Iterable<Pick<Campaign, 'versions'>>): Se
   const out = new Set<string>()
   for (const c of docs) for (const v of c.versions) for (const h of [...(v.refs ?? []), ...(v.baseRefs ?? []), ...(v.masks ?? [])]) out.add(h)
   return out
+}
+
+/**
+ * Kampanjen med alle versjonene i dokumentet (prosjektpakker): sidene hentes fra versjonslageret. En versjon som ikke kan
+ * leses, utelates (referansene ville ikke virket på en annen enhet).
+ */
+export async function inlineAll(c: Campaign, store: ChunkStore | null | undefined): Promise<Campaign> {
+  const versions: Version[] = []
+  for (const v of c.versions) {
+    if (!v.refs) {
+      versions.push(v)
+      continue
+    }
+    try {
+      const pages = await versionPages(v, store)
+      const base = await versionBase(v, store).catch(() => null)
+      const { refs: _r, baseRefs: _b, masks: _m, n: _n, ...rest } = v
+      versions.push({ ...rest, pages, ...(base ? { base } : {}) })
+    } catch {
+      // innholdet mangler her
+    }
+  }
+  return { ...c, versions }
 }

@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import katalog from '../../../../docs/maler-katalog.json'
-import catalog from './photo-catalog.json'
+import foto from '../../features/photo-design/engine/templates/foto.json'
+import fotoCatalog from './photo-catalog.json'
+import catalog from '../../test/gamle-maler/katalog.json'
 import { catalogColors, deriveTags, formatSize, KIND_CAT, OCCASIONS, STYLES, toneOf, type CatalogEntry } from './tags'
 
 const entry = (o: Partial<CatalogEntry>): CatalogEntry => ({ id: 'x', name: '', cat: KIND_CAT.info, format: 'Instagram 1:1 · 1080×1080', stil: '', ref: '', bruk: '', fonter: '', farger: '', ...o })
 
 describe('designforslag: merker for malene', () => {
-  it('utdraget av katalogen er à jour (node tools/maler/suggest-catalog.mjs)', () => {
-    type K = { id: string; name: string; cat: string; format: string; spec?: Record<string, string> }
-    const want = (katalog.photo as K[]).map((e) => ({ id: e.id, name: e.name, cat: e.cat, format: e.format, stil: e.spec?.Stil ?? '', ref: e.spec?.Referanse ?? '', bruk: e.spec?.Bruk ?? '', fonter: e.spec?.Fonter ?? '', farger: e.spec?.Farger ?? '', ...(e.spec?.Innhold ? { innhold: e.spec.Innhold } : {}) }))
-    expect(catalog).toEqual(want)
+  it('fotomalene i katalogen er de samme som i biblioteket, og høytidsmalene har sin høytid', () => {
+    const pick = (l: readonly { id: string; name: string; cat: string; format: string }[]) => l.map((e) => [e.id, e.name, e.cat, e.format])
+    expect(pick(fotoCatalog)).toEqual(pick(foto))
+    for (const e of fotoCatalog as CatalogEntry[]) {
+      const t = deriveTags(e)
+      expect(t.kind, e.id).not.toBe(null)
+      if (e.cat === 'Advent og jul') expect(t.occasions.some((o) => ['advent', 'jul', 'nyttar', 'epifani'].includes(o)), e.id).toBe(true)
+      if (e.cat === 'Faste og påske') expect(t.occasions.some((o) => ['faste', 'paske'].includes(o)), e.id).toBe(true)
+    }
   })
 
   it('anledning fra navn og bruk, med ordgrenser (kor ≠ korn, faste aktiviteter ≠ fastetid)', () => {

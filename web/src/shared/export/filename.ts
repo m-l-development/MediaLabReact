@@ -1,7 +1,7 @@
 /**
- * Filnavn for eksport (uten filtype): aksenter fjernes (å → a), andre tegn enn a–z/0–9 (også æ, ø, «:») blir «-»,
- * små bokstaver. Tomt → «bilde». Samme regel som Photo Designs eksport har brukt hele tiden. Idempotent.
+ * Filnavn for eksport (uten filtype): aksenter fjernes (å → a), æ → ae, ø → o, andre tegn enn a–z/0–9 blir «-»,
+ * små bokstaver. Tomt → «bilde». Idempotent.
  */
 export function fileSlug(name: string): string {
-  return String(name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
+  return String(name || 'bilde').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/æ/gi, 'ae').replace(/ø/gi, 'o').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'bilde'
 }

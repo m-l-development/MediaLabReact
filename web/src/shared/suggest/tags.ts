@@ -3,11 +3,11 @@ import type { Season } from './church-year'
 /**
  * Merker for designforslagene: anledning (høytid eller aktivitet), stil,
  * lys/mørk og innholdstype per mal. Merkene leses regelbasert ut av malkatalogen (navn, kategori, «Stil», «Referanse»,
- * «Bruk», «Fonter», «Farger»; utdraget i photo-catalog.json, se tools/maler/suggest-catalog.mjs) og malens bakgrunn.
+ * «Bruk», «Fonter», «Farger»; utdraget i photo-catalog.json) og malens bakgrunn.
  * Ingen KI, ingen tilfeldighet: samme katalog gir alltid de samme merkene.
  */
 
-/** Utdrag av en mal i katalogen (docs/maler-katalog.json → photo-catalog.json). */
+/** Utdrag av en mal i katalogen (photo-catalog.json, laget av tools/maler/foto/til-app.py). */
 export interface CatalogEntry {
   id: string
   name: string

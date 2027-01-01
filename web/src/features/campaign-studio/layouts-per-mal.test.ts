@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FORMATS } from '../photo-design/engine/model'
-import { loadLibrary } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
 import { loadPhotoCatalog } from '../../shared/suggest'
 import { incompatible, libraryEntries } from './catalog'
 import { themeFromTemplate } from './derive-theme'

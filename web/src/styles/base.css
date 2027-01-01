@@ -8,6 +8,7 @@ html {
   font: 400 var(--text-md) / 1.5 var(--font-sans);
   color: var(--color-text);
   background: var(--color-bg);
+  accent-color: var(--color-range);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -101,5 +102,12 @@ svg {
 @media (hover: none) and (pointer: coarse) {
   [data-ml-shortcuts] {
     display: none !important;
+  }
+}
+
+/* Safari på iPhone zoomer inn på siden når et felt med mindre skrift enn 16 px får fokus (PC med mus uendret). */
+@media (hover: none) and (pointer: coarse) {
+  :where(input:not([type='range'], [type='color'], [type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+    font-size: 16px !important;
   }
 }

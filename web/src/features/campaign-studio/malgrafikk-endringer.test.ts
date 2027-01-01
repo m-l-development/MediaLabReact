@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { defaultBrand } from '../../domain/brand'
 import { imageLayer, shapeLayer, type Format, type PdDoc, type PdLayer } from '../photo-design/engine/model'
-import { loadLibrary, type LibPhoto } from '../photo-design/engine/templates'
+import { loadLibrary } from '../../test/gamle-maler'
+import { type LibPhoto } from '../photo-design/engine/templates'
+import { brandPick } from './brand-pick'
 import { choiceFor, groupFor, makePage, type TplPick } from './compose'
 import { themeFromTemplate } from './derive-theme'
 import { worstContrast } from './free-area'
@@ -159,6 +162,31 @@ describe('F-04: brukerens endringer', { timeout: 60_000 }, () => {
       const n = other(i)
       expect(applyTheme(p.stored.doc, p.layout, pickOf(n).theme, undefined, { under: n.doc }).doc.bg).toBe(identityOpts(n.doc, own(t)).under.doc.bg)
     })
+  })
+
+  it('F-12: menighetens farger på samme mal: slettet grafikk blir borte, endret blir stående, resten får de nye fargene', () => {
+    const brand = { ...defaultBrand(), colors: { ...defaultBrand().colors, primary: '#0a5a3c', accent: '#d02090' } }
+    let recolored = 0, removed = 0
+    for (const t of lib) {
+      const { p, pick } = start(t, 'delt')
+      const b = brandPick(pick, brand)
+      const run = (q: Page) => applyTheme(q.stored.doc, q.layout, b.theme, undefined, { under: b.doc! })
+      const deco = p.stored.doc.layers.filter((L) => p.layout?.slots[L.id]?.startsWith('deco:mal:') && L.type === 'shape')
+      const fills = (d: PdDoc, l: PageLayout) => new Map(d.layers.flatMap((L) => (L.type === 'shape' && l.slots[L.id]?.startsWith('deco:mal:') ? [[l.slots[L.id]!, L.fill] as const] : [])))
+      const plain = run(p)
+      const was = fills(p.stored.doc, p.layout!)
+      if ([...fills(plain.doc, plain.layout)].some(([k, f]) => was.has(k) && was.get(k) !== f)) recolored++
+      const d = deco[0]
+      if (!d) continue
+      const key = p.layout!.slots[d.id]!
+      const gone = run(edit(p, (L) => (L.id === d.id ? null : L)))
+      expect(gone.doc.layers.some((L) => gone.layout.slots[L.id] === key), t.id).toBe(false)
+      const kept = run(edit(p, (L) => (L.id === d.id ? { ...L, fill: '#123456' } as PdLayer : L)))
+      expect(fills(kept.doc, kept.layout).get(key), t.id).toBe('#123456')
+      removed++
+    }
+    expect(removed).toBeGreaterThan(20)
+    expect(recolored).toBeGreaterThan(20)
   })
 
   it('P2-5: andre endringer av malens grafikk står ved layoutbytte, og slettet grafikk kommer ikke tilbake', () => {

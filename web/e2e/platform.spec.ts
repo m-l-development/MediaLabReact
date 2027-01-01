@@ -27,10 +27,9 @@ test('oversikten vises uten konsollfeil, i dagens visuelle uttrykk', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Dine medier/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(0, 0, 0)')
-  // Archivo (selvdrevet font) må faktisk være lastet, ellers ser appen ikke ut som Media Lab.
-  const archivo = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Archivo' && f.status === 'loaded') })
-  expect(archivo).toBe(true)
+  expect(bg).toBe('rgb(20, 20, 20)')
+  // det store bildet følger med appen
+  expect((await page.request.get('/images/hub/fjord.webp')).headers()['content-type']).toBe('image/webp')
   await page.waitForTimeout(600)
   await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
   expect(errors).toEqual([])
@@ -43,7 +42,7 @@ test('lys modus og engelsk huskes etter ny innlasting', async ({ page }, info) =
   await page.reload()
   await expect(page.getByRole('link', { name: /Your media/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(228, 225, 218)')
+  expect(bg).toBe('rgb(236, 236, 238)')
   await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
 })
 
@@ -82,11 +81,11 @@ test('mappene, verktøy-lenker og tilbake/fram i nettleseren', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1, name: 'Mockups' })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/#tools$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(page.locator('[data-hub-tab="tools"]')).toHaveAttribute('aria-pressed', 'true')
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
+  await expect(page.locator('[data-hub-tab="all"]')).toHaveAttribute('aria-pressed', 'true')
   await page.goForward()
-  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(page.locator('[data-hub-tab="tools"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('dagens forside er erstattet: /home og gamle adresser sender til den nye appen (307)', async ({ request }) => {

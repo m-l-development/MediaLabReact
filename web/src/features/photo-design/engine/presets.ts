@@ -1,8 +1,7 @@
 import { scalePaintsXY, stopGroups, type Paint } from '../../thumbnail-studio/engine/paint'
 import type { PdLayer, ShapeLayer } from './model'
-import { loadLibrary } from './templates'
 
-/** Forløp, former og klippformer hentet fra de ferdige malene (F-05 S2 og S5). Malene leses bare. */
+/** Forløp, former og klippformer fra designsamlingen (F-05 S2 og S5). Listen ligger ferdig i presets.json, laget med collectPresets. */
 export interface Presets {
   /** Forløp i en enhetsboks (0–1), skaleres til laget. */
   grads: Paint[][]
@@ -39,7 +38,7 @@ export function collectPresets(docs: readonly { layers: readonly PdLayer[]; back
 
 let cache: Promise<Presets> | null = null
 export function loadPresets(): Promise<Presets> {
-  cache ??= loadLibrary().then((l) => collectPresets(l.map((x) => x.doc)))
+  cache ??= import('./presets.json').then((m) => m.default as unknown as Presets)
   cache.catch(() => { cache = null })
   return cache
 }

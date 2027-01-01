@@ -1,5 +1,5 @@
 {
-  "src/features/photo-design/engine/templates/photos.json": "298922947a5781f454805eba892f5063bf498eb2ba00ac9d0a23885c085027b5",
+  "src/test/gamle-maler/photos.json": "298922947a5781f454805eba892f5063bf498eb2ba00ac9d0a23885c085027b5",
   "src/features/thumbnail-studio/engine/templates/thumbs.json": "996d19af952d3c3f4c1e91fef0c54719028537faee51479cc38310208b3c3746",
   "src/features/thumbnail-studio/engine/layouts.ts": "c9c680df7530899b321b7491db28b1c7f68722069198592ed23c4c63c4048f9d"
 }
