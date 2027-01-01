@@ -33,15 +33,16 @@ function setup(me: Me, opts: { rpc?: (fn: string) => unknown; server?: () => Pro
   const account = createAccountService({ auth, data, token: async () => 'tok', server: server as never })
   const signOut = vi.fn(async () => undefined)
   const services = { account, feedback: { available: () => true, submit: vi.fn() } } as unknown as Services
+  const front = vi.fn()
   let open = false
   const view = () => (
     <ServicesContext value={services}>
-      <AccountMenu me={me} realMe={me} testRole={null} testAllowed={false} onSignOut={signOut} open={open} setOpen={(v) => { open = v; r.rerender(view()) }} fabClass={undefined} />
+      <AccountMenu me={me} realMe={me} testRole={null} testAllowed={false} onSignOut={signOut} onFrontPage={front} open={open} setOpen={(v) => { open = v; r.rerender(view()) }} fabClass={undefined} />
     </ServicesContext>
   )
   const r = render(view())
   fireEvent.click(screen.getByRole('button', { name: 'Konto' }))
-  return { auth, data, server, signOut, menu: () => screen.getByRole('dialog') }
+  return { auth, data, server, signOut, front, menu: () => screen.getByRole('dialog') }
 }
 
 beforeEach(() => vi.useRealTimers())
@@ -56,6 +57,12 @@ describe('kontomenyen (AUTH-08)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Varsler/ }).textContent).toContain('1'), { timeout: 2000 })
     fireEvent.click(screen.getByRole('button', { name: 'Logg ut' }))
     expect(signOut).toHaveBeenCalled()
+  })
+  it('«Gå til forsiden» åpner hovedsiden uten å logge ut', () => {
+    const { signOut, front } = setup(USER)
+    fireEvent.click(screen.getByRole('button', { name: 'Gå til forsiden' }))
+    expect(front).toHaveBeenCalledTimes(1)
+    expect(signOut).not.toHaveBeenCalled()
   })
   it('varsler: ulest markeres som lest ved trykk; «Merk alle som lest»', async () => {
     const { data } = setup(USER)

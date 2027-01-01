@@ -208,6 +208,18 @@ test('request.form/submit: uten innlogging; lagres før e-post; kvittering til a
   assert.match(m.sent[1].text, /Kari Testesen/); assert.ok(!m.sent[1].text.includes('400 00 000') && !m.sent[1].text.includes('kari@example.com'), 'telefon og e-post står ikke i varselet');
   assert.ok(b.log.filter(x => x[1] === 'mail_optional_allowed').length === 2, 'varsel til stab er valgfri e-post');
 });
+test('request.submit: pris merkes i innboksen; ingen kontokvittering, og stab varsles også når avsenderen har en åpen sak', async () => {
+  for (const duplicate of [false, true]) {
+    const b = fake({ submit_account_request: () => ({ id: 'r1', duplicate }), mail_notify_extra: () => [], mail_optional_allowed: () => true }), m = box();
+    const r = await call('request.submit', { ...REQ, topic: 'price', token: await formToken(5000) }, { backend: b, mailer: m }, { anon: true });
+    assert.deepEqual(r.body, { ok: true });
+    assert.equal(b.log.find(x => x[1] === 'submit_account_request')[2].p_church, 'Forespørsel om pris: Testmenighet');
+    assert.deepEqual(m.sent.map(x => x.to), ['test@example.com'], 'bare varsel til stab');
+  }
+  const robot = fake();
+  await call('request.submit', { ...REQ, topic: 'price', website: 'x', token: await formToken(5000) }, { backend: robot, mailer: box() }, { anon: true });
+  assert.ok(!robot.log.some(x => x[1] === 'submit_account_request'), 'robot: ingenting lagres');
+});
 test('request.submit: felle-felt, utløpt/for rask/falsk skjemanøkkel, ugyldige felt, duplikat og grenser', async () => {
   const b = fake(), m = box();
   assert.deepEqual((await call('request.submit', { ...REQ, website: 'http://spam', token: await formToken(5000) }, { backend: b, mailer: m }, { anon: true })).body, { ok: true });

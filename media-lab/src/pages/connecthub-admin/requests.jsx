@@ -56,7 +56,7 @@ export function RequestsView({ selected }) {
           </dl>
           {cur.existing_user_id && <p className="ch-note warn" data-ch-reqexists>{T('E-postadressen har allerede en konto:')} <a href={href('brukere', cur.existing_user_id)}>{cur.existing_user_name}</a>. {T('Det opprettes ingen ny konto – legg brukeren til i en menighet fra brukersiden ved behov.')}</p>}
           {open(cur) && <div className="ch-row" style={{ flexWrap: 'wrap', margin: '12px 0' }}>
-            <Btn kind="primary" data-ch-reqcreate disabled={!!cur.existing_user_id} onClick={() => setDlg({ mode: 'existing', churchName: cur.church_text || '', churchId: '', role: 'user' })}>{T('Opprett bruker')}</Btn>
+            <Btn kind="primary" data-ch-reqcreate disabled={!!cur.existing_user_id} onClick={() => setDlg({ mode: 'existing', churchName: (cur.church_text || '').replace('Forespørsel om pris: ', ''), churchId: '', role: 'user' })}>{T('Opprett bruker')}</Btn>
             {cur.status === 'new' && <Btn onClick={run(() => RQ.setStatus(cur.id, 'in_progress'), 'Satt til «Under behandling».')}>{T('Under behandling')}</Btn>}
             <Btn kind="danger" onClick={run(async () => { const why = prompt(T('Begrunnelse for avslaget (vises bare i ConnectHub):')); if (!why || why.trim().length < 2) return false; await RQ.reject(cur.id, why.trim()); }, 'Forespørselen er avslått.')}>{T('Avslå')}</Btn>
           </div>}

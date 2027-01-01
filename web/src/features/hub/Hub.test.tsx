@@ -85,6 +85,13 @@ describe('Forsiden: mappesnarveier', () => {
     await waitFor(() => expect(link('/samarbeidsmappe')).toBeTruthy())
   })
 
+  it('«Gå til forsiden» vises bare når man er innlogget', () => {
+    show(null, false)
+    expect(document.querySelector('[data-hub-front]')).toBeNull()
+    show(member(), false)
+    expect(document.querySelector('[data-hub-front]')?.getAttribute('href')).toBe('/login?forside')
+  })
+
   it('medlem uten aktiv gruppe: bare Fellesmappe', async () => {
     show(member(), false)
     expect(link('/fellesmappe')).toBeTruthy()

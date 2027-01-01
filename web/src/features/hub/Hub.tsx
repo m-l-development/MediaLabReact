@@ -113,6 +113,8 @@ export function Hub({ me }: { me: Me | null }) {
         {member && <Link to={{ name: 'inbox' }} className={styles.folderLink} data-ch-inbox-link="">
           <Icon name="inbox" size={20} /> {me?.parish ? t('inbox.title') : t('send.title')}
         </Link>}
+        {/* hovedsiden med innloggingen hører til det samlede bygget (media-lab), så den åpnes som vanlig lenke */}
+        {me && <a className={styles.folderLink} href="/login?forside" data-hub-front=""><Icon name="home" size={20} /> {t('acc.frontPage')}</a>}
       </nav>
 
       <div className={styles.stage}>

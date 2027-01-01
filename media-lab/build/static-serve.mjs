@@ -12,7 +12,7 @@ import { localRoutes } from './routes.js';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const DIST = path.join(ROOT, 'dist');
 const RULES = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).headers.map(h => ({ re: new RegExp('^' + h.source + '$'), rule: h, headers: h.headers }));
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', woff2: 'font/woff2', wasm: 'application/wasm', gz: 'application/gzip', webmanifest: 'application/manifest+json', txt: 'text/plain', md: 'text/plain' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', svg: 'image/svg+xml', ico: 'image/x-icon', woff2: 'font/woff2', wasm: 'application/wasm', gz: 'application/gzip', webmanifest: 'application/manifest+json', txt: 'text/plain', md: 'text/plain' };
 
 export function serve(port = 4180) {
   return http.createServer((req, res) => localRoutes(req, res, () => {
@@ -23,6 +23,10 @@ export function serve(port = 4180) {
     const host = String(req.headers.host || '').replace(/:\d+$/, '');
     for (const r of RULES) if (r.re.test(p) && ruleApplies(r.rule, host)) for (const h of r.headers) res.setHeader(h.key, h.key === 'Content-Security-Policy' ? localCsp(h.value) : h.value);
     res.setHeader('content-type', TYPES[p.split('.').pop()] || 'application/octet-stream');
+    /* Spoling i video krever at serveren svarer på «Range», slik Vercel gjør. */
+    const size = fs.statSync(file).size, r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), from = r ? Number(r[1]) : 0, to = r && r[2] ? Math.min(Number(r[2]), size - 1) : size - 1;
+    res.setHeader('accept-ranges', 'bytes');
+    if (r && from <= to) { res.statusCode = 206; res.setHeader('content-range', `bytes ${from}-${to}/${size}`); return fs.createReadStream(file, { start: from, end: to }).pipe(res); }
     fs.createReadStream(file).pipe(res);
   })).listen(port);
 }

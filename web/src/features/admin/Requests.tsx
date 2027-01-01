@@ -16,6 +16,8 @@ const STATUS: Record<string, string> = { new: 'Ny', in_progress: 'Under behandli
 const TONE: Record<string, string> = { new: 'warn', in_progress: '', approved: 'ok', rejected: 'bad' }
 const EVENT: Record<string, string> = { submitted: 'Mottatt', resubmitted: 'Sendt inn på nytt', status: 'Status endret', note: 'Notat', approved: 'Bruker opprettet (invitasjon sendt)', rejected: 'Avslått' }
 const ROLE_OPT: Record<string, string> = { user: 'Bruker', church_admin: 'Admin (fast)', moderator: 'Moderator', developer: 'Developer' }
+/** Settes foran menigheten av serveren når forespørselen gjelder pris (media-lab/server/handlers/requests.js). */
+const PRICE = 'Forespørsel om pris: '
 const isOpen = (r: AccountRequestRow) => r.status === 'new' || r.status === 'in_progress'
 
 export function RequestsView({ selected }: { selected?: string | undefined }) {
@@ -40,7 +42,7 @@ export function RequestsView({ selected }: { selected?: string | undefined }) {
   const rows = (list ?? []).filter((r) => filter === 'all' || (filter === 'open' ? isOpen(r) : r.status === filter))
   return (
     <>
-      <Head title="Forespørsler" sub="Forespørsler om brukerkonto fra innloggingssiden. Ingen konto opprettes før du oppretter brukeren." />
+      <Head title="Forespørsler" sub="Forespørsler om brukerkonto og pris fra hovedsiden. Ingen konto opprettes før du oppretter brukeren." />
       <div className="ch-grid" style={{ gridTemplateColumns: cur ? 'minmax(0,1fr) minmax(0,1.2fr)' : undefined }} data-ch-requests="">
         <Card title="Innboks" sub={rows.length}>
           <div className="ch-row" style={{ marginBottom: 8 }}><Select label="Visning" value={filter} onChange={setFilter} options={[['open', 'Åpne'], ['approved', 'Godkjent'], ['rejected', 'Avslått'], ['all', 'Alle']]} /></div>
@@ -89,7 +91,7 @@ function RequestDetail({ cur, events, run }: { cur: AccountRequestRow; events: R
           {cur.existing_user_id && <p className="ch-note warn" data-ch-reqexists="">{t('E-postadressen har allerede en konto:')} <a href={href('brukere', cur.existing_user_id)}>{cur.existing_user_name}</a>. {t('Det opprettes ingen ny konto – legg brukeren til i en menighet fra brukersiden ved behov.')}</p>}
           {isOpen(cur) && (
             <div className="ch-row" style={{ flexWrap: 'wrap', margin: '12px 0' }}>
-              <Btn kind="primary" data-ch-reqcreate="" disabled={!!cur.existing_user_id} onClick={() => setDlg({ mode: 'existing', churchName: cur.church_text || '', churchId: '', role: 'user' })}>{t('Opprett bruker')}</Btn>
+              <Btn kind="primary" data-ch-reqcreate="" disabled={!!cur.existing_user_id} onClick={() => setDlg({ mode: 'existing', churchName: (cur.church_text || '').replace(PRICE, ''), churchId: '', role: 'user' })}>{t('Opprett bruker')}</Btn>
               {cur.status === 'new' && <Btn onClick={run(() => RQ.setStatus(cur.id, 'in_progress').then(() => undefined), 'Satt til «Under behandling».')}>{t('Under behandling')}</Btn>}
               <Btn kind="danger" onClick={run(async () => {
                 const why = window.prompt(t('Begrunnelse for avslaget (vises bare i ConnectHub):'))

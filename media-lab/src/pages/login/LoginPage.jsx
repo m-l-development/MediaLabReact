@@ -4,9 +4,11 @@ import { whoami, isStaff, parishSelf } from '../../services/data/me.js';
 import { writeMe } from '../../services/me-cache.js';
 import { acceptInvitation } from '../../services/admin.js';
 import RequestPanel from './RequestPanel.jsx';
+import { Field, PwField, T } from './fields.jsx';
+import Landing from './Landing.jsx';
+import { LiquidGlass } from '../../../../web/src/shared/ui/LiquidGlass.tsx';
 import { savedAccounts, rememberAccount, forgetAccount } from '../../shared/saved-accounts.js';
 
-const T = s => (window.MLI18N && window.MLI18N.t ? window.MLI18N.t(s) : s);
 const ERR = {
   invalid_credentials: 'Feil e-post eller passord.',
   email_not_confirmed: 'E-posten er ikke bekreftet ennå. Bruk lenken i invitasjonen.',
@@ -60,41 +62,9 @@ const msg = e => T(ERR[e] || 'Noe gikk galt. Prøv igjen.');
 /* Menighetsbrukeren (felleskonto) huskes i kontovelgeren som «menighet:<brukernavn>» (aldri passord). */
 const PARISH = 'menighet:';
 const isParishEntry = a => !!a && String(a.email || '').startsWith(PARISH);
-const kindBtn = on => ({ flex: 1, height: '38px', border: 0, borderRadius: '999px', cursor: 'pointer', font: 'inherit', fontSize: '13px', fontWeight: 700, background: on ? '#f3f1ec' : 'transparent', color: on ? '#000' : '#e9e7e2' });
-
-const S = {
-  page: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px', fontFamily: 'Archivo, "Helvetica Neue", Helvetica, Arial, sans-serif', background: 'radial-gradient(1200px 600px at 50% -10%, #1b1b1b, #000 60%)' },
-  card: { width: 'min(420px, 100%)', minWidth: 0, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '14px', padding: '28px 24px', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '20px', background: 'rgba(12,12,12,0.85)' },
-  brand: { fontSize: '12px', fontWeight: 700, letterSpacing: '0.3em', color: '#9d998f', textTransform: 'uppercase' },
-  h: { margin: 0, fontSize: '24px', fontWeight: 800, letterSpacing: '0.02em' },
-  p: { margin: 0, fontSize: '13.5px', lineHeight: 1.55, color: '#b3afa6' },
-  label: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: '#b3afa6' },
-  input: { height: '42px', padding: '0 12px', border: '1px solid #2b2b2b', borderRadius: '12px', background: '#0e0e0e', color: '#f3f1ec', fontSize: '15px' },
-  primary: { height: '42px', border: 0, borderRadius: '999px', background: '#f3f1ec', color: '#000', fontWeight: 700, fontSize: '14px', cursor: 'pointer' },
-  link: { alignSelf: 'flex-start', padding: 0, border: 0, background: 'transparent', color: '#e9e7e2', fontSize: '13px', textDecoration: 'underline', cursor: 'pointer' },
-  err: { margin: 0, padding: '10px 12px', borderRadius: '10px', background: 'rgba(155,28,60,0.25)', color: '#ffb4c4', fontSize: '13px' },
-  ok: { margin: 0, padding: '10px 12px', borderRadius: '10px', background: 'rgba(42,157,143,0.2)', color: '#bdf0e7', fontSize: '13px' },
-  eye: { position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', width: '38px', height: '34px', border: 0, borderRadius: '10px', background: 'transparent', color: '#b3afa6', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 },
-  checks: { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px' },
-};
-
-function Field({ label, ...p }) { return <label style={S.label}><span>{T(label)}</span><input style={S.input} {...p} /></label>; }
-
-const Eye = ({ off }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{off && <path d="M4 4l16 16" />}</svg>;
-/* Passordfelt med egen knapp inne i feltet for å vise/skjule passordet (skjult som standard). */
-function PwField({ label, ...p }) {
-  const [show, setShow] = React.useState(false);
-  return <label style={S.label}><span>{T(label)}</span>
-    <span style={{ position: 'relative', display: 'flex' }}>
-      <input style={{ ...S.input, flex: 1, minWidth: 0, paddingRight: '48px' }} {...p} type={show ? 'text' : 'password'} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
-      <button type="button" style={S.eye} data-pw-toggle aria-pressed={show} aria-label={T(show ? 'Skjul passord' : 'Vis passord')} title={T(show ? 'Skjul passord' : 'Vis passord')}
-        onClick={() => setShow(v => !v)}><Eye off={show} /></button>
-    </span></label>;
-}
 /* Passordkravene, oppdatert mens brukeren skriver. */
-const Checks = ({ pw, pw2 }) => <ul style={S.checks} aria-live="polite" data-pw-checks>
-  {passwordChecks(pw, pw2).map(c => <li key={c.key} style={{ color: c.ok ? '#bdf0e7' : '#9d998f' }}>{c.ok ? '✓' : '•'} {T(c.text)}</li>)}</ul>;
+const Checks = ({ pw, pw2 }) => <ul className="lp-checks" aria-live="polite" data-pw-checks>
+  {passwordChecks(pw, pw2).map(c => <li key={c.key} data-ok={c.ok || undefined}>{c.ok ? '✓' : '•'} {T(c.text)}</li>)}</ul>;
 
 export default function LoginPage() {
   const q = new URLSearchParams(location.search);
@@ -111,6 +81,7 @@ export default function LoginPage() {
   const [code, setCode] = React.useState('');
   const [mfa, setMfa] = React.useState(null);
   const [enroll, setEnroll] = React.useState(null);
+  const [me, setMe] = React.useState(null);   // innlogget bruker som besøker hovedsiden
   const [recovery, setRecovery] = React.useState(false);   // nytt passord via «Glemt passord» (ikke invitasjon)
   const [linkKind, setLinkKind] = React.useState(null);
   /* Kontovelger: lagrede kontoer på denne enheten (bare e-post og navn – aldri passord eller innlogging). */
@@ -141,6 +112,13 @@ export default function LoginPage() {
     const t = readInvite(); if (!t) return true;
     try { await acceptInvitation(t); dropInvite(); setInfo(T('Invitasjonen er godtatt.')); return true; }
     catch (e) { dropInvite(); setErr(msg(e.code)); return e.code === 'wrong_email' ? 'wrong' : false; }
+  };
+
+  const showSignedIn = async () => {
+    const st = await auth.mfaStatus().catch(() => null);
+    if (st && st.next === 'aal2' && st.current !== 'aal2' && st.factors.length) return false;   // koden mangler: vanlig vei
+    const m = await whoami().catch(() => null); if (!m) return false;
+    setMe(m); setMode('signedin'); return true;
   };
 
   const proceed = React.useCallback(async () => {
@@ -182,6 +160,8 @@ export default function LoginPage() {
     }
     if (q.get('invite')) cleanUrl(q);
     const s = await auth.session().catch(() => null);
+    /* Innlogget går rett inn i appen. Bare «Gå til forsiden» i appen (?forside) viser hovedsiden med at man er innlogget. */
+    if (s && q.has('forside') && !q.get('reason') && !readInvite() && await showSignedIn()) return;
     if (s && q.get('reason') !== 'notlinked') { await proceed(); return; }
     if (!s && readInvite()) setInfo(T('Logg inn med e-postadressen invitasjonen ble sendt til, så godtas den.'));
     if (s && q.get('reason') === 'notlinked') { setMode('notlinked'); return; }
@@ -256,135 +236,143 @@ export default function LoginPage() {
   });
   const cancelRecovery = run(async () => { linkRef.current = null; setRecovery(false); setPw(''); setPw2(''); await auth.signOut().catch(() => null); setMode('login'); });
   const onLogout = run(async () => { await auth.signOut(); setMode('login'); });
+  /* Fra hovedsiden: bare denne nettleseren logges ut, ikke brukerens andre enheter. */
+  const onLogoutHere = run(async () => { await auth.signOut({ here: true }); setMe(null); setAccounts(savedAccounts()); setMode('login'); });
   const pickAccount = a => { if (isParishEntry(a)) { setKind('parish'); setUsername(a.email.slice(PARISH.length)); } else setKind('personal'); setSel(a.email); setEmail(a.email); setPw(''); setErr(null); setTimeout(() => { const i = document.querySelector('input[autocomplete=current-password]'); if (i) i.focus(); }, 30); };
   const removeAccount = a => { if (!confirm(T('Fjerne kontoen fra denne enheten?') + '\n\n' + a.name + ' – ' + a.email + '\n' + T('Kontoen slettes ikke. Bare snarveien på denne enheten fjernes.'))) return;
     forgetAccount(a.email); setAccounts(savedAccounts()); if (sel === a.email) { setSel(null); setEmail(''); } };
 
   let body = null;
-  if (mode === 'loading') body = <p style={S.p}>{T('Laster …')}</p>;
-  if (mode === 'login') body = <form onSubmit={kind === 'parish' ? onParish : onLogin} style={{ display: 'contents' }}>
-    <h1 style={S.h}>{T('Logg inn')}</h1>
-    {accounts.length > 0 && <div data-ch-accounts style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <span style={S.label}>{T('Kontoer på denne enheten')}</span>
-      <div role="radiogroup" aria-label={T('Velg konto')} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-        {accounts.map(a => { const on = sel === a.email; return <span key={a.email} style={{ position: 'relative', display: 'inline-flex', maxWidth: '100%', minWidth: 0 }}>
-          <button type="button" role="radio" aria-checked={on} title={a.email} data-ch-account-chip={a.email} onClick={() => pickAccount(a)}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', maxWidth: '100%', minWidth: 0, padding: '6px 30px 6px 6px', borderRadius: '999px', cursor: 'pointer', font: 'inherit', fontSize: '13px', fontWeight: 600,
-              border: on ? '2px solid #f3f1ec' : '1px solid #2b2b2b', background: on ? 'rgba(243,241,236,0.14)' : '#0e0e0e', color: '#f3f1ec' }}>
-            <span aria-hidden="true" style={{ width: '28px', height: '28px', borderRadius: '999px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: on ? '#f3f1ec' : '#2b2b2b', color: on ? '#000' : '#f3f1ec', fontSize: '11px', fontWeight: 800 }}>{a.initials}</span>
-            <span style={{ minWidth: 0, maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
-            {isParishEntry(a) && <span data-ch-parish-badge style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', padding: '1px 6px', borderRadius: '999px', background: '#f3f1ec', color: '#000', fontSize: '10.5px', fontWeight: 800, whiteSpace: 'nowrap' }}>{T('Menighetsbruker · Felleskonto')}</span>}</button>
-          <button type="button" aria-label={T('Fjern fra denne enheten') + ': ' + a.name} title={T('Fjern fra denne enheten')} onClick={() => removeAccount(a)}
-            style={{ position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', width: '24px', height: '24px', border: 0, borderRadius: '999px', background: 'transparent', color: '#9d998f', cursor: 'pointer', fontSize: '15px', lineHeight: 1 }}>×</button>
-        </span>; })}
+  if (mode === 'loading') body = <p className="lp-p">{T('Laster …')}</p>;
+  if (mode === 'login') body = <form onSubmit={kind === 'parish' ? onParish : onLogin} className="lp-form">
+    <h2 className="lp-h">{T('Logg inn')}</h2>
+    {accounts.length > 0 && <div data-ch-accounts className="lp-accounts">
+      <span className="lp-small">{T('Kontoer på denne enheten')}</span>
+      <div role="radiogroup" aria-label={T('Velg konto')} className="lp-chips">
+        {accounts.map(a => <span key={a.email} className="lp-chipwrap">
+          <button type="button" role="radio" aria-checked={sel === a.email} title={a.email} data-ch-account-chip={a.email} className="lp-chip" onClick={() => pickAccount(a)}>
+            <span aria-hidden="true" className="lp-initials">{a.initials}</span>
+            <span className="lp-chipname">{a.name}</span>
+            {isParishEntry(a) && <span data-ch-parish-badge className="lp-badge">{T('Menighetsbruker · Felleskonto')}</span>}</button>
+          <button type="button" className="lp-chipx" aria-label={T('Fjern fra denne enheten') + ': ' + a.name} title={T('Fjern fra denne enheten')} onClick={() => removeAccount(a)}>×</button>
+        </span>)}
       </div>
-      {sel && <p style={S.p} data-ch-selected>{T('Logger inn som')} <b>{(accounts.find(a => a.email === sel) || {}).name}</b> – {isParishEntry({ email: sel }) ? T('Menighetsbruker') + ' (' + sel.slice(PARISH.length) + ')' : sel}. <button type="button" style={{ ...S.link, display: 'inline' }} onClick={() => { setSel(null); setEmail(''); }}>{T('Bruk en annen konto')}</button></p>}
+      {sel && <p className="lp-p" data-ch-selected>{T('Logger inn som')} <b>{(accounts.find(a => a.email === sel) || {}).name}</b> – {isParishEntry({ email: sel }) ? T('Menighetsbruker') + ' (' + sel.slice(PARISH.length) + ')' : sel}. <button type="button" className="lp-link" onClick={() => { setSel(null); setEmail(''); }}>{T('Bruk en annen konto')}</button></p>}
     </div>}
-    <div role="radiogroup" aria-label={T('Logg inn')} data-ch-login-kind style={{ display: 'flex', gap: '4px', padding: '4px', border: '1px solid #2b2b2b', borderRadius: '999px' }}>
-      {['personal', 'parish'].map(k => <button key={k} type="button" role="radio" aria-checked={kind === k} data-ch-kind={k} style={kindBtn(kind === k)} onClick={() => { setKind(k); setSel(null); setErr(null); }}>{T(k === 'personal' ? 'Personlig bruker' : 'Menighetsbruker')}</button>)}
+    <div role="radiogroup" aria-label={T('Logg inn')} data-ch-login-kind className="lp-kinds">
+      {['personal', 'parish'].map(k => <button key={k} type="button" role="radio" aria-checked={kind === k} data-ch-kind={k} onClick={() => { setKind(k); setSel(null); setErr(null); }}>{T(k === 'personal' ? 'Personlig bruker' : 'Menighetsbruker')}</button>)}
     </div>
     {kind === 'parish' ? <>
-      <p style={S.p} data-ch-parish-lead>{T('Felleskonto for menighetens faste PC. Logg inn med brukernavnet og passordet fra menighetens administrator.')}</p>
+      <p className="lp-p" data-ch-parish-lead>{T('Felleskonto for menighetens faste PC. Logg inn med brukernavnet og passordet fra menighetens administrator.')}</p>
       <Field label="Brukernavn" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={username} data-ch-parish-username onChange={e => { setUsername(e.target.value); setSel(null); }} />
       <PwField label="Passord" autoComplete="current-password" required value={pw} onChange={e => setPw(e.target.value)} />
-      <button type="submit" style={S.primary} disabled={busy}>{T(busy ? 'Logger inn …' : 'Logg inn som menighetsbruker')}</button>
-      <p style={{ ...S.p, fontSize: '12.5px' }}>{T('Glemt passordet? Kontakt menighetens administrator – bare administrator kan sette nytt passord.')}</p>
+      <button type="submit" className="lp-primary" disabled={busy}>{T(busy ? 'Logger inn …' : 'Logg inn som menighetsbruker')}</button>
+      <p className="lp-small">{T('Glemt passordet? Kontakt menighetens administrator – bare administrator kan sette nytt passord.')}</p>
     </> : <>
     <Field label="E-post" type="email" autoComplete="username" required value={email} onChange={e => { const v = e.target.value; setEmail(v); if (sel && v.trim().toLowerCase() !== sel) setSel(null); }} />
     <PwField label="Passord" autoComplete="current-password" required value={pw} onChange={e => setPw(e.target.value)} />
-    {!sel && <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12.5px', color: '#b3afa6', cursor: 'pointer' }}><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} data-ch-remember /> {T('Husk denne kontoen på denne enheten')}</label>}
-    <button type="submit" style={S.primary} disabled={busy}>{T(busy ? 'Logger inn …' : 'Logg inn')}</button>
-    <button type="button" style={S.link} onClick={() => { setErr(null); setMode('forgot'); }}>{T('Glemt passordet?')}</button>
+    {!sel && <label className="lp-remember"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} data-ch-remember /> {T('Husk denne kontoen på denne enheten')}</label>}
+    <button type="submit" className="lp-primary" disabled={busy}>{T(busy ? 'Logger inn …' : 'Logg inn')}</button>
+    <button type="button" className="lp-link" onClick={() => { setErr(null); setMode('forgot'); }}>{T('Glemt passordet?')}</button>
     </>}
   </form>;
-  if (mode === 'mfa') body = <form onSubmit={onMfa} style={{ display: 'contents' }}>
-    <h1 style={S.h}>{T('Totrinnsbekreftelse')}</h1>
-    <p style={S.p}>{T('Skriv inn den 6-sifrede koden fra autentiseringsappen din.')}</p>
+  if (mode === 'signedin') body = <div className="lp-form" data-ch-signedin>
+    <h2 className="lp-h">{T('Du er innlogget')}</h2>
+    <p className="lp-p"><b>{me.parish ? me.parish.username : me.full_name || me.email}</b>{(me.churches || []).length > 0 && <><br />{me.churches.map(c => c.name).join(', ')}</>}</p>
+    <a className="lp-primary" href="/app/" data-ch-open-app>{T('Åpne Media Lab')}</a>
+    <button type="button" className="lp-secondary" onClick={onLogoutHere} disabled={busy} data-ch-logout>{T('Logg ut')}</button>
+    <p className="lp-small">{T('Har du Media Lab åpent i en annen fane, må du lagre der først.')}</p>
+  </div>;
+  if (mode === 'mfa') body = <form onSubmit={onMfa} className="lp-form">
+    <h1 className="lp-h">{T('Totrinnsbekreftelse')}</h1>
+    <p className="lp-p">{T('Skriv inn den 6-sifrede koden fra autentiseringsappen din.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
-    <button type="submit" style={S.primary} disabled={busy}>{T('Bekreft')}</button>
-    <button type="button" style={S.link} onClick={onLogout}>{T('Avbryt og logg ut')}</button>
+    <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
+    <button type="button" className="lp-link" onClick={onLogout}>{T('Avbryt og logg ut')}</button>
   </form>;
-  if (mode === 'enroll') body = <form onSubmit={onEnroll} style={{ display: 'contents' }}>
-    <h1 style={S.h}>{T('Sett opp totrinnsbekreftelse')}</h1>
-    <p style={S.p}>{T('Rollen din (Developer eller Moderator) krever totrinnsbekreftelse. Skann koden med en autentiseringsapp og skriv inn koden appen viser. Uten dette er de utvidede rettighetene dine ikke aktive.')}</p>
-    {!enroll ? <button type="button" style={S.primary} onClick={startEnroll} disabled={busy}>{T('Vis QR-kode')}</button> : <>
-      <img src={enroll.qr} alt={T('QR-kode for autentiseringsapp')} width="180" height="180" style={{ alignSelf: 'center', background: '#fff', borderRadius: '12px', padding: '8px' }} />
-      <p style={{ ...S.p, fontSize: '12px', wordBreak: 'break-all' }} data-no-i18n="1">{enroll.secret}</p>
+  if (mode === 'enroll') body = <form onSubmit={onEnroll} className="lp-form">
+    <h1 className="lp-h">{T('Sett opp totrinnsbekreftelse')}</h1>
+    <p className="lp-p">{T('Rollen din (Developer eller Moderator) krever totrinnsbekreftelse. Skann koden med en autentiseringsapp og skriv inn koden appen viser. Uten dette er de utvidede rettighetene dine ikke aktive.')}</p>
+    {!enroll ? <button type="button" className="lp-primary" onClick={startEnroll} disabled={busy}>{T('Vis QR-kode')}</button> : <>
+      <img src={enroll.qr} alt={T('QR-kode for autentiseringsapp')} width="180" height="180" className="lp-qr" />
+      <p className="lp-secret" data-no-i18n="1">{enroll.secret}</p>
       <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e => setCode(e.target.value)} />
-      <button type="submit" style={S.primary} disabled={busy}>{T('Bekreft og fortsett')}</button>
+      <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft og fortsett')}</button>
     </>}
-    <button type="button" style={S.link} onClick={go}>{T('Hopp over for nå')}</button>
+    <button type="button" className="lp-link" onClick={go}>{T('Hopp over for nå')}</button>
   </form>;
-  if (mode === 'forgot') body = <form onSubmit={onForgot} style={{ display: 'contents' }}>
-    <h1 style={S.h}>{T('Glemt passordet')}</h1>
-    <p style={S.p}>{T('Skriv inn e-postadressen din. Har du en konto, får du en lenke for å sette nytt passord. Åpne lenken i denne nettleseren.')}</p>
+  if (mode === 'forgot') body = <form onSubmit={onForgot} className="lp-form">
+    <h2 className="lp-h">{T('Glemt passordet')}</h2>
+    <p className="lp-p">{T('Skriv inn e-postadressen din. Har du en konto, får du en lenke for å sette nytt passord. Åpne lenken i denne nettleseren.')}</p>
     <Field label="E-post" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
-    <button type="submit" style={S.primary} disabled={busy}>{T('Send lenke')}</button>
-    <button type="button" style={S.link} onClick={() => setMode('login')}>{T('Tilbake til innlogging')}</button>
+    <button type="submit" className="lp-primary" disabled={busy}>{T('Send lenke')}</button>
+    <button type="button" className="lp-link" onClick={() => setMode('login')}>{T('Tilbake til innlogging')}</button>
   </form>;
   if (mode === 'forgot-sent') body = <>
-    <h1 style={S.h}>{T('Sjekk e-posten din')}</h1>
-    <p style={S.p}>{T('Hvis adressen har en konto, er det sendt en lenke for å sette nytt passord. Lenken kan bare brukes én gang og utløper etter kort tid.')}</p>
-    <button type="button" style={S.link} onClick={() => setMode('login')}>{T('Tilbake til innlogging')}</button>
+    <h2 className="lp-h">{T('Sjekk e-posten din')}</h2>
+    <p className="lp-p">{T('Hvis adressen har en konto, er det sendt en lenke for å sette nytt passord. Lenken kan bare brukes én gang og utløper etter kort tid.')}</p>
+    <button type="button" className="lp-link" onClick={() => setMode('login')}>{T('Tilbake til innlogging')}</button>
   </>;
-  if (mode === 'recovery-start') body = <form onSubmit={onContinue} style={{ display: 'contents' }} data-recovery-start>
-    <h1 style={S.h}>{T(linkKind === 'invite' ? 'Velkommen til ConnectHub' : linkKind === 'magiclink' ? 'Logg inn' : 'Nytt passord')}</h1>
-    <p style={S.p}>{T(linkKind === 'invite' ? 'Trykk «Fortsett» for å godta invitasjonen og velge passord. Lenken kan bare brukes én gang.'
+  if (mode === 'recovery-start') body = <form onSubmit={onContinue} className="lp-form" data-recovery-start>
+    <h1 className="lp-h">{T(linkKind === 'invite' ? 'Velkommen til ConnectHub' : linkKind === 'magiclink' ? 'Logg inn' : 'Nytt passord')}</h1>
+    <p className="lp-p">{T(linkKind === 'invite' ? 'Trykk «Fortsett» for å godta invitasjonen og velge passord. Lenken kan bare brukes én gang.'
       : linkKind === 'magiclink' ? 'Trykk «Fortsett» for å logge inn og godta invitasjonen. Lenken kan bare brukes én gang.'
       : 'Trykk «Fortsett» for å bekrefte lenken og velge et nytt passord. Lenken kan bare brukes én gang.')}</p>
-    <button type="submit" style={S.primary} disabled={busy}>{T(busy ? 'Kontrollerer lenken …' : 'Fortsett')}</button>
-    <button type="button" style={S.link} onClick={cancelRecovery}>{T('Tilbake til innlogging')}</button>
+    <button type="submit" className="lp-primary" disabled={busy}>{T(busy ? 'Kontrollerer lenken …' : 'Fortsett')}</button>
+    <button type="button" className="lp-link" onClick={cancelRecovery}>{T('Tilbake til innlogging')}</button>
   </form>;
-  if (mode === 'recovery-mfa') body = <form onSubmit={onRecoveryMfa} style={{ display: 'contents' }}>
-    <h1 style={S.h}>{T('Bekreft at det er deg')}</h1>
-    <p style={S.p}>{T('Kontoen din har totrinnsbekreftelse. Skriv inn den 6-sifrede koden fra autentiseringsappen før du velger nytt passord.')}</p>
+  if (mode === 'recovery-mfa') body = <form onSubmit={onRecoveryMfa} className="lp-form">
+    <h1 className="lp-h">{T('Bekreft at det er deg')}</h1>
+    <p className="lp-p">{T('Kontoen din har totrinnsbekreftelse. Skriv inn den 6-sifrede koden fra autentiseringsappen før du velger nytt passord.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
-    <button type="submit" style={S.primary} disabled={busy}>{T('Bekreft')}</button>
-    <button type="button" style={S.link} onClick={cancelRecovery}>{T('Avbryt')}</button>
+    <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
+    <button type="button" className="lp-link" onClick={cancelRecovery}>{T('Avbryt')}</button>
   </form>;
-  if (mode === 'setpw') body = <form onSubmit={onSetPw} style={{ display: 'contents' }} data-setpw>
-    <h1 style={S.h}>{T(recovery ? 'Nytt passord' : 'Velg passord')}</h1>
-    {recovery && email && <p style={S.p}>{T('Konto')}: <b>{email}</b></p>}
+  if (mode === 'setpw') body = <form onSubmit={onSetPw} className="lp-form" data-setpw>
+    <h1 className="lp-h">{T(recovery ? 'Nytt passord' : 'Velg passord')}</h1>
+    {recovery && email && <p className="lp-p">{T('Konto')}: <b>{email}</b></p>}
     <PwField label="Nytt passord" autoComplete="new-password" required value={pw} onChange={e => setPw(e.target.value)} autoFocus />
     <PwField label="Bekreft nytt passord" autoComplete="new-password" required value={pw2} onChange={e => setPw2(e.target.value)} />
     <Checks pw={pw} pw2={pw2} />
-    <button type="submit" style={S.primary} disabled={busy}>{T(busy ? 'Lagrer …' : recovery ? 'Lagre nytt passord' : 'Lagre passord')}</button>
-    {recovery && <button type="button" style={S.link} onClick={cancelRecovery}>{T('Avbryt')}</button>}
+    <button type="submit" className="lp-primary" disabled={busy}>{T(busy ? 'Lagrer …' : recovery ? 'Lagre nytt passord' : 'Lagre passord')}</button>
+    {recovery && <button type="button" className="lp-link" onClick={cancelRecovery}>{T('Avbryt')}</button>}
   </form>;
   if (mode === 'pw-done') body = <>
-    <h1 style={S.h}>{T('Passordet er endret')}</h1>
-    <p style={S.p} data-pw-done>{T('Du er logget ut på alle enheter. Logg inn med det nye passordet.')}</p>
-    <button type="button" style={S.primary} onClick={() => { setErr(null); setInfo(null); setMode('login'); }}>{T('Til innlogging')}</button>
+    <h1 className="lp-h">{T('Passordet er endret')}</h1>
+    <p className="lp-p" data-pw-done>{T('Du er logget ut på alle enheter. Logg inn med det nye passordet.')}</p>
+    <button type="button" className="lp-primary" onClick={() => { setErr(null); setInfo(null); setMode('login'); }}>{T('Til innlogging')}</button>
   </>;
-  if (mode === 'linkerr') body = linkKind === 'invite' || linkKind === 'magiclink' ? <div style={{ display: 'contents' }} data-linkerr>
-    <h1 style={S.h}>{T('Lenken virker ikke lenger')}</h1>
-    <p style={S.p}>{T('Invitasjonslenken kan bare brukes én gang og utløper etter en tid. Be den som inviterte deg om å sende invitasjonen på nytt. Har du allerede valgt passord, kan du logge inn som vanlig.')}</p>
-    <button type="button" style={S.primary} onClick={() => { setErr(null); setLinkKind(null); setMode('login'); }}>{T('Til innlogging')}</button>
-  </div> : <form onSubmit={onForgot} style={{ display: 'contents' }} data-linkerr>
-    <h1 style={S.h}>{T('Lenken virker ikke lenger')}</h1>
-    <p style={S.p}>{T('Be om en ny lenke for å velge nytt passord. Lenken kan bare brukes én gang og utløper etter kort tid.')}</p>
+  if (mode === 'linkerr') body = linkKind === 'invite' || linkKind === 'magiclink' ? <div className="lp-form" data-linkerr>
+    <h1 className="lp-h">{T('Lenken virker ikke lenger')}</h1>
+    <p className="lp-p">{T('Invitasjonslenken kan bare brukes én gang og utløper etter en tid. Be den som inviterte deg om å sende invitasjonen på nytt. Har du allerede valgt passord, kan du logge inn som vanlig.')}</p>
+    <button type="button" className="lp-primary" onClick={() => { setErr(null); setLinkKind(null); setMode('login'); }}>{T('Til innlogging')}</button>
+  </div> : <form onSubmit={onForgot} className="lp-form" data-linkerr>
+    <h1 className="lp-h">{T('Lenken virker ikke lenger')}</h1>
+    <p className="lp-p">{T('Be om en ny lenke for å velge nytt passord. Lenken kan bare brukes én gang og utløper etter kort tid.')}</p>
     <Field label="E-post" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
-    <button type="submit" style={S.primary} disabled={busy}>{T('Send ny lenke')}</button>
-    <button type="button" style={S.link} onClick={() => { setErr(null); setMode('login'); }}>{T('Tilbake til innlogging')}</button>
+    <button type="submit" className="lp-primary" disabled={busy}>{T('Send ny lenke')}</button>
+    <button type="button" className="lp-link" onClick={() => { setErr(null); setMode('login'); }}>{T('Tilbake til innlogging')}</button>
   </form>;
   if (mode === 'inviteerr') body = <>
-    <h1 style={S.h}>{T('Invitasjonen kunne ikke godtas')}</h1>
-    <button type="button" style={S.primary} onClick={onLogout} disabled={busy}>{T('Logg ut')}</button>
-    <button type="button" style={S.link} onClick={run(async () => { setErr(null); await proceed(); })}>{T('Fortsett uten invitasjonen')}</button>
+    <h1 className="lp-h">{T('Invitasjonen kunne ikke godtas')}</h1>
+    <button type="button" className="lp-primary" onClick={onLogout} disabled={busy}>{T('Logg ut')}</button>
+    <button type="button" className="lp-link" onClick={run(async () => { setErr(null); await proceed(); })}>{T('Fortsett uten invitasjonen')}</button>
   </>;
   if (mode === 'notlinked') body = <>
-    <h1 style={S.h}>{T('Kontoen er ikke aktiv')}</h1>
-    <p style={S.p}>{T('Du er logget inn, men kontoen er ikke koblet til en aktiv ConnectHub-bruker, eller den er deaktivert. Kontakt administrator.')}</p>
-    <button type="button" style={S.primary} onClick={onLogout} disabled={busy}>{T('Logg ut')}</button>
+    <h1 className="lp-h">{T('Kontoen er ikke aktiv')}</h1>
+    <p className="lp-p">{T('Du er logget inn, men kontoen er ikke koblet til en aktiv ConnectHub-bruker, eller den er deaktivert. Kontakt administrator.')}</p>
+    <button type="button" className="lp-primary" onClick={onLogout} disabled={busy}>{T('Logg ut')}</button>
   </>;
 
-  return <main style={S.page}>
-    <div style={S.card}>
-      <span style={S.brand}>ConnectHub</span>
-      {err && <p role="alert" style={S.err}>{T(err)}</p>}
-      {info && <p role="status" style={S.ok}>{info}</p>}
+  /* Hovedsiden står rundt innloggingen. Lenker fra e-post, koder og nytt passord får bare panelet over bildet. */
+  const focused = !['loading', 'login', 'signedin', 'forgot', 'forgot-sent'].includes(mode);
+  return <Landing focused={focused}>
+    <section className="lp-panel" id="logg-inn" aria-label={T(mode === 'signedin' ? 'Du er innlogget' : 'Logg inn')}>
+      <LiquidGlass />
+      {err && <p role="alert" className="lp-err">{T(err)}</p>}
+      {info && <p role="status" className="lp-ok">{info}</p>}
       {body}
-      {mode === 'login' && kind === 'personal' && <RequestPanel S={S} T={T} Field={Field} />}
-    </div>
-  </main>;
+      {mode === 'login' && kind === 'personal' && <RequestPanel />}
+    </section>
+  </Landing>;
 }
