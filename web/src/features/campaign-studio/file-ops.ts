@@ -55,7 +55,9 @@ export class CampaignFileOps {
 
   upload(rows: readonly FileRow[], churchId: string | null): Promise<OpResult> {
     return each(rows, async (r) => {
-      if (r.cloud || r.local?.cloud || !r.local || !this.cloud) return false
+      if (r.cloud || (r.local?.cloud && !r.lost) || !r.local || !this.cloud) return false
+      // det gamle skyprosjektet er borte: kopien her blir et nytt
+      if (r.lost) await this.cloud.sync.unlink(r.local.id as ProjectId)
       await this.cloud.sync.create(r.local.id as ProjectId, churchId)
       return true
     })

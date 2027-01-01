@@ -123,15 +123,15 @@ test('kan se: ingen redigering, men egen kopi', async ({ browser }) => {
   await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
   // slett, klipp ut, dupliser og lim inn er sperret både med tastene, knappene og høyreklikkmenyen; kopiering virker
   await b.locator('[data-cs-all]').check()
-  for (const k of ['Delete', 'Control+x', 'Control+d']) {
+  for (const k of ['Delete', 'ControlOrMeta+x', 'ControlOrMeta+d']) {
     await b.keyboard.press(k)
     await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
     await expect(b.locator('[data-cs-page]')).toHaveCount(2)
   }
   await expect(b.locator('[data-cs-paste]')).toHaveCount(0)
-  await b.keyboard.press('Control+c')
+  await b.keyboard.press('ControlOrMeta+c')
   await expect(b.locator('[data-cs-toast]')).toContainText('Kopiert')
-  await b.keyboard.press('Control+v')
+  await b.keyboard.press('ControlOrMeta+v')
   await expect(b.locator('[data-cs-toast]')).toContainText('bare se')
   for (const x of ['paste', 'bulk-cut', 'bulk-dup', 'bulk-del']) await expect(b.locator(`[data-cs-${x}]`)).toBeDisabled()
   await b.locator('[data-cs-all]').uncheck()
@@ -252,7 +252,7 @@ test('filoversikten: dra til skyen, slett flere samtidig, hent tilbake og delte 
   await a.locator('[data-cs-place="device"]').click()
   await a.locator('[data-cs-folder="Høst"]').click()
   await a.locator('[data-cs-folder-root]').click()
-  await a.locator('[data-cs-view="home"]').press('Control+a')
+  await a.locator('[data-cs-view="home"]').press('ControlOrMeta+a')
   await expect(a.locator('[data-cs-picked="2"]')).toBeVisible()
   await a.locator('[data-cs-pick-del]').click()
   await expect(a.locator('[data-cs-toast]')).toContainText('2 slettet')
@@ -334,4 +334,69 @@ test('to telefoner: lagre i skyen, dele, redigere begge veier, og slette uten å
   await a.locator('[data-cs-versions-open]').tap()
   await expect(a.locator('[data-cs-versions]')).toContainText('Første utkast')
   await fits(a)
+})
+
+test('sletting før skylisten er lastet, uten svar fra skyen, og slettet fra en annen enhet', async ({ browser }) => {
+  const a = await pc(browser, 'anna')
+  const card = (p: Page, n: string) => p.locator(`[data-cs-campaign="${n}"]`)
+  const toast = (p: Page) => p.locator('[data-cs-toast]')
+  for (const n of ['Rask', 'Uten nett', 'Borte']) {
+    await create(a, n)
+    await toCloud(a)
+    await share(a, 'Test Bo', 'editor')
+    await closeDlg(a)
+    await a.locator('[data-cs-back]').click()
+  }
+  const b = await pc(browser, 'bo')
+  await openFromCloud(b, 'Borte', 'shared')
+  await synced(b)
+  await b.locator('[data-cs-back]').click()
+  const a2 = await pc(browser, 'anna')
+  await expect(card(a2, 'Borte')).toBeVisible()
+
+  // skylisten er treg: kampanjen slettes før den er kommet, og skal likevel bort fra skyen
+  let asked = ''
+  a.on('dialog', (d) => { asked = d.message() })
+  let net: 'slow' | 'off' | 'ok' = 'slow'
+  await a.route(/\/rpc\//, async (r) => {
+    if (net === 'off') return r.abort()
+    if (net === 'slow' && r.request().url().includes('cloud_project_list')) await new Promise((f) => setTimeout(f, 2500))
+    await r.continue().catch(() => undefined)
+  })
+  await a.reload()
+  await card(a, 'Rask').locator('[data-cs-pick]').check()
+  await a.locator('[data-cs-pick-del]').click()
+  await expect(toast(a)).toContainText('1 slettet.')
+  expect(asked).toContain('papirkurven i skyen')
+  net = 'ok'
+  await wake(a2)
+  await expect(card(a2, 'Rask')).toHaveCount(0)
+  await wake(b)
+  await expect(card(b, 'Rask')).toHaveCount(0)
+
+  // skyen svarer ikke: det sies, og kampanjen er fortsatt i skyen
+  await expect(a.getByText('Arbeider …')).toHaveCount(0)
+  net = 'off'
+  await a.reload()
+  await card(a, 'Uten nett').locator('[data-cs-pick]').check()
+  await a.locator('[data-cs-pick-del]').click()
+  await expect(toast(a)).toContainText('slettet fra denne enheten')
+  expect(asked).toContain('Skyen svarer ikke')
+  net = 'ok'
+  await wake(a2)
+  await expect(card(a2, 'Uten nett')).toBeVisible()
+
+  // slettet fra en annen enhet: kopiene her står ikke lenger som i skyen eller delt
+  await card(a2, 'Borte').locator('[data-cs-pick]').check()
+  await a2.locator('[data-cs-pick-del]').click()
+  await expect(toast(a2)).toContainText('1 slettet.')
+  await a.reload()
+  for (const p of [a, b]) {
+    await wake(p)
+    await p.locator('[data-cs-place="all"]').click()
+    await expect(card(p, 'Borte')).toContainText('Ikke lenger i skyen')
+    await expect(card(p, 'Borte')).not.toContainText('Delt')
+    await p.locator('[data-cs-place="shared"]').click()
+    await expect(card(p, 'Borte')).toHaveCount(0)
+  }
 })
