@@ -546,7 +546,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
           labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
           onPick={(ch) => void c.resolveTsConflict(ch)} />
       )}
-      {S.msg && <div className={s.toast} role="status">{S.msg.raw ? S.msg.p : tx(S.msg.p, S.msg.v)}</div>}
+      {S.msg && <div className={s.toast} role="status" data-ml-solid="">{S.msg.raw ? S.msg.p : tx(S.msg.p, S.msg.v)}</div>}
       <input ref={fileInput} type="file" hidden accept={IMAGE_TYPES} onChange={(e) => {
         const f = e.target.files?.[0]
         e.target.value = ''

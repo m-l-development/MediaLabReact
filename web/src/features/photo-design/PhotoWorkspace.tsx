@@ -641,10 +641,10 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           items={[]} labels={{ both: tx('Behold begge'), mine: tx('Bruk mine'), theirs: tx('Bruk deres'), here: tx('Endret her'), there: tx('Endret der') }}
           onPick={(ch) => void c.resolvePdConflict(ch)} />
       )}
-      {opening && !asking && <div className={s.busy} role="status" data-pd-opening=""><span>{tx('Åpner filen …')}</span></div>}
+      {opening && !asking && <div className={s.busy} role="status" data-ml-solid="" data-pd-opening=""><span>{tx('Åpner filen …')}</span></div>}
       {S.clone && <CloneDialog key={S.clone.id} c={c} image={S.clone.image} busy={S.busy === 'share'} />}
       {asking && <OpenDialog ask={asking} />}
-      {S.toast && <div className={s.toast} role="status">{tx(S.toast.p, S.toast.v)}</div>}
+      {S.toast && <div className={s.toast} role="status" data-ml-solid="">{tx(S.toast.p, S.toast.v)}</div>}
       <input ref={fileInput} type="file" hidden multiple accept={IMAGE_ACCEPT} data-pd-file="" onChange={(e) => {
         const files = [...(e.target.files ?? [])]
         e.target.value = ''

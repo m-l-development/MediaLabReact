@@ -237,8 +237,8 @@ export function Editor(p: EditorProps) {
         <div className={s.barGroup}>
           <button type="button" className={s.barRound} disabled={!c.canUndo} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
           <button type="button" className={s.barRound} disabled={!c.canRedo} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
-          <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
-            title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
+          <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Fest til kanter')} style={{ opacity: snapOn ? 1 : 0.45 }}
+            title={tx(snapOn ? 'Fest til kanter er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Fest til kanter er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
         </div>
         {S.narrow && zoom}
@@ -627,7 +627,12 @@ function StylePanel({ c, S, tx }: EditorProps) {
 
 /** Effekter-fanen (kompakt): åpner effektvelgeren. Utforskingen skjer i popupen, ikke i sidepanelet. */
 function FxPanel({ c, S, tx }: EditorProps) {
-  if (!S.adv) return <div className={s.stack}><span className={s.note}>{tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} {tx('Slå på «Avansert modus» ved Autolagring øverst.')}</span></div>
+  if (!S.adv) return (
+    <div className={s.stack}>
+      <span className={s.note}>{tx('Sol, lyskastere, røyk, ild og lyslekkasjer ligger i «Avansert modus». Den viser flere verktøy og endrer ikke bildet ditt.')}</span>
+      <button type="button" className={s.bigBtn} data-pd-adv-on="" onClick={() => c.toggleAdv()}>{tx('Slå på Avansert modus')}</button>
+    </div>
+  )
   return (
     <div className={s.stack}>
       <button type="button" className={s.bigBtn} data-pd-fx-open="" onClick={() => c.openFx()}>{tx('Legg til effekt …')}</button>
@@ -1040,6 +1045,13 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   const sc = c.sc()
   // direkte tekstredigering på lerretet (dobbeltklikk)
   const [inline, setInline] = useState<{ id: string; left: number; top: number } | null>(null)
+  useEffect(() => {
+    c.onNewText = (id) => {
+      const wr = wrap.current?.getBoundingClientRect()
+      if (wr) setInline({ id, left: wr.left, top: wr.top })
+    }
+    return () => { c.onNewText = null }
+  }, [c])
   const il = inline ? d.layers.find((q) => q.id === inline.id) : null
   const inlineEd = il?.type === 'text' && inline ? (() => {
     const r = { left: inline.left, top: inline.top }

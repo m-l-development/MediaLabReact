@@ -39,7 +39,7 @@ export function ExportQueuePanel({ queue = exportQueue, flow = false }: { queue?
   if (!jobs.length) return null
   const finished = jobs.some((j) => j.status === 'done' || j.status === 'error' || j.status === 'canceled')
   return (
-    <section className={flow ? `${s.panel} ${s.flow}` : s.panel} aria-label={t('export.queue.title')} data-export-queue="">
+    <section className={flow ? `${s.panel} ${s.flow}` : s.panel} aria-label={t('export.queue.title')} data-export-queue="" data-ml-solid="">
       <div className={s.head}>
         <span>{t('export.queue.title')}</span>
         {finished && <button type="button" className={s.btn} data-export-clear="" onClick={() => queue.clearFinished()}>{t('export.queue.clear')}</button>}

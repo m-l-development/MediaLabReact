@@ -1475,3 +1475,15 @@
     .editor { --onebar-left: 8px; }
   }
 }
+
+/* hovedknappene øverst til høyre: «Legg til side» og «Eksporter» */
+.headBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.headBtns > button {
+  min-height: 48px;
+  padding-inline: 20px;
+}

@@ -896,10 +896,9 @@ export function fmtEta(sec: number): string {
 
 /** m:ss.s (spillehode og varighet i editoren). */
 export function fmtT(sec: number): string {
-  const s = Math.max(0, sec || 0)
-  const m = Math.floor(s / 60)
-  const r = s - m * 60
-  return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`
+  // avrund først: 9,98 er «0:10.0», ikke «0:010.0», og 59,98 er «1:00.0»
+  const n = Math.round(Math.max(0, sec || 0) * 10)
+  return `${Math.floor(n / 600)}:${((n % 600) / 10).toFixed(1).padStart(4, '0')}`
 }
 /** m:ss (prosjektlengde, linjal). */
 export function fmtD(sec: number): string {

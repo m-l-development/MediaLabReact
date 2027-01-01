@@ -1676,7 +1676,7 @@ export class ThumbController {
         return d
       },
     }))
-    const lib = (this.s.lib ?? []).map((t, i): ReadyTpl => ({ id: t.code, key: 'lib:' + t.code, name: t.name, desc: `${t.code} · ${t.desc}`, cat: t.cat, order: lay.length + i, doc: () => clone(t.doc), lib: t }))
+    const lib = (this.s.lib ?? []).map((t, i): ReadyTpl => ({ id: t.code, key: 'lib:' + t.code, name: t.name, desc: t.desc, cat: t.cat, order: lay.length + i, doc: () => clone(t.doc), lib: t }))
     return [...lay, ...lib]
   }
 
@@ -2313,12 +2313,16 @@ export class ThumbController {
   }
 
   addText(): string {
-    const l0 = L('text', { text: 'Ny tekst', x: 660, y: 460, w: 600, h: 160 })
+    const l0 = L('text', { text: this.d.t('Ny tekst'), x: 660, y: 460, w: 600, h: 160 })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     const l = { ...l0, textStyle: thumbTextStyle(l0) }
     this.addLayer(l)
+    if (!this.s.narrow) this.onNewText?.(l.id)
     return l.id
   }
+
+  /** Arbeidsflaten åpner den nye teksten for skriving med en gang (bare PC; på mobil ligger feltet i panelet). */
+  onNewText: ((id: string) => void) | null = null
 
   /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag; teksten krympes så den får plass. */
   addPastedText(text: string): void {

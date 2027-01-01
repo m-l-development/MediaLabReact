@@ -281,6 +281,7 @@ export const EN = {
   'Endre tema …': 'Change theme …',
   'Endre tema': 'Change theme',
   'Etter': 'After',
+  '+ Side etter': '+ Page after',
   'Fjern gruppe {n}': 'Remove group {n}',
   'Flytt gruppen ned': 'Move group down',
   'Flytt gruppen opp': 'Move group up',

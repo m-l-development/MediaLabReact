@@ -5,6 +5,7 @@
  * Fet og kursiv kan bare slås på når fonten har snittet (ingen simulering); forklaringen står i verktøytipset.
  */
 import { useState } from 'react'
+import { useLang } from '../../shared/i18n/i18n'
 import { hasStyle, type FontEntry } from '../fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../fontpicker/TextStyle.jsx'
 import './text-quickbar.css'
@@ -24,6 +25,8 @@ const clampSize = (v: number) => Math.max(6, Math.min(600, Math.round(v)))
 export default function TextQuickBar({ style, font, baseSize, onChange }: TextQuickBarProps) {
   const st = normalizeStyle(style ?? {}) as TextStyle
   const size = st.size ?? baseSize
+  const en = useLang() === 'en'
+  const tr = (no: string, e: string) => (en ? e : no)
   const [draft, setDraft] = useState<string | null>(null)
   const canB = !font || hasStyle(font, 'bold')
   const canI = !font || hasStyle(font, 'italic')
@@ -45,10 +48,10 @@ export default function TextQuickBar({ style, font, baseSize, onChange }: TextQu
     setDraft(null)
   }
   return (
-    <div className="fp fp-quick" role="toolbar" aria-label="Tekst" data-tq="">
-      <div className="fp-size" title="Tekststørrelse (px)">
-        <button type="button" aria-label="Mindre tekst" data-tq="minus" onClick={() => setSize(size - (size > 40 ? 4 : 1))}>−</button>
-        <input type="text" inputMode="numeric" aria-label="Tekststørrelse" data-tq="size" value={draft ?? String(size)}
+    <div className="fp fp-quick" role="toolbar" aria-label={tr('Tekst', 'Text')} data-tq="">
+      <div className="fp-size" title={tr('Tekststørrelse (px)', 'Text size (px)')}>
+        <button type="button" aria-label={tr('Mindre tekst', 'Smaller text')} data-tq="minus" onClick={() => setSize(size - (size > 40 ? 4 : 1))}>−</button>
+        <input type="text" inputMode="numeric" aria-label={tr('Tekststørrelse', 'Text size')} data-tq="size" value={draft ?? String(size)}
           onFocus={(e) => e.target.select()}
           onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ''))}
           onBlur={commit}
@@ -58,16 +61,16 @@ export default function TextQuickBar({ style, font, baseSize, onChange }: TextQu
             else if (e.key === 'ArrowUp') { e.preventDefault(); setDraft(null); setSize(size + (size >= 40 ? 4 : 1)) }
             else if (e.key === 'ArrowDown') { e.preventDefault(); setDraft(null); setSize(size - (size > 40 ? 4 : 1)) }
           }} />
-        <button type="button" aria-label="Større tekst" data-tq="plus" onClick={() => setSize(size + (size >= 40 ? 4 : 1))}>+</button>
+        <button type="button" aria-label={tr('Større tekst', 'Larger text')} data-tq="plus" onClick={() => setSize(size + (size >= 40 ? 4 : 1))}>+</button>
       </div>
       <div className="fp-tool">
         <button type="button" data-tq="bold" className={st.bold ? 'on' : ''} aria-pressed={!!st.bold} aria-disabled={!canB && !st.bold ? 'true' : undefined}
-          title={canB ? 'Fet' : 'Denne fonten støtter ikke Bold'} onClick={() => { if (canB || st.bold) set({ bold: !st.bold }) }}><b>B</b></button>
+          title={canB ? tr('Fet', 'Bold') : tr('Denne fonten har ikke fet skrift', 'This font has no bold style')} onClick={() => { if (canB || st.bold) set({ bold: !st.bold }) }}><b>B</b></button>
         <button type="button" data-tq="italic" className={st.italic ? 'on' : ''} aria-pressed={!!st.italic} aria-disabled={!canI && !st.italic ? 'true' : undefined}
-          title={canI ? 'Kursiv' : 'Denne fonten støtter ikke Italic'} onClick={() => { if (canI || st.italic) set({ italic: !st.italic }) }}><i style={{ fontFamily: 'Georgia, serif' }}>I</i></button>
-        <button type="button" data-tq="underline" className={st.underline !== 'none' ? 'on' : ''} aria-pressed={st.underline !== 'none'} title="Understrek"
+          title={canI ? tr('Kursiv', 'Italic') : tr('Denne fonten har ikke kursiv skrift', 'This font has no italic style')} onClick={() => { if (canI || st.italic) set({ italic: !st.italic }) }}><i style={{ fontFamily: 'Georgia, serif' }}>I</i></button>
+        <button type="button" data-tq="underline" className={st.underline !== 'none' ? 'on' : ''} aria-pressed={st.underline !== 'none'} title={tr('Understrek', 'Underline')}
           onClick={() => set({ underline: st.underline === 'none' ? 'single' : 'none' })}><u>U</u></button>
-        <button type="button" data-tq="strike" className={st.strike ? 'on' : ''} aria-pressed={!!st.strike} title="Gjennomstreking"
+        <button type="button" data-tq="strike" className={st.strike ? 'on' : ''} aria-pressed={!!st.strike} title={tr('Gjennomstreking', 'Strikethrough')}
           onClick={() => set({ strike: !st.strike })}><s>ab</s></button>
       </div>
     </div>

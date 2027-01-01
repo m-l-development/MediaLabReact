@@ -1419,11 +1419,15 @@ export class PhotoController {
     const d = this.s.doc
     if (!d) return
     const m = Math.min(d.w, d.h)
-    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
+    const tl = textLayer({ text: this.d.t('Skriv her'), x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
+    if (!this.s.narrow) this.onNewText?.(tl.id)
   }
+
+  /** Arbeidsflaten åpner den nye teksten for skriving med en gang (bare PC; på mobil ligger feltet i panelet). */
+  onNewText: ((id: string) => void) | null = null
 
   /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag som får plass i bildet. */
   addPastedText(text: string, o: { font?: string | null } = {}): void {

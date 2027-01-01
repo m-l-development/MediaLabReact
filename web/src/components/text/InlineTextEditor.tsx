@@ -1,11 +1,12 @@
 /**
  * Direkte tekstredigering på lerretet (dobbeltklikk på et tekstlag), felles for editorene. Et tekstfelt legges over
  * tekstboksen der teksten står, i lagets font, justering og størrelse (uten effekter). Hver endring går rett til laget
- * (samme state som panelet, så panel og lerret er synkronisert). Esc avbryter og setter teksten tilbake; klikk utenfor
- * (eller Ctrl/⌘+Enter) avslutter og beholder teksten. Enter gir linjeskift.
+ * (samme state som panelet, så panel og lerret er synkronisert). Esc, klikk utenfor og Ctrl/⌘+Enter avslutter og beholder
+ * teksten (som i Canva og PowerPoint: det som er skrevet, blir aldri borte; Ctrl+Z angrer). Enter gir linjeskift.
  */
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useLang } from '../../shared/i18n/i18n'
 import { backdropFor, type Typo } from './typo'
 
 export interface ScreenBox {
@@ -24,19 +25,17 @@ export interface InlineTextEditorProps {
   scale: number
   value: string
   onChange: (v: string) => void
-  /** Ferdig: `keep` = behold endringene (false = Esc: teksten er satt tilbake). */
-  onDone: (keep: boolean) => void
+  onDone: () => void
 }
 
 export default function InlineTextEditor({ box, typo, scale, value, onChange, onDone }: InlineTextEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const orig = useRef(value)
+  const en = useLang() === 'en'
   const done = useRef(false)
-  const finish = (keep: boolean) => {
+  const finish = () => {
     if (done.current) return
     done.current = true
-    if (!keep && value !== orig.current) onChange(orig.current)
-    onDone(keep)
+    onDone()
   }
   useEffect(() => {
     const t = ref.current
@@ -56,19 +55,16 @@ export default function InlineTextEditor({ box, typo, scale, value, onChange, on
     <textarea
       ref={ref}
       data-inline-text=""
-      aria-label="Rediger tekst"
+      aria-label={en ? 'Edit text' : 'Rediger tekst'}
       value={value}
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
-      onBlur={() => finish(true)}
+      onBlur={() => finish()}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault()
-          finish(false)
-        } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault()
-          finish(true)
+          finish()
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}

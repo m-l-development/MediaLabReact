@@ -1692,7 +1692,10 @@ export class MotionController {
     this.rects = {}
     const t0 = performance.now()
     // i ro vises underteksten ferdig inne, ellers er den usynlig når spillehodet står der den begynner
-    const q = p.subStyle.anim && !this.playing ? { ...p, subStyle: { ...p.subStyle, anim: undefined } } : p
+    let q = p.subStyle.anim && !this.playing ? { ...p, subStyle: { ...p.subStyle, anim: undefined } } : p
+    // det samme for valgt tekst når spillehodet står der den begynner (f.eks. rett etter «Legg til»): ellers er rammen tom
+    const at = !this.playing && this.s.sel?.type === 'text' ? p.texts.find((x) => x.id === this.s.sel?.id) : undefined
+    if (at && at.anim !== 'none' && Math.abs(this.t - at.start) < 0.02) q = { ...q, texts: q.texts.map((x) => (x === at ? { ...x, anim: 'none' } : x)) }
     try {
       drawFrame(ctx, c.width, c.height, q, this.M, this.t, this.rects)
     } catch {
@@ -4152,7 +4155,18 @@ export class MotionController {
     // nye tekster bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som forvalget
     const x: TextItem = { ...x0, textStyle: this.textStyleOf(x0), stroke: 0, grad: false }
     this.setProj((p) => ({ ...p, texts: [...p.texts, x] }))
-    this.set({ sel: { type: 'text', id: x.id } })
+    // mobil: «Egenskaper» åpnes, så teksten kan skrives med en gang
+    this.set({ sel: { type: 'text', id: x.id }, ...(this.s.narrow ? { drawer: 'r' as const } : {}) })
+    if (!this.s.narrow && !this.s.playing) this.writeNew(x.id)
+  }
+
+  /** Klar til å skrive i den nye teksten med en gang (bare PC; på mobil ligger feltet i panelet). Venter til den er tegnet. */
+  private writeNew(id: string, left = 20): void {
+    requestAnimationFrame(() => {
+      if (!this.alive || this.s.sel?.id !== id || this.s.playing) return
+      if (this.rects[id]) this.set({ inlineText: id })
+      else if (left) this.writeNew(id, left - 1)
+    })
   }
 
   addSub(): void {

@@ -186,7 +186,11 @@ export class HomeController {
       canLeft: diskOpen && this.state.canL, canRight: diskOpen && this.state.canR,
       scrollLeftBtn: () => { const el = this.diskScrollRef.current; if (el) el.scrollBy({ left: -Math.max(200, el.clientWidth * 0.8), behavior: 'smooth' }) },
       scrollRightBtn: () => { const el = this.diskScrollRef.current; if (el) el.scrollBy({ left: Math.max(200, el.clientWidth * 0.8), behavior: 'smooth' }) },
-      toggleDisk: () => this.setState((s) => ({ diskOpen: !s.diskOpen, disk: this.loadDisk() })),
+      toggleDisk: () => {
+        this.setState((s) => ({ diskOpen: !s.diskOpen, disk: this.loadDisk() }))
+        // pilene måles på nytt når listen er ferdig utfoldet (ellers vises de også når alt får plass)
+        setTimeout(() => { if (this.alive) this.updArrows() }, 600)
+      },
       diskOpenStr: diskOpen ? ('true' as const) : ('false' as const),
       diskBg: diskOpen ? 'var(--color-chip-on)' : 'var(--color-surface-raised)', diskColor: 'var(--color-text-strong)', diskBorder: diskOpen ? 'var(--color-border-strong)' : 'transparent',
       diskCount: disk.length + '/10', diskCountBg: diskOpen ? '#000' : 'rgba(255,255,255,0.12)', diskCountColor: diskOpen ? '#f3f1ec' : '#b3afa6',
@@ -199,7 +203,7 @@ export class HomeController {
           favTitle: d.fav ? 'Fjern fra favoritter' : 'Favoritt – slettes aldri automatisk',
           onFav: () => writeDisk(this.loadDisk().map((x) => (x.id === d.id ? { ...x, fav: !x.fav } : x))),
           name: String(d.name || 'Uten navn').slice(0, 60),
-          meta: [this.deps.t(NAMES[d.base] ?? 'Egen'), d.count ? d.count + ' slides' : '', fmt(d.savedAt)].filter(Boolean).join(' · '),
+          meta: [this.deps.t(NAMES[d.base] ?? 'Egen'), d.count ? d.count + (d.count === 1 ? ' slide' : ' slides') : '', fmt(d.savedAt)].filter(Boolean).join(' · '),
           href: this.deps.editorHref(q), go: this.nav(q),
           onRemove: () => {
             if (!this.deps.confirm(this.deps.t('Slette') + ' «' + (d.name || this.deps.t('loopen')) + '» ' + this.deps.t('fra Disk?'))) return

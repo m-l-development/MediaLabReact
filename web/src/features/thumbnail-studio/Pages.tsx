@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogKeys } from '../../shared/lib/dialog-keys'
 import { StartHead } from '../../shared/ui/StartHead'
 import st from '../../shared/ui/Start.module.css'
 import type { ThumbController, State } from './controller'
@@ -32,9 +33,11 @@ export function Inbox({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }) {
 /** «Send»: velg et medlem i menigheten som skal få en kopi av malen. */
 export function SendDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }) {
   const sf = S.sendFor
+  const ref = useRef<HTMLDivElement>(null)
+  useDialogKeys(ref, () => c.closeSend())
   if (!sf) return null
   return (
-    <div className={s.modalBack} role="dialog" aria-modal="true" aria-label={tx('Send malen')} data-ts-send="" onClick={(e) => { if (e.target === e.currentTarget) c.closeSend() }}>
+    <div ref={ref} tabIndex={-1} className={s.modalBack} role="dialog" aria-modal="true" aria-label={tx('Send malen')} data-ts-send="" onClick={(e) => { if (e.target === e.currentTarget) c.closeSend() }}>
       <div className={s.modal} style={{ maxWidth: 420 }}>
         <span className={s.modalTitle}>{tx('Send «{name}»', { name: sf.tpl.name })}</span>
         <span className={s.note}>{tx('Velg hvem i menigheten som skal få en kopi. Mottakeren får et varsel og kan godta eller avslå. Din mal endres ikke.')}</span>
