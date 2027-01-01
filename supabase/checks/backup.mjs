@@ -123,11 +123,22 @@ export async function check(dir) {
   // Generalprøve: migreringene som står igjen, kjøres på den gjenopprettede kopien, og radene som var der fra før, skal være like.
   const pending = files.filter((f) => !m.migrations.includes(f.split('_')[0]) && !/_supabase_/.test(f))
   await db.exec('set session_replication_role = origin')
-  for (const f of pending) {
-    try { await db.exec(fs.readFileSync(path.join(mig, f), 'utf8')); console.log('Ny migrering prøvd på kopien: ' + f) } catch (e) { problems.push(`${f}: ${e.message}`) }
-  }
-  if (pending.length) for (const { s, t, cols, md5 } of m.tables) {
-    if ((await db.query(`select ${sum(s, t, cols)} md5`)).rows[0].md5 !== md5) problems.push(`${s}.${t}: endret av de nye migreringene`)
+  const sql = async (what, f) => { try { await db.exec(fs.readFileSync(f, 'utf8')); console.log(`${what}: ${path.basename(f)}`) } catch (e) { problems.push(`${path.basename(f)}: ${e.message}`) } }
+  const same = async (after) => { for (const { s, t, cols, md5 } of m.tables) if ((await db.query(`select ${sum(s, t, cols)} md5`)).rows[0].md5 !== md5) problems.push(`${s}.${t}: endret av ${after}`) }
+  const functions = async () => JSON.stringify(JSON.parse((await db.query(STRUCTURE.replace(/::text$/, '::text as x'))).rows[0].x).functions)
+  if (pending.length && !problems.length) {
+    const before = await functions()
+    for (const f of pending) await sql('Ny migrering prøvd på kopien', path.join(mig, f))
+    await same('de nye migreringene')
+    const after = await functions()
+    const back = pending.map((f) => path.join(REPO, 'supabase/checks', `rollback_${f.split('_')[0]}.sql`)).reverse()
+    if (back.every((f) => fs.existsSync(f))) {
+      for (const f of back) await sql('Tilbakeføring prøvd på kopien', f)
+      await same('tilbakeføringen')
+      if ((await functions()) !== before) problems.push('funksjonene er ikke som før etter tilbakeføringen')
+      for (const f of pending) await sql('Kjørt på nytt etter tilbakeføring', path.join(mig, f))
+      if ((await functions()) !== after) problems.push('funksjonene er ulike når migreringene kjøres på nytt')
+    } else problems.push('mangler tilbakeføring for en ny migrering')
   }
   await db.close()
   console.log(`Gjenopprettet i en tom database: ${m.tables.length} tabeller, ${m.tables.reduce((a, x) => a + x.n, 0)} rader, ${m.migrations.length} migreringer. Avvik: ${problems.length}`)
