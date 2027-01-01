@@ -3486,6 +3486,14 @@ export class ThumbController {
   }
 
   /** Henter malene på nytt fra lageret (etter import av en prosjektpakke). */
+  /** Oversikten på startsiden: én eller flere maler endret i samme lagring. → false når det ikke ble lagret (listen er da som før). */
+  async editTpls(fn: (tpls: Template[]) => Template[]): Promise<boolean> {
+    await this.persistTpls(fn(this.s.tpls.slice()))
+    const ok = !this.persistFailed
+    if (!ok) await this.reloadTpls()
+    return ok
+  }
+
   async reloadTpls(): Promise<void> {
     const tpls = await this.d.repo.listTpls().catch(() => null)
     if (tpls && this.alive) this.set({ tpls })

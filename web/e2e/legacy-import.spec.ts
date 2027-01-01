@@ -84,7 +84,7 @@ test('Photo Design: prosjekt fra forrige versjon hentes, kan åpnes og redigeres
   await expect(p.locator('[data-project]')).toHaveCount(1)
   await expect(p.locator(`[data-project="${name}"]`)).toBeVisible()
   // åpnes og redigeres
-  await p.getByRole('button', { name, exact: true }).click()
+  await p.getByRole('button', { name: `Åpne «${name}»`, exact: true }).click()
   await expect(p.locator('[data-pd-view="edit"]')).toBeVisible()
   const text = p.locator('textarea[data-pd-text]')
   if (!(await text.isVisible())) await p.locator('[data-layer]').filter({ hasText: 'Gammel overskrift' }).first().click()
@@ -194,7 +194,7 @@ test('Motion design: prosjekt fra forrige versjon hentes med bilde og tekst, man
   await p.goto('/app/motion-design')
   await expect(p.getByText(/1 prosjekter er hentet fra forrige versjon/)).toBeVisible({ timeout: 20_000 })
   await expect(p.getByText('Gammel promo')).toHaveCount(1)
-  await p.locator('div').filter({ hasText: /^Gammel promo/ }).getByRole('button', { name: 'Åpne', exact: true }).first().click()
+  await p.getByRole('button', { name: 'Åpne «Gammel promo»', exact: true }).click()
   await expect(p.locator('[data-md-canvas]')).toBeVisible()
   await expect(p.locator('[data-block="clip"]')).toHaveCount(2)
   await p.getByRole('tab', { name: 'Tekst', exact: true }).first().click()

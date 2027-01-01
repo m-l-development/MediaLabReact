@@ -493,7 +493,6 @@ export const EN = {
   'Sirkulær': 'Radial',
   'Sitat': 'Quote',
   'Sitat og person': 'Quote and person',
-  'Sist endrede maler': 'Recently changed templates',
   'Skaler sammen': 'Scale together',
   'Skjul laget': 'Hide layer',
   'Skriv tekst': 'Type text',

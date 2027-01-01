@@ -794,7 +794,6 @@ export const EN: Readonly<Record<string, string>> = {
   'Skyv opp': 'Push up',
   'Slett': 'Delete',
   'Slett alle': 'Delete all',
-  'Slett prosjekt': 'Delete project',
   'Slette «{name}»? Filene ligger fortsatt i Dine medier, der du kan slette dem.': 'Delete “{name}”? The files stay in Your media, where you can delete them.',
   'Slipp filene for å legge dem til': 'Drop the files to add them',
   'Slipp overgangen på videosporet.': 'Drop the transition on the video track.',

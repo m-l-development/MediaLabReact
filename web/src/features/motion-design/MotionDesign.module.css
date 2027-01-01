@@ -197,6 +197,7 @@
 }
 
 /* reserve når prosjektet mangler miniatyr eller den er helt mørk (eldre prosjekter) */
+.cardPic { position: absolute; inset: 0; background: center / contain no-repeat; }
 .cardFallback {
   display: flex !important;
   flex-direction: column;

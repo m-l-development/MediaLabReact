@@ -4,14 +4,11 @@ import { cloudErrorMessage } from '../../services/cloud-projects'
 import { ServiceError } from '../../services/errors'
 import type { ProjectService } from '../../services/projects/project-service'
 import { exportProjectPackage, importProjectPackage, PACKAGE_EXT } from '../../services/projects/package'
-import { zipParts } from '../../shared/lib/zip'
+import { bundle, each, type OpResult } from '../file-browser/ops'
 import type { CampaignCloud } from './cloud'
 import type { CampaignController } from './controller'
 import { deletePlan, type FileRow } from './files'
 import { CAMPAIGN_SCHEMA } from './model'
-
-/** Hva som skjedde: antall som gikk bra, de som ble stående, og den første feilen. */
-export interface OpResult { ok: number; kept: string[]; error: unknown }
 
 /** Handlingene i filoversikten, én kampanje om gangen. En som feiler, stopper ikke de andre, og ingenting går tapt. */
 export class CampaignFileOps {
@@ -21,20 +18,6 @@ export class CampaignFileOps {
   constructor(c: CampaignController, cloud: CampaignCloud | null) {
     this.c = c
     this.cloud = cloud
-  }
-
-  private async each(rows: readonly FileRow[], fn: (r: FileRow) => Promise<boolean | void>): Promise<OpResult> {
-    const out: OpResult = { ok: 0, kept: [], error: null }
-    for (const r of rows) {
-      try {
-        if ((await fn(r)) === false) out.kept.push(r.name)
-        else out.ok++
-      } catch (e) {
-        out.kept.push(r.name)
-        out.error ??= e
-      }
-    }
-    return out
   }
 
   /** Kampanjen på denne enheten; ligger den bare i skyen, hentes den først. */
@@ -51,7 +34,7 @@ export class CampaignFileOps {
 
   /** Navn, mappe eller kategori. Mappen hører til eieren, så delte kampanjer flyttes ikke. */
   organize(rows: readonly FileRow[], p: { name?: string; folder?: string | null; cat?: string | null }): Promise<OpResult> {
-    return this.each(rows, async (r) => {
+    return each(rows, async (r) => {
       if (p.folder !== undefined && r.shared) return false
       if ((r.cloud?.role ?? r.local?.role) === 'viewer') return false
       const id = await this.here(r)
@@ -62,7 +45,7 @@ export class CampaignFileOps {
   }
 
   duplicate(rows: readonly FileRow[], folder?: string | null): Promise<OpResult> {
-    return this.each(rows, async (r) => {
+    return each(rows, async (r) => {
       const id = await this.c.duplicate(await this.here(r))
       const f = folder !== undefined ? folder : r.shared ? null : undefined
       if (f !== undefined) await this.c.organize(id, { folder: f })
@@ -70,7 +53,7 @@ export class CampaignFileOps {
   }
 
   upload(rows: readonly FileRow[], churchId: string | null): Promise<OpResult> {
-    return this.each(rows, async (r) => {
+    return each(rows, async (r) => {
       if (r.cloud || r.local?.cloud || !r.local || !this.cloud) return false
       await this.cloud.sync.create(r.local.id as ProjectId, churchId)
       return true
@@ -81,7 +64,7 @@ export class CampaignFileOps {
   async remove(rows: readonly FileRow[]): Promise<OpResult> {
     const p = deletePlan(rows, !!this.cloud?.s.on)
     const skip = new Set(p.skip), gone = new Set(p.gone), trash = new Set(p.trash)
-    return this.each(rows, async (r) => {
+    return each(rows, async (r) => {
       if (skip.has(r)) return false
       const id = r.local?.id as ProjectId | undefined
       if (gone.has(r)) {
@@ -100,7 +83,7 @@ export class CampaignFileOps {
 
   /** Bare kopien her fjernes, når skyen har alt. */
   dropLocal(rows: readonly FileRow[]): Promise<OpResult> {
-    return this.each(rows, async (r) => {
+    return each(rows, async (r) => {
       const id = r.local?.id as ProjectId | undefined
       if (!id || !r.cloud || !(await this.cloud?.sync.safeToDrop(id))) return false
       await this.c.remove(id)
@@ -110,24 +93,21 @@ export class CampaignFileOps {
   }
 
   restore(rows: readonly FileRow[]): Promise<OpResult> {
-    return this.each(rows, async (r) => void (await this.cloud?.svc.undelete(r.key)))
+    return each(rows, async (r) => void (await this.cloud?.svc.undelete(r.key)))
   }
 
   purge(rows: readonly FileRow[]): Promise<OpResult> {
-    return this.each(rows, async (r) => void (await this.cloud?.svc.purge(r.key)))
+    return each(rows, async (r) => void (await this.cloud?.svc.purge(r.key)))
   }
 
   /** Én prosjektfil som den er, flere som én ZIP. */
   async pack(rows: readonly FileRow[], deps: { projects: ProjectService; assets: AssetService }): Promise<{ blob: Blob; name: string; r: OpResult }> {
     const files: { name: string; blob: Blob }[] = []
-    const r = await this.each(rows, async (x) => {
+    const r = await each(rows, async (x) => {
       const p = await exportProjectPackage(deps, CAMPAIGN_SCHEMA, await this.here(x))
       files.push({ name: p.fileName, blob: p.blob })
     })
-    const [one] = files
-    if (files.length === 1 && one) return { ...one, r }
-    const parts = zipParts(await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) }))))
-    return { blob: new Blob(parts as BlobPart[], { type: 'application/zip' }), name: 'kampanjer.zip', r }
+    return { ...(await bundle(files, 'kampanjer.zip')), r }
   }
 
   /** Prosjektfiler sluppet fra maskinen. Andre filer røres ikke. */

@@ -626,7 +626,6 @@ export const EN = {
   'Mappen er fjernet.': 'The folder has been removed.',
   '{n} klippet ut. Åpne en mappe og lim inn med {k}.': '{n} cut. Open a folder and paste with {k}.',
   '{n} kopiert. Lim inn med {k}.': '{n} copied. Paste with {k}.',
-  'Flytt til mappe …': 'Move to folder …',
   'Last ned prosjektfil': 'Download project file',
   'Del …': 'Share …',
   'Fjern fra denne enheten …': 'Remove from this device …',

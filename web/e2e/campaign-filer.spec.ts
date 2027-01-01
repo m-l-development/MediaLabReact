@@ -66,6 +66,7 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
 
   // nytt navn med F2, og nytt navn på mappen
   await card(page, 'Beta (kopi)').locator('button').first().focus()
+  await expect(page.getByText('Arbeider …')).toHaveCount(0)
   await page.keyboard.press('F2')
   await page.locator('[data-cs-ask-input]').fill('Epsilon')
   await page.keyboard.press('Enter')

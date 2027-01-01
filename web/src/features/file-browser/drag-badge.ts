@@ -1,5 +1,5 @@
 import type { DragEvent } from 'react'
-import s from './CampaignFiles.module.css'
+import s from './FileBrowser.module.css'
 
 /** Merket som følger pekeren når flere dras samtidig («3 kampanjer»). */
 export function dragBadge(e: DragEvent, text: string): void {

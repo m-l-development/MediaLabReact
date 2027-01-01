@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CloudProjectMeta } from '../../services/cloud-projects'
 import type { CEntry } from './controller'
-import { deletePlan, fileRows, folderList, inPlace, rangeKeys, trashRows, visibleRows } from './files'
+import { folderList, rangeKeys, visibleRows } from '../file-browser/rows'
+import { deletePlan, fileRows, inPlace, trashRows } from './files'
 
 const e = (id: string, o: Partial<CEntry> = {}): CEntry => ({ id, name: id, folder: null, cat: null, pages: 1, updated: 1, thumb: '', cloud: null, role: null, ver: 1, ...o })
 const m = (id: string, o: Partial<CloudProjectMeta> = {}) => ({ id, name: id, mine: true, role: 'owner', owner_name: 'Test Bo', folder: null, updated_at: '2026-01-01T00:00:00Z', deleted_at: null, version: 1, ...o }) as CloudProjectMeta
