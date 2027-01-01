@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cdAfter, cdBefore, cdStart, fmtTC, moveLane, shiftLayers, spanOf, splitOv, splitSub, trackName, trimAt } from './edit'
-import { create, FORMATS, layout, mediaClip, music, normalize, overlay, text, type Media, type Project } from './model'
+import { create, fmtT, FORMATS, layout, mediaClip, music, normalize, overlay, text, type Media, type Project } from './model'
 
 const wide = FORMATS[3] ?? { k: 'wide', name: '', ratio: '', w: 1920, h: 1080 }
 const vid: Media = { id: 'm-v', name: 'v.mp4', kind: 'video', dur: 10, w: 1920, h: 1080, thumb: '' }
@@ -16,6 +16,12 @@ const ok = (r: ReturnType<typeof trimAt>): Project => {
   if ('err' in r) throw new Error(r.err)
   return r.p
 }
+
+describe('fmtT (klokken ved avspillingen)', () => {
+  it('avrunder før minutter og sekunder deles', () => {
+    expect([fmtT(0), fmtT(9.94), fmtT(9.98), fmtT(12), fmtT(59.97), fmtT(61.5)]).toEqual(['0:00.0', '0:09.9', '0:10.0', '0:12.0', '1:00.0', '1:01.5'])
+  })
+})
 
 describe('avansert tidslinje', () => {
   it('tidskode og spornavn', () => {

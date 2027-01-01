@@ -13,7 +13,9 @@ import { idle } from '../../shared/lib/idle'
 import { DN_STD } from './engine/denoise'
 import { envelope, type Envelope } from './engine/long'
 import { cutPauses, findPauses, lostSubs, PAUSE_STD, type PauseOpts } from './engine/pauses'
+import { needed, usesPerson } from './engine/person'
 import { heavy, makeProxy, ProxyNote } from './engine/proxy'
+import { PersonMasks, type PersonState } from './person-masks'
 import { proxyDbName, proxyDel, proxyGet, proxyIds, proxyPut } from '../../infrastructure/idb/proxy-db'
 import { localDataWiped } from '../../infrastructure/local-user'
 import { LiveDenoise } from './engine/denoise-live'
@@ -122,6 +124,8 @@ export interface MState {
   xform: Xform | null
   /** Teksten som redigeres direkte på lerretet (dobbeltklikk), eller null. */
   inlineText: string | null
+  /** Teksten er nettopp lagt til: den kan dras med en gang, til man begynner å skrive. */
+  inlineFresh: boolean
   curveCh: 'm' | 'r' | 'g' | 'b'
   folder: FolderStatus | null
   folderDlg: boolean
@@ -135,6 +139,8 @@ export interface MState {
   pause: PauseState | null
   /** Lett arbeidskopi som lages nå. */
   light: { id: string; pct: number } | null
+  /** Tekst bak personen: hvor langt appen er kommet med å finne personen. null = klart. */
+  person: PersonState | null
   /** Videoene som har en arbeidskopi i bruk. */
   lightHave: string[]
   /** En lydfil er eksportert i økten (kan lagres i Dine medier). */
@@ -321,7 +327,8 @@ const mdSig = (p: Project): string => sigOf({ ...p, thumb: '', updated: 0, media
 
 export class MotionController {
   readonly state: Store<MState>
-  M: MediaEls = { vids: {}, imgs: {} }
+  private masks = new PersonMasks({ owner: () => this.d.owner || null, getBlob: (id) => this.getBlob(id), project: () => (this.alive ? this.s.proj : null), onState: (person) => this.alive && this.set({ person }) })
+  M: MediaEls = { vids: {}, imgs: {}, person: this.masks.at }
   waves: Record<string, string | null> = {}
   urls: Record<string, string> = {}
   t = 0
@@ -382,7 +389,7 @@ export class MotionController {
       ready: false, view: 'home', entries: [], fmt: null, cw: '1080', ch: '1080', tplThumbs: {}, tplTheme: readTheme(st.get('motiondesign.tpltheme')), msg: null, proj: null, projectId: null, sel: null, multi: [], t: 0, playing: false,
       zoom: 60, tab: 'media', replaceFor: null, exp: null, ai: { lang: 'norwegian', model: 'onnx-community/whisper-base', busy: false, msg: null, err: false },
       toast: null, saved: '', autosave: st.get('motiondesign.autosave') === '1', adv: st.get('motiondesign.advanced') === '1', pv: { w: 640, h: 360, cw: 640, ch: 360 }, full: false, immersive: false, narrow: false, vw: 1440, dragOver: false,
-      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, subView: 'text', drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
+      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], person: null, secOpen, subView: 'text', drawer: 'l', panelShut: false, low: false, menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, inlineFresh: false, curveCh: 'm', folder: null, folderDlg: false,
       folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, lastAud: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
     })
   }
@@ -447,6 +454,7 @@ export class MotionController {
     cancelAnimationFrame(this.raf)
     this.raf = requestAnimationFrame(this.loop)
     setTimeout(() => this.alive && void this.tidyLight(), 4000)
+    setTimeout(() => this.alive && void this.masks.tidy(async (id) => (await this.d.files.name(id)) !== null), 6000)
   }
 
   dispose(): void {
@@ -493,6 +501,11 @@ export class MotionController {
     }
   }
   private checking = false
+
+  /** Lageret og filene bak oversikten på startsiden. */
+  get store(): { repo: MdRepo; files: MotionFiles } {
+    return { repo: this.d.repo, files: this.d.files }
+  }
 
   async refresh(): Promise<void> {
     try {
@@ -698,6 +711,7 @@ export class MotionController {
     if (missing) this.flash(fst.folder && !fst.access ? '{n} filer ligger i prosjektmappen. Gi tilgang under «Prosjektmappe».' : '{n} filer mangler og vises tomme.', { n: missing })
     this.syncMediaEls()
     setTimeout(() => this.fitZoom(), 60)
+    this.masks.changed(true)
     for (const m of p.media) if (m.kind !== 'image' && this.s.proj?.id === p.id) await this.makeWave(m.id)
     return true
   }
@@ -729,7 +743,8 @@ export class MotionController {
     this.lights = {}
     this.pauseEnv = null
     if (this.s.pause) this.set({ pause: null })
-    this.M = { vids: {}, imgs: {} }
+    this.M = { vids: {}, imgs: {}, person: this.masks.at }
+    this.masks.close()
     this.auds = {}
     this.urls = {}
     this.waves = {}
@@ -754,21 +769,6 @@ export class MotionController {
     this.closeMedia()
     this.set({ view: 'home', proj: null, projectId: null, sel: null, multi: [], exp: null, xform: null, menu: null, folderDlg: false })
     this.location()
-    void this.refresh()
-  }
-
-  async delProject(e: MdEntry): Promise<void> {
-    const folder = await this.d.files.hasFolder({ id: e.docId }).catch(() => null)
-    const ok = folder
-      ? this.d.confirm('Fjerne «{name}» fra listen? Filene i prosjektmappen «{folder}» blir liggende på PC-en, og prosjektet kan åpnes igjen med «Åpne prosjektmappe».', { name: e.name, folder })
-      : this.d.confirm('Slette «{name}»? Filene ligger fortsatt i Dine medier, der du kan slette dem.', { name: e.name })
-    if (!ok) return
-    try {
-      if (folder) await this.d.files.forget({ id: e.docId })
-      await this.d.repo.remove(e.id)
-    } catch {
-      // listen hentes på nytt under
-    }
     void this.refresh()
   }
 
@@ -924,6 +924,7 @@ export class MotionController {
 
   private afterProj(): void {
     this.syncMediaEls()
+    this.masks.changed()
     this.queueSave()
   }
 
@@ -1361,6 +1362,22 @@ export class MotionController {
     this.flash('Arbeidskopien er slettet. Originalen brukes i forhåndsvisningen.')
   }
 
+  /* ---------- tekst bak personen ---------- */
+
+  startPerson(): void {
+    void this.masks.run().catch(() => undefined)
+  }
+
+  stopPerson(): void {
+    this.masks.stop()
+  }
+
+  /** Teksten ligger ikke over noe på videosporet, så det er ingen person å legge den bak. */
+  personNowhere(): boolean {
+    const p = this.s.proj
+    return !!p && usesPerson(p) && !Object.keys(needed(p)).length
+  }
+
   /* ---------- fjern pauser ---------- */
 
   private pauseEnv: { media: string; env: Envelope } | null = null
@@ -1667,7 +1684,10 @@ export class MotionController {
     this.rects = {}
     const t0 = performance.now()
     // i ro vises underteksten ferdig inne, ellers er den usynlig når spillehodet står der den begynner
-    const q = p.subStyle.anim && !this.playing ? { ...p, subStyle: { ...p.subStyle, anim: undefined } } : p
+    let q = p.subStyle.anim && !this.playing ? { ...p, subStyle: { ...p.subStyle, anim: undefined } } : p
+    // det samme for valgt tekst når spillehodet står der den begynner (f.eks. rett etter «Legg til»): ellers er rammen tom
+    const at = !this.playing && this.s.sel?.type === 'text' ? p.texts.find((x) => x.id === this.s.sel?.id) : undefined
+    if (at && at.anim !== 'none' && Math.abs(this.t - at.start) < 0.02) q = { ...q, texts: q.texts.map((x) => (x === at ? { ...x, anim: 'none' } : x)) }
     try {
       drawFrame(ctx, c.width, c.height, q, this.M, this.t, this.rects)
     } catch {
@@ -2269,7 +2289,7 @@ export class MotionController {
     }
     // tekst: redigeres direkte der den står (flytt/skaler: «Transformer» i lagmenyen, som før)
     if (s.type === 'text') {
-      this.set({ inlineText: s.id })
+      this.set({ inlineText: s.id, inlineFresh: false })
       return
     }
     this.startXf(s.type, s.id, 'move')
@@ -3688,6 +3708,8 @@ export class MotionController {
   setSubLook(k: string): void {
     const st = withLook(SUBSTYLE, k)
     const now = this.s.proj?.subStyle
+    // «Bak personen» slått på for seg selv følger med; var det en del av den forrige stilen, gjør det ikke det
+    if (now?.behind && now.look !== 'bak') st.behind = true
     // en merkefarge brukeren selv har valgt, følger med til den nye stilen
     if (now && k !== 'vanlig') {
       const was = withLook(SUBSTYLE, now.look ?? 'vanlig')
@@ -4125,7 +4147,18 @@ export class MotionController {
     // nye tekster bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som forvalget
     const x: TextItem = { ...x0, textStyle: this.textStyleOf(x0), stroke: 0, grad: false }
     this.setProj((p) => ({ ...p, texts: [...p.texts, x] }))
-    this.set({ sel: { type: 'text', id: x.id } })
+    // mobil: «Egenskaper» åpnes, så teksten kan skrives med en gang
+    this.set({ sel: { type: 'text', id: x.id }, ...(this.s.narrow ? { drawer: 'r' as const } : {}) })
+    if (!this.s.narrow && !this.s.playing) this.writeNew(x.id)
+  }
+
+  /** Klar til å skrive i den nye teksten med en gang (bare PC; på mobil ligger feltet i panelet). Venter til den er tegnet. */
+  private writeNew(id: string, left = 20): void {
+    requestAnimationFrame(() => {
+      if (!this.alive || this.s.sel?.id !== id || this.s.playing) return
+      if (this.rects[id]) this.set({ inlineText: id, inlineFresh: true })
+      else if (left) this.writeNew(id, left - 1)
+    })
   }
 
   addSub(): void {
@@ -5078,9 +5111,10 @@ export class MotionController {
       return
     }
     const tg = e.target as HTMLElement | null
-    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     const mod = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
+    // i et skrivefelt er tastene feltets egne; bare Ctrl+S lagrer prosjektet derfra også
+    if (!(mod && k === 's') && tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     this.poke()
     if (mod && k === 'z') {
       e.preventDefault()
@@ -5095,6 +5129,8 @@ export class MotionController {
     }
     if (mod && k === 's') {
       e.preventDefault()
+      // et tallfelt tar verdien i bruk når det forlates: det siste som er skrevet, skal med
+      if (tg?.matches?.('[data-num-input]')) tg.blur()
       if (e.shiftKey) void this.saveFile()
       else void this.saveBrowser()
       return
@@ -5385,6 +5421,7 @@ export class MotionController {
         im.addEventListener('error', r, { once: true })
         setTimeout(r, 5000)
       }))))
+      await this.masks.ready(pe, { aborted: () => job.stop, onPct: (pct) => this.alive && this.job === job && this.set((s) => (s.exp ? { exp: { ...s.exp, phase: { p: 'Finner personen i videoen … {pct} %', v: { pct } } } } : null)) })
       const t0 = performance.now()
       const res = await exportMp4(pe, {
         w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => job.stop, need: (t) => this.ready(t, false), near: (t) => this.follow(t),
@@ -5416,7 +5453,7 @@ export class MotionController {
   }
 
   get isBusy(): boolean {
-    return this.exporting || !!this.s.light || !!this.s.exp?.busy || this.s.ai.busy
+    return this.exporting || !!this.s.light || this.masks.busy || !!this.s.exp?.busy || this.s.ai.busy
   }
 
   /** Stillbilde av spillehodet til Dine medier. */

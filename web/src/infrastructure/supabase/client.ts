@@ -11,6 +11,7 @@ let client: SupabaseClient | null = null
 export function getClient(config: BackendConfig): SupabaseClient {
   client ??= createClient(config.url, config.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', storageKey: 'ch.auth' },
+    db: { retry: false }, // nye forsøk styres ett sted (services/retry.ts), ellers ganges de ved overbelastning
   })
   return client
 }

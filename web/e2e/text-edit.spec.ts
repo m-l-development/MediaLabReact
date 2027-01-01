@@ -252,10 +252,10 @@ for (const E of EDS) {
       await ed.pressSequentially('Linje to')
       await expect(ed).toBeVisible()
       await expect(P).toHaveValue('Linje en\nLinje to')
-      // Esc: teksten tilbake
+      // Esc: ferdig, og det som er skrevet, blir stående (som i Canva og PowerPoint). Loop har et eget felt der hjelpeteksten sier «Esc avbryter»
       await ed.press('Escape')
       await expect(ed).toHaveCount(0)
-      await expect(P).toHaveValue(v0)
+      await expect(P).toHaveValue(E.name === 'Loop Studio' ? v0 : 'Linje en\nLinje to')
       // på lerretet igjen; klikk i panelet avslutter og beholder teksten – videre redigering der
       await page.mouse.dblclick(at!.x, at!.y)
       await expect(ed).toBeVisible()

@@ -1,3 +1,4 @@
+import type { CloudRole } from '../../services/cloud-projects'
 import type { ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { ProjectService } from '../../services/projects/project-service'
@@ -32,7 +33,7 @@ const csSig = (c: Campaign): string => sigOf({ name: c.name, folder: c.folder, c
 import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
-export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string }
+export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string; /** Første side når den ikke har en skisse ennå (tegnes i oversikten). */ doc?: PdDoc | null; /** Skyprosjektet kampanjen er koblet til. */ cloud: string | null; role: CloudRole | null; /** Versjonen i skyen som er hentet hit. */ ver: number; /** Versjoner som bare ligger på denne enheten. */ versions?: number }
 
 export type Dialog =
   | { kind: 'new' }
@@ -60,6 +61,8 @@ export type Dialog =
   | { kind: 'draft'; versionId: string; at: number; pages: number; missing: boolean; added: string[]; copies: string[]; revived: { id: string; name: string }[]; ambiguous: boolean }
   /** Kampanjen ble slettet i en annen fane mens det fantes ulagrede endringer her; de er lagret på nytt. Beholde? */
   | { kind: 'deleted' }
+  /** Skyprosjekter (CampaignCloud): lagre/dele/versjoner i skyen, og kampanjene som ligger der. */
+  | { kind: 'cloud' }
 
 /** Hvilke sider et temabytte gjelder. */
 export type ThemeScope = { kind: 'pages'; ids: readonly string[] } | { kind: 'group'; groupId: string } | { kind: 'campaign' }
@@ -84,6 +87,8 @@ export interface CState {
    * leser den da på nytt. Endringer editoren selv lagrer, går ikke hit.
    */
   reload: number
+  /** Skykampanje brukeren bare kan se: alle endringer avvises (lagre en kopi for å redigere). */
+  readOnly: boolean
 }
 
 /** Automatisk versjon høyst så ofte (ms) mens man arbeider. */
@@ -106,7 +111,7 @@ export class CampaignController {
   /** Revisjonen `base` har på lagringen; null = finnes ikke der (slettet et annet sted, lagres på nytt). */
   private baseRev: number | null = 0
   /** Endringer i minnet som ikke er lagret. */
-  private dirty = false
+  dirty = false
   /** Automatisk versjon er tatt i denne økten (ved første faktiske endring, ikke ved åpning). */
   private versioned = false
   private saving: Promise<void> | null = null
@@ -126,13 +131,18 @@ export class CampaignController {
    */
   private editorSync: (() => Promise<void>) | null = null
 
+  /** Kalles etter hver lagring av den åpne kampanjen (skysynkroniseringen venter litt og laster opp). */
+  onSaved: ((id: ProjectId) => void) | null = null
+  /** Navnet på den som endret i skyen, mens endringene tas inn (meldingen til brukeren). */
+  private cloudBy: string | null = null
+
   setEditorSync(fn: (() => Promise<void>) | null): void {
     this.editorSync = fn
   }
 
   constructor(projects: ProjectService, opts: { channel?: ProjectChannel } = {}) {
     this.projects = projects
-    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 }, reload: 0 })
+    this.state = createStore<CState>({ ready: false, view: 'home', list: [], cur: null, active: null, sel: [], folder: null, busy: '', toast: null, dialog: null, hist: { undo: 0, redo: 0 }, reload: 0, readOnly: false })
     this.channel = opts.channel ?? createProjectChannel()
     this.unsub = this.channel.subscribe((m) => this.onRemote(m))
     if (typeof document !== 'undefined') {
@@ -188,7 +198,7 @@ export class CampaignController {
       try {
         const env = await this.projects.open(CAMPAIGN_SCHEMA, r.id)
         const c = env.doc
-        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '' })
+        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '', doc: c.pages[0]?.stored.thumb ? null : c.pages[0]?.stored.doc ?? null, cloud: env.cloud?.id ?? null, role: env.cloud?.role ?? null, ver: env.cloud?.version ?? 0, versions: c.versions.length })
       } catch {
         // en kampanje som ikke kan leses, hoppes over (originalen blir liggende)
       }
@@ -209,6 +219,8 @@ export class CampaignController {
   async create(name: string, event: EventInfo, first: { doc: PdDoc; name?: string }[] = [], planned?: { groups: Group[]; pages: Page[] }): Promise<void> {
     const c = newCampaign(name)
     c.event = { ...event }
+    // laget fra en åpen mappe: kampanjen legges der
+    c.folder = this.s.folder
     const gid = (c.groups[0] as Group).id
     c.pages = first.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), event))
     // forhåndsviste sider (ny kampanje med grupper og temaer): akkurat de sidene som ble vist
@@ -271,7 +283,8 @@ export class CampaignController {
     const store = this.projects.chunks
     if (!store) return
     try {
-      const rows = await this.projects.list('campaign-studio')
+      // også kampanjene i papirkurven: versjonene deres skal være hele når de hentes tilbake
+      const rows = [...(await this.projects.list('campaign-studio')), ...(await this.projects.listTrash('campaign-studio'))]
       const docs = rows.map((r) => r.doc as Partial<Campaign> | null).filter((d): d is Pick<Campaign, 'versions'> => !!d && Array.isArray(d.versions))
       const cur = this.s.cur
       await sweepChunks(store, referencedChunks(cur ? [...docs, cur] : docs))
@@ -280,19 +293,34 @@ export class CampaignController {
     }
   }
 
-  async duplicate(id: string): Promise<void> {
+  async duplicate(id: string): Promise<ProjectId> {
     const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
     const c = copyCampaign(env.doc)
-    await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
+    const copy = await this.projects.create(CAMPAIGN_SCHEMA, c.name, c)
     await this.refresh()
     this.flash('Kampanjen er kopiert.')
+    return copy.id
   }
 
-  async remove(id: string): Promise<void> {
-    await this.projects.remove(id as ProjectId)
+  /**
+   * Til papirkurven på enheten. `gone`: skyen har kampanjen, så kopien her fjernes for godt. Versjonene lastes aldri opp,
+   * så har den noen, går den likevel i papirkurven (med skykoblingen, så den hentes tilbake hel).
+   */
+  async remove(id: string, gone = false): Promise<void> {
+    if (gone) gone = !(await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)).doc.versions.length
+    await (gone ? this.projects.remove(id as ProjectId) : this.projects.trash(id as ProjectId))
     this.channel.post({ type: 'removed', tool: 'campaign-studio', id, rev: -1 })
     await this.refresh()
     void this.sweep()
+  }
+
+  /** Henter en kampanje tilbake fra papirkurven på enheten. → false når den ikke ligger der lenger. */
+  async untrash(p: Pick<ProjectEnvelope, 'id' | 'cloud'>): Promise<boolean> {
+    // skyprosjektet er hentet hit på nytt i mellomtiden: denne blir en egen kampanje, så to kopier aldri lastes opp til samme
+    const taken = !!p.cloud && (await this.projects.list('campaign-studio')).some((x) => x.cloud?.id === p.cloud?.id)
+    if (!(await this.projects.restore(p.id))) return false
+    if (taken) await this.projects.setCloud(p.id, null)
+    return true
   }
 
   /** Svar på «slettet i en annen fane» (endringene her er alt lagret på nytt): behold, eller slett igjen. */
@@ -320,6 +348,10 @@ export class CampaignController {
       // lest på nytt og lagret med revisjonskontroll; har en annen fane lagret imellom, prøves det igjen på det nyeste
       for (let i = 0; i < 3; i++) {
         const env = await this.projects.open(CAMPAIGN_SCHEMA, id as ProjectId)
+        if (isReadOnly(env)) {
+          this.flash('Du kan bare se denne kampanjen. Lagre en kopi for å redigere.')
+          return
+        }
         const doc = apply(env.doc)
         try {
           const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: doc.name, doc })
@@ -344,10 +376,46 @@ export class CampaignController {
     this.versioned = false
     this.pending = null
     this.lastAuto = Date.now()
+    this.set({ readOnly: isReadOnly(env) })
   }
 
+  /** Prosjekt-ID-en til den åpne kampanjen (null i oversikten). */
   get openId(): ProjectId | null {
     return this.env?.id ?? null
+  }
+
+  /** Venter kampanjen på et konfliktvalg mellom faner? Da synkroniseres den ikke med skyen. */
+  get held(): boolean {
+    return !!this.pending
+  }
+
+  /** Skysynkroniseringen har endret det som er lagret: hent det inn her og i andre faner. */
+  async cloudChanged(id: ProjectId, by: string | null): Promise<void> {
+    const env = await this.projects.open(CAMPAIGN_SCHEMA, id).catch(() => null)
+    if (env) this.channel.post({ type: 'saved', tool: 'campaign-studio', id, rev: revOf(env) })
+    if (!this.alive) return
+    if (this.env?.id !== id) {
+      if (this.s.view === 'home') await this.refresh()
+      return
+    }
+    this.cloudBy = by
+    try {
+      await this.syncRemote()
+    } finally {
+      this.cloudBy = null
+    }
+  }
+
+  setReadOnly(on: boolean): void {
+    if (on === this.s.readOnly) return
+    this.set({ readOnly: on, ...(on && this.s.view === 'edit' ? { view: 'campaign' as const, active: null } : {}) })
+  }
+
+  /** «Kan se»: sier fra og gir true når kampanjen ikke kan endres. */
+  denied(): boolean {
+    if (!this.s.readOnly) return false
+    this.flash('Du kan bare se denne kampanjen. Lagre en kopi for å redigere.')
+    return true
   }
 
   /** Har kampanjen endringer som ikke er lagret (eller venter på et konfliktvalg)? */
@@ -365,7 +433,7 @@ export class CampaignController {
   /** Oppdaterer kampanjen i minnet og lagrer litt senere (samlet). */
   update(fn: (c: Campaign) => Campaign): void {
     const cur = this.s.cur
-    if (!cur) return
+    if (!cur || this.denied()) return
     let next = normalizeOrder(fn(cur))
     // første endring i økten: automatisk versjon av tilstanden før (åpning alene skriver ingenting)
     if (!this.versioned) {
@@ -417,8 +485,11 @@ export class CampaignController {
     for (let attempt = 0; attempt < 5; attempt++) {
       await this.moveVersions()
       const c = this.s.cur
-      const env = this.env
-      if (!c || !env || env.doc.id !== c.id) return
+      if (!c || !this.env || this.env.doc.id !== c.id) return
+      // skykoblingen eies av synkroniseringen (cloud-sync.ts): en eldre kopi i minnet skal aldri skrives tilbake
+      // (unntatt når kampanjen ble slettet i en annen fane og lagres på nytt: da finnes ingen lagret kobling å beholde)
+      const { cloud, ...rest } = this.env
+      const env = this.baseRev === null && cloud ? { ...rest, cloud } : rest
       try {
         const saved = await this.projects.saveIfRev(CAMPAIGN_SCHEMA, { ...env, name: c.name, doc: c }, { expectedRev: this.baseRev })
         this.saveFailed = false
@@ -432,6 +503,7 @@ export class CampaignController {
         if (!this.dirty) rescueClear(rescueKey(`cs.${saved.id}`))
         else rescueClearIf(rescueKey(`cs.${saved.id}`), csSig(saved.doc))
         this.channel.post({ type: 'saved', tool: 'campaign-studio', id: saved.id, rev: revOf(saved) })
+        this.onSaved?.(saved.id)
         return
       } catch (e) {
         if (!isProjectConflict(e)) {
@@ -489,6 +561,8 @@ export class CampaignController {
   /** Tilbyr ulagrede endringer fra forrige økt (lukket fane, omlasting, lagringsfeil) når kampanjen åpnes. */
   private offerRescue(env: ProjectEnvelope<Campaign>): void {
     type D = { baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; baseSigs?: Record<string, string>; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }
+    // kan ikke endres nå: endringene blir liggende i nødlageret og tilbys hvis redigering blir gitt igjen
+    if (this.s.readOnly) return
     let first = true
     // alle oppføringer for kampanjen, fra alle faner og økter (QL-05)
     for (const { key, r } of rescueEntries<D>(`cs.${env.id}`)) {
@@ -691,6 +765,10 @@ export class CampaignController {
     const had = this.history.undo.length + this.history.redo.length > 0
     this.history.clear()
     this.syncHist()
+    if (this.cloudBy) {
+      this.flash('Endringer fra {name} er tatt med.', { name: this.cloudBy })
+      return
+    }
     this.flash(had ? 'Endringer fra en annen fane er tatt med. Angre-historikken er tømt.' : 'Endringer fra en annen fane er tatt med.')
   }
 
@@ -782,6 +860,7 @@ export class CampaignController {
     this.env = env
     this.base = env.doc
     this.baseRev = revOf(env)
+    this.setReadOnly(isReadOnly(env))
     const ids = new Set(env.doc.pages.map((p) => p.id))
     const active = this.s.active && ids.has(this.s.active) ? this.s.active : null
     this.set({ cur: env.doc, sel: this.s.sel.filter((x) => ids.has(x)), active, ...(this.s.view === 'edit' && !active ? { view: 'campaign' as const } : {}) })
@@ -808,7 +887,7 @@ export class CampaignController {
    */
   commit(label: Phrase, touched: readonly string[] | 'all', fn: (c: Campaign) => Campaign): void {
     const cur = this.s.cur
-    if (!cur) return
+    if (!cur || this.denied()) return
     const before = this.snap()
     let next = normalizeOrder(fn(cur))
     // S-P-06/S-P-11: ingen strukturell endring får legge kampanjen over grensen (gjenoppretting av en eldre versjon
@@ -851,6 +930,7 @@ export class CampaignController {
   }
 
   undo(): void {
+    if (this.denied()) return
     // S-P-07: er sidene steget gjelder, redigert etterpå (i editoren), tas tilstanden vare på som beskyttet versjon før
     // angringen – ellers kunne redigeringen gått tapt for godt når en ny endring tømmer «gjør om»
     const last = this.history.undo.at(-1)
@@ -863,6 +943,7 @@ export class CampaignController {
   }
 
   redo(): void {
+    if (this.denied()) return
     const r = this.history.forward(this.snap())
     if (!r) return
     this.restoreTo(r.snap)
@@ -1161,6 +1242,7 @@ export class CampaignController {
   }
 
   cutPages(ids: readonly string[]): void {
+    if (this.denied()) return
     if (!this.copyPages(ids, true)) return
     this.removePages(ids)
     this.flash('Klippet ut. Lim inn med {k}, eller angre med {z}.', { k: formatKeys('Mod+V'), z: formatKeys('Mod+Z') })
@@ -1178,7 +1260,7 @@ export class CampaignController {
   pastePages(after?: string | null): void {
     const cur = this.s.cur
     const k = pageClip(this.projects)
-    if (!cur || !k) return
+    if (!cur || !k || this.denied()) return
     if (cur.pages.length + k.pages.length > MAX_PAGES) {
       this.flash('Høyst {n} sider i en kampanje. Sidene er ikke limt inn.', { n: MAX_PAGES })
       return
@@ -1192,7 +1274,7 @@ export class CampaignController {
 
   duplicatePages(ids: readonly string[]): void {
     const cur = this.s.cur
-    if (!cur) return
+    if (!cur || this.denied()) return
     // S-P-06: kopier bare når alle kopiene får plass; ellers avvises det med melding (eksisterende sider røres aldri)
     const n = cur.pages.filter((p) => ids.includes(p.id)).length
     if (cur.pages.length + n > MAX_PAGES) {
@@ -1210,6 +1292,7 @@ export class CampaignController {
   }
 
   removePages(ids: readonly string[]): void {
+    if (this.denied()) return
     this.commit('slettet', ids, (c) => ({ ...c, pages: c.pages.filter((p) => !ids.includes(p.id)) }))
     this.set({ sel: this.s.sel.filter((x) => !ids.includes(x)), active: ids.includes(this.s.active ?? '') ? null : this.s.active })
   }
@@ -1230,6 +1313,19 @@ export class CampaignController {
       }
       return { ...c, pages }
     })
+  }
+
+  /** Sidene dras til en ny plass: før eller etter siden `target`. De beholder rekkefølgen seg imellom. */
+  placePages(ids: readonly string[], target: string, after: boolean): void {
+    const cur = this.s.cur
+    if (!cur || ids.includes(target)) return
+    const moving = cur.pages.filter((p) => ids.includes(p.id))
+    const rest = cur.pages.filter((p) => !ids.includes(p.id))
+    const i = rest.findIndex((p) => p.id === target)
+    if (i < 0 || !moving.length) return
+    const pages = [...rest.slice(0, after ? i + 1 : i), ...moving, ...rest.slice(after ? i + 1 : i)]
+    if (pages.every((p, k) => p.id === cur.pages[k]?.id)) return
+    this.commit('ny rekkefølge', [], (c) => ({ ...c, pages }))
   }
 
   renamePage(id: string, name: string): void {
@@ -1335,6 +1431,7 @@ export class CampaignController {
   }
 
   edit(pageId: string): void {
+    if (this.denied()) return
     this.set({ view: 'edit', active: pageId })
   }
 
@@ -1342,5 +1439,8 @@ export class CampaignController {
     this.set({ view: 'campaign', active: null })
   }
 }
+
+/** Skykampanje brukeren ikke kan endre (rollen slik den sist ble hentet; databasen avgjør alltid). */
+const isReadOnly = (env: ProjectEnvelope): boolean => env.cloud?.role === 'viewer' || env.cloud?.role === 'admin'
 
 export const formatsFor = (): readonly Format[] => FORMATS

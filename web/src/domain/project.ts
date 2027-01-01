@@ -25,9 +25,18 @@ export interface ProjectEnvelope<TDoc = unknown> {
   rev?: number
   /** Kobling til et skyprosjekt (tas i bruk når skylagring finnes). `syncedRev` = lokal `rev` da den sist ble synkronisert. */
   cloud?: ProjectCloudLink
+  /** Ligger i papirkurven på denne enheten siden dette tidspunktet. Lageret viser slike prosjekter bare i `listTrash`. */
+  trashedAt?: number
 }
 
-export interface ProjectCloudLink { id: string; version: number; churchId: string | null; syncedRev: number }
+export interface ProjectCloudLink {
+  id: string
+  version: number
+  churchId: string | null
+  syncedRev: number
+  /** Rollen i skyprosjektet sist den ble hentet (mangler = kan redigere; databasen avgjør alltid). */
+  role?: 'owner' | 'editor' | 'viewer' | 'admin'
+}
 
 const revNumber = refine(number, (n) => Number.isInteger(n) && n >= 0, 'må være et heltall ≥ 0')
 
@@ -53,7 +62,7 @@ const envelope = object({
   assets: array(refine(string, isUuid, 'ugyldig asset-ID')),
   legacy: optional(object({ source: string, id: string })),
   rev: lenient(revNumber),
-  cloud: lenient(object({ id: string, version: revNumber, churchId: nullable(string), syncedRev: revNumber })),
+  cloud: lenient(object({ id: string, version: revNumber, churchId: nullable(string), syncedRev: revNumber, role: lenient(literal('owner', 'editor', 'viewer', 'admin')) })),
 })
 
 export function validateEnvelope(input: unknown): Validation<ProjectEnvelope> {

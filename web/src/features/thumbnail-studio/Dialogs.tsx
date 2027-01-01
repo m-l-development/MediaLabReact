@@ -6,6 +6,7 @@ import { OriginalDesignButton } from '../../shared/templates/OriginalDesign'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ToolId } from '../../domain/tool'
+import { useDialogKeys } from '../../shared/lib/dialog-keys'
 import { useLang } from '../../shared/i18n/i18n'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
@@ -25,9 +26,13 @@ const mb = (n: number, en: boolean) => {
 }
 
 function Modal({ label, onClose, wide, children }: { label: string; onClose: () => void; wide?: 'sm' | 'md' | 'lg'; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const shut = useLang() === 'en' ? 'Close' : 'Lukk'
+  useDialogKeys(ref, onClose)
   return (
     <div className={s.modalBack} onClick={onClose}>
-      <div className={wide === 'sm' ? s.modalSm : wide === 'md' ? s.modalMd : s.modal} role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} tabIndex={-1} className={wide === 'sm' ? s.modalSm : wide === 'md' ? s.modalMd : s.modal} role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+        <button type="button" className={s.modalX} aria-label={shut} title={shut} onClick={onClose}>×</button>
         {children}
       </div>
     </div>
@@ -168,7 +173,12 @@ export function SaveDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx 
       <span className={s.modalTitle}>{tx('Lagre mal')}</span>
       <label className={s.ctrl}>
         <span className={s.ctrlLabel}>{tx('Navn')}</span>
-        <input className={s.input} value={S.tplName} placeholder={tx('Navn på malen')} onChange={(e) => c.setTplName(e.target.value)} />
+        <input className={s.input} value={S.tplName} placeholder={tx('Navn på malen')} data-dialog-focus="" onChange={(e) => c.setTplName(e.target.value)}
+          onKeyDown={(e) => {
+            const main = btns[0]
+            // delt mal: Enter skal ikke endre malen for hele menigheten, der må knappen trykkes
+            if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing && !S.sharedEdit && main && !main[3]) { e.preventDefault(); main[1]() }
+          }} />
       </label>
       {S.sharedEdit && <span className={s.note} data-ts-shared-note="">{tx('Malen er delt med menigheten. «Oppdater for menigheten» gjør endringene synlige for alle medlemmer.')}</span>}
       <span className={s.note}>{S.tplId ? tx('Lagre endringene i denne malen, eller lagre som en ny mal. {n} av 5 maler brukt.', { n: list.length }) : tx('{n} av 5 maler brukt i {cat}.', { n: list.length, cat: cat?.name ?? '' })}</span>

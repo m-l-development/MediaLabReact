@@ -246,6 +246,7 @@ export const SUBLOOKS: readonly SubLook[] = [
   { k: 'store', name: 'Store ord', group: 'modern', st: { bgOn: false, font: 'Montserrat', weight: 900, size: 130, upper: true, mode: 'words', mark: 'color', hl: '#ffd23f', words: 3, lines: 2, stroke: 10, strokeColor: '#000000', pos: 'center', anim: 'pop', maxW: 0.9, lh: 1.08 } },
   { k: 'ettord', name: 'Ett ord om gangen', group: 'modern', st: { bgOn: false, font: 'Anton', weight: 400, size: 240, upper: true, words: 1, lines: 1, pos: 'center', anim: 'pop', shadow: 'hard', maxW: 0.9 } },
   { k: 'plakat', name: 'Plakat', group: 'modern', st: { bgOn: false, font: 'Anton', weight: 400, size: 130, upper: true, mode: 'words', mark: 'color', hl: '#ffd23f', words: 6, lines: 3, fillW: true, pos: 'center', maxW: 0.5, lh: 1.12, anim: 'fade' } },
+  { k: 'bak', name: 'Bak personen', group: 'modern', st: { behind: true, bgOn: false, font: 'Anton', weight: 400, size: 230, upper: true, words: 2, lines: 1, fillW: true, pos: 'center', x: 0.5, y: 0.39, maxW: 0.92, anim: 'pop' } },
   { k: 'bygges', name: 'Ordene kommer', group: 'modern', st: { bgOn: false, font: 'Archivo', weight: 800, size: 84, mode: 'words', mark: 'build', hl: '#ffffff', words: 8, lines: 3, align: 'left', maxW: 0.6, lh: 1.12 } },
 ]
 

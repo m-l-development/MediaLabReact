@@ -56,7 +56,8 @@ test('Thumbnail: fargeovergang, stiplet kant og blandemodus på en form, og ett 
   await tsOpenCat(page)
   await tsNewBlank(page)
   await page.evaluate(`(() => { const c = ${TSC}; c.addShape('rect'); if (!c.s.adv) c.toggleAdv() })()`)
-  if (info.project.name === 'mobil') await page.locator('[data-dock-tab="edit"]').tap()
+  // mobil: «Rediger» åpnes av seg selv når noe legges til (et trykk på fanen ville lukket den)
+  await expect(page.locator('[data-paint-editor]')).toBeAttached()
   const layer = () => page.evaluate(`(() => { const c = ${TSC}; return c.s.doc.layers.find((l) => l.type === 'shape') })()`) as Promise<any>
   await page.locator('[data-paint-editor] summary').click()
   await page.locator('[data-paint-add]').click()

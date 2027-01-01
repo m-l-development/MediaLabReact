@@ -163,6 +163,8 @@ button:disabled {
 }
 
 .round {
+  display: inline-grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -1083,6 +1085,10 @@ button:disabled {
 }
 
 .addGrid button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   height: 36px;
   padding: 0 10px;
   border: 1px solid var(--color-border);
@@ -1092,7 +1098,12 @@ button:disabled {
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
+}
+
+.addGrid button > svg {
+  flex: 0 0 auto;
 }
 
 .addGrid button:hover {
@@ -1949,7 +1960,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--color-surface);
+  background: rgb(0 0 0 / 0.55);
   backdrop-filter: blur(6px);
 }
 
@@ -1987,6 +1998,28 @@ button:disabled {
   color: var(--color-text-strong);
 }
 
+/* ligger øverst til høyre i dialogen uten å ta en egen linje */
+.modalX {
+  align-self: flex-end;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  margin: -10px -10px -40px 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.modalX:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-strong);
+}
+
 .modalHead {
   display: flex;
   align-items: flex-start;
@@ -1995,11 +2028,16 @@ button:disabled {
 }
 
 .modalHead > div:first-child,
-.modal > div:first-child:not(.modalHead) {
+.modalX + div:not(.modalHead) {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+
+/* lukkeknappen ligger øverst til høyre */
+.modalX + * {
+  padding-right: 32px;
 }
 
 .modalTitle {
@@ -2265,7 +2303,7 @@ button:disabled {
   z-index: 55;
   flex-direction: column;
   gap: 16px;
-  background: var(--color-surface);
+  background: rgb(8 8 8 / 0.92);
 }
 
 .cropHead {
@@ -2273,12 +2311,13 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: var(--color-text-strong);
+  /* flaten bak er alltid mørk, også i lys visning (hsl regnes ikke om) */
+  color: hsl(0 0% 96%);
   text-align: center;
 }
 
 .cropHead .modalLead {
-  color: var(--color-text);
+  color: hsl(0 0% 78%);
 }
 
 .cropArea {
@@ -2479,8 +2518,7 @@ button:disabled {
   padding: 12px 20px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  backdrop-filter: blur(8px);
+  background: linear-gradient(var(--color-surface-raised), var(--color-surface-raised)), var(--color-bg);
   color: var(--color-text-strong);
   font-size: 13px;
   font-weight: 600;
@@ -2847,6 +2885,7 @@ button:disabled {
 
 /* kategori på startsiden: flisen, og «Ny mal» rett under */
 .catTile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.catTile[data-over] { border-radius: var(--radius-lg); outline: 2px solid var(--color-accent); outline-offset: 4px; }
 .catTile > :first-child { flex: 1; width: 100%; }
 
 /* Mobil: «Eksporter» står fast til høyre mens resten av raden sveipes */

@@ -85,7 +85,7 @@ export function NewChurchCard() {
 }
 
 /** Hvor ofte status hentes på nytt mens siden er synlig: avsenderen mens forespørselen venter, Admin hele tiden. */
-const POLL_PENDING_MS = 4000, POLL_ADMIN_MS = 8000
+const POLL_PENDING_MS = 8000, POLL_ADMIN_MS = 20000
 
 /** Henter oversikten og egen status for en menighet (på nytt etter hver handling, og jevnlig når poll er satt). */
 function useAccess(churchId: string, on: boolean, every: { always?: number; pending?: number } = {}) {

@@ -99,7 +99,7 @@ export function pieces(): { onData: (d: Uint8Array, pos: number) => void; blob: 
   }
 }
 
-function seek(v: HTMLVideoElement, tt: number): Promise<void> {
+export function seek(v: HTMLVideoElement, tt: number): Promise<void> {
   return new Promise((r) => {
     const done = () => {
       v.removeEventListener('seeked', done)

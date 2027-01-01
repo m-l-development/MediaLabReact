@@ -163,7 +163,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                   {tx("Navn på loopen")}
                 </span>
                 {"\n            "}
-                <input value={val(v.saveName)} onChange={v.onSaveName} onKeyDown={v.onSaveKey} placeholder={tx("F.eks. Påskemøte 2026")} maxLength={60} style={{"height":"38px","padding":"0 12px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-sm)","background":"var(--color-bg-sunken)","color":"var(--color-text-strong)","font":"inherit","fontSize":"14px","outline":"none"}} className={P.scp3} />
+                <input value={val(v.saveName)} onChange={v.onSaveName} onKeyDown={v.onSaveKey} autoFocus onFocus={(e) => e.target.select()} placeholder={tx("F.eks. Påskemøte 2026")} maxLength={60} style={{"height":"38px","padding":"0 12px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-sm)","background":"var(--color-bg-sunken)","color":"var(--color-text-strong)","font":"inherit","fontSize":"14px","outline":"none"}} className={P.scp3} />
                 {"\n            "}
                 <div style={{"display":"flex","gap":"8px","flexWrap":"wrap"}}>
                   {"\n              "}

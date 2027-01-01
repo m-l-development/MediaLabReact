@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useServices } from '../../app/services'
-import type { CloudFile, CloudFolder } from '../../services/files'
+import type { CloudFile, CloudFolder, FilesService } from '../../services/files'
 import { activeChurch } from '../../services/shared-setup'
 import { ServiceError } from '../../services/errors'
 import { useT } from '../../shared/i18n/i18n'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { useStore } from '../../shared/lib/store'
 import { Button } from '../../shared/ui/Button'
+import { peekThumb, thumbUrl } from '../admin/thumbs'
 import { useDropboxStatus } from '../dropbox/useDropbox'
 import { DropboxSource } from './DropboxSource'
 import styles from './CloudPicker.module.css'
@@ -38,6 +39,29 @@ interface Props {
   dropbox?: boolean
 }
 
+/** Miniatyr som hentes først når den nærmer seg skjermen (samme hurtigbuffer som filvisningene i Admin). */
+function Thumb({ files, id }: { files: FilesService; id: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [url, setUrl] = useState(() => peekThumb(id))
+  useEffect(() => {
+    if (url) return
+    let live = true
+    const load = () => void thumbUrl(files, id).then((u) => { if (live && u) setUrl(u) })
+    if (typeof IntersectionObserver !== 'function' || !ref.current) {
+      load()
+      return () => { live = false }
+    }
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      load()
+    }, { rootMargin: '300px' })
+    io.observe(ref.current)
+    return () => { live = false; io.disconnect() }
+  }, [files, id, url])
+  return <span ref={ref} className={styles.thumb} style={url ? { backgroundImage: `url("${url}")` } : undefined} />
+}
+
 /**
  * Bildevelgeren «Fellesmappe» (samme som media-lab/src/shared/ch-picker.js): Faste bilder, Felles ressurser og
  * Fellesmappe i brukerens aktive menighet. Valg gir en referanse `ch:<fil-id>` til originalen (ingen kopi).
@@ -50,64 +74,57 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
   const me = state.status === 'ready' ? state.me : null
   const church = activeChurch(me)
   const dialog = useRef<HTMLDialogElement>(null)
+  /** Avbrutt mens bildet ble hentet: da skal ingenting settes inn. */
+  const closed = useRef(false)
   const [area, setArea] = useState<CloudArea | 'dropbox'>(start)
   const dbx = useDropboxStatus().status
   const showDbx = dropbox && !!dbx?.configured && dbx.allowed
-  const [list, setList] = useState<{ file: CloudFile; url: string }[] | null>(null)
+  const [list, setList] = useState<CloudFile[] | null>(null)
   const [msg, setMsg] = useState<MessageKey | null>('app.loading')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
+    closed.current = false
     dialog.current?.showModal?.()
+    return () => { closed.current = true }
   }, [])
 
   const churchId = church?.id ?? null
   useEffect(() => {
     if (area === 'dropbox' || !churchId || !files.available()) return
     let live = true
-    const urls: string[] = []
     const folders = AREAS.find((a) => a[0] === area)?.[2] ?? []
     void (async () => {
       try {
         const lists = await Promise.all(folders.map((f) => files.list(f, churchId)))
         const rows = lists.flat().filter((f) => f.visibility === 'church' && f.church_id === churchId).slice(0, 200)
-        const signed: Record<string, string> = {}
-        for (let i = 0; i < rows.length; i += 100) Object.assign(signed, await files.urls(rows.slice(i, i + 100).map((f) => f.id)))
-        const out: { file: CloudFile; url: string }[] = []
-        await Promise.all(rows.map(async (f) => {
-          const u = signed[f.id]
-          if (!u) return
-          try {
-            const r = await fetch(u, { signal: AbortSignal.timeout(20000) })
-            if (!r.ok) return
-            const url = URL.createObjectURL(await r.blob())
-            urls.push(url)
-            out.push({ file: f, url })
-          } catch {
-            // et bilde som ikke kan hentes, vises ikke
-          }
-        }))
         if (!live) return
-        out.sort((a, b) => rows.indexOf(a.file) - rows.indexOf(b.file))
-        setList(out)
-        setMsg(out.length ? null : (AREAS.find((a) => a[0] === area)?.[3] ?? null))
+        setList(rows)
+        setMsg(rows.length ? null : (AREAS.find((a) => a[0] === area)?.[3] ?? null))
       } catch {
         if (live) setMsg('cloud.error.load')
       }
     })()
     return () => {
       live = false
-      for (const u of urls) URL.revokeObjectURL(u)
     }
   }, [area, churchId, files])
 
-  async function choose(f: CloudFile, url: string) {
+  /** Originalen hentes først når bildet er valgt; rutenettet viser miniatyrer. */
+  async function choose(f: CloudFile) {
+    if (busy) return
+    setBusy(true)
+    setMsg('app.loading')
     try {
-      const blob = await (await fetch(url)).blob()
+      const blob = await files.blob(f.id)
+      if (closed.current) return
+      if (!blob) throw new Error('not_found')
       onPick({ ref: `ch:${f.id}`, id: f.id, name: f.file_name, blob })
       dialog.current?.close()
     } catch {
       setMsg('cloud.error.fetch')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -117,6 +134,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
     setMsg('cloud.uploading')
     try {
       const f = await files.upload(file, { churchId, folder: 'bilder' })
+      if (closed.current) return // bildet ligger i Fellesmappe, men brukeren har avbrutt valget
       onPick({ ref: `ch:${f.id}`, id: f.id, name: f.file_name || file.name, blob: file, uploaded: true })
       dialog.current?.close()
     } catch (e) {
@@ -128,7 +146,7 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
 
   const noChurch = !church || !files.available()
   return (
-    <dialog ref={dialog} className={styles.dialog} onClose={onClose} aria-labelledby="cloud-title" data-ch-picker="1">
+    <dialog ref={dialog} className={styles.dialog} onClose={() => { closed.current = true; onClose() }} aria-labelledby="cloud-title" data-ch-picker="1">
       <header className={styles.head}>
         <h2 id="cloud-title">{t(title)}</h2>
         <Button size="small" onClick={() => dialog.current?.close()}>{t('picker.cancel')}</Button>
@@ -172,10 +190,10 @@ export function CloudPicker({ title, start = 'faste', onPick, onClose, dropbox =
             </label>
           </div>
           <ul className={styles.grid}>
-            {list?.map(({ file, url }) => (
+            {list?.map((file) => (
               <li key={file.id}>
-                <button type="button" className={styles.item} title={file.file_name} data-ch-picker-file={file.file_name} onClick={() => void choose(file, url)}>
-                  <span className={styles.thumb} style={{ backgroundImage: `url("${url}")` }} />
+                <button type="button" className={styles.item} title={file.file_name} data-ch-picker-file={file.file_name} onClick={() => void choose(file)}>
+                  <Thumb files={files} id={file.id} />
                   <span className={styles.name}>{file.file_name}</span>
                 </button>
               </li>

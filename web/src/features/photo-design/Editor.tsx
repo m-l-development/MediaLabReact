@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPE } from 'react'
+import { inView } from '../../shared/lib/in-view'
 import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { NumField } from '../../shared/ui/NumField'
@@ -34,7 +35,7 @@ import { docFonts, hit, pdStyled, render, shapePath } from './engine/render'
 import { Props } from './Props'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
 import { typoOf } from '../../components/text/typo'
-import { pdFace, textBox } from './engine/model'
+import { pdFace, fixedW, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
@@ -237,8 +238,8 @@ export function Editor(p: EditorProps) {
         <div className={s.barGroup}>
           <button type="button" className={s.barRound} disabled={!c.canUndo} title={osKeys(tx('Angre (Ctrl+Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
           <button type="button" className={s.barRound} disabled={!c.canRedo} title={osKeys(tx('Gjør om (Ctrl+Shift+Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
-          <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
-            title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
+          <button type="button" className={s.barRound} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Fest til kanter')} style={{ opacity: snapOn ? 1 : 0.45 }}
+            title={tx(snapOn ? 'Fest til kanter er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Fest til kanter er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
         </div>
         {S.narrow && zoom}
@@ -627,7 +628,12 @@ function StylePanel({ c, S, tx }: EditorProps) {
 
 /** Effekter-fanen (kompakt): åpner effektvelgeren. Utforskingen skjer i popupen, ikke i sidepanelet. */
 function FxPanel({ c, S, tx }: EditorProps) {
-  if (!S.adv) return <div className={s.stack}><span className={s.note}>{tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} {tx('Slå på «Avansert modus» ved Autolagring øverst.')}</span></div>
+  if (!S.adv) return (
+    <div className={s.stack}>
+      <span className={s.note}>{tx('Sol, lyskastere, røyk, ild og lyslekkasjer ligger i «Avansert modus». Den viser flere verktøy og endrer ikke bildet ditt.')}</span>
+      <button type="button" className={s.bigBtn} data-pd-adv-on="" onClick={() => c.toggleAdv()}>{tx('Slå på Avansert modus')}</button>
+    </div>
+  )
   return (
     <div className={s.stack}>
       <button type="button" className={s.bigBtn} data-pd-fx-open="" onClick={() => c.openFx()}>{tx('Legg til effekt …')}</button>
@@ -1039,14 +1045,21 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   const d = S.doc as NonNullable<PState['doc']>
   const sc = c.sc()
   // direkte tekstredigering på lerretet (dobbeltklikk)
-  const [inline, setInline] = useState<{ id: string; left: number; top: number } | null>(null)
+  const [inline, setInline] = useState<{ id: string; left: number; top: number; fresh?: boolean } | null>(null)
+  useEffect(() => {
+    return c.listenNewText((id) => {
+      const wr = wrap.current?.getBoundingClientRect()
+      // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
+      if (wr && inView(stage.current, wr.left + wr.width / 2, wr.top + wr.height / 2)) setInline({ id, left: wr.left, top: wr.top, fresh: true })
+    })
+  }, [c])
   const il = inline ? d.layers.find((q) => q.id === inline.id) : null
   const inlineEd = il?.type === 'text' && inline ? (() => {
     const r = { left: inline.left, top: inline.top }
     const b = textBox(il)
     return (
       <InlineTextEditor box={{ cx: r.left + il.x * sc, cy: r.top + il.y * sc, w: b.w * sc, h: b.h * sc, rot: il.rot }} typo={typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: textBox(il).w / (il.tsx || 1), upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: (il.ls || 0) / Math.max(1, il.size), ...pdFace(il) } })}
-        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} onDone={() => setInline(null)} />
+        scale={sc * (il.tsy || 1)} value={il.text} onChange={(v) => c.patchL(il.id, { text: v.slice(0, 2000) }, 'text')} fresh={!!inline.fresh} nowrap={fixedW(il) === null && (il.tsx || 1) >= (il.tsy || 1)} onDone={() => setInline(null)} />
     )
   })() : null
 

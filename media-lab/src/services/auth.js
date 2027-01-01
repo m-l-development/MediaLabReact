@@ -22,11 +22,14 @@ function writeCookie(s) {
 let watching = false;
 function watch() { if (watching || !hasBackend()) return; watching = true; A.onChange((_ev, s) => writeCookie(s)); }
 
+/* Skybilder som den nye appen husker i nettleseren (web/src/services/file-cache.ts), skal ikke ligge igjen på en delt PC. */
+export function clearCloudImages() { try { if (typeof caches !== 'undefined') caches.delete('ch-files-v1').catch(() => {}); } catch (e) { /* ingenting å tømme */ } }
+
 export const auth = {
   available: () => hasBackend(),
   async session() { if (!hasBackend()) return null; watch(); const s = await A.getSession(); writeCookie(s); return s; },
   signIn: (email, pw) => A.signIn(String(email || '').trim(), String(pw || '')),
-  async signOut() { clearMe(); const r = await A.signOut(); writeCookie(null); return r; },
+  async signOut(opts) { clearMe(); clearCloudImages(); const r = await A.signOut(opts); writeCookie(null); return r; },
   /* Menighetsbruker: brukernavn + passord. Serveren slår opp kontoen (den interne nøkkelen når aldri nettleseren) og gir en
      vanlig økt, som tas i bruk her (cookien skrives av session()). */
   async signInParish(username, password) {

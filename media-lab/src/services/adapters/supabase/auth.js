@@ -12,7 +12,8 @@ export const supabaseAuth = {
   async getSession() { const { data } = await getClient().auth.getSession(); return sess(data.session); },
   onChange(cb) { const { data } = getClient().auth.onAuthStateChange((ev, s) => cb(ev, sess(s))); return () => data.subscription.unsubscribe(); },
   async signIn(email, password) { const { error } = await getClient().auth.signInWithPassword({ email, password }); return error ? fail(error) : { ok: true }; },
-  async signOut() { const { error } = await getClient().auth.signOut({ scope: 'global' }); if (error) await getClient().auth.signOut({ scope: 'local' }); return { ok: true }; },
+  /* here: bare denne nettleseren (andre enheter forblir innlogget); ellers alle. */
+  async signOut({ here = false } = {}) { if (here) { const { error } = await getClient().auth.signOut({ scope: 'local' }); return error ? fail(error) : { ok: true }; } const { error } = await getClient().auth.signOut({ scope: 'global' }); if (error) await getClient().auth.signOut({ scope: 'local' }); return { ok: true }; },
   async requestPasswordReset(email, redirectTo) { const { error } = await getClient().auth.resetPasswordForEmail(email, { redirectTo }); return error ? fail(error) : { ok: true }; },
   /* Fullfører innlogging fra e-postlenke (PKCE-kode, token_hash eller tokens i fragmentet). Returnerer lenketype. */
   async completeFromUrl(url) {

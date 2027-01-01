@@ -70,7 +70,7 @@ test('Finjuster masken: endringen skrives til laget og kan angres', async ({ pag
   await page.reload()
   const card = page.locator('[data-project="Maske-test"]')
   await expect(card.or(page.locator('[data-pd-view="edit"]')).first()).toBeVisible({ timeout: 20_000 })
-  if (await card.count()) await card.getByRole('button', { name: 'Maske-test' }).click()
+  if (await card.count()) await card.getByRole('button', { name: 'Åpne «Maske-test»' }).click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   await expect.poll(async () => green(await at(page, 0.75, 0.5)), { message: 'høyre halvdel etter innlasting' }).toBe(true)
   expect(green(await at(page, 0.25, 0.5)), 'venstre halvdel fortsatt fjernet etter innlasting').toBe(false)

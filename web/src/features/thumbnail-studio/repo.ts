@@ -206,7 +206,7 @@ export class ThumbRepo {
   }
 
   /**
-   * Lagrer malene i rekkefølge: nye opprettes (får ny ID), endrede lagres, fjernede slettes – med revisjonskontroll per
+   * Lagrer malene i rekkefølge: nye opprettes (får ny ID), endrede lagres, fjernede legges i papirkurven – med revisjonskontroll per
    * mal. Med én fane: som før. → listen med endelige ID-er (samme plass for hver mal; ekstra maler fra andre faner sist).
    */
   async saveTpls(next: readonly Template[], legacy?: ReadonlyMap<string, { source: string; id: string }>): Promise<Template[]> {
@@ -243,7 +243,7 @@ export class ThumbRepo {
     for (const [id, env] of [...this.envs]) {
       if (keep.has(id)) continue
       try {
-        await this.projects.removeIfRev(TEMPLATE_SCHEMA, id as ProjectId, revOf(env))
+        await this.projects.trashIfRev(TEMPLATE_SCHEMA, id as ProjectId, revOf(env))
         this.envs.delete(id)
         this.post(id, 'removed')
       } catch (e) {

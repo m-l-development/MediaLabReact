@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { inView } from '../../shared/lib/in-view'
 import { setSnap, snapPref } from '../../shared/lib/snap'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { MoreButton } from '../../shared/ui/MoreButton'
@@ -66,6 +67,17 @@ export function Editor(p: EditorProps) {
   const n = S.doc?.layers.length ?? 0
   // mobil: hvilket panel som er åpent over ikonlinjen
   const [mtab, setMtab] = useState<string | null>(null)
+  // nytt lag (fra «Legg til», «Dupliser» …) på mobil: rett til «Rediger», som i Photo
+  // (et lag som kommer tilbake med «Angre», er sett før og åpner ingenting)
+  const layers = S.doc?.layers
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ids = (layers ?? []).map((l) => l.id)
+    const fresh = seen.current ? ids.filter((id) => !seen.current?.has(id)) : []
+    seen.current ??= new Set()
+    for (const id of ids) seen.current.add(id)
+    if (S.narrow && fresh.length === 1) setMtab('edit')
+  }, [layers, S.narrow])
   const sel = S.sel ? c.layer(S.sel) : null
   const root = useRef<HTMLDivElement>(null)
   return (
@@ -92,10 +104,11 @@ export function Editor(p: EditorProps) {
         <div className={s.editBarRight}>
           <button type="button" className={s.round} disabled={!S.hist.length} title={osKeys(tx('Angre (⌘Z)'))} aria-label={tx('Angre')} onClick={() => c.undo()}><Icon name="undo" size={16} /></button>
           <button type="button" className={s.round} disabled={!S.fut.length} title={osKeys(tx('Gjør om (⇧⌘Z)'))} aria-label={tx('Gjør om')} onClick={() => c.redo()}><Icon name="redo" size={16} /></button>
-          <button type="button" className={s.round} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Snapping')} style={{ opacity: snapOn ? 1 : 0.45 }}
-            title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
+          <button type="button" className={s.round} data-snap-toggle="" aria-pressed={snapOn} aria-label={tx('Fest til kanter')} style={{ opacity: snapOn ? 1 : 0.45 }}
+            title={tx(snapOn ? 'Fest til kanter er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Fest til kanter er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4" /></svg></button>
-          <div className={s.rel}>
+          {/* på mobil har arbeidsflaten ett fast oppsett, så «Visning» gjorde ingenting der og skjøv «Lagre mal» bak «Eksporter» */}
+          {!S.narrow && <div className={s.rel}>
             <button type="button" className={s.pillSm} aria-haspopup="menu" aria-expanded={S.viewMenu} onClick={() => c.ui({ viewMenu: !S.viewMenu })}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></svg>
               <span>{tx('Visning')}</span>
@@ -121,7 +134,7 @@ export function Editor(p: EditorProps) {
                 </div>
               </>
             )}
-          </div>
+          </div>}
           <button type="button" className={s.pillSm} onClick={() => (S.baseEdit ? void c.saveBase() : c.ui({ save: true }))}>{tx(S.baseEdit ? 'Lagre grunnoppsett' : 'Lagre mal')}</button>
           <button type="button" className={s.pillPrimary} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
         </div>
@@ -442,7 +455,14 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
   const pendingScroll = useRef<{ fx: number; fy: number } | null>(null)
   const d = S.doc
   // direkte tekstredigering på lerretet (dobbeltklikk): laget som redigeres
-  const [inline, setInline] = useState<{ id: string; left: number; top: number; k: number } | null>(null)
+  const [inline, setInline] = useState<{ id: string; left: number; top: number; k: number; fresh?: boolean } | null>(null)
+  useEffect(() => {
+    return c.listenNewText((id) => {
+      const cr = canvas.current?.getBoundingClientRect()
+      // zoomet inn et annet sted: teksten legges midt i bildet, så skrivefeltet ville havnet utenfor det som vises
+      if (cr && inView(zoomBox.current, cr.left + cr.width / 2, cr.top + cr.height / 2)) setInline({ id, left: cr.left, top: cr.top, k: cr.width / W, fresh: true })
+    })
+  }, [c])
   const il = inline ? c.layer(inline.id) : null
   const inlineEd = il?.type === 'text' && inline ? (() => {
     const cr = { left: inline.left, top: inline.top }
@@ -450,7 +470,7 @@ function CanvasPanel({ c, S, tx, images, renderer, pickFile }: EditorProps) {
     const typo = typoOf({ font: il.font, stretch: il.stretch, size: il.size, color: il.color, boxWidth: il.w, upper: il.upper, textStyle: il.textStyle, legacy: { align: il.align, lh: il.lh, ls: il.ls, weight: il.weight, italic: il.italic } })
     return (
       <InlineTextEditor box={{ cx: cr.left + (il.x + il.w / 2) * k, cy: cr.top + (il.y + il.h / 2) * k, w: il.w * k, h: il.h * k, rot: il.rot }} typo={typo} scale={k}
-        value={bakeList(String(il.text || ''), il.list)} onChange={(v) => c.setL(il.id, { text: v, list: '' }, 'inline:' + il.id)} onDone={() => setInline(null)} />
+        value={bakeList(String(il.text || ''), il.list)} onChange={(v) => c.setL(il.id, { text: v, list: '' }, 'inline:' + il.id)} fresh={!!inline.fresh} onDone={() => setInline(null)} />
     )
   })() : null
   const preview = S.fontPreview

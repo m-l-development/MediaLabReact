@@ -1,6 +1,7 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogKeys } from '../../shared/lib/dialog-keys'
 import { StartHead } from '../../shared/ui/StartHead'
 import st from '../../shared/ui/Start.module.css'
 import type { ThumbController, State } from './controller'
@@ -8,6 +9,7 @@ import { BASE_LABELS } from './engine/layouts'
 import { MAX_TPL } from './engine/model'
 import type { Category, Template } from './engine/backup'
 import { ProjectPackageButtons } from '../project-package/ProjectPackageButtons'
+import { AllTemplates, useTplFiles } from './AllTemplates'
 import { TEMPLATE_SCHEMA } from './repo'
 import type { Phrase, Tx } from './texts'
 import s from './ThumbnailStudio.module.css'
@@ -32,9 +34,11 @@ export function Inbox({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }) {
 /** «Send»: velg et medlem i menigheten som skal få en kopi av malen. */
 export function SendDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx }) {
   const sf = S.sendFor
+  const ref = useRef<HTMLDivElement>(null)
+  useDialogKeys(ref, () => c.closeSend())
   if (!sf) return null
   return (
-    <div className={s.modalBack} role="dialog" aria-modal="true" aria-label={tx('Send malen')} data-ts-send="" onClick={(e) => { if (e.target === e.currentTarget) c.closeSend() }}>
+    <div ref={ref} tabIndex={-1} className={s.modalBack} role="dialog" aria-modal="true" aria-label={tx('Send malen')} data-ts-send="" onClick={(e) => { if (e.target === e.currentTarget) c.closeSend() }}>
       <div className={s.modal} style={{ maxWidth: 420 }}>
         <span className={s.modalTitle}>{tx('Send «{name}»', { name: sf.tpl.name })}</span>
         <span className={s.note}>{tx('Velg hvem i menigheten som skal få en kopi. Mottakeren får et varsel og kan godta eller avslå. Din mal endres ikke.')}</span>
@@ -53,7 +57,7 @@ export function SendDialog({ c, S, tx }: { c: ThumbController; S: State; tx: Tx 
 
 /** Startsiden: kategoriene, «Rediger kategorier» og sikkerhetskopi (TS-01, TS-02, TS-15). */
 export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S: State; tx: Tx; onBackup: () => void; onRestore: () => void }) {
-  const recent = S.tpls.filter((t) => S.cats.some((k) => k.id === t.catId)).sort((a, b) => b.updated - a.updated).slice(0, 4)
+  const files = useTplFiles(c, S)
   return (
     <div className={st.page}>
       <StartHead title="Thumbnail Studio" lead={tx('Miniatyrbilder til YouTube og appen i 16:9. Velg en kategori, bytt person og navn, og last ned i 1080p eller 4K.')}>
@@ -78,7 +82,7 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
             </label>
           </div>
         ) : (
-          <div key={k.id} className={s.catTile}>
+          <div key={k.id} className={s.catTile} data-ts-cat={k.id} {...files.drop.target(`c:${k.id}`, (l) => files.move(l, k.id))}>
             <button type="button" className={st.tile} onClick={() => c.openCat(k.id)}>
               <CatPicture c={c} cat={k} />
               <span className={st.name} lang="no" id={`ts-cat-${k.id}`}>{k.name}</span>
@@ -96,20 +100,7 @@ export function Home({ c, S, tx, onBackup, onRestore }: { c: ThumbController; S:
           </button>
         )}
       </div>
-      {!S.editCats && recent.length > 0 && (
-        <section className={st.section} data-ts-recent="">
-          <h2 className={st.h2}>{tx('Sist endrede maler')}</h2>
-          <div className={st.grid} data-size="l">
-            {recent.map((t) => (
-              <button key={t.id} type="button" className={st.tile} onClick={() => c.fromHome(t.catId, t)}>
-                <span className={st.pic}>{t.thumb && <img src={t.thumb} alt="" />}</span>
-                <span className={st.name}>{t.name}</span>
-                <span className={st.meta}>{tx('Endret {date}', { date: new Date(t.updated).toLocaleDateString(tx('nb-NO'), { day: 'numeric', month: 'short', year: 'numeric' }) })}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {!S.editCats && <AllTemplates c={c} S={S} tx={tx} files={files} />}
       <div className={st.foot}>
         <span className={st.note}>{tx('Malene lagres bare i denne nettleseren. Last ned en fil for å ta vare på dem, eller for å flytte dem til en annen maskin.')}</span>
         <div>

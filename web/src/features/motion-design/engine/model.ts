@@ -227,6 +227,8 @@ export interface TextItem {
   /** Bane: radius (andel av bildebredden) og fart (omdreininger per sekund) for tekst som går i sirkel. */
   orbitR?: number
   orbitV?: number
+  /** Teksten ligger bak personen i videoen (engine/person.ts). Mangler = foran, som før. */
+  behind?: boolean | undefined
 }
 
 /** Plassering av underteksten: `x`/`y` er kanten eller midten av teksten (etter `align` og `pos`), som andel av bildet. */
@@ -245,6 +247,8 @@ export interface Sub {
 }
 
 export interface SubStyle {
+  /** Undertekstene ligger bak personen i videoen. Mangler = foran, som før. */
+  behind?: boolean | undefined
   mode: 'line' | 'words'
   hl: string
   size: number
@@ -649,6 +653,7 @@ function textExtra(x: Record<string, unknown>): Partial<TextItem> {
   if (x.cdDur !== undefined && Number.isFinite(Number(x.cdDur))) o.cdDur = num(x.cdDur, 2, 0.1, 3600)
   if (x.knock === 'solid' || x.knock === 'blur') { o.knock = x.knock; o.knockColor = col(x.knockColor, '#000000') }
   if (x.orbitR !== undefined) o.orbitR = num(x.orbitR, 0.3, 0.05, 1)
+  if (x.behind === true) o.behind = true
   if (x.orbitV !== undefined) o.orbitV = num(x.orbitV, 0.12, -2, 2)
   if (x.rollStag !== undefined) o.rollStag = num(x.rollStag, 0.12, 0, 2)
   if (x.rollLtr) o.rollLtr = true
@@ -741,7 +746,7 @@ export function normalize(input: unknown): Project {
     lanes: { text: Math.round(num(lz.text, 1, 1, 50)), ov: Math.round(num(lz.ov, 1, 1, 50)), music: Math.round(num(lz.music, 1, 1, 50)) },
     mix: { video: num(mx.video, 1, 0, 1), ov: num(mx.ov, 1, 0, 1), music: num(mx.music, 1, 0, 1), duck: !!mx.duck, duckAmt: num(mx.duckAmt, 0.6, 0.1, 0.95) },
     texts, subs,
-    subStyle: { mode: oneOf(ss.mode, ['line', 'words'] as const, 'line'), hl: col(ss.hl, '#f5b82c'), size: num(ss.size, 46, 12, 400), color: col(ss.color, '#ffffff'), bgOn: ss.bgOn !== false, bg: col(ss.bg, '#000000'), bgA: num(ss.bgA, 0.6, 0, 1), pos: oneOf(ss.pos, ['bottom', 'center', 'top'] as const, 'bottom'), font: fontOf(ss.font), weight: num(ss.weight, 600, 100, 900), upper: !!ss.upper, ...cleanSubExtra(ss), ...(cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) ? { textStyle: cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) } : {}) },
+    subStyle: { mode: oneOf(ss.mode, ['line', 'words'] as const, 'line'), hl: col(ss.hl, '#f5b82c'), size: num(ss.size, 46, 12, 400), color: col(ss.color, '#ffffff'), bgOn: ss.bgOn !== false, bg: col(ss.bg, '#000000'), bgA: num(ss.bgA, 0.6, 0, 1), pos: oneOf(ss.pos, ['bottom', 'center', 'top'] as const, 'bottom'), font: fontOf(ss.font), weight: num(ss.weight, 600, 100, 900), upper: !!ss.upper, ...(ss.behind === true ? { behind: true } : {}), ...cleanSubExtra(ss), ...(cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) ? { textStyle: cleanTextStyle(ss.textStyle, (img) => (/^[\w:.-]{1,120}$/.test(img) ? img : null)) } : {}) },
     music: musicList,
     ...(typeof p.dur === 'number' && p.dur > 0 ? { dur: num(p.dur, 60, 0.5, 86400) } : {}),
     ...(p.res === '720' || p.res === '1080' || p.res === '4k' ? { res: p.res } : {}),
@@ -891,10 +896,9 @@ export function fmtEta(sec: number): string {
 
 /** m:ss.s (spillehode og varighet i editoren). */
 export function fmtT(sec: number): string {
-  const s = Math.max(0, sec || 0)
-  const m = Math.floor(s / 60)
-  const r = s - m * 60
-  return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`
+  // avrund først: 9,98 er «0:10.0», ikke «0:010.0», og 59,98 er «1:00.0»
+  const n = Math.round(Math.max(0, sec || 0) * 10)
+  return `${Math.floor(n / 600)}:${((n % 600) / 10).toFixed(1).padStart(4, '0')}`
 }
 /** m:ss (prosjektlengde, linjal). */
 export function fmtD(sec: number): string {

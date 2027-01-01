@@ -1676,7 +1676,7 @@ export class ThumbController {
         return d
       },
     }))
-    const lib = (this.s.lib ?? []).map((t, i): ReadyTpl => ({ id: t.code, key: 'lib:' + t.code, name: t.name, desc: `${t.code} · ${t.desc}`, cat: t.cat, order: lay.length + i, doc: () => clone(t.doc), lib: t }))
+    const lib = (this.s.lib ?? []).map((t, i): ReadyTpl => ({ id: t.code, key: 'lib:' + t.code, name: t.name, desc: t.desc, cat: t.cat, order: lay.length + i, doc: () => clone(t.doc), lib: t }))
     return [...lay, ...lib]
   }
 
@@ -1994,12 +1994,26 @@ export class ThumbController {
   }
 
   delTpl(t: Template): void {
-    if (!this.d.confirm('Slette malen «{name}»?', { name: t.name })) return
+    if (!this.d.confirm('Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.', { name: t.name })) return
     void this.persistTpls(this.s.tpls.filter((x) => x.id !== t.id))
   }
 
   /** mode: 'new', 'over' (denne malen) eller ID-en til malen som skal overskrives. */
   async doSave(mode: string, quiet = false): Promise<void> {
+    // to raske trykk på «Lagre som ny» skal gi én mal
+    if (mode !== 'new' || quiet) return this.saveTpl(mode, quiet)
+    if (this.savingNew) return
+    this.savingNew = true
+    try {
+      await this.saveTpl(mode, quiet)
+    } finally {
+      this.savingNew = false
+    }
+  }
+
+  private savingNew = false
+
+  private async saveTpl(mode: string, quiet: boolean): Promise<void> {
     const S = this.s
     const ref = S.doc
     if (!ref) return
@@ -2313,11 +2327,21 @@ export class ThumbController {
   }
 
   addText(): string {
-    const l0 = L('text', { text: 'Ny tekst', x: 660, y: 460, w: 600, h: 160 })
+    const l0 = L('text', { text: this.d.t('Ny tekst'), x: 660, y: 460, w: 600, h: 160 })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     const l = { ...l0, textStyle: thumbTextStyle(l0) }
     this.addLayer(l)
+    if (!this.s.narrow) this.onNewText?.(l.id)
     return l.id
+  }
+
+  /** Arbeidsflaten åpner den nye teksten for skriving med en gang (bare PC; på mobil ligger feltet i panelet). */
+  private onNewText: ((id: string) => void) | null = null
+
+  /** Melder inn den som åpner ny tekst for skriving; svaret melder av igjen. */
+  listenNewText(fn: (id: string) => void): () => void {
+    this.onNewText = fn
+    return () => { if (this.onNewText === fn) this.onNewText = null }
   }
 
   /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag; teksten krympes så den får plass. */
@@ -3486,6 +3510,14 @@ export class ThumbController {
   }
 
   /** Henter malene på nytt fra lageret (etter import av en prosjektpakke). */
+  /** Oversikten på startsiden: én eller flere maler endret i samme lagring. → false når det ikke ble lagret (listen er da som før). */
+  async editTpls(fn: (tpls: Template[]) => Template[]): Promise<boolean> {
+    await this.persistTpls(fn(this.s.tpls.slice()))
+    const ok = !this.persistFailed
+    if (!ok) await this.reloadTpls()
+    return ok
+  }
+
   async reloadTpls(): Promise<void> {
     const tpls = await this.d.repo.listTpls().catch(() => null)
     if (tpls && this.alive) this.set({ tpls })

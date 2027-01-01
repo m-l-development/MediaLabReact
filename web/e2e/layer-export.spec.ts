@@ -362,6 +362,7 @@ test('Thumbnail Studio: høyreklikk på lag → kopier/last ned, treffsjekk ved 
   await expect(sel).toBeVisible()
   const shape = (await sel.boundingBox())!
   await page.getByRole('button', { name: 'Tekst', exact: true }).click()
+  await page.locator('[data-inline-text]').press('Escape') // ferdig å skrive
   await expect(sel).toBeVisible()
   await page.waitForTimeout(400)
   const text = (await sel.boundingBox())!

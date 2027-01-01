@@ -92,10 +92,12 @@ test('kategorier: lage, velge, duplikat og tomt navn, mal og prosjekt i kategori
   await expect(projects(page)).toHaveCount(1)
   await expect(projects(page).first()).toHaveAttribute('data-project', 'Plakat C')
 
-  // flytt Plakat B (uten kategori) til Kor fra kortet
+  // flytt Plakat B (uten kategori) til Kor fra menyen på kortet
   await chip(page, '*').click()
-  await page.locator('[data-project="Plakat B"] [data-pd-proj-cat]').selectOption('Kor')
-  await expect(page.getByText('Prosjektet ligger nå i «Kor».')).toBeVisible()
+  await page.locator('[data-project="Plakat B"] [data-pd-file-menu]').click()
+  await page.getByRole('menuitem', { name: /Flytt til kategori/ }).click()
+  await page.locator('[data-pd-move-to="Kor"]').click()
+  await expect(page.getByText('1 flyttet til «Kor».')).toBeVisible()
   await chip(page, 'Kor').click()
   await expect(projects(page)).toHaveCount(2)
 
@@ -105,7 +107,7 @@ test('kategorier: lage, velge, duplikat og tomt navn, mal og prosjekt i kategori
   await expect(projects(page)).toHaveCount(2)
   await chip(page, 'Ungdom').click()
   await expect(projects(page)).toHaveCount(1)
-  await projects(page).first().getByRole('button', { name: 'Plakat A' }).click()
+  await projects(page).first().getByRole('button', { name: 'Åpne «Plakat A»' }).click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()
   await page.getByRole('button', { name: 'Stil', exact: true }).click()
   await expect(page.locator('[data-pd-doc-cat]')).toHaveValue('Ungdom')

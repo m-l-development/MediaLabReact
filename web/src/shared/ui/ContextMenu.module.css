@@ -70,6 +70,13 @@
   font-size: 12px;
 }
 
+/* telefon og nettbrett uten tastatur: ingen tastesnarveier i menyen */
+@media (hover: none) and (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
+
 :root[data-theme='light'] .menu {
   border-color: var(--color-border-strong);
   background: var(--color-surface);

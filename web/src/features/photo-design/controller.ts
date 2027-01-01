@@ -358,6 +358,11 @@ export class PhotoController {
 
   // ---------- prosjekter ----------
 
+  /** Lageret bak oversikten på startsiden. */
+  get store(): PdStore {
+    return this.d.repo
+  }
+
   async refresh(): Promise<void> {
     try {
       const entries = await this.d.repo.list()
@@ -726,7 +731,7 @@ export class PhotoController {
   }
 
   async delProject(e: PdEntry): Promise<void> {
-    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}' : 'Slette prosjektet?\n{name}', { name: e.name })) return
+    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
     } catch (err) {
@@ -960,20 +965,6 @@ export class PhotoController {
   }
 
   /** Flytter et lagret prosjekt til en annen kategori (null = uten kategori) uten å åpne det. */
-  async moveProject(e: PdEntry, cat: string | null): Promise<void> {
-    try {
-      const s = await this.d.repo.open(e.id)
-      if (cat) s.doc.cat = cat
-      else delete s.doc.cat
-      await this.d.repo.save(e.id, s)
-      if (this.s.projectId === e.id && this.s.doc) this.set({ doc: { ...this.s.doc, ...(cat ? { cat } : { cat: null }) } })
-      this.flash(cat ? 'Prosjektet ligger nå i «{name}».' : 'Prosjektet er uten kategori.', { name: cat ?? '' })
-    } catch {
-      this.flash('Kunne ikke lagre. Nettleseren kan være full.')
-    }
-    void this.refresh()
-  }
-
   /** Kategorien til prosjektet som er åpent (endres i editoren under Stil). */
   setDocCat(cat: string | null): void {
     this.setDoc((q) => {
@@ -1419,10 +1410,20 @@ export class PhotoController {
     const d = this.s.doc
     if (!d) return
     const m = Math.min(d.w, d.h)
-    const tl = textLayer({ x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
+    const tl = textLayer({ text: this.d.t('Skriv her'), x: d.w / 2, y: d.h / 2, size: Math.round(m * 0.08), color: this.s.newCol || (d.bg && /^#(f|e|d)/i.test(d.bg) ? '#111111' : '#ffffff'), ...(o.font ? { font: o.font } : {}) })
     // nye tekstlag bruker fontpopupens stil (tegnes med <StyledText>) med samme oppsett som før
     if (tl.type === 'text') tl.textStyle = this.textStyleOf(tl)
     this.addLayer(tl)
+    if (!this.s.narrow) this.onNewText?.(tl.id)
+  }
+
+  /** Arbeidsflaten åpner den nye teksten for skriving med en gang (bare PC; på mobil ligger feltet i panelet). */
+  private onNewText: ((id: string) => void) | null = null
+
+  /** Melder inn den som åpner ny tekst for skriving; svaret melder av igjen. */
+  listenNewText(fn: (id: string) => void): () => void {
+    this.onNewText = fn
+    return () => { if (this.onNewText === fn) this.onNewText = null }
   }
 
   /** Tekst som limes inn utenfra (Word, e-post, nettside), blir et eget tekstlag som får plass i bildet. */
