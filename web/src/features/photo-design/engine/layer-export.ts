@@ -1,4 +1,5 @@
 import { rotatedRect, shadowReach, unionRect, type LayerExportSpec } from '../../../shared/export/layer-export'
+import { withFronts } from './front'
 import { dims, type PdDoc, type PdLayer } from './model'
 import { cover, docFonts, pdStyledReady, releaseLarge, render, type Media } from './render'
 
@@ -39,7 +40,7 @@ function nativeScale(L: PdLayer, M: Media): number {
 export function photoLayerSpec(doc: PdDoc, ids: readonly string[], M: Media): LayerExportSpec | null {
   const set = new Set(ids)
   // dyp kopi: tegningen kan aldri endre dokumentet i editoren
-  const layers = structuredClone(doc.layers.filter((q) => set.has(q.id) && !q.hidden))
+  const layers = structuredClone(withFronts(doc, set).filter((q) => !q.hidden))
   if (!layers.length) return null
   const rect = unionRect(layers.map((L) => {
     const d = dims(L)

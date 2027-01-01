@@ -1,5 +1,6 @@
 'use no memo'
 // Visningen leser fra kontrollerne (c.state …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { downloadBlob } from '../../shared/export/download'
 import { useMedia } from '../../shared/ui/useMedia'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
 import { LoopTemplates } from './LoopTemplates'
@@ -36,17 +37,7 @@ import LS from './LoopStudio.module.css'
 import L from './Page.module.css'
 import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 
-function download(b: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(b)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-    a.remove()
-  }, 120000)
-}
+const download = (b: Blob, name: string) => downloadBlob(b, name, 120000)
 const EDITOR_KEYS = ['mal', 'disk', 'grunn', 'demo', 'id'] as const
 const isEditor = (q: Readonly<Record<string, string>>) => EDITOR_KEYS.some((k) => !!q[k])
 

@@ -58,3 +58,26 @@ test('Mockups på liten telefon: navnet dekkes ikke av pilene, og skrivefelt er 
   await expect(field).toBeVisible()
   expect(await field.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16)
 })
+
+test('Motion fra mal: stor video med lukket panel, en fane åpner det, og alt er synlig på siden', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 720 })
+  await page.goto('/app/motion-design')
+  await page.locator('[data-md-new]').click()
+  await page.locator('[data-format="story"], [data-format="reel"]').first().click()
+  await page.locator('[data-tpl="meet"]').first().click()
+  const canvas = page.locator('[data-md-canvas]')
+  await expect(canvas).toBeVisible()
+  await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(180)
+  // sporets handlinger ligger i menyen, så navnet får plass
+  await page.locator('[data-md-trackmenu]').first().click()
+  await expect(page.getByRole('menuitem', { name: 'Lås sporet' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-md-tab="media"]').click()
+  await expect(page.getByRole('button', { name: /Last opp video/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Legg til', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: /Last opp video/ }).first()).toBeHidden()
+  // telefon på siden: video, avspilling, tidslinje og «Eksporter» uten å rulle siden
+  await page.setViewportSize({ width: 750, height: 330 })
+  for (const l of [canvas, page.getByRole('button', { name: 'Spill av' }).first(), page.getByRole('button', { name: 'Zoom inn', exact: true }), page.getByRole('button', { name: 'Eksporter', exact: true })]) await expect(l).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0)
+})

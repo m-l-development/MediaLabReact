@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
 import { useServices } from '../../app/services'
@@ -27,17 +28,7 @@ import s from './MotionDesign.module.css'
 import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 import { popupOpen } from '../../shared/lib/popup'
 
-function download(b: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(b)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-    a.remove()
-  }, 60000)
-}
+const download = (b: Blob, name: string) => downloadBlob(b, name)
 
 /** Motion design (MD-01–MD-19): video med klipp, tekst, undertekster, musikk og overganger. Video lastes aldri opp. */
 export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
