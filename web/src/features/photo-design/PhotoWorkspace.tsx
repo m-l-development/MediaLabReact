@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
 import { useServices } from '../../app/services'
@@ -45,17 +46,7 @@ import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 
 const M_ID = (src: string) => src.slice(2) as AssetId
 
-function download(b: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(b)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-    a.remove()
-  }, 4000)
-}
+const download = (b: Blob, name: string) => downloadBlob(b, name, 4000)
 
 /**
  * Innbygging (Campaign Studio): et annet prosjektlager (`repo`), og `embedded.onHome` i stedet for startsiden. Uten

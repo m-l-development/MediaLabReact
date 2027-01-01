@@ -2822,9 +2822,11 @@ export class MotionController {
     if (bad) notes.push(bad === 1 ? '1 fil kunne ikke brukes (bruk MP4, MOV, WebM, PNG, JPG, WebP, MP3, WAV eller M4A)' : `${bad} filer kunne ikke brukes (bruk MP4, MOV, WebM, PNG, JPG, WebP, MP3, WAV eller M4A)`)
     if (big) notes.push(big === 1 ? '1 fil er for stor' : `${big} filer er for store`)
     if (bad || big) this.flash(bad && big ? '{a}. {b}.' : '{a}.', { a: notes[0] ?? '', b: notes[1] ?? '' })
+    else if (added.length && mode === 'lib' && this.s.narrow) this.flash(added.length === 1 ? 'Filen ligger i Media. Trykk «Legg til» for å få den på tidslinjen.' : '{n} filer ligger i Media. Trykk «Legg til» for å få dem på tidslinjen.', { n: added.length })
     else if (added.length) this.flash(added.length === 1 ? 'Filen er lagt til.' : '{n} filer er lagt til.', { n: added.length })
     else this.set({ toast: null })
     if (added.length) this.applyMedia(added, mode)
+    if (mode === 'lib') this.showMedia(added[0])
   }
 
   /** En fil som allerede ligger i Dine medier (ingen ny opplasting). */
@@ -2833,8 +2835,9 @@ export class MotionController {
     const k = this.okType(f)
     if (!k || !this.s.proj) return
     const m = await this.mediaFor(mediaId, f, k, name)
-    if (m) this.applyMedia([m], mode)
-    else this.flash('Filen kunne ikke brukes.')
+    if (!m) return this.flash('Filen kunne ikke brukes.')
+    this.applyMedia([m], mode)
+    if (mode === 'lib') this.showMedia(m)
   }
 
 /** Stilen fontpopupen viser for teksten (eldre tekst: tekstens egne verdier). */
@@ -2968,6 +2971,13 @@ export class MotionController {
         else this.insertClip(m)
       }
     }
+  }
+
+  /** Mobil: panelet er lavt, så en ny fil havnet under kanten. Rull den (og «Legg til») fram. PC er uendret. */
+  private showMedia(m: Media | undefined): void {
+    if (!m || !this.s.narrow) return
+    this.set({ drawer: 'l', tab: m.kind === 'audio' ? 'audio' : 'media' })
+    setTimeout(() => this.alive && document.querySelector(`[data-md-media="${CSS.escape(m.id)}"]`)?.scrollIntoView({ block: 'end' }), 80)
   }
 
   pickSrtFile(): void {

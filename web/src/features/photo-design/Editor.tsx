@@ -246,7 +246,7 @@ export function Editor(p: EditorProps) {
         )}
         <span className={s.flex} />
         <span className={S.saved?.kind === 'unsaved' ? s.savedWarn : s.saved}>{saved}</span>
-        {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
+        {!S.autosave && <button type="button" className={s.barBtn} data-bar-save="" title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
         {S.narrow && toggles}
         {!(emptyBatch && S.narrow) && <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>}
         {!S.narrow && expMenu}
@@ -260,7 +260,7 @@ export function Editor(p: EditorProps) {
           <Stage {...p} />
           {S.maskEdit && <MaskDialog {...p} />}
           <ExportQueuePanel flow />
-          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={setMtab}
+          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={(k) => { if (S.expOpen) c.ui({ expOpen: false }); setMtab(k) }}
             bar={L0 ? (
               <>
                 <button type="button" className={s.smallBtn} onClick={() => setMtab('edit')}>{tx('Rediger')}</button>

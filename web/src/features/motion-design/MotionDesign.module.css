@@ -3438,12 +3438,22 @@
 
 /* Mobil: angre og gjør om rett etter «Prosjekter», så de er synlige uten å sveipe (rekkefølgen på PC er uendret) */
 .editorNarrow .bar > .back {
-  order: -2;
+  order: -3;
 }
 
 .editorNarrow .bar > .barRound,
 .editorNarrow .bar > :has(> .barRound) {
-  order: -1;
+  order: -2;
+}
+
+/* «Lagre» lå bak «Eksporter» og måtte letes fram: nå rett etter angre og gjør om */
+.editorNarrow .bar { gap: 4px; padding-left: 8px; }
+.editorNarrow .bar > .back { padding: 0 8px 0 6px; }
+.editorNarrow .bar > [data-bar-save] { order: -1; padding: 0 10px; }
+@media (max-width: 390px) {
+  .editorNarrow .bar { gap: 2px; padding-left: 6px; }
+  .editorNarrow .bar .barRound { width: 30px; }
+  .editorNarrow .bar .exportBtn { padding-inline: 11px; }
 }
 
 /* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */

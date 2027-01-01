@@ -272,7 +272,7 @@ export function Editor({ c, S, p, tx, onShared, onLogoCloud, folders, sendTo }: 
         <span className={s.dim}>{p.w} × {p.h}</span>
         <span className={s.flex} />
         <span className={`${s.saved} ${S.saved === 'Ikke lagret' ? s.savedWarn : ''}`} role="status">{S.saved ? tx(S.saved) : ''}</span>
-        {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveBrowser()}>{tx('Lagre')}</button>}
+        {!S.autosave && <button type="button" className={s.barBtn} data-bar-save="" title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveBrowser()}>{tx('Lagre')}</button>}
         <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
           <button type="button" className={s.auto} role="switch" aria-checked={S.autosave} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
             <span className={s.autoTrack}><span className={s.autoKnob} /></span><span>{tx('Autolagring')}</span>

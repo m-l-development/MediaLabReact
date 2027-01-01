@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
 import { useServices } from '../../app/services'
@@ -43,17 +44,7 @@ import { useIsolatePopup } from '../isolate-subject/useIsolatePopup'
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp'
 const M_ID = (src: string) => src.slice(2) as AssetId
 
-function download(b: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(b)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-    a.remove()
-  }, 60000)
-}
+const download = (b: Blob, name: string) => downloadBlob(b, name)
 
 /** Thumbnail Studio (TS-01–TS-19): kategorier, maler, editor, eksport og sikkerhetskopi. */
 export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps) {

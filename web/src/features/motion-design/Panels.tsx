@@ -31,7 +31,7 @@ function MediaTile({ c, m, p, replace, tx }: { c: MotionController; m: Media; p:
   const t0 = Math.min(1, (m.dur || 2) / 4)
   const used = usedMedia(p).has(m.id)
   return (
-    <div className={`${s.med} ${replace ? s.medReplace : ''}`} data-media={m.kind} onPointerDown={(e) => c.medDown(e, m)}>
+    <div className={`${s.med} ${replace ? s.medReplace : ''}`} data-media={m.kind} data-md-media={m.id} onPointerDown={(e) => c.medDown(e, m)}>
       <div className={s.medThumb} style={{ backgroundImage: css(m.thumb), backgroundSize: m.kind === 'image' ? 'contain' : 'cover' }}
         onPointerEnter={(e) => {
           const v = vref.current

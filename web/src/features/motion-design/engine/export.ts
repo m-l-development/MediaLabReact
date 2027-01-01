@@ -3,6 +3,7 @@
  * mp4-muxer fra egen vert (låst med SHA-384). Uten WebCodecs spilles prosjektet av i sanntid inn i MediaRecorder.
  * Typet port av motion-engine.js (eksport). Videoen lages i nettleseren og sendes aldri over nett.
  */
+import { drainEncoder, flushEncoder } from '../../../shared/export/encoder-wait'
 import { renderAudio, type GetBlob } from './audio'
 import { fmtEta, layout, ovDur, srcTime, totalDur, type Project } from './model'
 import { drawFrame, mdStyledFlush, setMdPreview, type Ctx2D, type MediaEls } from './render'
@@ -374,11 +375,13 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
     video: { codec: vcodec, width: W, height: H, frameRate: fps },
     ...(acfg && acodec ? { audio: { codec: acodec, numberOfChannels: 2, sampleRate: 48000 } } : {}),
   })
-  const venc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: (e) => { err = e } })
+  let chunks = 0
+  const watch = { aborted: o.aborted, error: () => err, done: () => chunks }
+  const venc = new VideoEncoder({ output: (ch, meta) => { chunks++; muxer.addVideoChunk(ch, meta) }, error: (e) => { err = e } })
   venc.configure(vcfg)
   try {
     if (acfg && ab) {
-      const aenc = new AudioEncoder({ output: (ch, meta) => muxer.addAudioChunk(ch, meta), error: (e) => { err = e } })
+      const aenc = new AudioEncoder({ output: (ch, meta) => { chunks++; muxer.addAudioChunk(ch, meta) }, error: (e) => { err = e } })
       aenc.configure(acfg)
       const L0 = ab.getChannelData(0)
       const R0 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : L0
@@ -392,7 +395,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
         aenc.encode(ad)
         ad.close()
       }
-      await aenc.flush()
+      await flushEncoder(aenc, watch)
       aenc.close()
     }
     const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H })
@@ -425,7 +428,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
       const fr = new VideoFrame(cv, { timestamp: Math.round((f / fps) * 1e6), duration: Math.round(1e6 / fps) })
       venc.encode(fr, { keyFrame: f % (fps * 2) === 0 })
       fr.close()
-      while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2))
+      await drainEncoder(venc, 6, watch)
       if (f % 10 === 0) {
         const el = (performance.now() - t0) / 1000
         const left = f > 20 ? (el / f) * (nF - f) : null
@@ -436,7 +439,7 @@ export async function exportMp4(p: Project, o: ExportOpts): Promise<ExportResult
       }
     }
     o.onProgress(100, 'Fullfører filen …')
-    await venc.flush()
+    await flushEncoder(venc, watch)
     muxer.finalize()
   } finally {
     try {
