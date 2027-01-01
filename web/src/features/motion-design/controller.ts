@@ -5140,7 +5140,7 @@ export class MotionController {
     if (mod && k === 's') {
       e.preventDefault()
       // et tallfelt tar verdien i bruk når det forlates: det siste som er skrevet, skal med
-      if (tg && /^(INPUT|TEXTAREA)$/.test(tg.tagName)) tg.blur()
+      if (tg?.matches?.('[data-num-input]')) tg.blur()
       if (e.shiftKey) void this.saveFile()
       else void this.saveBrowser()
       return

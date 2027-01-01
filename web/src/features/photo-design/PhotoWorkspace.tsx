@@ -305,7 +305,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       if (mod && k === 's') {
         e.preventDefault()
         // et tallfelt tar verdien i bruk når det forlates: det siste som er skrevet, skal med
-        if (typing) t?.blur()
+        if (t?.matches?.('[data-num-input]')) t.blur()
         void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))
         return
       }
