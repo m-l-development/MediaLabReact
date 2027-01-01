@@ -384,7 +384,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const uid = u?.id
   useEffect(() => { if (staff && uid) admin.userActivity(uid).then(setActivity, () => undefined) }, [admin, staff, uid])
   const canMfa = !!u && u.id !== me.id && !isInternalKey(u.email)
-  const [mfa, setMfa] = useState<{ id: string; on: boolean | null } | null>(null)
+  const [mfa, setMfa] = useState<{ id: string; on: 'on' | 'pending' | 'off' | null } | null>(null)
   const mfaOn = mfa && mfa.id === uid ? mfa.on : null
   useEffect(() => {
     if (!canMfa || !uid) return
@@ -531,15 +531,15 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {canMfa && mfaOn !== null && (
         <Card title="Totrinnsbekreftelse">
           <div data-ch-mfareset="">
-            {mfaOn ? (
+            {mfaOn !== 'off' ? (
               <>
-                <p className="ch-muted">{t('Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
+                <p className="ch-muted">{t(mfaOn === 'pending' ? 'Nullstilt, men brukeren har ikke satt opp en ny autentiseringsapp ennå. Har brukeren også byttet passord, må du nullstille på nytt.' : 'Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
                 <Btn onClick={runMsg(async () => {
-                  confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.'))
+                  confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.') + (mfaOn === 'pending' ? '\n\n' + t('Spør også om brukeren selv byttet passordet sist. Har noen andre gjort det, må brukeren velge nytt passord først.') : ''))
                   const r = await admin.resetMfa(u.id)
-                  setMfa({ id: u.id, on: false })
+                  setMfa({ id: u.id, on: 'pending' })
                   return t(r.email_sent ? 'Totrinnsbekreftelsen er nullstilt. Brukeren har fått beskjed på e-post.' : 'Totrinnsbekreftelsen er nullstilt, men e-posten ble ikke sendt. Gi brukeren beskjed selv.')
-                })}>{t('Nullstill totrinnsbekreftelse')}</Btn>
+                })}>{t(mfaOn === 'pending' ? 'Nullstill på nytt' : 'Nullstill totrinnsbekreftelse')}</Btn>
               </>
             ) : <p className="ch-muted">{t('Brukeren har ikke satt opp en autentiseringsapp.')}</p>}
           </div>

@@ -10,30 +10,56 @@
 -- Ingen eksisterende rader endres.
 
 -- ---------- Tilgang for Developer og Moderator etter en nullstilling ----------
--- Merke per nullstilt konto til en ny app er satt opp. pw_hash = passordhashen da totrinn ble fjernet: er passordet byttet
--- før ny app er på plass (f.eks. av noen som bare har e-posten), gir de globale rollene ingen rettigheter. E-post alene er
--- dermed aldri nok. Har brukeren glemt også passordet, nullstiller en administrator på nytt etter passordbyttet.
+-- Merke per nullstilt konto til en ny app er satt opp. For Developer og Moderator (high) gir rollen ingenting før brukeren
+-- har logget inn med det samme passordet som da totrinn ble fjernet (pw_hash), og deretter brukt en ny app. En innlogging med
+-- lenke fra e-post, eller et passord byttet med en slik lenke, er ikke nok: e-post alene er dermed aldri nok. Har brukeren
+-- glemt også passordet, nullstiller en administrator på nytt etter passordbyttet. keep_session = økten der en reservekode
+-- ble brukt (koden erstatter passordet der).
 create table public.mfa_resets (
   user_id uuid primary key references public.app_users (id) on delete cascade,
+  high boolean not null,
   pw_hash text,
+  keep_session text,
   created_at timestamptz not null default now()
 );
 alter table public.mfa_resets enable row level security;
 revoke all on public.mfa_resets from public, anon, authenticated;
 
+-- Høyeste aktive rolle: 3 = Developer, 2 = Moderator, 1 = Admin, 0 = bruker. Uavhengig av MFA (det gjelder hvem brukeren ER).
+create or replace function app.role_rank(p_user uuid) returns int
+language sql stable security definer set search_path = '' as $$
+  select coalesce(max(case when r.church_id is null and r.role = 'developer' then 3 when r.church_id is null and r.role = 'moderator' then 2
+                           when r.role = 'church_admin' then 1 else 0 end), 0)
+  from public.user_roles r where r.user_id = p_user and r.revoked_at is null and (r.expires_at is null or r.expires_at > now())
+$$;
+
 -- Økten i tokenet finnes fortsatt. Leverandørdelen står i 20270101230100_supabase_mfa_session.sql; vanlig PostgreSQL godtar alt.
 create or replace function app.session_live() returns boolean
 language sql stable security definer set search_path = '' as $$ select true $$;
-create or replace function app.mfa_reset_blocks(p_user uuid) returns boolean
+-- Innloggingsmåten i denne økten: brukt p_method, eventuelt ikke før p_since (tidspunktet står i tokenet, i hele sekunder).
+create or replace function app.amr_has(p_method text, p_since timestamptz default null) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.mfa_resets m where m.user_id = p_user and m.pw_hash is distinct from app.parish_pw_hash(p_user))
+  select exists (
+    select 1 from jsonb_array_elements(case when jsonb_typeof(app.jwt_claims()::jsonb -> 'amr') = 'array' then app.jwt_claims()::jsonb -> 'amr' else '[]'::jsonb end) e
+    where e ->> 'method' = p_method and (p_since is null or (e ->> 'timestamp')::numeric >= floor(extract(epoch from p_since))))
 $$;
-create or replace function app.mfa_reset_mark(p_user uuid) returns void
+-- Hva mangler for innlogget bruker? null = ikke nullstilt, 'blocked' = passordet er byttet, 'password' = økten kommer ikke fra
+-- en innlogging med passord, 'enroll' = ny app er ikke brukt etter nullstillingen, 'done' = alt er på plass.
+create or replace function app.mfa_reset_step(p_user uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case
+    when h.strict and m.pw_hash is distinct from app.parish_pw_hash(p_user) then 'blocked'
+    when h.strict and not app.amr_has('password') and m.keep_session is distinct from coalesce(app.jwt_claims() ->> 'session_id', '') then 'password'
+    when not app.mfa_ok() or not app.amr_has('totp', m.created_at) then 'enroll'
+    else 'done' end
+  from public.mfa_resets m cross join lateral (select m.high and app.role_rank(p_user) >= 2 as strict) h where m.user_id = p_user   -- har brukeren mistet rollen siden, gjelder det vanlige
+$$;
+create or replace function app.mfa_reset_mark(p_user uuid, p_keep uuid default null) returns void
 language sql security definer set search_path = '' as $$
-  insert into public.mfa_resets (user_id, pw_hash) values (p_user, app.parish_pw_hash(p_user))
-  on conflict (user_id) do update set pw_hash = excluded.pw_hash, created_at = now()
+  insert into public.mfa_resets (user_id, high, pw_hash, keep_session) values (p_user, app.role_rank(p_user) >= 2, app.parish_pw_hash(p_user), p_keep::text)
+  on conflict (user_id) do update set high = excluded.high, pw_hash = excluded.pw_hash, keep_session = excluded.keep_session, created_at = now()
 $$;
-revoke all on function app.session_live(), app.mfa_reset_blocks(uuid), app.mfa_reset_mark(uuid) from public, anon, authenticated;
+revoke all on function app.session_live(), app.amr_has(text, timestamptz), app.mfa_reset_step(uuid), app.mfa_reset_mark(uuid, uuid) from public, anon, authenticated;
 
 -- Som før, og i tillegg: en utlogget økt (mistet mobil) mister Developer/Moderator-rettighetene med en gang, ikke først når
 -- tokenet utløper.
@@ -44,32 +70,25 @@ begin
   if not app.mfa_ok() then return false; end if;
   v_me := app.current_user_id();
   if not exists (select 1 from public.user_roles r where r.user_id = v_me and r.role = p_role and r.church_id is null and r.revoked_at is null) then return false; end if;
-  return app.session_live() and not app.mfa_reset_blocks(v_me);
+  return app.session_live() and not exists (select 1 from public.mfa_resets m where m.user_id = v_me and m.high and app.mfa_reset_step(v_me) <> 'done');
 end $$;
 
--- Kalles ved innlogging. 'enroll' = totrinn er nullstilt og ny app mangler, 'blocked' = passordet ble byttet før ny app var
--- satt opp (må nullstilles på nytt), 'ok' ellers. Med totrinn i økten og uendret passord er nullstillingen fullført.
+-- Kalles ved innlogging og etter ny app. 'ok' = ingenting mangler (merket fjernes når nullstillingen er fullført), ellers
+-- 'enroll', 'password' eller 'blocked' som over.
 create or replace function public.mfa_recovery_state() returns text
 language plpgsql security definer set search_path = '' as $$
-declare v_user uuid := app.current_user_id();
+declare v_user uuid := app.current_user_id(); v_step text;
 begin
-  if v_user is null or not exists (select 1 from public.mfa_resets where user_id = v_user) then return 'ok'; end if;
-  if app.mfa_reset_blocks(v_user) and app.role_rank(v_user) >= 2 then return 'blocked'; end if;
-  if not app.mfa_ok() then return 'enroll'; end if;
-  if not app.session_live() then return 'blocked'; end if;
+  if v_user is null then return 'ok'; end if;
+  v_step := app.mfa_reset_step(v_user);
+  if v_step is null then return 'ok'; end if;
+  if v_step <> 'done' then return v_step; end if;
+  if not app.session_live() then return 'password'; end if;
   delete from public.mfa_resets where user_id = v_user;
   return 'ok';
 end $$;
 revoke all on function public.mfa_recovery_state() from public, anon;
 grant execute on function public.mfa_recovery_state() to authenticated;
-
--- Høyeste aktive rolle: 3 = Developer, 2 = Moderator, 1 = Admin, 0 = bruker. Uavhengig av MFA (det gjelder hvem brukeren ER).
-create or replace function app.role_rank(p_user uuid) returns int
-language sql stable security definer set search_path = '' as $$
-  select coalesce(max(case when r.church_id is null and r.role = 'developer' then 3 when r.church_id is null and r.role = 'moderator' then 2
-                           when r.role = 'church_admin' then 1 else 0 end), 0)
-  from public.user_roles r where r.user_id = p_user and r.revoked_at is null and (r.expires_at is null or r.expires_at > now())
-$$;
 
 -- Kan innlogget bruker nullstille for p_user? Gir brukerens id hos innloggingsleverandøren, ellers «Ingen tilgang».
 create or replace function app.mfa_reset_subject(p_user uuid) returns text
@@ -92,7 +111,15 @@ end $$;
 create or replace function public.mfa_reset_check(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$ select app.mfa_reset_subject(p_user) $$;
 
--- Nullstillingen: rettighetskontroll, logg, merke og utlogging overalt i én transaksjon, før serveren fjerner faktoren. Stopper
+-- Nullstilt, men ny app er ikke satt opp: da kan det nullstilles på nytt (nødvendig når også passordet er byttet).
+create or replace function public.mfa_reset_pending(p_user uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform app.mfa_reset_subject(p_user);
+  return exists (select 1 from public.mfa_resets m where m.user_id = p_user);
+end $$;
+
+-- Nullstillingen: rettighetskontroll, logg, merke, varsel og utlogging overalt i én transaksjon, før serveren fjerner faktoren. Stopper
 -- noe etterpå, er en mistet mobil altså alt logget ut. Høyst 20 per time per administrator.
 create or replace function public.mfa_reset_start(p_user uuid) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -107,20 +134,20 @@ begin
   perform app.mfa_reset_mark(p_user);
   delete from public.recovery_codes where user_id = p_user;
   perform app.parish_revoke_sessions(p_user, null);
+  perform app.notify(p_user, 'message', 'Totrinnsbekreftelsen din er nullstilt',
+    'En administrator har nullstilt totrinnsbekreftelsen din, og du ble logget ut på alle enheter. Har du ikke bedt om dette, bytt passord med en gang og si fra til administratoren.', null, null);
   return v_subject;
 end $$;
 
--- Bare serveren, etter at faktoren er fjernet: brukeren logges ut overalt (en mistet mobil kan være innlogget) og varsles.
+-- Bare serveren, etter at faktoren er fjernet: innlogginger gjort mens den ble fjernet, logges ut.
 create or replace function public.mfa_reset_finish(p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform app.parish_revoke_sessions(p_user, null);   -- også innlogginger gjort mens faktoren ble fjernet
-  perform app.notify(p_user, 'message', 'Totrinnsbekreftelsen din er nullstilt',
-    'En administrator har nullstilt totrinnsbekreftelsen din, og du ble logget ut på alle enheter. Har du ikke bedt om dette, bytt passord med en gang og si fra til administratoren.', null, null);
+  perform app.parish_revoke_sessions(p_user, null);
 end $$;
 
-revoke all on function app.role_rank(uuid), app.mfa_reset_subject(uuid), public.mfa_reset_check(uuid), public.mfa_reset_start(uuid), public.mfa_reset_finish(uuid) from public, anon, authenticated;
-grant execute on function public.mfa_reset_check(uuid), public.mfa_reset_start(uuid) to authenticated;
+revoke all on function app.role_rank(uuid), app.mfa_reset_subject(uuid), public.mfa_reset_check(uuid), public.mfa_reset_pending(uuid), public.mfa_reset_start(uuid), public.mfa_reset_finish(uuid) from public, anon, authenticated;
+grant execute on function public.mfa_reset_check(uuid), public.mfa_reset_pending(uuid), public.mfa_reset_start(uuid) to authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'grant execute on function public.mfa_reset_finish(uuid) to service_role'; end if;
 end $$;
@@ -169,7 +196,7 @@ begin
   update public.recovery_codes set used_at = now() where user_id = v_user and code_hash = p_hash and used_at is null;
   if not found then return false; end if;
   insert into public.audit_logs (actor_user_id, action, target_type, target_id, meta) values (v_user, 'mfa.code_used', 'app_users', v_user::text, '{}'::jsonb);
-  perform app.mfa_reset_mark(v_user);
+  perform app.mfa_reset_mark(v_user, p_keep);
   perform app.parish_revoke_sessions(v_user, p_keep);
   return true;
 end $$;

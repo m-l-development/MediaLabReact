@@ -7,7 +7,7 @@ export async function whoami() {
   return r || null;
 }
 
-/* Etter at totrinn er nullstilt: 'enroll' (sett opp ny app), 'blocked' (må nullstilles på nytt) eller 'ok'. */
+/* Etter at totrinn er nullstilt: 'enroll' (sett opp ny app), 'password' (logg inn med passord først), 'blocked' (må nullstilles på nytt) eller 'ok'. */
 export const mfaRecoveryState = () => withTimeout(data().rpc('mfa_recovery_state'), 10000);
 
 /* Ubrukte reservekoder (bare Developer med totrinn i økten, ellers null). */

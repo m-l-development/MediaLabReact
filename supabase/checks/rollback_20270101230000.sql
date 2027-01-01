@@ -10,9 +10,9 @@ begin
     select 1 from public.user_roles r
     where r.user_id = (select app.current_user_id()) and r.role = p_role and r.church_id is null and r.revoked_at is null);
 end $$;
-drop function if exists public.mfa_recovery_state(), app.mfa_reset_blocks(uuid), app.mfa_reset_mark(uuid), app.session_live();
+drop function if exists public.mfa_recovery_state(), app.mfa_reset_step(uuid), app.mfa_reset_mark(uuid, uuid), app.amr_has(text, timestamptz), app.session_live();
 drop table if exists public.mfa_resets;
 drop function if exists public.recovery_codes_replace(text[]), public.recovery_codes_left(), public.recovery_code_use(text, text, text, uuid), public.recovery_code_finish(text, text, uuid);
 drop table if exists public.recovery_codes;
-drop function if exists public.mfa_reset_finish(uuid), public.mfa_reset_start(uuid), public.mfa_reset_check(uuid), app.mfa_reset_subject(uuid), app.role_rank(uuid);
+drop function if exists public.mfa_reset_finish(uuid), public.mfa_reset_start(uuid), public.mfa_reset_check(uuid), public.mfa_reset_pending(uuid), app.mfa_reset_subject(uuid), app.role_rank(uuid);
 commit;

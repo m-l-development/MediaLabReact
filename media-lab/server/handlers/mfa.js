@@ -27,7 +27,8 @@ export const routes = {
     const user = String(ctx.body.user || '');
     if (!UUID.test(user)) return fail('invalid');
     const subject = await ctx.backend.rpcAsUser(ctx.token, 'mfa_reset_check', { p_user: user });
-    return json({ ok: true, on: await ctx.backend.hasFactor(subject) });
+    const pending = await ctx.backend.rpcAsUser(ctx.token, 'mfa_reset_pending', { p_user: user });   // nullstilt før, ny app mangler
+    return json({ ok: true, on: await ctx.backend.hasFactor(subject), pending: pending === true });
   },
   async 'mfa.reset'(ctx) {
     const user = String(ctx.body.user || '');

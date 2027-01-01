@@ -84,6 +84,7 @@ export default function LoginPage() {
   const [mfa, setMfa] = React.useState(null);
   const [enroll, setEnroll] = React.useState(null);
   const [needsMfa, setNeedsMfa] = React.useState(true);      // rollen krever totrinn (ellers: nullstilt av en administrator)
+  const [mustEnroll, setMustEnroll] = React.useState(false); // nullstilt Developer/Moderator: ny app før noe annet (bytte av passord først ville sperret rollen)
   const [recovered, setRecovered] = React.useState(false);   // en reservekode er brukt: ny app må settes opp nå
   const [me, setMe] = React.useState(null);   // innlogget bruker som besøker hovedsiden
   const [recovery, setRecovery] = React.useState(false);   // nytt passord via «Glemt passord» (ikke invitasjon)
@@ -140,8 +141,10 @@ export default function LoginPage() {
     writeMe(await auth.session().catch(() => null), me);   /* første side etter innlogging vises straks */
     if (rememberRef.current) { rememberAccount({ email: me.email, name: me.full_name }); rememberRef.current = false; }
     const reset = me.parish ? 'ok' : await mfaRecoveryState().catch(() => null);
+    /* Developer og Moderator må logge inn med passordet etter en nullstilling (en lenke fra e-post er ikke nok). */
+    if (reset === 'password') { await auth.signOut({ here: true }); setErr('Logg inn med passordet ditt for å sette opp autentiseringsappen på nytt.'); setMode('login'); return; }
     if (reset === 'blocked') { setMode('resetagain'); return; }
-    if (st && !st.factors.length && (isStaff(me) || reset === 'enroll')) { setNeedsMfa(isStaff(me)); setMode('enroll'); return; }
+    if (st && !st.factors.length && (isStaff(me) || reset === 'enroll')) { setNeedsMfa(isStaff(me)); setMustEnroll(isStaff(me) && reset === 'enroll'); setMode('enroll'); return; }
     /* Developer har ingen over seg som kan nullstille, så reservekoder må finnes. Spør til de er laget. */
     if (isDeveloper(me) && st && st.current === 'aal2' && await recoveryCodesLeft().catch(() => null) === 0) { setMode('codes'); return; }
     go();
@@ -199,8 +202,9 @@ export default function LoginPage() {
   const onEnroll = run(async () => {
     const r = await auth.mfaVerify(enroll.factorId, code); setCode('');
     if (!r.ok) { setErr(msg(r.error === 'invalid_credentials' ? 'invalid_credentials_mfa' : r.error)); return; }
-    await auth.session(); setEnroll(null); setRecovered(false);
-    if (recovery) { await mfaRecoveryState().catch(() => null); setMode('setpw'); return; }   // nytt passord etter en reservekode
+    await auth.session(); setEnroll(null);
+    if (recovery) { setMode('setpw'); return; }   // nytt passord etter en reservekode
+    setRecovered(false);
     await proceed();
   });
   const onRecoveryCode = run(async () => {
@@ -239,6 +243,8 @@ export default function LoginPage() {
   const onSetPw = run(async () => {
     const p = passwordProblem(pw); if (p) { setErr(T(p)); return; }
     if (pw !== pw2) { setErr(T('Passordene er ikke like.')); return; }
+    /* Etter en reservekode: nullstillingen må være fullført før passordet byttes, ellers sperres rollen. */
+    if (recovery && recovered && await mfaRecoveryState().catch(() => null) !== 'ok') { setErr(msg('network')); return; }
     const r = await auth.setPassword(pw);
     if (!r.ok) {
       if (r.error === 'insufficient_aal') { await toPassword(); setErr(msg(r.error)); return; }
@@ -247,10 +253,10 @@ export default function LoginPage() {
     }
     setPw(''); setPw2('');
     /* «Glemt passord»: alle økter logges ut (også denne), og brukeren logger inn på nytt med det nye passordet. */
-    if (recovery) { await auth.signOut(); setRecovery(false); setMode('pw-done'); return; }
+    if (recovery) { await auth.signOut(); setRecovery(false); setRecovered(false); setMode('pw-done'); return; }
     setInfo(T('Passordet er lagret.')); await auth.session(); await proceed();
   });
-  const cancelRecovery = run(async () => { linkRef.current = null; setRecovery(false); setPw(''); setPw2(''); await auth.signOut().catch(() => null); setMode('login'); });
+  const cancelRecovery = run(async () => { linkRef.current = null; setRecovery(false); setRecovered(false); setPw(''); setPw2(''); await auth.signOut().catch(() => null); setMode('login'); });
   const onLogout = run(async () => { await auth.signOut(); setMode('login'); });
   /* Fra hovedsiden: bare denne nettleseren logges ut, ikke brukerens andre enheter. */
   const onLogoutHere = run(async () => { await auth.signOut({ here: true }); setMe(null); setAccounts(savedAccounts()); setMode('login'); });
@@ -317,7 +323,8 @@ export default function LoginPage() {
       <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e => setCode(e.target.value)} />
       <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft og fortsett')}</button>
     </>}
-    {!recovered && <button type="button" className="lp-link" onClick={go}>{T('Hopp over for nå')}</button>}
+    {!recovered && !mustEnroll && <button type="button" className="lp-link" onClick={go}>{T('Hopp over for nå')}</button>}
+    {mustEnroll && <button type="button" className="lp-link" onClick={onLogout}>{T('Avbryt og logg ut')}</button>}
   </form>;
   if (mode === 'usecode') body = <form onSubmit={onRecoveryCode} className="lp-form" data-recovery-code>
     <h1 className="lp-h">{T('Bruk en reservekode')}</h1>

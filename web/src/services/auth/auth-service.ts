@@ -296,7 +296,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         return
       }
       // totrinn var nullstilt av en administrator: den nye appen er nå på plass
-      if (current.status === 'mfa-setup') await data?.rpc('mfa_recovery_state').catch(() => undefined)
+      await data?.rpc('mfa_recovery_state').catch(() => undefined)
       await proceed()
     },
 

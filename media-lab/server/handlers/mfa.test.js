@@ -7,7 +7,7 @@ const USER = '11111111-1111-4111-8111-111111111111';
 function setup(over = {}) {
   const log = [], sent = [];
   const backend = {
-    async rpcAsUser(t, fn, a) { log.push(fn); if (over.deny) throw Object.assign(new Error('x'), { code: '42501' }); assert.equal(t, 'tok'); assert.deepEqual(a, { p_user: USER }); return 'auth-sub'; },
+    async rpcAsUser(t, fn, a) { log.push(fn); if (over.deny) throw Object.assign(new Error('x'), { code: '42501' }); assert.equal(t, 'tok'); assert.deepEqual(a, { p_user: USER }); return fn === 'mfa_reset_pending' ? !!over.pending : 'auth-sub'; },
     async rpcAsServer(fn) { log.push(fn); return fn === 'mail_for_send' ? { subject: null, blocks: null, logo_key: null } : null; },
     async hasFactor(id) { assert.equal(id, 'auth-sub'); return true; },
     async clearFactors(id) { log.push('clear:' + id); if (over.clearFails) throw Object.assign(new Error('x'), { status: 500 }); return 1; },
@@ -28,6 +28,10 @@ test('mfa.reset: en administrator med egen totrinn må ha brukt den i økten; ut
   const r = await routes['mfa.reset'](s.ctx); assert.equal(r.status, 403); assert.deepEqual(s.log, []);
   const u = setup(); u.ctx.claims.aal = 'aal1'; u.ctx.backend.hasFactor = async () => false;
   assert.equal((await routes['mfa.reset'](u.ctx)).status, 200);
+});
+test('mfa.status: sier fra når en nullstilling ikke er fullført, så den kan gjøres på nytt', async () => {
+  const s = setup({ pending: true }); s.ctx.backend.hasFactor = async () => false;
+  assert.deepEqual(await (await routes['mfa.status'](s.ctx)).json(), { ok: true, on: false, pending: true });
 });
 test('mfa.reset: uten rettighet røres ingenting', async () => {
   const s = setup({ deny: true });

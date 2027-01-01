@@ -16,6 +16,7 @@ describe('nullstille totrinn for en bruker', () => {
     expect(await screen.findByText(/e-posten ble ikke sendt/)).toBeTruthy()
     expect(server).toHaveBeenCalledWith('tok', 'mfa.reset', { user: 'u1' })
     expect(within(drawer).queryByRole('button', { name: 'Nullstill totrinnsbekreftelse' })).toBe(null)
+    expect(await within(drawer).findByRole('button', { name: 'Nullstill på nytt' })).toBeTruthy()
     vi.unstubAllGlobals()
   })
   it('totrinn: databasen sier nei → ingen knapp', async () => {

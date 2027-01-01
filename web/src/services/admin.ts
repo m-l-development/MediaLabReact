@@ -100,9 +100,9 @@ export function createAdminService(d: DataAdapter | null, token: () => Promise<s
 
     users: async () => data().select<AppUser>('app_users', { columns: USER_COLS, order: ['email', 'id'], all: true }),
     setUserStatus: async (userId: string, status: string) => data().rpc('set_user_status', { p_user: userId, p_status: status }),
-    /** Totrinn for en annen bruker. null = du kan ikke nullstille for denne brukeren (databasen avgjør). */
-    mfaOn: async (userId: string): Promise<boolean | null> => {
-      try { return !!(await call<{ on?: boolean }>('mfa.status', { user: userId })).on } catch { return null }
+    /** Totrinn for en annen bruker. null = du kan ikke nullstille for denne brukeren (databasen avgjør). pending = nullstilt, men ny app er ikke satt opp. */
+    mfaOn: async (userId: string): Promise<'on' | 'pending' | 'off' | null> => {
+      try { const r = await call<{ on?: boolean; pending?: boolean }>('mfa.status', { user: userId }); return r.pending ? 'pending' : r.on ? 'on' : 'off' } catch { return null }
     },
     /** Nullstiller totrinn: brukeren logges ut, får beskjed og setter opp ny autentiseringsapp ved neste innlogging. */
     resetMfa: async (userId: string) => call<{ email_sent?: boolean }>('mfa.reset', { user: userId }),
