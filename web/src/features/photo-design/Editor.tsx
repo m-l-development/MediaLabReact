@@ -7,6 +7,7 @@ import { NumField } from '../../shared/ui/NumField'
 import { ColorSpectrum } from '../../shared/ui/ColorSpectrum'
 import { formatKeys, osKeys } from '../../shared/ui/shortcuts'
 import { MoreButton } from '../../shared/ui/MoreButton'
+import { useKeyboardArea } from '../../shared/ui/useKeyboardArea'
 import { DockIcon, MobileDock } from '../../shared/ui/MobileDock'
 import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
@@ -162,6 +163,7 @@ export function Editor(p: EditorProps) {
       window.removeEventListener('scroll', fit)
     }
   }, [S.expOpen, S.narrow])
+  useKeyboardArea(root, S.narrow)
   const d = S.doc
   if (!d) return null
   const mobile = S.narrow && !d.batch
@@ -246,7 +248,7 @@ export function Editor(p: EditorProps) {
         )}
         <span className={s.flex} />
         <span className={S.saved?.kind === 'unsaved' ? s.savedWarn : s.saved}>{saved}</span>
-        {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
+        {!S.autosave && <button type="button" className={s.barBtn} data-bar-save="" title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
         {S.narrow && toggles}
         {!(emptyBatch && S.narrow) && <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>}
         {!S.narrow && expMenu}
@@ -260,7 +262,7 @@ export function Editor(p: EditorProps) {
           <Stage {...p} />
           {S.maskEdit && <MaskDialog {...p} />}
           <ExportQueuePanel flow />
-          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={setMtab}
+          <MobileDock label={tx('Verktøy')} open={mtab} onOpen={(k) => { if (S.expOpen) c.ui({ expOpen: false }); setMtab(k) }}
             bar={L0 ? (
               <>
                 <button type="button" className={s.smallBtn} onClick={() => setMtab('edit')}>{tx('Rediger')}</button>

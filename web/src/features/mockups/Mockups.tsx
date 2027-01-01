@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { downloadBlob } from '../../shared/export/download'
 import { useServices } from '../../app/services'
 import { TOOLS, type ToolProps } from '../../app/tools'
 import { useWorkspace } from '../../app/workspace-factory'
@@ -684,15 +685,7 @@ function Editor({ embed, mockup, list, image, design, settings: st, onPatch, onO
     try {
       const b = await exportBlob()
       if (!b) return
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(b)
-      a.download = fileName
-      document.body.appendChild(a)
-      a.click()
-      setTimeout(() => {
-        URL.revokeObjectURL(a.href)
-        a.remove()
-      }, 60000)
+      downloadBlob(b, fileName)
     } finally {
       setBusy(false)
     }

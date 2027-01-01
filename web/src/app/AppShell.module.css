@@ -204,6 +204,12 @@
   color: var(--color-text-strong);
 }
 
+/* berøringsskjerm: knappen ser lik ut, men trykkflaten er 44 px */
+@media (hover: none) and (pointer: coarse) {
+  .fab:not([data-ch-feedback]) { position: relative; }
+  .fab:not([data-ch-feedback])::after { position: absolute; inset: -5px; border-radius: 50%; content: ''; }
+}
+
 /* smal skjerm i verktøyene: Admin står i kontomenyen */
 @media (max-width: 900px) {
   .adminTop { display: none; }
@@ -570,6 +576,11 @@
 }
 
 /* Startsidene: forsidens bilde ligger bak, roligere, og flisene og feltene er glass over det */
+.start { --start-photo: url('/images/hub/fjord.webp'); }
+/* mobil: samme bilde i mindre fil, som på forsiden */
+@media (max-width: 900px) {
+  .start { --start-photo: url('/images/hub/fjord-mobil.webp'); }
+}
 .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
   --color-surface: hsl(0 0% 100% / 0.1);
   --color-surface-raised: hsl(0 0% 100% / 0.16);
@@ -580,7 +591,7 @@
   --color-text-muted: hsl(0 0% 80%);
   --color-text-dim: hsl(0 0% 76%);
   > [data-ml-backdrop] {
-    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), url('/images/hub/fjord.webp') center 62% / cover;
+    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), var(--start-photo) center 62% / cover;
   }
 }
 :root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
@@ -592,7 +603,7 @@
   --color-text: hsl(220 10% 16%);
   --color-text-muted: hsl(220 9% 24%);
   --color-text-dim: hsl(220 9% 26%);
-  > [data-ml-backdrop] { background: linear-gradient(hsl(210 30% 96% / 0.74), hsl(210 25% 94% / 0.82)), url('/images/hub/fjord.webp') center 62% / cover; }
+  > [data-ml-backdrop] { background: linear-gradient(hsl(210 30% 96% / 0.74), hsl(210 25% 94% / 0.82)), var(--start-photo) center 62% / cover; }
 }
 
 /* bildet erstatter den jevne flaten */
@@ -684,4 +695,16 @@
 /* Loop Studio, redigering på mobil: de runde knappene på krediteringslinjen nederst, under «Forhåndsvis» og «Rediger» */
 @media (max-width: 820px) {
   .shell:has([data-loop-view='edit']:not([data-ml-workspace])) .dock { right: 8px; bottom: 1px; }
+}
+
+/* Motion på telefon: mindre luft rundt editoren, så videoen får plassen. På siden er linjen øverst skjult mens man
+   redigerer («Prosjekter» går tilbake til startsiden, der den står). */
+@media (max-width: 600px) and (min-height: 601px) {
+  .main:has([data-md-editor]) { padding-top: 64px; padding-bottom: 0; }
+}
+@media (max-height: 480px) and (min-width: 616px) and (hover: none) and (pointer: coarse) {
+  .shell:has([data-md-editor]) {
+    > .bar, > .dock { display: none; }
+    > .main { padding: 4px 8px; }
+  }
 }
