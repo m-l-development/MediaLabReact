@@ -12,7 +12,7 @@ export function stickyTitle(root: HTMLElement): () => void {
   }
   title.setAttribute('data-ml-small-title', '')
   Object.assign(band.style, { position: 'fixed', left: '0', right: '0', top: '0', zIndex: '49', pointerEvents: 'none', opacity: '0', transition: 'opacity .22s ease', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' })
-  Object.assign(title.style, { position: 'fixed', zIndex: '51', pointerEvents: 'none', opacity: '0', transform: 'translateY(6px)', transition: 'opacity .22s ease, transform .22s ease', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: '1' })
+  Object.assign(title.style, { position: 'fixed', zIndex: '51', pointerEvents: 'none', opacity: '0', transform: 'translateY(6px)', transition: 'opacity .22s ease, transform .22s ease', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: '1.4' })
   document.body.append(band, title)
 
   const visible = (el: Element | null | undefined): el is HTMLElement => !!el && el.isConnected && el.getClientRects().length > 0
@@ -58,7 +58,7 @@ export function stickyTitle(root: HTMLElement): () => void {
       for (let fs = small ? 13 : 15; fs > 11 && title.scrollWidth > title.clientWidth; fs--) {
         title.style.fontSize = fs - 1 + 'px'
       }
-      title.style.marginTop = -parseFloat(title.style.fontSize) / 2 + 'px'
+      title.style.marginTop = -parseFloat(title.style.fontSize) * 0.7 + 'px'
     }
     const on = show && !!kids[0]
     band.style.opacity = bandOn ? '1' : '0'
