@@ -1,3 +1,4 @@
+import { resolveFontPatch } from '../../components/text/font-width'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
 import { wasCut } from '../../shared/lib/paste-text'
@@ -23,7 +24,7 @@ import { LAYOUT_CAT, LAYOUT_LIST, LIBRARY, type LibItem } from './engine/library
 import { LIB_CATS, loadLibrary, type LibTemplate } from './engine/templates'
 import { resizedPaint, scalePaintsXY, type Paint } from './engine/paint'
 import { clone, countImgs, FONTS, H, imgLimit, L, MAX_IMG, MAX_TPL, uid, W, type Background, type Doc, type ImageLayer, type Layer, type ShapeLayer, type Vignette } from './engine/model'
-import { barBox, ensureFonts, hit, type Renderer } from './engine/render'
+import { barBox, convertPlace, ensureFonts, hit, type Renderer } from './engine/render'
 import { extOf, type ExportType } from '../../shared/export/encode'
 import { lowResLayers, upscale, type LowResItem } from '../../shared/export/lowres'
 import type { FontUse, Missing } from '../../shared/export/missing'
@@ -1380,6 +1381,17 @@ export class ThumbController {
     void this.loadInbox()
   }
 
+  /**
+   * Rett fra startsiden til en mal, eller til «Ny mal» i kategorien. Går gjennom kategorien, så tilbake-knappen virker som
+   * før. Hentet brukeren tilbake en mal som ikke var lagret, står den åpen, og da åpnes ingenting oppå den.
+   */
+  fromHome(catId: string, tpl?: Template): void {
+    this.openCat(catId)
+    if (this.s.view !== 'cat') return
+    if (tpl) this.openTpl(tpl)
+    else this.newFromBase()
+  }
+
   goHome(): void {
     this.set({ view: 'home' })
     this.location()
@@ -2132,7 +2144,8 @@ export class ThumbController {
       }
       if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
     }
-    this.setL(id, { ...legacyClear(l), ...styleWeight(ts), textStyle: ts }, 'ts:' + id)
+    // teksten blir stående der den var når laget får stilen (samme angresteg)
+    this.setL(id, { ...legacyClear(l), ...styleWeight(ts), ...(l.textStyle ? {} : convertPlace(l)), textStyle: ts }, 'ts:' + id)
   }
 
   /** Stilen popupen viser for laget (eldre lag: lagets egne verdier). */
@@ -2160,7 +2173,7 @@ export class ThumbController {
   setTextFont(id: string, p: { font: string; stretch?: number }): void {
     const l = this.layer(id)
     if (!l || l.type !== 'text') return
-    const patch: LayerPatch = { ...p }
+    const patch: LayerPatch = resolveFontPatch(l, p)
     if (!l.textStyle) {
       // eldre lag tegnes med lagets tykkelse: nærmeste tykkelse fonten har, med samme fet-status (F-17; før: tilfeldig
       // nr. 4 i listen). Kursiv bare når fonten har ekte kursiv (ingen simulering). Størrelse, avstand, farge osv. urørt.

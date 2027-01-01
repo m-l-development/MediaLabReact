@@ -330,6 +330,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-chip-on);
   transition: background 0.15s ease;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .switch span::after {
@@ -358,9 +359,6 @@
   cursor: default;
 }
 
-:root[data-theme='light'] .switch span {
-  background: var(--color-surface-hover);
-}
 
 /* fargene: stripe med merker (klikk legger til, dra flytter) */
 .stops {

@@ -9,13 +9,17 @@ import { snapActive } from '../../shared/lib/snap'
 import { fillStops, type Fill } from '../../shared/fill/fill'
 import * as FX from '../../shared/fx/fx'
 import { ZipWriter } from '../../shared/lib/zip'
+import { pixelsToPng } from '../../shared/file-open/open'
+import type { PsdPlan } from '../../shared/file-open/psd-plan'
 import { replaceCrop } from '../../shared/image/focus'
+import { hasAlpha } from '../../shared/paint/clone'
 import { opaqueBox } from '../../shared/image/trim'
 import { fileSlug } from '../../shared/export/filename'
 import { bounds, changeFormat, formatKey, snapAt, snapPrep, type Bounds, type FormatBase, type Snap } from './engine/layout'
 import {
   ADJ, bleedLayers, clamp, dims, FORMATS, glowLayer, imageLayer, LOOKS, pdFace, SHAPES, shapeLayer, targetSlot, textLayer, uid,
   type Adj, type CurveKey, type Format, type FxLayer, type ImageLayer, type PdDoc, type PdLayer, type Scheme, type TextLayer, type Vig,
+  fixedW, textBox,
 } from './engine/model'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import { normalizeStyle, type TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -53,7 +57,8 @@ import { NO_MISSING, type FontUse, type Missing } from '../../shared/export/miss
 import { pdFonts, pdMissing } from './engine/missing'
 import { tr, type Phrase, type Vars } from './texts'
 import { legacyPatch, styleWeight } from '../../components/text/legacy-style'
-import { pdLossy } from './engine/text-convert'
+import { resolveFontPatch } from '../../components/text/font-width'
+import { convertShift, pdLossy } from './engine/text-convert'
 
 export type Pt = [number, number]
 /** En draing på arbeidsflaten. `cancel` (valgfri) avbryter uten å fullføre (pointercancel, f.eks. når et knip tar over). */
@@ -134,6 +139,8 @@ export interface PState {
    * Den felles maskeredigeringen: cut = lagets utklippsmaske; remove = «Fjern objekt» (det som merkes rødt, fjernes og
    * fylles); local = pikselmaske for en lokal justering (det som merkes rødt, justeres). `loc` = justeringen som endres.
    */
+  /** Klonepenselen er åpen for dette bildelaget. */
+  clone: { id: string; image: HTMLCanvasElement } | null
   maskEdit: { id: string; image: HTMLCanvasElement; mask: Uint8ClampedArray; purpose: 'cut' | 'remove' | 'local'; loc?: number } | null
   /** Panorama-dialogen: kildebildene (Dine medier) og oppskriften når et eksisterende panorama redigeres. */
   pano: { layerId: string | null; srcs: string[]; names: string[]; recipe: PanoRecipe | null } | null
@@ -258,6 +265,10 @@ export class PhotoController {
   readonly M: Media = { media: new Map(), masks: new Map() }
   private d: PDeps
   private alive = true
+  /** Editoren er lukket: kontrolleren tegner og lagrer ikke lenger. */
+  get closed(): boolean {
+    return !this.alive
+  }
   private past: Snapshot[] = []
   private future: Snapshot[] = []
   /** Innebygd i Campaign: angre-historikken for sidene som er besøkt (side → historikk), se keepHistory. */
@@ -292,7 +303,7 @@ export class PhotoController {
       projCat: ((v) => (v == null || v === '*' ? null : v))(st.get('photodesign.projcat')),
       cats: Array.isArray(cats) && cats.length ? cats.filter((x): x is string => typeof x === 'string').slice(0, 20) : defaultCats(this.d.legacyDefaults),
       newCol: st.get('photodesign.newcol') || null, dragOver: false, brushXY: null, narrow: false, hist: 0, marq: null, shapesOpen: false, logoOpen: false,
-      adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
+      adv: FX.isAdvanced(), fxCat: 'all', fxOpen: false, fxPick: null, fontPreview: null, fxQ: '', fxN: 24, fxPal: 0, fxStr: 1, fxCk: null, picker: null, clone: null, maskEdit: null, pano: null, fillBusy: null, ctx: null,
       scheme: loadScheme(st), tplSchemes: loadTplSchemes(st), libCat: LIB_CATS[0], lib: null, bx: null, bfmt: 'jpg', tver: 0,
     })
     // S-P-03: varsler fra andre faner (lagret/slettet) og når fanen får fokus igjen
@@ -406,6 +417,14 @@ export class PhotoController {
     this.openDoc(d, null, true)
   }
 
+  /** ST-03: bilder som manglet, er kommet på plass. De lastes og tegnes; prosjektet er ikke endret av det. */
+  async retryMedia(): Promise<void> {
+    const d = this.s.doc
+    if (!d) return
+    await this.loadMedia(d, {})
+    if (this.alive) this.set((s) => ({ hist: s.hist + 1 }))
+  }
+
   private async loadMedia(doc: PdDoc, masks: Record<string, string>) {
     for (const L of [...doc.layers, ...(doc.back?.layers ?? [])]) {
       // bilde i teksten (fase 4)
@@ -451,14 +470,27 @@ export class PhotoController {
     }
   }
 
+  /** Antall åpninger: en ny åpning tømmer bildene, så det som tegnes imens, kan mangle dem. */
+  opens = 0
+  /** Bildene og maskene til siden som står i editoren, er sluppet mens den neste lastes: da kan ingenting lagres. */
+  private swapping = false
+  /** Den nyeste åpningen; en eldre som blir ferdig senere, gjelder ikke. */
+  private token = 0
+
   async open(id: string): Promise<void> {
+    this.opens++
+    const n = ++this.token
     this.set({ busy: 'load' })
     try {
       const s = await this.d.repo.open(id)
+      // en nyere åpning gjelder: den gamle skal aldri bli stående i editoren
+      if (n !== this.token) return
+      this.swapping = true
       this.dropMedia()
       this.savedMasks.clear()
       await this.loadMedia(s.doc, s.masks)
-      if (!this.alive) return
+      if (!this.alive || n !== this.token) return
+      this.swapping = false
       this.set({ busy: '' })
       if (s.tpl) {
         // Mal: åpnes som et nytt prosjekt (malen endres ikke)
@@ -470,8 +502,16 @@ export class PhotoController {
         await this.offerRescue(`pd.${id}`, s)
       }
     } catch {
+      if (n !== this.token) return
       if (this.alive) {
         this.set({ busy: '' })
+        if (this.swapping) {
+          // bildene til siden i editoren er alt sluppet (en annen åpning var i gang): hent den på nytt, aldri lagre den uten masker
+          const cur = this.s.projectId
+          if (cur && cur !== id) await this.open(cur)
+          else this.set({ view: 'home', doc: null, projectId: null, sel: null, multi: [] })
+          this.swapping = false
+        }
         this.flash('Prosjektet kunne ikke åpnes.')
       }
     }
@@ -490,7 +530,7 @@ export class PhotoController {
    */
   rescueNow(force = false): boolean {
     const d = this.s.doc
-    if (!this.standalone || !d || this.s.view !== 'edit' || (!this.dirty && !force)) return false
+    if (!this.standalone || !d || this.swapping || this.s.view !== 'edit' || (!this.dirty && !force)) return false
     // QL-05: egen nøkkel per fane; grunnlaget (det fanen bygde på) følger med, så endringene kan slås sammen senere
     const id = this.s.projectId
     const base = id ? (this.d.repo.baseOf?.(id)?.doc ?? null) : null
@@ -500,7 +540,7 @@ export class PhotoController {
   /** Det som er åpent i editoren, synkront (for nødlagring i Campaign ved pagehide). */
   currentStored(): PdStored | null {
     const d = this.s.doc
-    if (!d || this.s.view !== 'edit') return null
+    if (!d || this.s.view !== 'edit' || this.swapping) return null
     return { doc: d, masks: this.masksSync(d), thumb: '', tpl: null }
   }
 
@@ -637,6 +677,10 @@ export class PhotoController {
   }
 
   openDoc(doc: PdDoc, projectId: string | null, isNew: boolean): void {
+    // en åpning som fortsatt laster, skal ikke legge seg over dette
+    this.token++
+    this.swapping = false
+    if (this.s.busy === 'load') this.set({ busy: '' })
     // et annet prosjekt enn det som ble åpnet fra en delt mal (useSharedTpl setter den igjen etterpå)
     if (this.s.sharedFrom) this.set({ sharedFrom: null })
     this.keepHistory()
@@ -721,7 +765,7 @@ export class PhotoController {
 
   async saveNow(): Promise<void> {
     const d = this.s.doc
-    if (!d) return
+    if (!d || this.swapping) return
     clearTimeout(this.svT)
     this.svT = undefined
     try {
@@ -1303,12 +1347,13 @@ export class PhotoController {
         if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
         return
       }
-      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel plassering, slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
     }
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
-      return { ...clear, ...styleWeight(ts), textStyle: ts } as Partial<PdLayer>
+      const by = convertShift(L, ts)
+      return { ...clear, ...styleWeight(ts), ...(by.x || by.y ? { x: L.x + by.x, y: L.y + by.y } : {}), textStyle: ts } as Partial<PdLayer>
     }, 'ts:' + id)
   }
 
@@ -1325,9 +1370,11 @@ export class PhotoController {
    * falsk fet/kursiv, og B/I viste «på» for en stil fonten ikke har. Størrelse, avstand, farge osv. urørt. Lag med stil:
    * bare font/bredde (stilens fet/kursiv tegnes bare når fonten har snittet).
    */
-  setTextFont(id: string, p: { font: string; stretch?: number }): void {
+  setTextFont(id: string, p0: { font: string; stretch?: number }): void {
     this.patchL(id, (L) => {
-      if (L.type !== 'text' || L.textStyle) return p as Partial<PdLayer>
+      if (L.type !== 'text') return {}
+      const p = resolveFontPatch(L, p0)
+      if (L.textStyle) return p as Partial<PdLayer>
       const f = pdFace({ font: p.font, weight: L.weight, italic: L.italic })
       return { ...p, ...(f.weight !== L.weight ? { weight: f.weight } : {}), ...(!!L.italic !== f.italic ? { italic: f.italic } : {}) } as Partial<PdLayer>
     })
@@ -1722,6 +1769,54 @@ export class PhotoController {
       this.create('blank')
       setTimeout(() => void this.addBlob(blob, name), 60)
     }
+  }
+
+  /** Et nytt, tomt prosjekt i en bestemt størrelse (en åpnet PDF-side eller Photoshop-fil). */
+  private openAs(name: string, w: number, h: number, layers: PdLayer[], media: Map<string, MediaEntry>): void {
+    const k = Math.min(1, 8000 / Math.max(w, h))
+    const d = tplDoc(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), 'blank', null, this.now())
+    d.name = name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60) || this.d.t('Uten navn')
+    d.bg = null
+    d.layers = layers.map((L) => ('w' in L ? { ...L, x: L.x * k, y: L.y * k, w: L.w * k, h: L.h * k } : L))
+    const pc = this.s.projCat
+    if (pc && this.s.cats.includes(pc)) d.cat = pc
+    this.dropMedia()
+    for (const [key, E] of media) this.M.media.set(key, E)
+    this.openDoc(d, null, true)
+  }
+
+  /** Bildet som et eget prosjekt i bildets størrelse. A4, A5 og A3 får formatets nøyaktige mål. */
+  async openImage(blob: Blob, name: string, ok: () => boolean = () => true): Promise<void> {
+    const E = await loadImg(blob)
+    const src = await this.d.putImage(blob, name)
+    const f = FORMATS.find((x) => x.mm && Math.abs(x.w - E.w) <= 4 && Math.abs(x.h - E.h) <= 4)
+    // har brukeren åpnet noe annet imens, blir det stående
+    if (!ok()) return
+    const w = f?.w ?? E.w
+    const h = f?.h ?? E.h
+    this.openAs(name, w, h, [imageLayer({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40), src, x: w / 2, y: h / 2, w, h, srcW: E.w, srcH: E.h })], new Map([[src, E]]))
+  }
+
+  /** Photoshop-fil: hvert lag blir et bildelag på samme plass. Lagene lagres i Dine medier før prosjektet åpnes. `ok` spørres rett før byttet. */
+  async openPsd(name: string, w: number, h: number, plan: PsdPlan, ok: () => Promise<boolean>): Promise<boolean> {
+    const media = new Map<string, MediaEntry>()
+    const layers: PdLayer[] = []
+    const groups = new Map<number, string>()
+    for (const [i, L] of plan.layers.entries()) {
+      const blob = await pixelsToPng(L.px)
+      const E = await loadImg(blob)
+      const src = await this.d.putImage(blob, `${L.name || `Lag ${i + 1}`}.png`)
+      media.set(src, E)
+      let grp: string | null = null
+      if (L.group !== null) {
+        grp = groups.get(L.group) ?? uid('g')
+        groups.set(L.group, grp)
+      }
+      layers.push(imageLayer({ name: (L.name || `${this.d.t('Bilde')} ${i + 1}`).slice(0, 40), src, x: L.left + E.w / 2, y: L.top + E.h / 2, w: E.w, h: E.h, srcW: E.w, srcH: E.h, op: L.op, blend: L.blend, hidden: L.hidden, ...(grp ? { grp } : {}) }))
+    }
+    if (!(await ok())) return false
+    this.openAs(name, w, h, layers, media)
+    return true
   }
 
   openPicker(kind: 'media' | 'cloud', target: PickerTarget = {}, start?: 'faste' | 'ressurser' | 'felles' | 'samarbeid'): void {
@@ -2286,12 +2381,18 @@ export class PhotoController {
           const C: Pt = [O[0] + c2[0], O[1] + c2[1]]
           const st = (v: number) => Math.max(0.05, Math.min(20, v))
           if (L.type !== 'text') o = { w: nw, h: nh, x: C[0], y: C[1], ...(L.type === 'shape' ? resizedPaint(L, nw, nh) : {}) }
-          else if (kind === 'edgeX') o = { tsx: st(((L.tsx || 1) * nw) / w0), x: C[0], y: C[1] }
+          else if (kind === 'edgeX' && fixedW(L)) {
+            // fast tekstbredde: siden flytter kanten og teksten brytes på nytt; toppen av boksen står stille
+            const bw = Math.max(L.size, Math.round(nw / (L.tsx || 1)))
+            const h1 = textBox({ ...L, bw }).h
+            const m = rot((sx * bw * (L.tsx || 1)) / 2, (h1 - h0) / 2)
+            o = { bw, x: O[0] + m[0], y: O[1] + m[1] }
+          } else if (kind === 'edgeX') o = { tsx: st(((L.tsx || 1) * nw) / w0), x: C[0], y: C[1] }
           else if (kind === 'edgeY') o = { tsy: st(((L.tsy || 1) * nh) / h0), x: C[0], y: C[1] }
           else {
             const size = Math.max(6, Math.round(((size0 * nw) / w0) * 10) / 10)
             const k = size / size0
-            o = { size, x: C[0], y: C[1], ...(L.paint?.length ? { paint: scalePaintsXY(L.paint, k, k, k) } : {}) }
+            o = { size, x: C[0], y: C[1], ...(L.bw ? { bw: L.bw * k } : {}), ...(L.jw ? { jw: L.jw * k } : {}), ...(L.paint?.length ? { paint: scalePaintsXY(L.paint, k, k, k) } : {}) }
           }
         }
         this.set((s) => (s.doc ? { doc: { ...s.doc, layers: s.doc.layers.map((q) => (q.id === L.id ? ({ ...q, ...o } as PdLayer) : q)) }, hist: s.hist + 1 } : null))
@@ -2313,7 +2414,7 @@ export class PhotoController {
     const bw = Math.max(1, b.x1 - b.x0)
     const bh = Math.max(1, b.y1 - b.y0)
     const orig = new Map(Ls.map((L) => [L.id, L]))
-    const K = ['size', 'w', 'h', 'strokeW', 'radius', 'ls', 'barH']
+    const K = ['size', 'w', 'h', 'strokeW', 'radius', 'ls', 'barH', 'bw', 'jw']
     const uni = !!(sx && sy)
     return {
       move: (p) => {
@@ -2616,6 +2717,47 @@ export class PhotoController {
       if (!(e instanceof CancelledError)) this.flash('Kunne ikke fjerne objektet. Prøv et mindre område.')
     } finally {
       this.set({ fillBusy: null })
+    }
+  }
+
+  /** «Klonepensel …»: kopier fra ett sted i bildet til et annet, i bildets egen oppløsning. */
+  openClone(): void {
+    const L = this.selL()
+    const E = L?.type === 'image' && L.src ? this.M.media.get(L.src) : undefined
+    if (!L || L.type !== 'image' || !E) {
+      this.flash('Legg inn et bilde først.')
+      return
+    }
+    if (L.locked || this.s.clone || this.s.maskEdit) return
+    this.set({ clone: { id: L.id, image: baseOf(E, Math.max(E.w, E.h)) } })
+  }
+
+  closeClone(): void {
+    if (this.s.busy !== 'share') this.set({ clone: null })
+  }
+
+  /** Resultatet blir et nytt bilde i laget (utsnitt, justeringer og maske beholdes; Angre henter det forrige). */
+  async applyClone(out: HTMLCanvasElement): Promise<void> {
+    const e = this.s.clone
+    const L = e && this.s.doc?.layers.find((q) => q.id === e.id)
+    if (!e || !L || L.type !== 'image' || this.s.busy) return
+    const before = L.src
+    this.set({ busy: 'share' })
+    try {
+      const png = out.width * out.height <= 12e6 || hasAlpha(out)
+      const blob = await new Promise<Blob | null>((res) => out.toBlob(res, png ? 'image/png' : 'image/jpeg', 0.95))
+      if (!blob) throw new Error('blob')
+      const E = await loadImg(blob)
+      const src = await this.d.putImage(blob, `${L.name || 'bilde'}-retusjert.${png ? 'png' : 'jpg'}`)
+      this.M.media.set(src, E)
+      // er laget byttet eller slettet imens, røres det ikke
+      const now = this.s.doc?.layers.find((q) => q.id === e.id)
+      if (now?.type === 'image' && now.src === before) this.patchL(e.id, { src })
+      this.set({ clone: null })
+    } catch {
+      this.flash('Kunne ikke lagre bildet. Nettleseren kan være full.')
+    } finally {
+      this.set({ busy: '' })
     }
   }
 

@@ -16,6 +16,10 @@ export interface ProjectSchema<TDoc> {
   validate(doc: unknown): Validation<TDoc>
   /** Alle assets dokumentet bruker (for «i bruk»-kontroll, eksport og opprydding). */
   assetsOf(doc: TDoc): AssetId[]
+  /** Nye interne ID-er for en kopi (duplisering, import), så to prosjekter aldri deler dokument-ID. */
+  reidentify?(doc: TDoc): TDoc
+  /** Dokumentet slik det skal ligge i en prosjektpakke: innhold i egne lagre (versjonsdeler) tas inn i dokumentet. */
+  forPackage?(doc: TDoc, chunks: ChunkStore | undefined): Promise<TDoc>
 }
 
 /**

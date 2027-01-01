@@ -22,6 +22,10 @@ const srcsOf = (L: PdLayer): string[] =>
 
 export const pdSrcs = (d: PdDoc, both: boolean): string[] => [...new Set(layersOf(d, both).filter((L) => shown(d, L, both)).flatMap(srcsOf))]
 
+/** Alle bildene dokumentet viser, på begge sider, med navnet på laget (ST-03). */
+export const pdUses = (d: PdDoc, word: string): { ref: string; where: string }[] =>
+  layersOf(d, true).flatMap((L) => srcsOf(L).map((ref) => ({ ref, where: L.name || word })))
+
 /** Tomme bildeplasser og bilder som mangler (F-10). `has` = om bildet kan tegnes. */
 export function pdMissing(d: PdDoc, both: boolean, has: (src: string) => boolean, word: string): Missing {
   const empty: string[] = []

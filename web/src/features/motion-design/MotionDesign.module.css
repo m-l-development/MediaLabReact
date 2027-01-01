@@ -652,6 +652,7 @@
   height: 15px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .autoKnob {
@@ -666,7 +667,7 @@
 }
 
 .auto[aria-checked='true'] .autoTrack {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .auto[aria-checked='true'] .autoKnob {
@@ -1653,6 +1654,7 @@
   border-radius: 999px;
   background: var(--color-chip-on);
   transition: background 0.2s;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .tKnob {
@@ -1667,7 +1669,7 @@
 }
 
 .toggle[aria-checked='true'] .tTrack {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .toggle[aria-checked='true'] .tKnob {
@@ -2604,22 +2606,6 @@
   border-color: var(--color-border);
   background: var(--color-surface);
 }
-:root[data-theme='light'] .autoTrack,
-:root[data-theme='light'] .tTrack {
-  background: var(--color-surface-hover);
-}
-:root[data-theme='light'] .autoKnob,
-:root[data-theme='light'] .tKnob {
-  background: var(--color-surface);
-}
-:root[data-theme='light'] .auto[aria-checked='true'] .autoTrack,
-:root[data-theme='light'] .toggle[aria-checked='true'] .tTrack {
-  background: var(--color-on-accent);
-}
-:root[data-theme='light'] .auto[aria-checked='true'] .autoKnob,
-:root[data-theme='light'] .toggle[aria-checked='true'] .tKnob {
-  background: var(--color-on-accent);
-}
 :root[data-theme='light'] .savedWarn,
 :root[data-theme='light'] .icoOn,
 :root[data-theme='light'] .ghostSub {
@@ -3460,9 +3446,13 @@
   order: -1;
 }
 
-/* Mobil: verktøylinjen kan sveipes sidelengs – svak toning i høyre kant viser at det er mer */
-.editorNarrow .bar {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+/* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */
+.editorNarrow .bar { padding-right: 0; }
+.editorNarrow .bar .exportBtn {
+  position: sticky;
+  right: 8px;
+  z-index: 1;
+  box-shadow: 8px 0 0 var(--color-surface), -10px 0 12px var(--color-surface);
 }
 
 /* Smal skjerm: fanene i «Legg til» er én rad som kan sveipes sidelengs. To rader (105 px) dekket hele panelet på lave
@@ -3512,13 +3502,13 @@
   --pd: var(--color-danger);
   --pf: #121212;
   --pg: var(--color-glass);
-  --pdim: 0.78;
+  --backdrop-dim: 0.78;
   font-family: var(--font-sans);
 }
 :root[data-theme='light'] .pro {
   --p0: #c6c6cb;
   --pf: #ffffff;
-  --pdim: 0.9;
+  --backdrop-dim: 0.9;
 }
 .pro.pro.pro.pro.pro {
   .editor { border: 0; border-radius: 0; background: var(--pl); color: var(--ph1); font-size: 13px; }
@@ -3686,25 +3676,8 @@
   color: var(--ph1, var(--color-text-strong));
 }
 
-/* den uskarpe kopien av bildet bak panelene (bare PC, se nedenfor); tegnes av controller.ts */
-.backdrop {
-  display: none;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: var(--pdim);
-  will-change: transform;
-  transform: scale(1.12);
-  /* langsom bevegelse, så bakgrunnen lever også når videoen står stille */
-  animation: backdropDrift 34s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-
-@keyframes backdropDrift {
-  from { transform: scale(1.12) translate3d(-4%, -3%, 0); }
-  to { transform: scale(1.34) translate3d(5%, 4%, 0); }
-}
+/* overskrift og hjelpetekst står på hver sin linje */
+.phList { display: grid; gap: 6px; }
 
 /* PC med mus: tett oppsett */
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) {
@@ -3718,7 +3691,7 @@
     .logoAdd, .logoOpt { font-size: 11px; }
     .exportBtn { height: 28px; margin-left: 6px; padding: 0 16px; font-size: 13px; }
 
-    /* Bildet er bakgrunnen (uskarp kopi, .backdrop), og panelene ligger oppå med luft rundt. Selve videoen står alltid
+    /* Bildet er bakgrunnen (uskarp kopi, WorkspaceBackdrop), og panelene ligger oppå med luft rundt. Selve videoen står alltid
        hel i den ledige flaten mellom panelene og over tidslinjen; den dekkes aldri. */
     display: grid;
     grid-template-columns: clamp(304px, 21vw, 336px) minmax(0, 1fr) clamp(244px, 19vw, 306px);
@@ -3726,7 +3699,6 @@
     column-gap: 8px;
     padding: 0 8px 8px;
     background: var(--color-surface);
-    .backdrop { display: block; position: absolute; z-index: 0; }
     .bar, .tlWrap { position: relative; z-index: 1; }
     .grid, .center { display: contents; }
     .bar { grid-area: 1 / 1 / 2 / -1; margin: 0 -8px 8px; border: 0; background: var(--pg); }
@@ -3840,5 +3812,36 @@
     .bar .barBtn, .bar .auto { padding: 0 8px; font-size: 13px; }
     .name { flex: 0 1 150px; width: 150px; min-width: 90px; margin: 0 4px; }
     .exportBtn { margin-left: 2px; padding: 0 8px; }
+  }
+}
+
+/* Lav telefonskjerm (liten telefon, eller telefon på siden): forhåndsvisning, knapper, panel og tidslinje fikk ikke plass
+   og lå oppå hverandre. Editoren får fast minstehøyde, og siden rulles. */
+@media (max-height: 600px) and (hover: none) and (pointer: coarse) {
+  .editor[data-md-editor][data-ml-workspace='pro'][data-ml-workspace] {
+    flex-shrink: 0;
+    min-height: 700px;
+  }
+
+  .editorNarrow > .grid {
+    grid-template-rows: 300px minmax(0, 1fr) !important;
+  }
+
+  .editorNarrow > .tlWrap {
+    min-height: 200px;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 560px) and (hover: none) and (pointer: coarse) {
+  .editor[data-md-editor][data-ml-workspace='pro'][data-ml-workspace] {
+    min-height: 520px;
+  }
+
+  .editorNarrow[data-md-editor][data-ml-workspace='pro'][data-ml-workspace] {
+    min-height: 620px;
+  }
+
+  .editorNarrow > .grid {
+    grid-template-rows: 230px minmax(0, 1fr) !important;
   }
 }

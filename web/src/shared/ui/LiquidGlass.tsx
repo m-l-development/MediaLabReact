@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import styles from './Hub.module.css'
+import styles from './LiquidGlass.module.css'
 
 /** Hvor bred den buede kanten er, og hvor mye den bøyer bildet bak (px). */
 const BEZEL = 20

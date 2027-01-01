@@ -1,11 +1,15 @@
+import { widthPatch } from '../../components/text/font-width'
 import { gbox, type LayerPatch, type ThumbController } from './controller'
 import type { AdvAdj } from '../../shared/image/AdvAdjust'
-import { countImgs, W, type Doc, type ImageLayer, type Layer, type ShapeLayer, type TextLayer } from './engine/model'
+import { countImgs, W, type Doc, type ImageLayer, type Layer, type Shadow, type ShapeLayer, type TextLayer } from './engine/model'
 import { fitSize } from './engine/render'
 import { bakeList } from './engine/text-list'
 import { cleanFilters, FILTERS, filterDef, newFilter, type FilterId, type ImgFilter } from './engine/filters'
 import type { Phrase, Vars } from './texts'
 import { groupHex, recolorGroup, stableGroups, type Paint } from './engine/paint'
+import { toneOf } from '../../shared/paint/paint-edit'
+import { nearestWeight, styleWeight } from '../../components/text/legacy-style'
+import { hasSnitt, weightsOf } from '../../shared/fonts/catalog'
 import type { QrSpec } from '../../shared/qr/qr'
 import { normalizeStyle } from '../../components/fontpicker/TextStyle.jsx'
 
@@ -27,9 +31,15 @@ export type Ctrl =
   | { k: 'img'; label: Phrase; src: string | null; pick: () => void; clear: () => void; layer?: ImageLayer }
   | { k: 'adv'; val: AdvAdj | null; set: (p: AdvAdj) => void }
   | { k: 'bg'; label: Phrase; val: string; def: string; note: Phrase; set: (v: string) => void }
+  /** Full redigering av fargeoverganger og korn (shared/paint). */
+  | { k: 'paint'; val: Paint[]; w: number; h: number; color: string; set: (v: Paint[], key?: string) => void }
+  /** Farge, plassering og uskarphet for skyggen. */
+  | { k: 'shadow'; val: Shadow[]; shape: boolean; set: (v: Shadow[], key?: string) => void }
+  /** Overganger, former og klippformer hentet fra malene. */
+  | { k: 'presets'; layer: ImageLayer | ShapeLayer; set: (p: LayerPatch) => void }
   | { k: 'qr'; val: QrSpec; set: (p: Partial<QrSpec>) => void }
 
-export const WEIGHT_NAMES: Record<number, Phrase> = { 400: 'Vanlig', 500: 'Medium', 600: 'Halvfet', 700: 'Fet', 800: 'Ekstra fet', 900: 'Svart' }
+export const WEIGHT_NAMES: Record<number, Phrase> = { 100: 'Tynn', 200: 'Ekstra lett', 300: 'Lett', 400: 'Vanlig', 500: 'Medium', 600: 'Halvfet', 700: 'Fet', 800: 'Ekstra fet', 900: 'Svart' }
 
 const HD = (label: Phrase): Ctrl => ({ k: 'h', label })
 const NT = (text: Phrase, v?: Vars): Ctrl => (v ? { k: 'note', text, v } : { k: 'note', text })
@@ -157,6 +167,76 @@ function gradCtrls(id: string, paint: Paint[] | null | undefined, set: (p: Paint
   return [NT('Formen har et fargeforløp fra malen. Her endrer du fargene i det:'), ...cols.map((x) => CO('Forløpsfarge', groupHex(paint, x), (v) => set(recolorGroup(paint, x, v)))), NT('Fargen under forløpet:')]
 }
 
+const kept = new Map<string, Set<string>>()
+/** En egenskap laget har brukt, blir stående i Enkel modus også etter at den er slått av, så den kan slås på igjen. */
+function keep(id: string, k: string, on: boolean): boolean {
+  const ks = kept.get(id) ?? new Set<string>()
+  if (on) {
+    ks.add(k)
+    kept.set(id, ks)
+  }
+  return ks.has(k)
+}
+
+const BLENDS: [string, Phrase][] = [['', 'Normal'], ['multiply', 'Multipliser'], ['screen', 'Raster'], ['overlay', 'Overlegg'], ['soft-light', 'Mykt lys'], ['hard-light', 'Hardt lys'], ['darken', 'Mørkere'], ['lighten', 'Lysere'], ['difference', 'Differanse'], ['hue', 'Fargetone'], ['saturation', 'Metning'], ['color', 'Farge'], ['luminosity', 'Luminans'], ['color-dodge', 'Lysne'], ['color-burn', 'Mørkne'], ['exclusion', 'Utelukk']]
+const SIDES: Phrase[] = ['Kant øverst', 'Kant til høyre', 'Kant nederst', 'Kant til venstre']
+
+/**
+ * F-05: egenskapene malene bruker, kan lages og endres. Vises i Avansert modus, og alltid når laget bruker dem.
+ * Et tillegg: de vanlige kontrollene over er uendret.
+ */
+function extraCtrls(c: ThumbController, l: Layer): Ctrl[] {
+  const adv = c.s.adv
+  const put = (p: LayerPatch, key?: string) => c.setL(l.id, p, key ? `x:${l.id}:${key}` : undefined)
+  const C: Ctrl[] = []
+  if (l.type === 'shape' && l.kind !== 'qr' && l.kind !== 'line') {
+    if (adv || keep(l.id, 'sides', l.sides?.length === 4)) {
+      C.push(CK('Ulik kant på hver side', l.sides?.length === 4, (v) => put({ sides: v ? [l.stroke, l.stroke, l.stroke, l.stroke] : null })))
+      if (l.sides?.length === 4) {
+        const sides = l.sides
+        SIDES.forEach((n, i) => C.push(SL(n, Math.round(sides[i] ?? 0), 0, 60, 1, (v) => put({ sides: sides.map((x, j) => (j === i ? v : x)) }, `side${i}`), 'px', { lim: [0, 400] })))
+        C.push(CO('Kantfarge', l.strokeColor, (v) => put({ strokeColor: v })))
+      }
+    }
+    if (adv || keep(l.id, 'dash', !!l.dash?.length)) {
+      C.push(CK('Stiplet kant', !!l.dash?.length, (v) => put({ dash: v ? [Math.max(4, (l.stroke || 4) * 3), Math.max(3, (l.stroke || 4) * 2)] : null, ...(v && !l.stroke && !l.sides ? { stroke: 4 } : {}) })))
+      if (l.dash?.length) {
+        const dash = l.dash
+        const [a, b] = [dash[0] ?? 1, dash[1] ?? dash[0] ?? 1]
+        C.push(SL('Lengde på strekene', Math.round(a), 1, 200, 1, (v) => put({ dash: [v, b, ...dash.slice(2)] }, 'd0'), 'px', { lim: [1, 1000] }),
+          SL('Mellomrom mellom strekene', Math.round(b), 1, 200, 1, (v) => put({ dash: [a, v, ...dash.slice(2)] }, 'd1'), 'px', { lim: [1, 1000] }))
+      }
+    }
+  }
+  const painted = (l.type === 'shape' && l.kind !== 'qr') || (l.type === 'text' && !l.textStyle && !!l.paint?.length)
+  if (painted && (l.type === 'shape' || l.type === 'text') && (adv || keep(l.id, 'paint', !!l.paint?.length))) {
+    C.push({ k: 'paint', val: l.paint ?? [], w: l.w, h: l.h, color: l.type === 'text' ? l.color : l.fill, set: (v, key) => put({ paint: v.length ? v : null }, key) })
+  }
+  if ((l.type === 'shape' && l.kind !== 'qr' && l.kind !== 'line') || l.type === 'image') if (adv || keep(l.id, 'poly', !!l.poly?.length)) C.push({ k: 'presets', layer: l, set: put })
+  if (l.type !== 'image' && (adv || keep(l.id, 'blur', (l.blur ?? 0) > 0))) C.push(SL('Uskarphet', Math.round(l.blur ?? 0), 0, 100, 1, (v) => put({ blur: v }, 'blur'), 'px', { lim: [0, 400] }))
+  if ((l.type === 'shape' && l.kind !== 'qr') || l.type === 'image' || (l.type === 'text' && !l.textStyle && !!l.shadows?.length)) {
+    if (adv || keep(l.id, 'sh', !!l.shadows?.length)) {
+      C.push(CK('Slagskygge', !!l.shadows?.length, (v) => put({ shadows: v ? [{ x: 12, y: 16, b: 36, c: 'rgba(0,0,0,0.45)' }] : null })))
+      if (l.shadows?.length) C.push({ k: 'shadow', val: l.shadows, shape: l.type === 'shape', set: (v, key) => put({ shadows: v }, key) })
+    }
+  }
+  if (l.type !== 'glow' && (adv || keep(l.id, 'blend', !!l.blend))) C.push({ k: 'select', label: 'Blandemodus', val: l.blend ?? '', set: (v) => put({ blend: v || null }), opts: BLENDS.map(([v, phrase]) => ({ v, label: phrase, phrase })) })
+  return C.length ? [HD('Flere valg'), ...C] : C
+}
+
+/** Tykkelsene fonten har. Skrives til fontpopupens stil når laget har den, ellers til laget. */
+function weightCtrl(c: ThumbController, l: TextLayer): Ctrl[] {
+  const have = weightsOf(l.font)
+  if (!have || have.length < 2) return []
+  const cur = nearestWeight(l.textStyle ? styleWeight(l.textStyle).weight : l.weight, have)
+  return [{ k: 'select', label: 'Tykkelse på skriften', val: String(cur), opts: have.map((w) => ({ v: String(w), label: String(w), ...(WEIGHT_NAMES[w] ? { phrase: WEIGHT_NAMES[w], suffix: ` (${w})` as Phrase } : {}) })), set: (v) => {
+    const w = +v
+    if (!l.textStyle) return c.setL(l.id, { weight: w })
+    const ts = { ...normalizeStyle(l.textStyle), weight: w, bold: w >= 600 && hasSnitt(l.font, 'b') }
+    c.setL(l.id, { textStyle: ts, ...styleWeight(ts) })
+  } }]
+}
+
 function common(c: ThumbController, l: Layer, glow: boolean): Ctrl[] {
   const set = (p: LayerPatch) => c.setL(l.id, p)
   const d = c.s.doc as Doc
@@ -197,12 +277,18 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
     }
     C.push(
       CK('Tilpass til boksen', l.fit, (v) => set({ fit: v })),
+      ...weightCtrl(c, l),
       CO('Farge', l.color, (v) => set({ color: v })),
       CK('Store bokstaver', l.upper, (v) => set({ upper: v })),
       CK('Strek under', l.bar, (v) => set({ bar: v })),
     )
     if (l.bar) C.push(...barCtrls(l, set, c))
-    if (c.s.adv || (l.stretch && l.stretch !== 100)) C.push(SL('Bredde', Math.round(l.stretch ?? 100), 50, 150, 1, (v) => set({ stretch: v }), '%'))
+    if (c.s.adv || (l.stretch && l.stretch !== 100)) C.push(SL('Bredde', Math.round(l.stretch ?? 100), 50, 150, 1, (v) => set(widthPatch(v)), '%'))
+    // høyere eller lavere bokstaver med samme bredde; boksen følger med, så linjene brytes likt
+    if (c.s.adv || keep(l.id, 'sy', !!l.sy && l.sy !== 1)) {
+      const sy = l.sy && l.sy > 0 ? l.sy : 1
+      C.push(SL('Bokstavhøyde', Math.round(sy * 100), 50, 200, 1, (v) => set({ sy: v === 100 ? null : v / 100, h: Math.round((l.h / sy) * v) / 100 }), '%'))
+    }
     // bilde i bokstavene fra Dine medier (fontpopupens Bildefyll); der malen har plass til det, og for Bildefyll
     const st = l.textStyle ? normalizeStyle(l.textStyle) : null
     const fill = st ? (st.effect.type === 'imagefill' ? st.effect.image || null : undefined) : 'fillSrc' in l ? l.fillSrc ?? null : undefined
@@ -262,7 +348,7 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
     }))
     const grad = () => {
       C.push(...gradCtrls(l.id, l.paint, (paint) => set({ paint })))
-      C.push(CO(l.fill2 ? 'Farge 1' : 'Farge', l.fill, (v) => set({ fill: v })), CK('Gradient', !!l.fill2, (v) => set({ fill2: v ? '#000000' : null })))
+      C.push(CO(l.fill2 ? 'Farge 1' : 'Farge', l.fill, (v) => set({ fill: v })), CK('Gradient', !!l.fill2, (v) => set({ fill2: v ? toneOf(l.fill) : null })))
       if (l.fill2) C.push(CO('Farge 2', l.fill2, (v) => set({ fill2: v })), SL('Vinkel', l.angle, 0, 360, 1, (v) => set({ angle: v }), '°'))
     }
     if (l.kind === 'line') {
@@ -286,7 +372,7 @@ export function ctrlsFor(c: ThumbController, l: Layer): Ctrl[] {
       SL('Mykhet', Math.round(l.soft * 100), 0, 100, 1, (v) => set({ soft: v / 100 }), '%'),
     )
   }
-  return C.concat(common(c, l, l.type === 'glow'))
+  return C.concat(extraCtrls(c, l), common(c, l, l.type === 'glow'))
 }
 
 /** Panelet når ingen lag er valgt: person, navn, tema, bakgrunn og vignett. */

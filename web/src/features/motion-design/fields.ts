@@ -1,3 +1,4 @@
+import { DN_STD } from './engine/denoise'
 import { typoOf, type Typo } from '../../components/text/typo'
 /**
  * Feltene i egenskapspanelet (samme felt, rekkefølge og seksjoner som dagens app, logic.js clipFields/textFields …).
@@ -112,6 +113,14 @@ function moreClipFields(c: MediaClip, set: P<MediaClip>, out: Field[]): void {
   }
 }
 
+/** Støyfjerning for lyden i et klipp, overlegg eller lydspor. */
+function cleanFields(dn: number | undefined, set: (o: { dn?: number | undefined }) => void): Field[] {
+  const out: Field[] = [toggle('Fjern støy', !!dn, (v) => set({ dn: v ? DN_STD : undefined }))]
+  if (dn) out.push(range('Styrke på støyfjerning', dn, 0.1, 1, 0.05, pct(dn), (v) => set({ dn: v })),
+    note('Demper jevn støy som vifte, sus og brumming. Passer til tale; sang og musikk kan miste klang. Originalen endres ikke.'))
+  return out
+}
+
 const mediaOf = (p: Project, id: string): Media | undefined => p.media.find((m) => m.id === id)
 const transOpts = TRANS as readonly Opt[]
 
@@ -145,7 +154,8 @@ export function clipFields(c: MotionController, p: Project, it: Clip, l: Placed 
       range('Utsnitt vannrett', it.fx, 0, 1, 0.01, pct(it.fx), (v) => set({ fx: v })),
       range('Utsnitt loddrett', it.fy, 0, 1, 0.01, pct(it.fy), (v) => set({ fy: v })))
     if (it.kind === 'image') out.push(toggle('Langsom zoom', it.kb, (v) => set({ kb: v })))
-    if (it.kind === 'video') out.push(head('Lyd'), toggle('Demp lyden', it.muted, (v) => set({ muted: v })), range('Volum', it.vol, 0, 1, 0.01, pct(it.vol), (v) => set({ vol: v })))
+    if (it.kind === 'video') out.push(head('Lyd'), toggle('Demp lyden', it.muted, (v) => set({ muted: v })), range('Volum', it.vol, 0, 1, 0.01, pct(it.vol), (v) => set({ vol: v })), ...cleanFields(it.dn, set),
+      { k: 'acts', label: '', acts: [act('Fjern pauser …', () => void c.openPauses('clip', it.id))] })
     moreClipFields(it, set as P<MediaClip>, out)
   }
   out.push(head('Farge og lys'),
@@ -286,7 +296,7 @@ export function ovFields(c: MotionController, p: Project, o: Overlay): Field[] {
     range('Ton ut', o.fadeOut || 0, 0, 5, 0.1, `${(o.fadeOut || 0).toFixed(1)} s`, (v) => set({ fadeOut: v })))
   if (o.kind === 'video') {
     speedFields(o, set, out)
-    out.push(head('Lyd'), toggle('Demp lyden', o.muted, (v) => set({ muted: v })), range('Volum', o.vol, 0, 1, 0.01, pct(o.vol), (v) => set({ vol: v })))
+    out.push(head('Lyd'), toggle('Demp lyden', o.muted, (v) => set({ muted: v })), range('Volum', o.vol, 0, 1, 0.01, pct(o.vol), (v) => set({ vol: v })), ...cleanFields(o.dn, set))
   }
   keyFields(o, set, out)
   out.push(head('Farge'),
@@ -307,7 +317,9 @@ export function musicFields(c: MotionController, m: Music): Field[] {
     range('Volum', m.vol, 0, 1, 0.01, pct(m.vol), (v) => set({ vol: v })),
     range('Ton inn', m.fadeIn, 0, 10, 0.1, `${m.fadeIn.toFixed(1)} s`, (v) => set({ fadeIn: v })),
     range('Ton ut', m.fadeOut, 0, 10, 0.1, `${m.fadeOut.toFixed(1)} s`, (v) => set({ fadeOut: v })),
-    toggle('Gjenta til videoen er slutt', m.loop, (v) => set({ loop: v }))]
+    toggle('Gjenta til videoen er slutt', m.loop, (v) => set({ loop: v })),
+    ...cleanFields(m.dn, set),
+    { k: 'acts', label: '', acts: [act('Fjern pauser …', () => void c.openPauses('music', m.id))] }]
 }
 
 export function subFields(c: MotionController, s: Sub): Field[] {
@@ -325,7 +337,7 @@ export function projectFields(c: MotionController, p: Project, T: number): Field
     range('Overlegg', mx.ov, 0, 1, 0.01, pct(mx.ov), (v) => c.setMix('ov', v)),
     range('Musikk', mx.music, 0, 1, 0.01, pct(mx.music), (v) => c.setMix('music', v)),
     toggle('Senk musikken under tale', mx.duck, (v) => c.setMix('duck', v)),
-    { k: 'acts', label: '', acts: [act('Utjevn lyd i klippene', () => void c.levelClips())] })
+    { k: 'acts', label: '', acts: [act('Utjevn lyd i klippene', () => void c.levelClips()), act('Fjern støy i alle klipp', () => c.cleanClips())] })
   if (mx.duck) out.push(range('Demping', mx.duckAmt, 0.1, 0.95, 0.01, `−${pct(mx.duckAmt)}`, (v) => c.setMix('duckAmt', v)), note('Musikken senkes automatisk når videoklipp eller overlegg har lyd.'))
   out.push(head('Markører'))
   if (!p.markers.length) out.push(note('Trykk M eller knappen under for å sette en markør ved spillehodet.'))

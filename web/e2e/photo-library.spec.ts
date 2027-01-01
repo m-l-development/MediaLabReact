@@ -18,7 +18,8 @@ test('ferdig mal: velg fra kategorien, legg inn bilde, lagre, åpne igjen og eks
   // ett malbibliotek på siden: «Alle maler» + de fem innholdskategoriene og de fire anledningskategoriene
   await page.locator('[data-pd-lib-open]').click()
   const lib = page.locator('[data-tpl-picker] [data-tpl-lib]')
-  await expect(lib.locator('[data-tpl-cats] button')).toHaveCount(10)
+  // (og fanen «Favoritter»)
+  await expect(lib.locator('[data-tpl-cats] button')).toHaveCount(11)
   await expect(lib.locator('[data-tpl-item]')).toHaveCount(200)
   const nums = await lib.locator('[data-tpl-cats] button span').allTextContents()
   expect(nums.slice(1).reduce((s, x) => s + Number(x), 0)).toBe(Number(nums[0]))

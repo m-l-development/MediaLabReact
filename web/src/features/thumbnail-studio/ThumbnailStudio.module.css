@@ -858,6 +858,7 @@ button:disabled {
   border-radius: 999px;
   background: var(--color-chip-on);
   transition: background 180ms ease;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .autoSwitch i::after {
@@ -873,7 +874,7 @@ button:disabled {
 }
 
 .autoSwitch[aria-checked='true'] i {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .autoSwitch[aria-checked='true'] i::after {
@@ -2842,4 +2843,17 @@ button:disabled {
   width: 6px;
   height: 6px;
   border-radius: 50%;
+}
+
+/* kategori på startsiden: flisen, og «Ny mal» rett under */
+.catTile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.catTile > :first-child { flex: 1; width: 100%; }
+
+/* Mobil: «Eksporter» står fast til høyre mens resten av raden sveipes */
+.editor[data-narrow] .editBarRight { mask-image: none; }
+.editor[data-narrow] .editBarRight > .pillPrimary {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -10px 0 12px var(--color-bg);
 }

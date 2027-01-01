@@ -65,12 +65,13 @@ async function twelve(page: Page, name: string) {
   await expect.poll(() => storedPages(page, name).then((p) => p?.length)).toBe(12)
 }
 
-/** Åpner «Mer» på siden og gir tilbake et klikk på «Gi nytt navn» (så to faner kan endre nesten samtidig). */
+/** Åpner «Mer» på siden og skriver inn navnet; gir tilbake klikket som lagrer (så to faner kan endre nesten samtidig). */
 async function prepareRename(page: Page, i: number, name: string): Promise<() => Promise<void>> {
   const card = pages(page).nth(i)
   await card.locator('[data-cs-more]').click()
-  page.once('dialog', (d) => void d.accept(name))
-  return () => card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+  await card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+  await page.locator('[data-cs-ask-input]').fill(name)
+  return () => page.locator('[data-cs-ask-ok]').click()
 }
 
 async function setup(context: BrowserContext, name: string) {

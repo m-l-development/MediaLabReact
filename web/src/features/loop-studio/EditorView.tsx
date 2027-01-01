@@ -4,20 +4,21 @@
 /* Konvertert fra media-lab/src/pages/studio-editor/template.jsx (samme elementer og stiler, altså samme utseende).
    Tekstene vises gjennom oversetteren (norsk er kilden). Ikke rediger for hånd uten å oppdatere konverteringen:
    endringer i utseende gjøres heller i LoopStudio.module.css eller her med vilje. */
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import type { LoopView } from './controller'
 import { chk, css, interp, list, val } from './dc'
 import P from './LoopStudio.module.css'
 import { MoreButton } from '../../shared/ui/MoreButton'
 import { AdvAdjust } from '../../shared/image/AdvAdjust'
 import { LoopFontPicker } from './LoopFontPicker'
+import { SendCard } from './SendCard'
 import TextLiveField from '../../components/text/TextLiveField'
 import { useT } from '../../shared/i18n/i18n'
 
 /** Berøringsskjerm: små knapper får minst 32 px trykkflate. */
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
-export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome: (e: { preventDefault(): void }) => void }; tx: (s: unknown) => string }) {
+export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome: (e: { preventDefault(): void }) => void; toolMenu: ReactNode }; tx: (s: unknown) => string }) {
   const I = (x: unknown) => interp(x, tx)
   const t = useT()
   return (
@@ -33,6 +34,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
               <path d="M15 5 8 12l7 7" />
             </svg>
           </a>
+          {v.toolMenu}
           {"\n      "}
           <div style={{"flex":"1 1 auto","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
             {"\n        "}
@@ -1182,7 +1184,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                      "}
-                          <input type="range" min="0" max="100" step="1" value={val(v.qrXPct)} onChange={v.onQrX} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="100" step="1" value={val(v.qrXPct)} onChange={v.onQrX} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                         </label>
                         {"\n                    "}
@@ -1197,7 +1199,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                      "}
-                          <input type="range" min="0" max="100" step="1" value={val(v.qrYPct)} onChange={v.onQrY} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="100" step="1" value={val(v.qrYPct)} onChange={v.onQrY} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                         </label>
                         {"\n                  "}
@@ -1214,7 +1216,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           </span>
                         </span>
                         {"\n                    "}
-                        <input type="range" min="160" max="520" step="10" value={val(v.qrSizeVal)} onChange={v.onQrSize} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                        <input type="range" min="160" max="520" step="10" value={val(v.qrSizeVal)} onChange={v.onQrSize} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         {"\n                  "}
                       </label>
                       {"\n                  "}
@@ -1344,7 +1346,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                               </button>
                             </span>
                           </span>
-                          <input type="range" min="20" max="800" step="5" value={val(v1.t?.sizePct)} onChange={v1.t?.onSize} aria-label={tx("Størrelse")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="20" max="800" step="5" value={val(v1.t?.sizePct)} onChange={v1.t?.onSize} aria-label={tx("Størrelse")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         </div>
                         {"\n                  "}
                         <span data-keep-color="1" title={tx("Tekstfarge")} style={css(`position:relative; width:36px; height:36px; border-radius:var(--radius-md); border:1px solid var(--color-border); background:${v1.t?.color ?? ""}; overflow:hidden; cursor:pointer;`)}>
@@ -1457,7 +1459,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           {I(v.fqrSize)}{tx(" px")}
                         </span>
                       </span>
-                      <input type="range" min="60" max="1000" step="10" value={val(v.fqrSize)} onChange={v.onFqrSize} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="60" max="1000" step="10" value={val(v.fqrSize)} onChange={v.onFqrSize} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                     </label>
                     {"\n                "}
                     {v.fqrNoUrl ? <>
@@ -1489,7 +1491,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                               {I(v1.p?.sizePct)}{" %"}
                             </span>
                           </span>
-                          <input type="range" min="3" max="150" step="1" value={val(v1.p?.sizePct)} onChange={v1.p?.onSize} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="3" max="150" step="1" value={val(v1.p?.sizePct)} onChange={v1.p?.onSize} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         </label>
                         {"\n                  "}
                         <label style={{"display":"flex","flexDirection":"column","gap":"4px"}}>
@@ -1501,7 +1503,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                               {I(v1.p?.radius)}{tx(" px")}
                             </span>
                           </span>
-                          <input type="range" min="0" max="200" step="1" value={val(v1.p?.radius)} onChange={v1.p?.onRadius} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="200" step="1" value={val(v1.p?.radius)} onChange={v1.p?.onRadius} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         </label>
                         {"\n                  "}
                         <label style={{"display":"flex","flexDirection":"column","gap":"4px"}}>
@@ -1513,7 +1515,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                               {I(v1.p?.opPct)}{" %"}
                             </span>
                           </span>
-                          <input type="range" min="10" max="100" step="1" value={val(v1.p?.opPct)} onChange={v1.p?.onOp} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="10" max="100" step="1" value={val(v1.p?.opPct)} onChange={v1.p?.onOp} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         </label>
                         {"\n                  "}
                         <div style={{"display":"flex","gap":"6px","flexWrap":"wrap"}}>
@@ -1660,7 +1662,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="0" max="100" step="5" value={val(v.vidVolPct)} onChange={v.onVidVol} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="5" value={val(v.vidVolPct)} onChange={v.onVidVol} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n              "}
@@ -1899,7 +1901,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                                 </label>
                                 {"\n                        "}
                                 {v1.fillPosOn ? <>
-                                  <input type="range" min="0" max="100" step="1" value={val(v1.q?.pct)} onChange={v1.q?.onPos} aria-label={`Posisjon for farge ${v1.q?.num ?? ""}`} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                                  <input type="range" min="0" max="100" step="1" value={val(v1.q?.pct)} onChange={v1.q?.onPos} aria-label={`Posisjon for farge ${v1.q?.num ?? ""}`} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                                 </> : null}
                                 {"\n                        "}
                                 <span style={{"fontSize":"11.5px","color":"var(--color-text-muted)","textAlign":"right","fontVariantNumeric":"tabular-nums"}}>
@@ -1920,7 +1922,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                                   {tx("Mengde")}
                                 </span>
                                 {"\n                        "}
-                                <input type="range" min="0" max="100" step="1" value={val(v1.q?.wPct)} onChange={v1.q?.onW} aria-label={`Mengde av farge ${v1.q?.num ?? ""}`} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                                <input type="range" min="0" max="100" step="1" value={val(v1.q?.wPct)} onChange={v1.q?.onW} aria-label={`Mengde av farge ${v1.q?.num ?? ""}`} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                                 {"\n                        "}
                                 <span style={{"fontSize":"11px","color":"var(--color-text-muted)","textAlign":"right","fontVariantNumeric":"tabular-nums"}}>
                                   {I(v1.q?.wPct)}%
@@ -1989,7 +1991,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                    "}
-                          <input type="range" min="0" max="360" step="1" value={val(v.fillAngle)} onChange={v.onFillAngle} aria-label={tx("Retning")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="360" step="1" value={val(v.fillAngle)} onChange={v.onFillAngle} aria-label={tx("Retning")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                  "}
                         </label>
                         {"\n                "}
@@ -2013,7 +2015,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                    "}
-                          <input type="range" min="0" max="100" step="1" value={val(v.fillSoft)} onChange={v.onFillSoft} aria-label={tx("Overgang")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="100" step="1" value={val(v.fillSoft)} onChange={v.onFillSoft} aria-label={tx("Overgang")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                           <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                             <span>
@@ -2042,7 +2044,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                    "}
-                          <input type="range" min="0" max="100" step="1" value={val(v.fillSharp)} onChange={v.onFillSharp} aria-label={tx("Skarphet")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="100" step="1" value={val(v.fillSharp)} onChange={v.onFillSharp} aria-label={tx("Skarphet")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                           <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                             <span>
@@ -2068,7 +2070,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                               </span>
                             </span>
                             {"\n                      "}
-                            <input type="range" min="1" max="20" step="1" value={val(v.fillRep)} onChange={v.onFillRep} aria-label={tx("Antall gjentakelser")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                            <input type="range" min="1" max="20" step="1" value={val(v.fillRep)} onChange={v.onFillRep} aria-label={tx("Antall gjentakelser")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                             {"\n                    "}
                           </label>
                           {"\n                  "}
@@ -2125,7 +2127,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           {tx("Venstre")}
                         </span>
                         {"\n                    "}
-                        <input type="range" min="0" max="100" step="1" value={val(v.panXPct)} onChange={v.onPanX} aria-label={tx("Flytt bildet vannrett")} style={{"flex":"1 1 auto","minWidth":"0","accentColor":"#e9e7e2"}} />
+                        <input type="range" min="0" max="100" step="1" value={val(v.panXPct)} onChange={v.onPanX} aria-label={tx("Flytt bildet vannrett")} style={{"flex":"1 1 auto","minWidth":"0","accentColor":"var(--color-range)"}} />
                         {"\n                    "}
                         <span style={{"flex":"0 0 auto","fontSize":"11.5px","color":"var(--color-text-muted)"}}>
                           {tx("Høyre")}
@@ -2143,7 +2145,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           {tx("Topp")}
                         </span>
                         {"\n                    "}
-                        <input type="range" min="0" max="100" step="1" value={val(v.panYPct)} onChange={v.onPanY} aria-label={tx("Flytt bildet loddrett")} style={{"flex":"1 1 auto","minWidth":"0","accentColor":"#e9e7e2"}} />
+                        <input type="range" min="0" max="100" step="1" value={val(v.panYPct)} onChange={v.onPanY} aria-label={tx("Flytt bildet loddrett")} style={{"flex":"1 1 auto","minWidth":"0","accentColor":"var(--color-range)"}} />
                         {"\n                    "}
                         <span style={{"flex":"0 0 auto","fontSize":"11.5px","color":"var(--color-text-muted)"}}>
                           {tx("Bunn")}
@@ -2196,7 +2198,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                       </span>
                     </span>
                     {"\n                "}
-                    <input type="range" min="10" max="100" step="5" value={val(v.bgOpacityPct)} onChange={v.onBgOpacity} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="10" max="100" step="5" value={val(v.bgOpacityPct)} onChange={v.onBgOpacity} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                     {"\n              "}
                   </label>
                   {"\n            "}
@@ -2231,7 +2233,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           <input type="color" value={val(v.selTint)} onChange={v.onSelTint} style={{"position":"absolute","inset":"0","width":"100%","height":"100%","opacity":"0","cursor":"pointer","border":"0","padding":"0"}} />
                         </label>
                         {"\n                    "}
-                        <input type="range" min="0" max="100" step="1" value={val(v.selTintAmtPct)} onChange={v.onSelTintAmt} aria-label={tx("Styrke")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                        <input type="range" min="0" max="100" step="1" value={val(v.selTintAmtPct)} onChange={v.onSelTintAmt} aria-label={tx("Styrke")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         {"\n                    "}
                         <span style={{"fontSize":"12px","color":"var(--color-text-muted)","textAlign":"right"}}>
                           {I(v.selTintAmtPct)}%
@@ -2364,7 +2366,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                                     <input type="color" value={val(v1.p?.color)} onChange={v1.p?.onColor} style={{"position":"absolute","inset":"0","width":"100%","height":"100%","opacity":"0","cursor":"pointer","border":"0","padding":"0"}} />
                                   </label>
                                   {"\n                    "}
-                                  <input type="range" min="0" max="100" step="1" value={val(v1.p?.alphaPct)} onChange={v1.p?.onAlpha} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                                  <input type="range" min="0" max="100" step="1" value={val(v1.p?.alphaPct)} onChange={v1.p?.onAlpha} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                                   {"\n                    "}
                                   <span style={{"fontSize":"12px","color":"var(--color-text-muted)","textAlign":"right","fontVariantNumeric":"tabular-nums"}}>
                                     {I(v1.p?.alphaPct)}%
@@ -2453,7 +2455,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.selVigOn)} onChange={v.onSelVig} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.selVigOn)} onChange={v.onSelVig} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span>
                     {tx("Vignett på denne sliden")}
@@ -2514,13 +2516,13 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="2" max="15" step="0.5" value={val(v.selDur)} onChange={v.onSelDur} disabled={v.selDurLocked} style={css(`width:100%; accent-color:#e9e7e2; opacity:${v.selDurOp ?? ""};`)} />
+                  <input type="range" min="2" max="15" step="0.5" value={val(v.selDur)} onChange={v.onSelDur} disabled={v.selDurLocked} style={css(`width:100%; accent-color:var(--color-range); opacity:${v.selDurOp ?? ""};`)} />
                   {"\n            "}
                 </label>
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.selVisible)} onChange={v.onVisible} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.selVisible)} onChange={v.onVisible} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span>
                     {tx("Vis i loopen")}
@@ -2532,7 +2534,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                   {"\n              "}
                   <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                     {"\n                "}
-                    <input type="checkbox" checked={chk(v.selShowLogo)} onChange={v.onSelShowLogo} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                    <input type="checkbox" checked={chk(v.selShowLogo)} onChange={v.onSelShowLogo} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                     {"\n                "}
                     <span>
                       {tx("Vis logo på denne sliden")}
@@ -2640,7 +2642,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     {"\n                "}
                     <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                       {"\n                  "}
-                      <input type="checkbox" checked={chk(v.logoOn)} onChange={v.onLogoOn} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                      <input type="checkbox" checked={chk(v.logoOn)} onChange={v.onLogoOn} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                       {"\n                  "}
                       <span>
                         {tx("Vis logoen i videoen")}
@@ -2685,7 +2687,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.logoXPct)} onChange={v.onLogoX} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.logoXPct)} onChange={v.onLogoX} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n                "}
@@ -2700,7 +2702,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.logoYPct)} onChange={v.onLogoY} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.logoYPct)} onChange={v.onLogoY} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n                "}
@@ -2715,7 +2717,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="30" max="300" step="5" value={val(v.logoSize)} onChange={v.onLogoSize} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="30" max="300" step="5" value={val(v.logoSize)} onChange={v.onLogoSize} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n                "}
@@ -2730,7 +2732,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="10" max="100" step="5" value={val(v.logoOpacityPct)} onChange={v.onLogoOpacity} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="10" max="100" step="5" value={val(v.logoOpacityPct)} onChange={v.onLogoOpacity} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n              "}
@@ -2935,7 +2937,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="0" max="100" step="1" defaultValue={v.audioVolPct} onChange={v.onAudioVol} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" defaultValue={v.audioVolPct} onChange={v.onAudioVol} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n                "}
@@ -3026,7 +3028,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                                 {I(v.beatNudgeLabel)}
                               </span>
                             </span>
-                            <input type="range" min="-200" max="200" step="5" value={val(v.beatNudge)} onChange={v.onBeatNudge} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                            <input type="range" min="-200" max="200" step="5" value={val(v.beatNudge)} onChange={v.onBeatNudge} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           </label>
                           {"\n                      "}
                           <span style={{"fontSize":"11.5px","color":"var(--color-text-muted)","lineHeight":"1.5","textWrap":"pretty"}}>
@@ -3050,7 +3052,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                  "}
-                      <input type="range" min="0" max={v.audioMax} step="0.5" value={val(v.audioOffset)} onChange={v.onAudioOffset} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max={v.audioMax} step="0.5" value={val(v.audioOffset)} onChange={v.onAudioOffset} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n                "}
                     </label>
                     {"\n                "}
@@ -3069,7 +3071,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                      "}
-                          <input type="range" min="0" max="3" step="0.05" value={val(v.fadeInVal)} onChange={v.onFadeIn} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="3" step="0.05" value={val(v.fadeInVal)} onChange={v.onFadeIn} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                         </label>
                         {"\n                    "}
@@ -3084,7 +3086,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                             </span>
                           </span>
                           {"\n                      "}
-                          <input type="range" min="0" max="4" step="0.05" value={val(v.fadeOutVal)} onChange={v.onFadeOut} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                          <input type="range" min="0" max="4" step="0.05" value={val(v.fadeOutVal)} onChange={v.onFadeOut} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           {"\n                    "}
                         </label>
                         {"\n                  "}
@@ -3121,7 +3123,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.headerXPct)} onChange={v.onHeaderX} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.headerXPct)} onChange={v.onHeaderX} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n              "}
                     </label>
                     {"\n              "}
@@ -3136,7 +3138,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.headerYPct)} onChange={v.onHeaderY} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.headerYPct)} onChange={v.onHeaderY} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n              "}
                     </label>
                     {"\n              "}
@@ -3168,7 +3170,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.topXPct)} onChange={v.onTopX} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.topXPct)} onChange={v.onTopX} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n              "}
                     </label>
                     {"\n              "}
@@ -3183,7 +3185,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </span>
                       </span>
                       {"\n                "}
-                      <input type="range" min="0" max="100" step="1" value={val(v.topYPct)} onChange={v.onTopY} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                      <input type="range" min="0" max="100" step="1" value={val(v.topYPct)} onChange={v.onTopY} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                       {"\n              "}
                     </label>
                     {"\n              "}
@@ -3248,7 +3250,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </button>
                       </span>
                     </span>
-                    <input type="range" min="50" max="250" step="5" value={val(v.titleScalePct)} onChange={v.onTitleScale} aria-label={tx("Titler")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="50" max="250" step="5" value={val(v.titleScalePct)} onChange={v.onTitleScale} aria-label={tx("Titler")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   </div>
                   {"\n              "}
                   <div style={{"display":"flex","flexDirection":"column","gap":"6px"}}>
@@ -3263,7 +3265,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         </button>
                       </span>
                     </span>
-                    <input type="range" min="50" max="250" step="5" value={val(v.textScalePct)} onChange={v.onTextScale} aria-label={tx("Øvrig tekst")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="50" max="250" step="5" value={val(v.textScalePct)} onChange={v.onTextScale} aria-label={tx("Øvrig tekst")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   </div>
                   {"\n            "}
                 </div>
@@ -3283,7 +3285,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="30" max="120" step="5" value={val(v.overlayPct)} onChange={v.onOverlay} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="30" max="120" step="5" value={val(v.overlayPct)} onChange={v.onOverlay} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n            "}
                 </label>
                 {"\n            "}
@@ -3298,13 +3300,13 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="3" max="12" step="0.5" value={val(v.defDur)} onChange={v.onDefDur} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="3" max="12" step="0.5" value={val(v.defDur)} onChange={v.onDefDur} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n            "}
                 </label>
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.vigOnAll)} onChange={v.onVigAll} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.vigOnAll)} onChange={v.onVigAll} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span>
                     {tx("Vignett på alle slides")}
@@ -3332,7 +3334,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.rail)} onChange={v.onRail} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.rail)} onChange={v.onRail} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span>
                     {tx("Vis ukestripen nederst på møte-slidene")}
@@ -3411,7 +3413,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 </div>
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"8px","fontSize":"12.5px","color":"var(--color-text-strong)","cursor":"pointer"}}>
-                  <input type="checkbox" checked={chk(v.panelsBg)} onChange={v.onPanelsBg} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.panelsBg)} onChange={v.onPanelsBg} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {tx(" Vis fargepaneler bak slides uten bilde")}
                 </label>
                 {"\n            "}
@@ -3449,7 +3451,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                           {"\n                  "}
                         </label>
                         {"\n                  "}
-                        <input type="range" min="0" max="100" step="1" value={val(v1.p?.alphaPct)} onChange={v1.p?.onAlpha} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                        <input type="range" min="0" max="100" step="1" value={val(v1.p?.alphaPct)} onChange={v1.p?.onAlpha} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                         {"\n                  "}
                         <span style={{"fontSize":"12px","color":"var(--color-text-muted)","textAlign":"right","fontVariantNumeric":"tabular-nums"}}>
                           {I(v1.p?.alphaPct)}%
@@ -3461,7 +3463,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                   })}
                   {"\n              "}
                   <label style={{"display":"flex","alignItems":"center","gap":"8px","fontSize":"12.5px","color":"var(--color-text)","cursor":"pointer"}}>
-                    <input type="checkbox" checked={chk(v.panelsRotate)} onChange={v.onPanelsRotate} style={{"accentColor":"#e9e7e2"}} />
+                    <input type="checkbox" checked={chk(v.panelsRotate)} onChange={v.onPanelsRotate} style={{"accentColor":"var(--color-range)"}} />
                     {tx(" Bytt rekkefølge på fargene for hver slide")}
                   </label>
                   {"\n              "}
@@ -3565,7 +3567,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                       </span>
                     </span>
                     {"\n                "}
-                    <input type="range" min="0" max="100" step="1" value={val(v.tintAmtPct)} onChange={v.onTintAmt} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="0" max="100" step="1" value={val(v.tintAmtPct)} onChange={v.onTintAmt} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                     {"\n              "}
                   </label>
                   {"\n            "}
@@ -3615,7 +3617,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                         {I(v.fxSpeedPct)}{" %"}
                       </span>
                     </span>
-                    <input type="range" min="50" max="200" step="10" value={val(v.fxSpeedPct)} onChange={v.onFxSpeed} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="50" max="200" step="10" value={val(v.fxSpeedPct)} onChange={v.onFxSpeed} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   </label>
                 </> : null}
                 {"\n            "}
@@ -3658,14 +3660,14 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
               <div style={{"display":"flex","flexDirection":"column","gap":"12px"}}>
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
-                  <input type="checkbox" checked={chk(v.kenBurns)} onChange={v.onKenBurns} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.kenBurns)} onChange={v.onKenBurns} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   <span>
                     {tx("Langsom zoom i bildene")}
                   </span>
                 </label>
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
-                  <input type="checkbox" checked={chk(v.sweep)} onChange={v.onSweep} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.sweep)} onChange={v.onSweep} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   <span>
                     {tx("Lysstripe i aksentfargen ved hvert skifte")}
                   </span>
@@ -3707,7 +3709,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     <div style={{"display":"flex","flexDirection":"column","gap":"10px"}}>
                       {"\n                  "}
                       <label style={{"display":"flex","alignItems":"flex-start","gap":"10px","fontSize":"13px","lineHeight":"1.4","cursor":"pointer"}}>
-                        <input type="checkbox" checked={chk(v.beatPolish)} onChange={v.onBeatPolish} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"#e9e7e2"}} />
+                        <input type="checkbox" checked={chk(v.beatPolish)} onChange={v.onBeatPolish} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"var(--color-range)"}} />
                         <span style={{"display":"flex","flexDirection":"column","gap":"3px"}}>
                           <span style={{"fontWeight":"600"}}>
                             {tx("Rolig dybde")}
@@ -3757,14 +3759,14 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     <div style={{"display":"flex","flexDirection":"column","gap":"12px"}}>
                       {"\n                  "}
                       <label style={{"display":"flex","alignItems":"flex-start","gap":"10px","fontSize":"13px","lineHeight":"1.4","cursor":"pointer"}}>
-                        <input type="checkbox" checked={chk(v.beatText)} onChange={v.onBeatText} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"#e9e7e2"}} />
+                        <input type="checkbox" checked={chk(v.beatText)} onChange={v.onBeatText} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"var(--color-range)"}} />
                         <span>
                           {tx("Ord og linjer kommer inn i takt med musikken")}
                         </span>
                       </label>
                       {"\n                  "}
                       <label style={{"display":"flex","alignItems":"flex-start","gap":"10px","fontSize":"13px","lineHeight":"1.4","cursor":"pointer"}}>
-                        <input type="checkbox" checked={chk(v.beatReframe)} onChange={v.onBeatReframe} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"#e9e7e2"}} />
+                        <input type="checkbox" checked={chk(v.beatReframe)} onChange={v.onBeatReframe} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"var(--color-range)"}} />
                         <span>
                           {tx("Bildet glir rolig til et nytt utsnitt på hver takt")}
                         </span>
@@ -3821,7 +3823,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                                 {I(v.beatPulsePct)}{" %"}
                               </span>
                             </span>
-                            <input type="range" min="0" max="100" step="5" value={val(v.beatPulsePct)} onChange={v.onBeatPulse} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                            <input type="range" min="0" max="100" step="5" value={val(v.beatPulsePct)} onChange={v.onBeatPulse} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                           </label>
                           {"\n                    "}
                         </div>
@@ -3864,7 +3866,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"flex-start","gap":"10px","padding":"12px 14px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-md)","background":"var(--color-surface)","fontSize":"13px","lineHeight":"1.4","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.exportAudio)} onChange={v.onExportAudio} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.exportAudio)} onChange={v.onExportAudio} style={{"width":"16px","height":"16px","margin":"1px 0 0","flex":"0 0 auto","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","flexDirection":"column","gap":"3px"}}>
                     <span style={{"fontWeight":"600"}}>
@@ -3963,6 +3965,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n          "}
               </div>
               {"\n          "}
+              <SendCard s={v.send} tx={tx} />
               <div style={{"display":"flex","flexDirection":"column","gap":"10px","padding":"16px","border":"1px solid var(--color-border)","borderRadius":"var(--radius-md)","background":"var(--color-surface)"}}>
                 {"\n            "}
                 <div style={{"fontSize":"15px","fontWeight":"700"}}>
@@ -4707,7 +4710,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="0" max="150" step="1" value={val(v.oeAmt)} onChange={v.onOeAmt} aria-label={tx("Mengde")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="0" max="150" step="1" value={val(v.oeAmt)} onChange={v.onOeAmt} aria-label={tx("Mengde")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -4736,7 +4739,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="10" max="400" step="1" value={val(v.oeSpeed)} onChange={v.onOeSpeed} aria-label={tx("Fart")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="10" max="400" step="1" value={val(v.oeSpeed)} onChange={v.onOeSpeed} aria-label={tx("Fart")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -4765,7 +4768,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="0" max="100" step="1" value={val(v.oeTransp)} onChange={v.onOeTransp} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="0" max="100" step="1" value={val(v.oeTransp)} onChange={v.onOeTransp} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -4815,7 +4818,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                 {"\n            "}
                 <label style={{"display":"flex","alignItems":"center","gap":"10px","fontSize":"13px","cursor":"pointer"}}>
                   {"\n              "}
-                  <input type="checkbox" checked={chk(v.oeSync)} onChange={v.onOeSync} style={{"width":"16px","height":"16px","accentColor":"#e9e7e2"}} />
+                  <input type="checkbox" checked={chk(v.oeSync)} onChange={v.onOeSync} style={{"width":"16px","height":"16px","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span>
                     {tx("Farten følger tempoet i musikken (alle slides)")}
@@ -5050,7 +5053,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                       ⟲
                     </button>
                     {"\n                "}
-                    <input type="range" min="-180" max="180" step="1" value={val(v.veRot)} onChange={v.onVeRot} aria-label={tx("Rotasjon")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                    <input type="range" min="-180" max="180" step="1" value={val(v.veRot)} onChange={v.onVeRot} aria-label={tx("Rotasjon")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                     {"\n                "}
                     <button onClick={v.veRotR} aria-label={tx("Roter med klokka")} style={{"width":"34px","height":"34px","minHeight":"0","padding":"0","border":"1px solid var(--color-border)","borderRadius":"var(--radius-pill)","background":"var(--color-surface-raised)","color":"var(--color-text-strong)","font":"inherit","fontSize":"15px","cursor":"pointer"}}>
                       ⟳
@@ -5076,7 +5079,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="0" max="200" step="1" value={val(v.veAmt)} onChange={v.onVeAmt} aria-label={tx("Styrke")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="0" max="200" step="1" value={val(v.veAmt)} onChange={v.onVeAmt} aria-label={tx("Styrke")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -5105,7 +5108,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="0" max="100" step="1" value={val(v.veTransp)} onChange={v.onVeTransp} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="0" max="100" step="1" value={val(v.veTransp)} onChange={v.onVeTransp} aria-label={tx("Gjennomsiktighet")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -5134,7 +5137,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="0" max="100" step="1" value={val(v.veSoft)} onChange={v.onVeSoft} aria-label={tx("Diffus")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="0" max="100" step="1" value={val(v.veSoft)} onChange={v.onVeSoft} aria-label={tx("Diffus")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -5163,7 +5166,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
                     </span>
                   </span>
                   {"\n              "}
-                  <input type="range" min="20" max="300" step="1" value={val(v.veSize)} onChange={v.onVeSize} aria-label={tx("Størrelse")} style={{"width":"100%","accentColor":"#e9e7e2"}} />
+                  <input type="range" min="20" max="300" step="1" value={val(v.veSize)} onChange={v.onVeSize} aria-label={tx("Størrelse")} style={{"width":"100%","accentColor":"var(--color-range)"}} />
                   {"\n              "}
                   <span style={{"display":"flex","justifyContent":"space-between","fontSize":"11px","color":"var(--color-text-muted)"}}>
                     <span>
@@ -5239,7 +5242,7 @@ export function EditorView({ v, tx }: { v: LoopView & { homeHref: string; goHome
       {"\n\n  "}
       {v.hexOpen ? <>
         {"\n    "}
-        <div id="hex-pop" role="dialog" aria-label={tx("Velg farge")} style={css(`position:fixed; left:${v.hexX ?? ""}; top:${v.hexY ?? ""}; z-index:9600; width:260px; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface); box-shadow:0 18px 40px rgba(0,0,0,0.6);`)}>
+        <div id="hex-pop" role="dialog" aria-label={tx("Velg farge")} onKeyDown={v.onHexEsc} style={css(`position:fixed; left:${v.hexX ?? ""}; top:${v.hexY ?? ""}; z-index:9600; width:260px; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface); box-shadow:0 18px 40px rgba(0,0,0,0.6);`)}>
           {"\n      "}
           <div data-keep-color="1" onPointerDown={v.onPickSV} aria-label={tx("Metning og lysstyrke")} style={css(`position:relative; height:140px; border-radius:var(--radius-sm); background-color:${v.pickHueColor ?? ""}; background-image:linear-gradient(to top, #000000, rgba(0,0,0,0)), linear-gradient(to right, #ffffff, rgba(255,255,255,0)); cursor:crosshair; touch-action:none;`)}>
             {"\n        "}

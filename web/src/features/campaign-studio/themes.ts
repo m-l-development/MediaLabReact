@@ -1,6 +1,9 @@
 import type { Fill } from '../../shared/fill/fill'
 import type { PdLayer, Scheme, Vig } from '../photo-design/engine/model'
 
+/** Merket på ID-en til en mal i menighetens farger og fonter (brand-pick.ts); fire tegn for selve fargene og fontene følger. */
+export const BRAND_MARK = ':merke'
+
 /**
  * Temaer i Campaign Studio: visuell identitet (farger, fonter, bakgrunn, dekor og luft), ikke komposisjon. Ett tema har
  * mange layouter (layouts.ts), og samme layout kan brukes på mange sider i ulike temaer.

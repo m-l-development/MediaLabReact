@@ -385,6 +385,7 @@
   height: 22px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .switch i::after {
@@ -400,7 +401,7 @@
 }
 
 .switch[aria-checked='true'] i {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .switch[aria-checked='true'] i::after {
@@ -745,5 +746,37 @@
     border: 0;
     background: var(--color-glass);
     backdrop-filter: none;
+  }
+}
+
+/* popupen på mobil: knappene (også «Lukk») skal synes uten å sveipe */
+@media (max-width: 760px) {
+  .editor[data-ml-workspace] .editorBar[data-embed] {
+    flex-wrap: wrap;
+  }
+
+  .editorBar[data-embed] .selName {
+    display: none;
+  }
+}
+
+/* Telefon: navnet og «Last ned» på første linje, knappene på den andre (før lå pilene oppå navnet på små skjermer) */
+@media (max-width: 480px) {
+  .editor[data-ml-workspace] .editorBar:not([data-embed]) {
+    flex-wrap: wrap;
+    gap: 8px 0;
+  }
+
+  .editorBar:not([data-embed]) > .selName {
+    flex: 1 1 60%;
+    order: -2;
+  }
+
+  .editorBar:not([data-embed]) > :last-child {
+    order: -1;
+  }
+
+  .editorBar:not([data-embed]) > :first-child {
+    margin-right: auto;
   }
 }

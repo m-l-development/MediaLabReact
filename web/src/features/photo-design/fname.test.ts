@@ -37,14 +37,14 @@ describe('N-01: eksportnavn', () => {
     expect(c.fname()).toBe('story-9-16.png')
   })
 
-  it('uten fileBase (frittstående Photo): uendret, dokumentets navn', () => {
+  it('uten fileBase (frittstående Photo): dokumentets navn', () => {
     const c = ctl()
     open(c, 'a', 'Søndag: Gudstjeneste')
-    expect(c.fname()).toBe('s-ndag-gudstjeneste.png')
+    expect(c.fname()).toBe('sondag-gudstjeneste.png')
   })
 
-  it('rensing: aksenter, æ/ø, kolon og tomt navn (samme regel som før)', () => {
-    expect(fileSlug('Påske: Æ Ø Å')).toBe('paske-a')
+  it('rensing: aksenter, æ/ø, kolon og tomt navn', () => {
+    expect(fileSlug('Påske: Æ Ø Å')).toBe('paske-ae-o-a')
     expect(fileSlug('Story 9:16')).toBe('story-9-16')
     expect(fileSlug('Café')).toBe('cafe')
     expect(fileSlug('')).toBe('bilde')
