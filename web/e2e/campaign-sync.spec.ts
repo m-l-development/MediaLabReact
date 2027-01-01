@@ -65,12 +65,13 @@ async function twelve(page: Page, name: string) {
   await expect.poll(() => storedPages(page, name).then((p) => p?.length)).toBe(12)
 }
 
-/** Åpner «Mer» på siden og gir tilbake et klikk på «Gi nytt navn» (så to faner kan endre nesten samtidig). */
+/** Åpner «Mer» på siden og skriver inn navnet; gir tilbake klikket som lagrer (så to faner kan endre nesten samtidig). */
 async function prepareRename(page: Page, i: number, name: string): Promise<() => Promise<void>> {
   const card = pages(page).nth(i)
   await card.locator('[data-cs-more]').click()
-  page.once('dialog', (d) => void d.accept(name))
-  return () => card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+  await card.getByRole('menuitem', { name: 'Gi nytt navn' }).click()
+  await page.locator('[data-cs-ask-input]').fill(name)
+  return () => page.locator('[data-cs-ask-ok]').click()
 }
 
 async function setup(context: BrowserContext, name: string) {
@@ -221,7 +222,8 @@ for (const bc of [true, false]) {
       const name = `Slettet ${bc ? 'bc' : 'uten'}`
       const { p1, p2, errors } = await setup(context, name)
       await p1.locator('[data-cs-back]').click()
-      await p1.locator(`[data-cs-campaign="${name}"]`).getByRole('button', { name: 'Slett', exact: true }).click()
+      await p1.locator(`[data-cs-campaign="${name}"] [data-cs-file-menu]`).click()
+      await p1.getByRole('menuitem', { name: 'Slett …' }).click()
       await expect(p1.locator(`[data-cs-campaign="${name}"]`)).toHaveCount(0)
       if (!bc) await focusTab(p2)
       await expect(p2.locator('[data-cs-view="campaign"]')).toHaveCount(0, { timeout: 10_000 })

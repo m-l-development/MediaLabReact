@@ -121,7 +121,11 @@ export async function photoNew(page: Page, text: string) {
   await page.locator('[data-pd-lib-open]').click()
   await page.locator('[data-tpl-picker] [data-tpl="blank"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible({ timeout: 60_000 })
+  // mobil: «Legg til» ligger i ikonlinjen nederst
+  const add = page.locator('[data-dock-tab="add"]')
+  if (await add.isVisible()) await add.click()
   await page.getByRole('button', { name: 'Tekst', exact: true }).click()
+  if (!(await page.locator('textarea[data-pd-text]').isVisible()) && (await add.isVisible())) await page.locator('[data-dock-tab="edit"]').click()
   await page.locator('textarea[data-pd-text]').fill(text)
   await page.getByRole('button', { name: 'Lagre', exact: true }).click()
   await expect(page.getByText('Prosjektet er lagret.')).toBeVisible()

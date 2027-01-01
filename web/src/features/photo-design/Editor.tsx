@@ -12,6 +12,8 @@ import { ContextMenu, type MenuItem } from '../../shared/ui/ContextMenu'
 import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { MissingNotice } from '../../shared/export/MissingNotice'
 import { useStore } from '../../shared/lib/store'
+import { MissingMedia } from '../missing-media/MissingMedia'
+import { pdUses } from './engine/missing'
 import type { ToolId } from '../../domain/tool'
 import { FillEditor } from '../../shared/fill/FillEditor'
 import { MaskEditor } from '../../shared/mask/MaskEditor'
@@ -34,7 +36,7 @@ import { pdFace, textBox } from './engine/model'
 import { layerAction, layerExportIds } from './layer-menu'
 import { Range } from './Ui'
 import type { Phrase, Tx } from './texts'
-import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
+import { LiquidGlass } from '../../shared/ui/LiquidGlass'
 import { Icon } from '../../shared/ui/Icon'
 import s from './PhotoDesign.module.css'
 
@@ -46,6 +48,8 @@ interface EditorProps {
   tx: Tx
   pickFile: (replace?: string) => void
   onExport: (kind: 'download' | 'copy' | 'media', to?: ToolId) => void
+  /** «Vis i mockup …» (Mockups i en popup). */
+  onMockup?: () => void
   /** «Bruk i …» (SHR-02): verktøy som kan ta imot bildet. */
   sendTo?: { id: ToolId; label: string }[]
   /** Bildeserie: ZIP-filen er klar til nedlasting. */
@@ -162,6 +166,8 @@ export function Editor(p: EditorProps) {
   if (!d) return null
   const mobile = S.narrow && !d.batch
   const L0 = c.selL()
+  // bildeserie uten bilder: bare flaten der bildene legges til, uten lerret, sidepaneler og knapper som ikke kan brukes ennå
+  const emptyBatch = !!d.batch && !d.batch.items.length
   // bilder som må forstørres mye i eksporten (bare et varsel, stopper ikke eksporten)
   const low = S.expOpen && S.exp.fmt !== 'pdf' ? c.lowRes() : []
   const saved =S.saved?.kind === 'unsaved' ? tx('Ikke lagret') : S.saved?.kind === 'saved' ? `${tx('Lagret')} ${new Date(S.saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
@@ -191,6 +197,7 @@ export function Editor(p: EditorProps) {
           <button type="button" className={s.pillDark} onClick={() => onExport('media')}>{tx('Lagre i Dine medier')}</button>
         </div>
       )}
+      {p.onMockup && !d.batch && <button type="button" className={s.pillDark} disabled={!!S.busy} onClick={p.onMockup} data-pd-mockup="">{tx('Vis i mockup …')}</button>}
       {S.exp.fmt !== 'pdf' && S.exp.fmt !== 'tiff' && !!p.sendTo?.length && (
         <div className={s.row2}>
           {p.sendTo.map((x) => <button key={x.id} type="button" className={s.pillDark} disabled={S.busy === 'exp'} onClick={() => onExport('media', x.id)}>{x.label}</button>)}
@@ -198,8 +205,28 @@ export function Editor(p: EditorProps) {
       )}
     </div>
   )
+  const zoom = (
+    <div className={s.zoom}>
+          <button type="button" aria-label={tx('Zoom ut')} onClick={() => c.ui({ zoom: Math.max(0.1, S.zoom / 1.25) })}>−</button>
+          {/* zoom i prosent kan skrives inn; «Tilpass» ved siden av (også 0 / Shift+1) */}
+          <NumField className={s.zoomLabel} value={S.zoom} min={0.1} max={8} step={0.01} scale={S.fit * 100} decimals={0} unit=" %" label={tx('Zoom')} onCommit={(z) => c.ui({ zoom: z })} />
+          <button type="button" className={s.zoomFit} title={tx('Tilpass til vinduet')} aria-label={tx('Tilpass til vinduet')} data-pd-zoom-fit="" onClick={() => c.ui({ zoom: 1 })}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+          <button type="button" className={s.zoom100} title={tx('100 % (Shift+0)')} aria-label={tx('Vis i 100 %')} aria-pressed={Math.round(c.sc() * 100) === 100} data-pd-zoom-100="" onClick={() => c.ui({ zoom: Math.min(8, Math.max(0.1, 1 / (S.fit || 1))) })}>100%</button>
+          <button type="button" aria-label={tx('Zoom inn')} onClick={() => c.ui({ zoom: Math.min(8, S.zoom * 1.25) })}>+</button>
+        </div>
+  )
+  const toggles = (
+    <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+          <button type="button" role="switch" aria-checked={S.autosave} className={s.autoBtn} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
+            <i aria-hidden="true" /><span>{tx('Autolagring')}</span>
+          </button>
+          <button type="button" role="switch" aria-checked={S.adv} className={s.autoBtn} data-adv-toggle="" title={tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} onClick={() => c.toggleAdv()}>
+            <i aria-hidden="true" /><span>{tx('Avansert modus')}</span>
+          </button>
+        </span>
+  )
   return (
-    <div ref={root} className={s.editor} data-ml-workspace="pro" data-narrow={S.narrow ? '1' : undefined}>
+    <div ref={root} className={s.editor} data-ml-workspace="pro" data-ml-onebar={S.narrow ? undefined : ''} data-narrow={S.narrow ? '1' : undefined}>
       {!S.narrow && <ExportQueuePanel />}
       <header className={s.bar}>
         <button type="button" className={s.barBtn} onClick={() => void c.leave()}><Icon name="back" size={16} /> {tx(p.home ?? 'Prosjekter')}</button>
@@ -211,14 +238,7 @@ export function Editor(p: EditorProps) {
             title={tx(snapOn ? 'Snapping er på: lag fester seg til kanter og midtlinjer. Trykk for fri plassering (Alt snur valget mens du drar).' : 'Snapping er av: fri plassering. Trykk for å slå på hjelpelinjer (Alt snur valget mens du drar).')}
             onClick={() => setSnap(!snapOn)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 5v8a6 6 0 0 0 12 0V5M6 9h4M14 9h4" /></svg></button>
         </div>
-        <div className={s.zoom}>
-          <button type="button" aria-label={tx('Zoom ut')} onClick={() => c.ui({ zoom: Math.max(0.1, S.zoom / 1.25) })}>−</button>
-          {/* zoom i prosent kan skrives inn; «Tilpass» ved siden av (også 0 / Shift+1) */}
-          <NumField className={s.zoomLabel} value={S.zoom} min={0.1} max={8} step={0.01} scale={S.fit * 100} decimals={0} unit=" %" label={tx('Zoom')} onCommit={(z) => c.ui({ zoom: z })} />
-          <button type="button" className={s.zoomFit} title={tx('Tilpass til vinduet')} aria-label={tx('Tilpass til vinduet')} data-pd-zoom-fit="" onClick={() => c.ui({ zoom: 1 })}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
-          <button type="button" className={s.zoom100} title={tx('100 % (Shift+0)')} aria-label={tx('Vis i 100 %')} aria-pressed={Math.round(c.sc() * 100) === 100} data-pd-zoom-100="" onClick={() => c.ui({ zoom: Math.min(8, Math.max(0.1, 1 / (S.fit || 1))) })}>100%</button>
-          <button type="button" aria-label={tx('Zoom inn')} onClick={() => c.ui({ zoom: Math.min(8, S.zoom * 1.25) })}>+</button>
-        </div>
+        {S.narrow && zoom}
         {d.back && (
           <div className={s.seg}>
             {(['front', 'back'] as const).map((k) => <button key={k} type="button" aria-pressed={(d.side ?? 'front') === k} onClick={() => c.showSide(k)}>{tx(k === 'front' ? 'Forside' : 'Bakside')}</button>)}
@@ -227,19 +247,13 @@ export function Editor(p: EditorProps) {
         <span className={s.flex} />
         <span className={S.saved?.kind === 'unsaved' ? s.savedWarn : s.saved}>{saved}</span>
         {!S.autosave && <button type="button" className={s.barBtn} title={tx('Lagre i nettleseren (Ctrl+S)')} onClick={() => void c.saveNow().then(() => !c.dirty && c.flash('Prosjektet er lagret.'))}>{tx('Lagre')}</button>}
-        <span data-autosave-row="" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
-          <button type="button" role="switch" aria-checked={S.autosave} className={s.autoBtn} title={tx('Lagre endringer automatisk i nettleseren')} onClick={() => c.toggleAutosave()}>
-            <i aria-hidden="true" /><span>{tx('Autolagring')}</span>
-          </button>
-          <button type="button" role="switch" aria-checked={S.adv} className={s.autoBtn} data-adv-toggle="" title={tx('Lås opp avanserte kreative pensler, filmatisk lys, bildemanipulasjon og profesjonell komposisjon.')} onClick={() => c.toggleAdv()}>
-            <i aria-hidden="true" /><span>{tx('Avansert modus')}</span>
-          </button>
-        </span>
-        <button type="button" className={s.exportBtn} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>
+        {S.narrow && toggles}
+        {!(emptyBatch && S.narrow) && <button type="button" className={s.exportBtn} data-quiet={d.batch ? '1' : undefined} disabled={emptyBatch} aria-expanded={S.expOpen} onClick={() => c.ui({ expOpen: !S.expOpen })}>{tx('Eksporter')}</button>}
         {!S.narrow && expMenu}
       </header>
       {/* mobil: verktøylinjen kan sveipes og klipper det som står i den, så eksportmenyen ligger under den */}
       {S.narrow && expMenu && <div className={s.expHost}>{expMenu}</div>}
+      {S.doc && <MissingMedia uses={pdUses(S.doc, tx('Bilde'))} onFound={() => void c.retryMedia()} />}
       {mobile ? (
         // Mobil: arbeidsflaten øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.work} data-narrow="1" data-mobile="1">
@@ -284,17 +298,18 @@ export function Editor(p: EditorProps) {
             ]} />
         </div>
       ) : (
-      <div className={s.work} data-narrow={S.narrow ? '1' : undefined} data-batch={d.batch ? '1' : undefined}>
+      emptyBatch ? <BatchEmpty {...p} /> : <div className={s.work} data-narrow={S.narrow ? '1' : undefined} data-batch={d.batch ? '1' : undefined}>
+        {!S.narrow && <><span className={s.pane}><LiquidGlass /></span><span className={s.pane}><LiquidGlass /></span></>}
         {d.batch ? (
           <aside className={s.left}>
             <div className={s.leftScroll}><BatchPanel {...p} /></div>
           </aside>
         ) : (
         <aside className={s.left}>
-          <div className={s.leftScroll}>
-            <div className={s.seg}>
+          <div className={s.leftTabs}><div className={s.seg}>
               {([['lag', 'Lag'], ['stil', 'Stil'], ['fx', 'Effekter']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={S.ltab === k} onClick={() => c.ui({ ltab: k })}>{tx(l)}</button>)}
-            </div>
+          </div></div>
+          <div className={s.leftScroll}>
             {S.ltab === 'lag' && <AddPanel {...p} />}
             {S.ltab === 'stil' && <StylePanel {...p} />}
             {S.ltab === 'fx' && <FxPanel {...p} />}
@@ -313,9 +328,46 @@ export function Editor(p: EditorProps) {
       </div>
       )}
       {d.batch && S.narrow && <ExportQueuePanel flow />}
-      {d.batch && !S.narrow && <BatchStrip {...p} />}
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
+      {d.batch && !emptyBatch && !S.narrow && <BatchStrip {...p} />}
+      {/* PC: bryterne og zoomen står på statuslinjen nederst, så menylinjen øverst bare har det man bruker hele tiden */}
+      {!S.narrow && <footer className={s.status}>{toggles}<span className={s.flex} />{!emptyBatch && zoom}</footer>}
     </div>
+  )
+}
+
+/** Fremdrift og feil når bilder legges til i serien. */
+function BatchImport({ S, tx }: Pick<EditorProps, 'S' | 'tx'>) {
+  const j = S.bx
+  if (j?.kind !== 'import') return null
+  if (!j.end) return (
+    <div className={s.stack} role="status">
+      <progress className={s.bProg} max={j.total} value={j.done} />
+      <span className={s.dimSm}>{tx('Legger til {i} av {n} …', { i: Math.min(j.total, j.done + 1), n: j.total })}</span>
+    </div>
+  )
+  if (!j.failed.length) return null
+  return (
+    <div className={s.warnNote} data-pd-batch-failed="">
+      {tx('Kunne ikke legges til ({f}):', { f: j.failed.length })}
+      <ul className={s.bFail}>{j.failed.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}</ul>
+    </div>
+  )
+}
+
+/** Tom bildeserie: ett tydelig sted å legge til bilder. Resten kommer når det finnes bilder å bruke det på. */
+function BatchEmpty({ S, tx, pickFile }: EditorProps) {
+  const busy = S.bx?.kind === 'import' && !S.bx.end
+  return (
+    <section className={s.bEmpty} data-pd-batch-empty="" data-over={S.dragOver ? '1' : undefined} aria-label={tx('Bildeserie')}>
+      <div className={s.bEmptyIn}>
+        <h2>{tx('Rediger mange bilder samlet')}</h2>
+        <p>{tx('Dra bildene hit, eller velg dem fra enheten. Hvert bilde får egne justeringer, og du laster ned alle i én fil.')}</p>
+        <button type="button" className={s.bigBtn} data-pd-batch-add="" disabled={busy} onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
+        <BatchImport S={S} tx={tx} />
+      </div>
+      {/* den tomme filmstripen viser hvor bildene kommer */}
+      <div className={s.bEmptyFilm} aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
+    </section>
   )
 }
 
@@ -333,21 +385,17 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
   return (
     <div className={s.stack} data-pd-batch-panel="">
       <span className={s.eyebrowSm}>{tx('Bildeserie')}</span>
-      <button type="button" className={s.bigBtn} data-pd-batch-add="" onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
+      <button type="button" className={s.pillDark} data-pd-batch-add="" onClick={() => pickFile()}>{tx('Legg til bilder …')}</button>
       <span className={s.note} data-pd-batch-count="">{tx('{n} bilder · {e} redigert · {u} uendret', { n, e: edited, u: n - edited })}</span>
-      {j?.kind === 'import' && !j.end && (
-        <div className={s.stack} role="status">
-          <progress className={s.bProg} max={j.total} value={j.done} />
-          <span className={s.dimSm}>{tx('Legger til {i} av {n} …', { i: Math.min(j.total, j.done + 1), n: j.total })}</span>
-        </div>
-      )}
+      <BatchImport S={S} tx={tx} />
       <span className={s.addHead}>{tx('Valgte bilder')}</span>
       <span className={s.dimSm} data-pd-batch-selcount="">{tx('{k} av {n} valgt', { k: nSel, n })}</span>
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} data-pd-batch-all="" disabled={!n} onClick={() => c.batchSelAll(true)}>{tx('Velg alle')}</button>
         <button type="button" className={s.smallBtn} data-pd-batch-none="" disabled={!nSel} onClick={() => c.batchSelAll(false)}>{tx('Velg ingen')}</button>
       </div>
-      <button type="button" className={s.smallBtnDanger} data-pd-batch-del="" disabled={!nSel || busy} onClick={() => c.batchDelSel()}>{nSel ? tx('Slett valgte ({n})', { n: nSel }) : tx('Slett valgte')}</button>
+      {!nSel && <span className={s.dimSm}>{tx('Huk av bildene du vil endre samtidig. Da kan du gi dem samme forhåndsvalg eller innstillinger, nullstille eller slette dem.')}</span>}
+      {nSel > 0 && <>
       <label className={s.field}>
         <span>{tx('Forhåndsvalg')}</span>
         <select value={look} data-pd-batch-look="" onChange={(e) => setLook(e.target.value)}>
@@ -357,7 +405,9 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
       <button type="button" className={s.smallBtn} data-pd-batch-apply="" disabled={!nSel} onClick={() => c.batchApplyLook(look)}>{tx('Bruk på valgte')}</button>
       <button type="button" className={s.smallBtn} data-pd-batch-copy="" disabled={!nSel || !n} title={tx('Justeringer, forhåndsvalg, kurver og framkalling fra bildet som er åpent')} onClick={() => c.batchCopyToSel()}>{tx('Kopier innstillingene fra dette bildet til valgte')}</button>
       <button type="button" className={s.smallBtn} data-pd-batch-reset="" disabled={!nSel} onClick={() => c.batchResetSel()}>{tx('Nullstill valgte')}</button>
+      <button type="button" className={s.smallBtnDanger} data-pd-batch-del="" disabled={!nSel || busy} onClick={() => c.batchDelSel()}>{nSel ? tx('Slett valgte ({n})', { n: nSel }) : tx('Slett valgte')}</button>
       <span className={s.dimSm}>{tx('Handlingene gjelder bare de valgte bildene.')}</span>
+      </>}
       <span className={s.addHead}>{tx('Eksport')}</span>
       <div className={s.seg}>
         {([['jpg', 'JPEG'], ['png', 'PNG'], ['webp', 'WebP'], ['tiff', 'TIFF']] as const).map(([k, l]) => <button key={k} type="button" data-pd-batch-fmt={k} aria-pressed={S.bfmt === k} onClick={() => c.ui({ bfmt: k })}>{tx(l)}</button>)}
@@ -374,12 +424,6 @@ function BatchPanel({ c, S, tx, pickFile, onZip }: EditorProps) {
               {j.failed.length > 20 && tx('… og {n} til', { n: j.failed.length - 20 })}
             </div>
           )}
-        </div>
-      )}
-      {j?.kind === 'import' && j.end && j.failed.length > 0 && (
-        <div className={s.warnNote} data-pd-batch-failed="">
-          {tx('Kunne ikke legges til ({f}):', { f: j.failed.length })}
-          <ul className={s.bFail}>{j.failed.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}</ul>
         </div>
       )}
     </div>
@@ -400,13 +444,13 @@ function BatchStrip({ c, S, tx }: EditorProps) {
   const sel = new Set(b.sel)
   return (
     <div className={s.bStrip} data-pd-batch-strip="">
+      {!S.narrow && <LiquidGlass />}
       <div className={s.bNav}>
         <button type="button" className={s.smallBtn} data-pd-batch-prev="" disabled={active <= 0} onClick={() => c.batchStep(-1)}>← {tx('Forrige bilde')}</button>
-        <span data-pd-batch-pos="">{n ? tx('Bilde {i} av {n}', { i: active + 1, n }) : tx('Ingen bilder ennå')}</span>
+        <span data-pd-batch-pos="">{tx('Bilde {i} av {n}', { i: active + 1, n })}</span>
         <button type="button" className={s.smallBtn} data-pd-batch-next="" disabled={active >= n - 1} onClick={() => c.batchStep(1)}>{tx('Neste bilde')} →</button>
         <span className={s.dimSm}>{tx('Piltastene ← → bytter bilde.')}</span>
       </div>
-      {!n && <span className={s.note}>{tx('Trykk «Legg til bilder …» eller dra bilder hit. Du kan legge til flere senere.')}</span>}
       <div ref={film} className={s.bFilm} role="list" aria-label={tx('Bildene i serien')}>
         {items.map((it, i) => {
           const on = i === active
@@ -928,20 +972,20 @@ function LayerList({ c, S, tx }: EditorProps) {
               <span className={s.layerIcon}><Icon name={q.type === 'image' ? 'photo-design' : q.type === 'text' ? 'text' : q.type === 'fx' ? 'star' : q.type === 'glow' ? 'sun' : 'shapes'} size={16} /></span>
               {q.grp && <span className={s.grpDot} title={tx('Gruppe')} aria-label={tx('Gruppe')} style={{ background: grpC }} />}
               <LayerName value={q.name} display={label} tx={tx} onRename={(v) => v && c.patchL(q.id, { name: v })} />
-              <button type="button" className={s.layerBtn} style={{ color: q.hidden ? '#555555' : '#c9c5bc' }} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
+              <button type="button" className={s.layerBtn} data-on={q.hidden ? '1' : undefined} title={tx(q.hidden ? 'Vis' : 'Skjul')} aria-label={tx(q.hidden ? 'Vis' : 'Skjul')} onClick={(e) => {
                 e.stopPropagation()
                 c.patchL(q.id, { hidden: !q.hidden })
-              }}>◉</button>
-              <button type="button" className={s.layerBtn} style={{ color: q.locked ? '#f5b82c' : '#555555' }} title={tx(q.locked ? 'Lås opp' : 'Lås')} aria-label={tx(q.locked ? 'Lås opp' : 'Lås')} onClick={(e) => {
+              }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={q.hidden ? 'M3 3l18 18M10 6.200A9 9 0 0 1 12 6c6.500 0 10 6 10 6a17 17 0 0 1-3 3.600M6 8a16 16 0 0 0-4 4s3.500 6 10 6a10 10 0 0 0 4-.8' : 'M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6-10-6-10-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'} /></svg></button>
+              <button type="button" className={s.layerBtn} data-on={q.locked ? '1' : undefined} title={tx(q.locked ? 'Lås opp' : 'Lås')} aria-label={tx(q.locked ? 'Lås opp' : 'Lås')} onClick={(e) => {
                 e.stopPropagation()
                 c.patchL(q.id, { locked: !q.locked })
               }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
               </button>
               <button type="button" className={s.layerDel} title={tx('Slett lag')} aria-label={tx('Slett lag')} onClick={(e) => {
                 e.stopPropagation()
                 c.delLayer(q.id)
-              }}>×</button>
+              }}><Icon name="close" size={14} /></button>
               <MoreButton className={s.rowMore} />
             </div>
           )
@@ -1081,7 +1125,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
   }
   // arbeidsflaten: rulling/knip zoomer rundt pekeren, mellomrom/midtknapp panorerer (shared/lib/useStageNav)
   const nav = useStageNav({
-    stage, content: wrap, zoom: S.zoom, setZoom: (z) => c.ui({ zoom: z }), min: 0.1, max: 8, enabled: !S.maskEdit,
+    stage, content: wrap, zoom: S.zoom, setZoom: (z) => c.ui({ zoom: z }), min: 0.1, max: 8, enabled: !S.maskEdit && !S.clone,
     // Shift+F10 / menytasten: menyen for det valgte laget, midt på laget
     menuPoint: () => {
       const q = c.selL()
@@ -1261,7 +1305,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
             {/* berøringsskjerm: handlingene for det valgte laget (samme meny som høyreklikk) */}
             <MoreButton at="center" className={s.selMore} />
             {singleHandles.map((h) => (
-              <button key={`${h.kind}${h.left}${h.top}`} type="button" aria-label={tx(h.label)} className={h.kind === 'rot' ? s.handleRot : s.handle} style={{ left: h.left, top: h.top, cursor: h.cursor, borderColor: box?.col }}
+              <button key={`${h.kind}${h.left}${h.top}`} type="button" data-pd-handle={`${h.kind}${h.sx}${h.sy}`} aria-label={tx(h.label)} className={h.kind === 'rot' ? s.handleRot : s.handle} style={{ left: h.left, top: h.top, cursor: h.cursor, borderColor: box?.col }}
                 onPointerDown={(e) => {
                   e.stopPropagation()
                   down(e, c.handleDown(h.kind, h.sx, h.sy))

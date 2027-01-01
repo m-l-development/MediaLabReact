@@ -374,10 +374,12 @@
 .smallBtnDanger,
 .smallBtnBlue,
 .brushOn {
-  height: 32px;
-  padding: 0 8px;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 8px;
   border-radius: var(--radius-md);
   font-size: 12px;
+  line-height: 1.3;
 }
 
 .smallBtnOn {
@@ -618,6 +620,7 @@ button:disabled {
   height: 15px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .toggle i {
@@ -645,7 +648,7 @@ button:disabled {
 
 .autoBtn[aria-checked='true'] i,
 .toggle[aria-checked='true'] i {
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .autoBtn[aria-checked='true'] i::after {
@@ -802,7 +805,7 @@ button:disabled {
   overflow-y: auto;
 }
 
-.leftScroll > .seg button {
+.leftTabs > .seg button {
   height: 30px;
   font-size: 12.5px;
 }
@@ -2315,18 +2318,6 @@ button:disabled {
 :root[data-theme='light'] .toggle {
   color: var(--color-text-strong);
 }
-:root[data-theme='light'] .autoBtn i,
-:root[data-theme='light'] .toggle i {
-  background: var(--color-surface-hover);
-}
-:root[data-theme='light'] .autoBtn i::after,
-:root[data-theme='light'] .toggle i::after {
-  background: var(--color-surface);
-}
-:root[data-theme='light'] .autoBtn[aria-checked='true'] i,
-:root[data-theme='light'] .toggle[aria-checked='true'] i {
-  background: var(--color-on-accent);
-}
 :root[data-theme='light'] .range input {
   accent-color: var(--color-range);
 }
@@ -2924,9 +2915,13 @@ button:disabled {
   }
 }
 
-/* Mobil: verktøylinjen kan sveipes sidelengs – svak toning i høyre kant viser at det er mer */
-.editor[data-narrow] .bar {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+/* Mobil: verktøylinjen kan sveipes sidelengs, og «Eksporter» står fast til høyre, så den aldri må letes fram */
+.editor[data-narrow] .bar { padding-right: 0; }
+.editor[data-narrow] .bar .exportBtn {
+  position: sticky;
+  right: 8px;
+  z-index: 1;
+  box-shadow: 8px 0 0 var(--color-surface), -10px 0 12px var(--color-surface);
 }
 
 /* fase 4: funksjonene malene trenger (Props.tsx, Extras) */
@@ -3239,6 +3234,12 @@ button:disabled {
   z-index: 1;
 }
 
+/* i bildeserien er «Eksporter alle som ZIP» hovedknappen; «Eksporter» øverst gjelder bare bildet som er åpent */
+.editor.editor.editor .bar .exportBtn[data-quiet] {
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
+}
+
 /* Rang i arbeidsflaten (PC med mus), som i Motion Design: rammene rundt hver knapp er borte, «Eksporter» er den eneste røde
    flaten, og musetipsene står i hurtigtastpanelet. */
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) {
@@ -3249,6 +3250,7 @@ button:disabled {
     .bar .exportBtn, .bar .docName { font-weight: 600; }
     .tips { display: none; }
     .left, .right { box-shadow: var(--glass-edge); }
+    .bStrip { margin: 0 10px 10px; padding: 12px 16px; border: 0; border-radius: var(--radius-lg); background: var(--color-glass); box-shadow: var(--glass-edge); }
     .leftScroll { gap: 16px; padding: 16px; }
     .eyebrowSm, .addHead, .sectionHead { color: var(--color-text-strong); font-size: 13px; font-weight: 600; }
     .addHead { color: var(--color-text-muted); font-weight: 400; }
@@ -3273,4 +3275,254 @@ button:disabled {
 /* «Tomt» på startsiden: et rent ark, uten skygge */
 .blankSheet :is(canvas, img, span) {
   box-shadow: none;
+}
+
+/* ---------- Redigeringssiden på PC: ett svart program ----------
+   Én menylinje øverst (delt med appens egne knapper, se data-ml-onebar i AppShell), paneler helt ut i kantene med tynne
+   skillelinjer, og en statuslinje nederst. Vanlige rader med navn, glider og tall i stedet for rammer og grå knapper. */
+.lookThumb { display: none; }
+.layerBtn { color: var(--color-text-dim); }
+.layerBtn[data-on] { color: var(--color-text-strong); }
+.status {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.bEmpty {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 40px;
+  min-height: 0;
+  padding: 24px 16px;
+  overflow: auto;
+  color: hsl(0 0% 100%);
+  background: url('/images/hub/innsjo.webp') center / cover;
+}
+/* teksten står på bildet i begge modusene, så venstre side og bunnen er alltid mørkere */
+.bEmpty::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, hsl(0 0% 0% / 0.6), hsl(0 0% 0% / 0) 65%), linear-gradient(hsl(0 0% 0% / 0.1) 40%, hsl(0 0% 0% / 0.75)); }
+.bEmpty[data-over] { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.bEmptyIn { display: grid; justify-items: start; gap: 16px; max-width: 520px; }
+.bEmptyIn h2 { margin: 0; color: hsl(0 0% 100%); font-size: clamp(28px, 3vw, 40px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; }
+.bEmptyIn p { margin: 0; color: hsl(0 0% 100% / 0.86); font-size: 15px; line-height: 1.5; }
+.bEmptyIn .bigBtn { height: 44px; padding: 0 24px; border-radius: var(--radius-md); font-size: 15px; font-weight: 600; }
+.bEmptyFilm { flex: none; display: flex; gap: 12px; overflow: hidden; }
+.bEmptyFilm i { flex: 1 0 104px; aspect-ratio: 3 / 2; max-width: 190px; border: 1px solid hsl(0 0% 100% / 0.28); border-radius: 6px; background: hsl(0 0% 0% / 0.28); }
+
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editor.editor[data-ml-onebar][data-ml-onebar]:not([data-narrow]) {
+    --color-glass: var(--color-surface);
+    --glass-edge: none;
+    --row: 28px;
+    background: var(--color-bg-sunken);
+
+    .bar { flex-wrap: nowrap; gap: 4px; min-height: 48px; padding: 0 var(--onebar-right, 8px) 0 var(--onebar-left, 8px); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+    .bar > .flex { display: none; }
+    .bar .barBtn, .bar .barRound { color: var(--color-text); }
+    .bar .barBtn { padding: 0 10px; }
+    .bar .docName { order: 1; flex: 0 1 auto; width: 180px; min-width: 90px; max-width: 260px; padding: 0 8px; background: transparent; }
+    .bar .docName:hover, .bar .docName:focus { background: var(--color-surface-raised); }
+    .bar .saved, .bar .savedWarn { order: 2; color: var(--color-text-dim); font-size: 12px; }
+    @supports (field-sizing: content) { .bar .docName { field-sizing: content; width: auto; } }
+    .expMenu { right: var(--onebar-right, 14px); }
+    .bar .barGroup { order: 3; margin-inline: auto; }
+    .bar > .seg { order: 4; }
+    .bar > .barBtn ~ .barBtn { order: 5; color: var(--color-text-strong); }
+    .bar .exportBtn { order: 6; height: 32px; padding: 0 16px; border-radius: 6px; }
+    /* smalt vindu: «Lagre» og «Eksporter» skal aldri havne under appens runde knapper. Forside/Bakside står også under
+       «Trykk» i Dokument-panelet. */
+    @media (max-width: 1120px) {
+      .bar > .seg { display: none; }
+      .bar .docName { min-width: 48px; }
+    }
+
+    .work { grid-template-columns: 260px minmax(0, 1fr) 320px; gap: 0; padding: 0; }
+    .left, .right { border-radius: 0; box-shadow: none; }
+    .left { border-right: 1px solid var(--color-border); }
+    .right { border-left: 1px solid var(--color-border); }
+
+    /* faner som tekst med strek under */
+    .leftTabs > .seg, .lockSet > .seg { gap: 20px; padding: 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+    .leftTabs { flex: none; padding: 0 16px; }
+    .leftTabs > .seg button, .lockSet > .seg button { flex: none; height: 40px; margin-bottom: -1px; padding: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; font-size: 13px; font-weight: 400; }
+    .leftTabs > .seg button[aria-pressed='true'], .lockSet > .seg button[aria-pressed='true'] { border-bottom-color: var(--color-text-strong); background: transparent; font-weight: 600; }
+    .seg { border: 0; border-radius: 6px; }
+    .seg button { border-radius: 4px; font-weight: 400; }
+
+    .leftScroll { gap: 16px; padding: 16px; }
+    .leftTabs + .leftScroll > .eyebrowSm:first-child { display: none; }
+    .eyebrowSm { color: var(--color-text-strong); font-size: 13px; font-weight: 600; }
+    .addHead { color: var(--color-text-dim); font-size: 12px; font-weight: 400; }
+    .addGroup { gap: 4px; }
+    .note, .dimSm { color: var(--color-text-muted); font-size: 12px; font-weight: 400; line-height: 1.45; }
+
+    /* lag */
+    .layers { max-height: 42%; border-top: 1px solid var(--color-border); }
+    .layersHead { padding: 12px 16px 6px; }
+    .layersTools { gap: 2px 10px; padding: 0 16px 8px; }
+    .layerTool { height: 22px; padding: 0; background: transparent; color: var(--color-text-muted); font-size: 11.5px; }
+    .layerTool:hover, .layerTool[aria-pressed='true'] { background: transparent; color: var(--color-text-strong); }
+    .layerToolDanger:hover { color: var(--color-danger); }
+    .layersList { gap: 0; padding: 0 0 8px; }
+    .layerRow { gap: 6px; height: 32px; padding: 0 10px 0 16px; border: 0; border-radius: 0; }
+    .layerOn { background: var(--color-chip-on); }
+    .layerName { font-size: 13px; font-weight: 400; }
+    .layerOn .layerName { font-weight: 600; }
+    .layerRow:not(:hover, :focus-within, .layerOn) :is(.layerDel, .layerBtn:not([data-on])) { opacity: 0; }
+
+    /* egenskapene: navn til venstre, kontroll til høyre */
+    .props { gap: 12px; padding: 16px; }
+    .props:has(> .lockSet > .seg) { padding-top: 12px; }
+    .field:not(:has(textarea)) { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; }
+    .field > span, .toggle, .colorRow, .range > span { color: var(--color-text); font-size: 13px; font-weight: 400; }
+    .field input, .field select, .colorRow select { height: var(--row); padding: 0 8px; border: 0; border-radius: 5px; background: var(--color-surface-raised); font-size: 13px; font-weight: 400; }
+    .field textarea { max-height: 132px; overflow: auto; border: 0; border-radius: 6px; background: var(--color-surface-raised); }
+    .toggle { min-height: var(--row); }
+    .tf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
+    .tfField { min-height: var(--row); padding: 0; border: 0; color: var(--color-text); font-size: 13px; }
+    .range { display: grid; grid-template-columns: 116px minmax(0, 1fr) 58px; align-items: center; gap: 10px; min-height: var(--row); }
+    .range > span { display: contents; }
+    .range b { grid-area: 1 / 1; overflow-wrap: anywhere; font-weight: 400; line-height: 1.2; }
+    .range > input { grid-area: 1 / 2; height: 20px; margin: 0; appearance: none; background: transparent; cursor: pointer; }
+    .range > input::-webkit-slider-runnable-track { height: 2px; border-radius: 1px; background: var(--color-border-strong); }
+    .range > input::-moz-range-track { height: 2px; border-radius: 1px; background: var(--color-border-strong); }
+    .range > input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--color-text-strong); }
+    .range > input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--color-text-strong); }
+    .range > input.rangeAccent::-webkit-slider-thumb { background: #f5b82c; }
+    .range > input.rangeAccent::-moz-range-thumb { background: #f5b82c; }
+    .rangeVal { grid-area: 1 / 3; justify-content: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+    .rangeReset { width: 18px; }
+    .sectionHead { margin: 4px -16px 0; padding: 12px 16px 0; border-top: 1px solid var(--color-border); }
+    .resetBtn { height: 24px; padding: 0 6px; border: 0; background: transparent; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+    .resetBtn:hover { color: var(--color-text-strong); }
+    .smallBtn, .smallBtnOn, .smallBtnDanger, .smallBtnBlue, .brushOn, .pillDark { min-height: 30px; border: 0; border-radius: 6px; background: var(--color-surface-raised); font-size: 13px; font-weight: 400; }
+    .smallBtn:hover:not(:disabled), .smallBtnDanger:hover:not(:disabled), .smallBtnBlue:hover:not(:disabled), .pillDark:hover:not(:disabled) { background: var(--color-surface-hover); }
+    .smallBtnOn, .brushOn { background: var(--color-chip-on); font-weight: 600; }
+    .smallBtnBlue { color: var(--color-text-strong); }
+    .primary { border-radius: 6px; font-size: 13px; font-weight: 600; }
+    .row3 { border-top: 0; }
+    .sw24, .sw22 { width: 20px; height: 20px; border-radius: 4px; }
+    .colorInput { width: 36px; height: 22px; border-radius: 4px; }
+    .kindGrid button { border: 0; font-weight: 400; }
+
+    /* looks: bildet selv, med navnet under */
+    .looks:has(.lookThumb) { gap: 10px 8px; }
+    .looks:has(.lookThumb) button { display: grid; gap: 4px; height: auto; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+    .looks button span { overflow: hidden; text-overflow: ellipsis; }
+    .lookThumb:not([hidden]) { display: block; width: 100%; height: auto; border-radius: 4px; outline: 2px solid transparent; outline-offset: 2px; }
+    .looks button:hover { color: var(--color-text-strong); }
+    .looks button[aria-pressed='true'] { background: transparent; color: var(--color-text-strong); font-weight: 600; }
+    .looks button[aria-pressed='true'] .lookThumb { outline-color: var(--color-text-strong); }
+
+    /* filmstripen */
+    .bStrip { gap: 8px; margin: 0; padding: 8px 16px; border-top: 1px solid var(--color-border); border-radius: 0; background: var(--color-surface); box-shadow: none; }
+    .bNav { font-size: 12px; }
+    .bNav .smallBtn { min-height: 24px; padding: 0 8px; background: transparent; font-size: 12px; }
+    .bNav [data-pd-batch-pos] { font-weight: 600; }
+    .bThumb { border-radius: 4px; }
+    .bItem[data-active] .bThumb { border-color: var(--color-text-strong); box-shadow: none; }
+
+    .status { padding: 0 6px; }
+    .status .autoBtn { height: 24px; padding: 0 8px; border: 0; background: transparent; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+    .status .autoBtn:hover { color: var(--color-text-strong); }
+    .status .autoBtn i { transform: scale(0.85); }
+    .status .zoom { padding: 0; border: 0; background: transparent; }
+    .status .zoom button { height: 24px; border-radius: 4px; color: var(--color-text-muted); font-weight: 400; }
+    .status .zoom button:hover { background: var(--color-surface-hover); color: var(--color-text-strong); }
+    .status .zoom .zoomLabel { font-weight: 400; }
+  }
+}
+/* svart, ikke grått: samme navn på fargene, mørkere verdier bare i redigeringssiden */
+:root:not([data-theme='light']) .editor.editor[data-ml-workspace] {
+  --color-bg-sunken: #050505;
+  --color-surface: #0e0e0e;
+  --color-surface-raised: #1f1f1f;
+  --color-surface-hover: #2b2b2b;
+  --color-chip-on: #333333;
+  --color-border: #262626;
+}
+/* Samme rene stil som forsiden: et rolig naturbilde (egen innsjø, ikke forsidens fjord) dempet bak, knappene øverst rett på bildet, og
+   panelene og filmstripen i liquid glass (LiquidGlass.tsx). Bildet er nesten uten farger, så det gir ikke fargestikk. */
+.pane { display: none; }
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editor.editor[data-ml-onebar][data-ml-onebar]:not([data-narrow]) {
+    --glass-tint: hsl(0 0% 100% / 0.62);
+    --glass-soft: 14px;
+    --glass-dim: 1.1;
+    --glass-rim: 1;
+    --shade: linear-gradient(hsl(0 0% 94% / 0.72), hsl(0 0% 94% / 0.82) calc(100% - 90px), hsl(0 0% 94% / 0.96) calc(100% - 24px));
+    --pop: hsl(0 0% 98% / 0.9);
+    background: var(--shade), url('/images/hub/innsjo.webp') center / cover;
+
+    .bar { margin: 8px 12px 0; border: 0; background: none; }
+    .bar .barBtn, .bar .barRound { border-radius: 10px; }
+    .bar .exportBtn { height: 36px; padding: 0 18px; border-radius: 12px; font-size: 14px; }
+    .work { gap: 12px; padding: 8px 12px; }
+    .pane, .left, .right { grid-row: 1; border: 0; border-radius: 24px; }
+    .pane { position: relative; isolation: isolate; display: block; grid-column: 1; }
+    .pane + .pane { grid-column: 3; }
+    .left { position: relative; grid-column: 1; background: none; }
+    .stage { grid-row: 1; grid-column: 2; background: none; }
+    .right { position: relative; grid-column: 3; background: none; }
+    .bStrip { position: relative; isolation: isolate; margin: 0 12px; border: 0; border-radius: 24px; background: none; }
+    /* faner som «Alle, SoMe, Tools» på forsiden */
+    .leftTabs { padding: 12px 12px 0; }
+    .leftTabs > .seg, .lockSet > .seg { gap: 4px; border: 0; }
+    .leftTabs > .seg button, .lockSet > .seg button { height: 34px; margin: 0; padding: 0 14px; border: 0; border-radius: 10px; }
+    .leftTabs > .seg button:hover, .lockSet > .seg button:hover { background: var(--glass-hover); }
+    .leftTabs > .seg button[aria-pressed='true'], .lockSet > .seg button[aria-pressed='true'] { background: var(--color-chip-on); font-weight: 600; }
+    /* knapper og felt: samme runde hjørner, og flater i stedet for rammer */
+    :is(.left, .right, .bStrip) :is(.smallBtn, .smallBtnOn, .smallBtnDanger, .smallBtnBlue, .brushOn, .pillDark, .primary, .seg) { border-radius: 10px; }
+    :is(.left, .right) .field :is(input, select, textarea) { border-radius: 8px; }
+    .lookThumb:not([hidden]) { border-radius: 8px; }
+    .layersList { padding: 0 8px 12px; }
+    .layerRow { height: 36px; padding: 0 8px; border-radius: 10px; }
+    .layersTools { gap: 2px 9px; padding-bottom: 10px; }
+    .sectionHead { margin-top: 8px; border-top: 0; }
+    .tf { border-bottom: 0; }
+    .status { border: 0; background: none; }
+    .expMenu { border: 0; background: var(--pop); box-shadow: var(--glass-edge), 0 16px 48px hsl(0 0% 0% / 0.4); backdrop-filter: blur(24px) saturate(1.5); }
+    --glass-edge: inset 0 1px 0 hsl(0 0% 100% / 0.4), inset 0 0 0 1px hsl(0 0% 100% / 0.14);
+    /* tom bildeserie: hele fjorden i farger, også bak menylinjen */
+    &:has(.bEmpty) {
+      background: url('/images/hub/innsjo.webp') center / cover;
+      &::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, hsl(0 0% 0% / 0.6), hsl(0 0% 0% / 0) 65%), linear-gradient(hsl(0 0% 0% / 0.55), hsl(0 0% 0% / 0.1) 22%, hsl(0 0% 0% / 0.1) 40%, hsl(0 0% 0% / 0.62) calc(100% - 90px), hsl(0 0% 0% / 0.9) calc(100% - 24px)); pointer-events: none; }
+      /* linjene står rett på det mørke bildet: hvit tekst også i lys visning */
+      .bar, .status { --color-text: hsl(0 0% 100% / 0.9); --color-text-strong: hsl(0 0% 100%); --color-text-muted: hsl(0 0% 100% / 0.86); --color-text-dim: hsl(0 0% 100% / 0.8); --color-surface-raised: hsl(0 0% 100% / 0.16); --color-surface-hover: hsl(0 0% 100% / 0.22); --color-chip-on: hsl(0 0% 100% / 0.24); }
+      .status .autoBtn, .status .autoBtn:hover { color: hsl(0 0% 100% / 0.86); }
+    }
+    .bEmpty { background: none; }
+    .bEmpty::before { content: none; }
+  }
+  :root:not([data-theme='light']) .editor.editor[data-ml-onebar][data-ml-onebar]:not([data-narrow]) {
+    --color-surface: #0b0b0b;
+    --color-border: hsl(0 0% 100% / 0.13);
+    --color-text: hsl(0 0% 92%);
+    --color-text-muted: hsl(0 0% 80%);
+    --color-text-dim: hsl(0 0% 76%);
+    --glass-tint: hsl(0 0% 3% / 0.46);
+    --glass-dim: 0.8;
+    --glass-rim: 0.8;
+    --shade: linear-gradient(hsl(0 0% 0% / 0.62), hsl(0 0% 0% / 0.42) calc(100% - 90px), hsl(0 0% 0% / 0.88) calc(100% - 24px));
+    --pop: hsl(0 0% 5% / 0.84);
+    /* glasstoner bare på det som ligger i flatene; det som svever over (menyer og dialoger) er tett */
+    .bar, .left, .right, .bStrip { --color-surface-raised: hsl(0 0% 100% / 0.11); --color-surface-hover: hsl(0 0% 100% / 0.18); --color-chip-on: hsl(0 0% 100% / 0.2); }
+    /* sporet i bryterne er tett, så knotten synes uansett hva som ligger bak glasset */
+    .toggle { --color-surface-raised: #3a3a3a; --color-surface-hover: #444; --color-chip-on: #444; }
+    :is(.expMenu, .palMenu, .schemePop, [data-ml-pop], [role='dialog'], [role='menu'], [role='listbox']) { --color-surface-raised: #1f1f1f; --color-surface-hover: #2b2b2b; --color-chip-on: #333; }
+  }
+}
+@media (max-width: 979px) {
+  .bEmpty { background-image: url('/images/hub/innsjo-mobil.webp'); }
+  .bEmpty::before { background: linear-gradient(hsl(0 0% 0% / 0.15) 20%, hsl(0 0% 0% / 0.75)); }
 }

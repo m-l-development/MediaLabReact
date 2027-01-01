@@ -69,7 +69,7 @@ export function ThemePicker({ value, onChange, std, onLive, stdLabel }: {
         <span className={s.palName} data-theme-name="">{name}</span>
       </button>
       {open && (
-        <div className={s.palMenu} role="group" aria-label={t('tpl.pick')}>
+        <div className={s.palMenu} data-ml-pop="" role="group" aria-label={t('tpl.pick')}>
           <button type="button" aria-pressed={!value} data-theme-opt="std" onClick={() => { onChange(null); setOpen(false) }}>
             <span className={s.palSw}>{(std ?? ['#000000', '#ffffff', '#f5b800']).map((x, i) => <i key={i} style={{ background: x }} />)}</span>
             <span>{stdLabel ?? t('tpl.standard')}</span>

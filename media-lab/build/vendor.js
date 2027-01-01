@@ -15,6 +15,14 @@ export const PACKAGES = [
   { spec: '@tesseract.js-data/nor@1.0.0', dir: 'tessdata', files: [['4.0.0_best_int/nor.traineddata.gz', 'nor.traineddata.gz']] },
   { spec: 'mp4-muxer@5.1.3', dir: 'mp4-muxer-5.1.3', files: ['build/mp4-muxer.js', 'LICENSE'] },
   { spec: 'qrcode-generator@1.4.4', dir: 'qrcode-generator-1.4.4', files: ['qrcode.js', 'LICENSE'] },
+  /* Photo: åpne HEIC (LGPL-3.0, egen uendret fil), PDF (Apache-2.0) og PSD (MIT). */
+  { spec: 'libheif-js@1.23.7', dir: 'libheif-1.23.7', files: ['libheif-wasm/libheif.js', 'libheif-wasm/libheif.wasm', 'libheif-wasm/LICENSE'] },
+  { spec: 'pdfjs-dist@6.5.438', dir: 'pdfjs-6.5.438', files: [
+    ['legacy/build/pdf.min.mjs', 'pdf.min.mjs'], ['legacy/build/pdf.worker.min.mjs', 'pdf.worker.min.mjs'], 'LICENSE',
+    ...['openjpeg.wasm', 'jbig2.wasm', 'qcms_bg.wasm', 'openjpeg_nowasm_fallback.js', 'jbig2_nowasm_fallback.js', 'LICENSE_OPENJPEG', 'LICENSE_JBIG2', 'LICENSE_QCMS', 'LICENSE_PDFJS_OPENJPEG', 'LICENSE_PDFJS_JBIG2', 'LICENSE_PDFJS_QCMS'].map(f => ['wasm/' + f, 'wasm/' + f]),
+    ...['FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb', 'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf', 'LICENSE_FOXIT', 'LICENSE_LIBERATION'].map(f => ['standard_fonts/' + f, 'standard_fonts/' + f]),
+  ] },
+  { spec: 'ag-psd@34.4.5', dir: 'ag-psd-34.4.5', files: [['dist/bundle.js', 'ag-psd.js'], 'LICENSE'] },
 ];
 export const FONTS = [
   { spec: '@fontsource-variable/archivo@5.3.0', css: ['wdth.css', 'wdth-italic.css'], family: 'Archivo', slug: 'archivo' },

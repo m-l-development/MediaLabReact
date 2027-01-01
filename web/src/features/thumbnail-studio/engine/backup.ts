@@ -156,7 +156,10 @@ function cleanExtra(n: Layer, l: Record<string, unknown>, local: LocalMap) {
     const sy = NUM(l.sy, 0.1, 10)
     if (sy && sy !== 1) n.sy = sy
     const st = NUM(l.stretch, 25, 200)
-    if (st && st !== 100) n.stretch = st
+    if (st && st !== 100) {
+      n.stretch = st
+      if (l.stretchSrc === 'user') n.stretchSrc = 'user'
+    }
     const sw = NUM(l.stroke, 0, 200)
     if (sw) n.stroke = sw
     if (typeof l.strokeColor === 'string' && COLOR.test(l.strokeColor)) n.strokeColor = l.strokeColor

@@ -74,8 +74,11 @@ function readDesign(blob: Blob, name: string, assetId: AssetId | null): Promise<
   })
 }
 
+/** Mockups i en popup over en editor (MockupPopup): designet er gitt, og resultatet kan settes inn i designet. */
+export interface MockupEmbed { blob: Blob; name: string; onInsert?: ((img: Blob, name: string) => void) | undefined; onClose: () => void }
+
 /** Mockups (MK-01–MK-13): ett design vises i alle mockupene; velg én for å justere og eksportere. */
-export default function Mockups({ query, registerLifecycle }: ToolProps) {
+export default function Mockups({ query, registerLifecycle, embed }: ToolProps & { embed?: MockupEmbed }) {
   const t = useT()
   const { router, files } = useServices()
   const { assets, userId } = useWorkspace()
@@ -91,7 +94,10 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
   const [dragOver, setDragOver] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const ownInput = useRef<HTMLInputElement>(null)
-  const selId = query.mockup ?? null
+  // i popupen er valgt mockup bare en tilstand: adressen hører til editoren bak
+  const [embedSel, setEmbedSel] = useState<string | null>(null)
+  const selId = embed ? embedSel : query.mockup ?? null
+  const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     registerLifecycle({ dispose: () => undefined })
@@ -190,7 +196,7 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
   }, [toast])
 
   const iso = useIsolatePopup()
-  const isolate = design ? () => iso.open(design.blob, design.name, (png, name) => applyDesign(png, name, null)) : undefined
+  const isolate = design && !embed ? () => iso.open(design.blob, design.name, (png, name) => applyDesign(png, name, null)) : undefined
 
   function applyDesign(blob: Blob, name: string, assetId: AssetId | null) {
     void readDesign(blob, name, assetId).then((r) => {
@@ -217,10 +223,33 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
     }
   }, [assetParam, assets])
 
+  // popupen: designet fra editoren
+  const embedBlob = embed?.blob
+  const embedName = embed?.name ?? ''
+  useEffect(() => {
+    if (!embedBlob) return
+    let live = true
+    void readDesign(embedBlob, embedName, null).then((r) => {
+      if (!r.ok) return
+      if (live) setDesign(r.design)
+      else URL.revokeObjectURL(r.design.url)
+    })
+    return () => {
+      live = false
+    }
+  }, [embedBlob, embedName])
+  // Escape i galleriet lukker popupen (i en mockup går Escape tilbake til galleriet)
+  useEffect(() => {
+    if (!embed || selId || picking) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) embed.onClose() }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+
   // Lim inn bilde som design
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (popupOpen()) return
+      if (popupOpen(root.current)) return
       const file = pastedImage(e)
       if (file) {
         e.preventDefault()
@@ -258,6 +287,7 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
   }, [selKey, lib, lib.entries])
 
   const open = (id: string | null) => {
+    if (embed) return setEmbedSel(id)
     const q: Record<string, string> = {}
     if (id) q.mockup = id
     void router.navigate({ name: 'tool', tool: 'mockups', query: q }, { replace: !!selId && !!id })
@@ -272,6 +302,7 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
 
   return (
     <div
+      ref={root}
       className={styles.tool}
       onDragOver={(e) => {
         if (![...e.dataTransfer.types].includes('Files')) return
@@ -301,6 +332,7 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
 
       {!selected && (
         <Gallery
+          onClose={embed?.onClose}
           entries={visible}
           allEntries={entries}
           loading={!lib.entries}
@@ -322,6 +354,7 @@ export default function Mockups({ query, registerLifecycle }: ToolProps) {
       {selected && (
         <Editor
           key={selected.id}
+          embed={embed}
           mockup={selected}
           list={visible.length ? visible : entries}
           image={lib.full.get(selected.id) ?? null}
@@ -375,9 +408,11 @@ interface GalleryProps {
   onClearDesign: () => void
   onAddOwn: () => void
   onToast: (s: string) => void
+  /** I popupen: lukk uten å endre noe. */
+  onClose?: (() => void) | undefined
 }
 
-function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, settingsOf, onOpen, onUpload, onPick, onIsolate, onClearDesign, onAddOwn, onToast }: GalleryProps) {
+function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, settingsOf, onOpen, onUpload, onPick, onIsolate, onClearDesign, onAddOwn, onToast, onClose }: GalleryProps) {
   const [cardMenu, setCardMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const t = useT()
   const count = (c: 'all' | MockupCategory) => (c === 'all' ? allEntries.length : allEntries.filter((m) => m.cat === c).length)
@@ -391,9 +426,10 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
             <button type="button" onClick={onClearDesign} aria-label={t('mockups.removeDesign')} title={t('mockups.removeDesign')}>×</button>
           </span>
         )}
-        <button type="button" className={st.button} onClick={onPick}>{t('mockups.fromMedia')}</button>
+        {onClose && <button type="button" className={st.button} onClick={onClose} data-mk-close="">{t('mockups.embed.close')}</button>}
+        {!onClose && <button type="button" className={st.button} onClick={onPick}>{t('mockups.fromMedia')}</button>}
         {onIsolate && <button type="button" className={st.button} onClick={onIsolate} data-isolate-open="">{t('isolate.embed.open')}</button>}
-        <button type="button" className={st.primary} title={t('mockups.dropHint')} onClick={onUpload}>{design ? t('mockups.replace') : t('mockups.upload')}</button>
+        {!onClose && <button type="button" className={st.primary} title={t('mockups.dropHint')} onClick={onUpload}>{design ? t('mockups.replace') : t('mockups.upload')}</button>}
       </StartHead>
 
       {lib.legacyCount > 0 && (
@@ -476,6 +512,7 @@ function CardPreview({ mockup, image, design, settings }: { mockup: MockupEntry;
 interface Snap { all: Record<string, Partial<MockupSettings>>; design: Design | null; logo: Logo | null }
 
 interface EditorProps {
+  embed?: MockupEmbed | undefined
   mockup: MockupEntry
   list: MockupEntry[]
   image: HTMLImageElement | null
@@ -503,7 +540,7 @@ interface EditorProps {
   onGesture: (on: boolean) => void
 }
 
-function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, onUpload, onPick, onIsolate, onToast, onDesignAsset, dragOver, logo, onLogoUpload, onLogoCloud, onLogoRemove, onClearDesign, canUndo, onUndo, canRedo, onRedo, onGesture }: EditorProps) {
+function Editor({ embed, mockup, list, image, design, settings: st, onPatch, onOpen, onUpload, onPick, onIsolate, onToast, onDesignAsset, dragOver, logo, onLogoUpload, onLogoCloud, onLogoRemove, onClearDesign, canUndo, onUndo, canRedo, onRedo, onGesture }: EditorProps) {
   const t = useT()
   const { router } = useServices()
   const { assets } = useWorkspace()
@@ -541,7 +578,7 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
   // Tastatur: piltaster bytter bilde, Esc lukker hjørnejustering eller går til galleriet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (popupOpen()) return
+      if (popupOpen(stage.current)) return
       const el = e.target as HTMLElement | null
       if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (el as HTMLInputElement).type !== 'range') return
       // angre: Ctrl/Cmd + Z (ikke mens man skriver i et felt)
@@ -656,6 +693,18 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
         URL.revokeObjectURL(a.href)
         a.remove()
       }, 60000)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Popupen: bildet av mockupen settes inn i designet som et nytt lag. */
+  async function insert() {
+    if (busy || !embed?.onInsert) return
+    setBusy(true)
+    try {
+      const b = await exportBlob()
+      if (b) embed.onInsert(b, fileName)
     } finally {
       setBusy(false)
     }
@@ -978,10 +1027,9 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
   const q = st.corners ?? []
   const targets = TOOLS.filter((tool) => tool.id !== 'mockups' && tool.load && tool.accepts.includes('image'))
 
-  const root = useRef<HTMLDivElement>(null)
   return (
-    <div ref={root} className={styles.editor} data-ml-workspace="pro">
-      <header className={styles.editorBar}>
+    <div className={styles.editor} data-ml-workspace="pro">
+      <header className={styles.editorBar} data-embed={embed ? '' : undefined}>
         <Button size="small" variant="ghost" onClick={() => onOpen(null)}>← {t('mockups.allMockups')}</Button>
         <span className={styles.selName}>{mockup.name}<small>{t(`mockups.cat.${mockup.cat}`)}</small></span>
         <Button size="small" variant="ghost" iconOnly onClick={() => step(-1)} title={t('mockups.prev')} aria-label={t('mockups.prev')}>‹</Button>
@@ -989,6 +1037,8 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
         <Button size="small" variant="ghost" iconOnly disabled={!canUndo} onClick={onUndo} title={t('mockups.undo')} aria-label={t('mockups.undo')} data-mk-undo="">↶</Button>
         <Button size="small" variant="ghost" iconOnly disabled={!canRedo} onClick={onRedo} title={t('mockups.redo')} aria-label={t('mockups.redo')} data-mk-redo="">↷</Button>
         <Button disabled={!image} size="small" variant="primary" onClick={() => void download()}>{busy ? t('mockups.downloading') : t('mockups.download')}</Button>
+        {embed?.onInsert && <Button size="small" disabled={!image || busy} onClick={() => void insert()} data-mk-insert="">{t('mockups.embed.insert')}</Button>}
+        {embed && <Button size="small" onClick={embed.onClose} data-mk-close="">{t('mockups.embed.close')}</Button>}
       </header>
 
       <div className={styles.editorBody}>
@@ -1171,7 +1221,7 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
           <div className={styles.row}>
             <Button disabled={!image} size="small" onClick={() => void copy()}>{t('mockups.copy')}</Button>
             <Button disabled={!image} size="small" onClick={() => void saveToMedia()}>{t('mockups.saveMedia')}</Button>
-            {targets.map((tool) => (
+            {!embed && targets.map((tool) => (
               <Button key={tool.id} disabled={!image} size="small" onClick={() => void saveToMedia().then((id) => id && router.navigate({ name: 'tool', tool: tool.id, query: { asset: id } }))}>
                 {t('mockups.useIn', { tool: t(toolTitleKey(tool.id)) })}
               </Button>
@@ -1180,7 +1230,7 @@ function Editor({ mockup, list, image, design, settings: st, onPatch, onOpen, on
           <p className={styles.hint}>{t('mockups.keysHint')}</p>
         </aside>
       </div>
-      <WorkspaceBackdrop source={root} />
+      <WorkspaceBackdrop />
     </div>
   )
 }

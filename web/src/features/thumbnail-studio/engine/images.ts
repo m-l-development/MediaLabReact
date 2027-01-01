@@ -135,6 +135,13 @@ export class ImageCache {
   }
 
   /** Glemmer en kilde (f.eks. etter gjenoppretting) så den lastes på nytt neste gang. */
+  /** ST-03: et bilde som manglet, er kommet på plass. Hentes på nytt (onLoad varsler når det er klart). */
+  retry(src: string): void {
+    if (!this.failed(src)) return
+    this.forget(src)
+    void this.load(src)
+  }
+
   forget(src: string): void {
     const e = this.entries.get(src)
     if (e?.own) URL.revokeObjectURL(e.own)

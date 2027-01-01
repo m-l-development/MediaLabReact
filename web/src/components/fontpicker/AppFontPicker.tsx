@@ -70,6 +70,26 @@ export default function AppFontPicker(p: AppFontPickerProps) {
   useEffect(() => {
     latest.current = p
   })
+  // Esc når popupen er åpen, men fokus står utenfor den (på knappen rett etter åpning, eller på et felt som forsvant):
+  // popupen lukkes, og editoren får ikke tasten, så tekstlaget fortsatt er valgt
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const trigger = root.current?.querySelector<HTMLButtonElement>('.fp-trigger[aria-expanded="true"]')
+      const t = e.target as HTMLElement | null
+      if (!trigger || t?.closest?.('.fp-pop')) return
+      // et annet vindu oppå (f.eks. fargevelgeren i Loop) har sin egen Esc
+      const other = t?.closest?.('[role="dialog"], dialog')
+      if (other && !other.contains(trigger)) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      trigger.click()
+      trigger.focus()
+    }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [])
   const bgUrl = imageUrlOf(p.backgroundRef, p.resolveImage)
   const shown = withImageUrl(p.textStyle, p.resolveImage)
   const onStyle = (ts: TextStyle) => {
@@ -99,7 +119,7 @@ export default function AppFontPicker(p: AppFontPickerProps) {
   }
   return (
     // Esc i popupen lukker bare popupen (ikke også markeringen i editoren)
-    <div style={{ display: 'contents' }} data-keep-color="" onPointerDown={dragPop} onKeyDown={(e) => { if (e.key === 'Escape' && (e.target as HTMLElement).closest?.('.fp-pop')) e.stopPropagation() }}>
+    <div ref={root} style={{ display: 'contents' }} data-keep-color="" onPointerDown={dragPop} onKeyDown={(e) => { if (e.key === 'Escape' && (e.target as HTMLElement).closest?.('.fp-pop')) e.stopPropagation() }}>
     <FontPicker
       fonts={FONT_LIST}
       categories={FONT_CATEGORIES}

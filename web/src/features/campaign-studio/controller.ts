@@ -1,3 +1,4 @@
+import type { CloudRole } from '../../services/cloud-projects'
 import type { ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
 import type { ProjectService } from '../../services/projects/project-service'
@@ -32,16 +33,21 @@ const csSig = (c: Campaign): string => sigOf({ name: c.name, folder: c.folder, c
 import { savedOverLimit, versionSize, type Version } from './model'
 import { validateCampaign } from './model'
 
-export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string; /** Skyprosjektet kampanjen er koblet til. */ cloud: string | null }
+export interface CEntry { id: string; name: string; folder: string | null; cat: string | null; pages: number; updated: number; thumb: string; /** Skyprosjektet kampanjen er koblet til. */ cloud: string | null; role: CloudRole | null; /** Versjonen i skyen som er hentet hit. */ ver: number }
 
 export type Dialog =
   | { kind: 'new' }
   | { kind: 'event' }
+  | { kind: 'suggest' }
   | { kind: 'update'; items: UpdateItem[]; event: EventInfo }
   | { kind: 'versions' }
   | { kind: 'addPage' }
+  /** Lysbilder laget av tekst (sangtekst). */
+  | { kind: 'slides' }
   | { kind: 'format'; pageId: string }
   | { kind: 'export' }
+  /** Sidene som ikke kunne eksporteres, og hvorfor. */
+  | { kind: 'exportFailed'; ids: string[]; pages: { name: string; why: Phrase }[]; done: number; /** til Dine medier, ikke lastet ned */ to?: boolean }
   /** Layoutvelgeren: ny side i en gruppe, eller ny layout for en side. */
   | { kind: 'picker'; mode: 'add'; groupId: string; /** plass i kampanjen (indeks); mangler = sist */ at?: number }
   | { kind: 'thread' }
@@ -57,7 +63,6 @@ export type Dialog =
   | { kind: 'deleted' }
   /** Skyprosjekter (CampaignCloud): lagre/dele/versjoner i skyen, og kampanjene som ligger der. */
   | { kind: 'cloud' }
-  | { kind: 'cloudList' }
 
 /** Hvilke sider et temabytte gjelder. */
 export type ThemeScope = { kind: 'pages'; ids: readonly string[] } | { kind: 'group'; groupId: string } | { kind: 'campaign' }
@@ -193,13 +198,17 @@ export class CampaignController {
       try {
         const env = await this.projects.open(CAMPAIGN_SCHEMA, r.id)
         const c = env.doc
-        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '', cloud: env.cloud?.id ?? null })
+        list.push({ id: env.id, name: env.name, folder: c.folder, cat: c.cat, pages: c.pages.length, updated: env.updatedAt, thumb: c.pages[0]?.stored.thumb ?? '', cloud: env.cloud?.id ?? null, role: env.cloud?.role ?? null, ver: env.cloud?.version ?? 0 })
       } catch {
         // en kampanje som ikke kan leses, hoppes over (originalen blir liggende)
       }
     }
     list.sort((a, b) => b.updated - a.updated)
     if (this.alive) this.set({ list, ready: true })
+  }
+
+  cats(): string[] {
+    return [...new Set(this.s.list.map((e) => e.cat).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, 'nb'))
   }
 
   folders(): string[] {
@@ -210,6 +219,8 @@ export class CampaignController {
   async create(name: string, event: EventInfo, first: { doc: PdDoc; name?: string }[] = [], planned?: { groups: Group[]; pages: Page[] }): Promise<void> {
     const c = newCampaign(name)
     c.event = { ...event }
+    // laget fra en åpen mappe: kampanjen legges der
+    c.folder = this.s.folder
     const gid = (c.groups[0] as Group).id
     c.pages = first.map((x) => fillPage(newPage(x.doc, x.name, { groupId: gid, layout: { themeId: null, layoutId: null, source: x.doc.layers.length ? 'template' : 'blank', slots: {}, base: {} } }), event))
     // forhåndsviste sider (ny kampanje med grupper og temaer): akkurat de sidene som ble vist
@@ -968,6 +979,20 @@ export class CampaignController {
     this.set({ dialog: null })
   }
 
+  /** Ferdige sider (lysbilder fra tekst), sist i kampanjen og nøyaktig slik de er laget. */
+  addReady(add: Page[]): boolean {
+    const cur = this.s.cur
+    if (!cur || !add.length) return false
+    if (cur.pages.length + add.length > MAX_PAGES) {
+      this.flash('Høyst {n} sider i en kampanje.', { n: MAX_PAGES })
+      return false
+    }
+    this.commit('ny side', [], (c) => ({ ...c, pages: [...c.pages, ...add] }))
+    this.set({ dialog: null })
+    this.flash('{n} sider er lagt til.', { n: add.length })
+    return true
+  }
+
   addBlank(f: Format): void {
     const d = newDoc(f.w, f.h, 'blank')
     this.addPages([{ doc: { ...d, name: f.l }, name: f.l }])
@@ -1273,6 +1298,19 @@ export class CampaignController {
       }
       return { ...c, pages }
     })
+  }
+
+  /** Sidene dras til en ny plass: før eller etter siden `target`. De beholder rekkefølgen seg imellom. */
+  placePages(ids: readonly string[], target: string, after: boolean): void {
+    const cur = this.s.cur
+    if (!cur || ids.includes(target)) return
+    const moving = cur.pages.filter((p) => ids.includes(p.id))
+    const rest = cur.pages.filter((p) => !ids.includes(p.id))
+    const i = rest.findIndex((p) => p.id === target)
+    if (i < 0 || !moving.length) return
+    const pages = [...rest.slice(0, after ? i + 1 : i), ...moving, ...rest.slice(after ? i + 1 : i)]
+    if (pages.every((p, k) => p.id === cur.pages[k]?.id)) return
+    this.commit('ny rekkefølge', [], (c) => ({ ...c, pages }))
   }
 
   renamePage(id: string, name: string): void {

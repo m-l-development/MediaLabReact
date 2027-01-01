@@ -15,8 +15,60 @@
   will-change: auto !important;
 }
 
-/* Etiketten over feltet står på appens panel: appens tekstfarge (lesbar i både mørkt og lyst tema). Popupen og feltet
-   har sitt eget, faste mørke tema (som skjermbildene). */
+/* Popupen, feltet og verktøylinjen følger appens tema. Rødt er det som er valgt, som ellers i appen. */
+.fp {
+  --fp-acc: var(--color-accent);
+}
+
+:root[data-theme='light'] .fp {
+  --fp-bg: #ffffff;
+  --fp-bg2: #f2f2f4;
+  --fp-line: #d6d6db;
+  --fp-line2: #a2a2aa;
+  --fp-tx: #111114;
+  --fp-mut: #54545c;
+  color-scheme: light;
+}
+
+/* Loop Studio tilbakestiller tekstfargen på knapper i editoren; her skal den alltid følge popupens tema */
+.fp :is(.fp-trigger, .fp-x, .fp-ddbtn, .fp-reset, .fp-slot-add) {
+  color: var(--fp-tx);
+}
+
+.fp .fp-star:not(.on, :hover),
+.fp .fp-rot:not(.on) {
+  color: var(--fp-mut);
+}
+
+/* det valgte har lys flate i mørkt tema og mørk flate i lyst tema, så teksten på den er popupens bakgrunnsfarge */
+.fp .fp-tool > button.on,
+.fp .fp-split > button.on,
+.fp .fp-seg button.on,
+.fp .fp-tabs button.on {
+  color: var(--fp-bg);
+}
+
+.fp .fp-tag:not(.fp-warn) {
+  background: var(--color-chip-on);
+  color: var(--fp-tx);
+}
+
+:root[data-theme='light'] .fp .fp-tag.fp-warn {
+  background: #fbe3e0;
+  color: #8f1d12;
+}
+
+:root[data-theme='light'] .fp .fp-list::-webkit-scrollbar-thumb {
+  background: var(--fp-line2);
+}
+
+.fp .fp-dir,
+.fp .fp-dirs button.on .fp-dir,
+.fp .fp-dirs button.on small {
+  color: var(--fp-tx);
+}
+
+/* Etiketten over feltet står på appens panel: appens tekstfarge. */
 .fp > .fp-label {
   color: var(--color-text, var(--color-text-muted));
 }

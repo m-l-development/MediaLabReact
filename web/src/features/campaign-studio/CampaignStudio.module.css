@@ -1471,3 +1471,23 @@
   display: inline-block;
   vertical-align: -3px;
 }
+
+/* dialogen for ett navn */
+.ask {
+  display: grid;
+  gap: 16px;
+}
+
+/* PC: appens knapper («← Media Lab», «Verktøy») står øverst til venstre (data-ml-onebar i AppShell), altså over sidelisten
+   her. Listen begynner under dem, og editorens egen linje trenger ikke å holde av plass til dem. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .editWrap:has([data-ml-onebar]) {
+    .rail { padding-top: 64px; }
+    .editor { --onebar-left: 8px; }
+  }
+}
+
+/* dra sider til en ny plass i forløpet */
+.page[data-drop]::after { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--color-accent); pointer-events: none; }
+.page[data-drop='before']::after { left: -10px; }
+.page[data-drop='after']::after { right: -10px; }

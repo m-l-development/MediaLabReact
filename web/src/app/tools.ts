@@ -55,6 +55,9 @@ export const TOOLS: readonly ToolModule[] = TOOL_IDS.map((id) => {
   return { id, group: TOOL_GROUP[id], accepts: ACCEPTS[id], ...(load ? { load } : {}) }
 })
 
+/** Verktøyene i hver fane på forsiden og hver gruppe i «Verktøy»-menyen, det mest brukte først. */
+export const FOLDER_TOOLS: Record<'some' | 'tools', readonly ToolId[]> = { some: ['motion-design', 'photo-design', 'campaign-studio'], tools: ['isolate-subject', 'mockups'] }
+
 export const toolById = (id: ToolId): ToolModule => {
   const tool = TOOLS.find((t) => t.id === id)
   if (!tool) throw new Error(`Ukjent verktøy: ${id}`)

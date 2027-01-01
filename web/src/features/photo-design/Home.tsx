@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { PHOTO_FAVS } from '../../shared/templates/favorites'
 import { useEffect, useRef, useState } from 'react'
 import { fontReady } from '../../shared/fonts/loader'
 import { TemplatePicker } from '../../shared/templates/TemplatePicker'
@@ -143,7 +144,7 @@ function NewVer({ c, p, tx }: { c: PhotoController; p: PdEntry; tx: Tx }) {
   )
 }
 
-export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
+export function Home({ c, S, tx, onBackup, onRestore, onBatch, onOpenFile }: { onOpenFile: () => void; c: PhotoController; S: PState; tx: Tx; onBackup: () => void; onRestore: () => void; onBatch: () => void }) {
   const [w, h] = c.fmtWH()
   const [libOpen, setLibOpen] = useState(false)
   // designforslag (L8): 3–5 maler ut fra anledning, format og stil
@@ -165,6 +166,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
   return (
     <div className={st.page}>
       <StartHead title="Photo design" lead={tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}>
+        <button type="button" className={st.button} data-pd-open-file="" title={tx('Åpne et bilde, en PDF eller en Photoshop-fil (PSD) som nytt prosjekt')} onClick={onOpenFile}>{tx('Åpne fil …')}</button>
         <button type="button" className={st.button} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
         {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}
         <button type="button" className={st.primary} data-pd-lib-open="" onClick={() => setLibOpen(true)}>{tx('Ny mal …')}</button>
@@ -275,7 +277,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch }: { c: PhotoContr
             ...TEMPLATES.filter((t) => START_TPLS.includes(t.k)).map((t) => ({ id: t.k, name: tx(t.l as Phrase), desc: tx('Eget bilde og en tittel i valgt format'), onPick: () => { setLibOpen(false); c.create(t.k) }, preview: <TplPreview k={t.k} w={w} h={h} scheme={c.schemeFor(t.k)} own={Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k)} tx={tx} /> }))]}
           libLabel={tx('Ferdige maler')} libNote={tx('Alt er vanlige lag. Bytt til ditt eget bilde, så legger teksten seg bak motivet der det er plass, og fargene tilpasses så teksten er lett å lese.')} cancelLabel={tx('Avbryt')}
           lib={{
-            items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl',
+            items: libItems, cats: LIB_CATS, catLabel: (k) => tx(k as Phrase), loading: S.lib == null, aspect: '1 / 1', attr: 'data-tpl', favKey: PHOTO_FAVS,
             preview: (x) => <TplThumb id={x.id} w={x.lib.doc.w} h={x.lib.doc.h} />,
             onPick: (x) => { setLibOpen(false); c.createLib(x.lib) },
           }} />

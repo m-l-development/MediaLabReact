@@ -9,11 +9,13 @@ import { ExportQueuePanel } from '../../shared/export/ExportQueuePanel'
 import { osKeys } from '../../shared/ui/shortcuts'
 import { useStore } from '../../shared/lib/store'
 import { useT } from '../../shared/i18n/i18n'
+import { useServices } from '../../app/services'
+import { MissingMedia, type MediaUse } from '../missing-media/MissingMedia'
 import { ColorRow, Controls } from './Controls'
 import { autoName, ctrlsBar, ctrlsFor, ctrlsGroup, ctrlsMal, linkNote, lname } from './ctrl-defs'
 import { gbox, PRESETS, rowOrder, type AddTarget, type PanelKey, type State, type ThumbController } from './controller'
 import type { ImageCache } from './engine/images'
-import { H, W, isLine, isLogoAsset, type Layer } from './engine/model'
+import { H, W, isLine, isLogoAsset, layerSrcs, type Doc, type Layer } from './engine/model'
 import { ensureFonts, hit, type Renderer } from './engine/render'
 import { bakeList } from './engine/text-list'
 import InlineTextEditor from '../../components/text/InlineTextEditor'
@@ -46,7 +48,14 @@ const VIEW_OPTS: [string, Phrase, Phrase][] = [
 ]
 
 /** Redigering av en mal eller et grunnoppsett. */
+/** Bildene malen viser, med navnet på laget (ST-03). */
+const thumbUses = (d: Doc, tx: Tx): MediaUse[] => [
+  ...d.layers.flatMap((l) => layerSrcs(l).map((ref) => ({ ref, where: l.name || tx(l.type === 'text' ? 'Tekst' : l.role === 'person' ? 'Person' : 'Bilde') }))),
+  ...(d.bg.type === 'image' && d.bg.src ? [{ ref: d.bg.src, where: tx('Bakgrunn') }] : []),
+]
+
 export function Editor(p: EditorProps) {
+  const { files } = useServices()
   const { c, S, tx } = p
   const t = useT()
   const snapOn = useStore(snapPref)
@@ -117,6 +126,7 @@ export function Editor(p: EditorProps) {
           <button type="button" className={s.pillPrimary} onClick={() => c.openExport()}>{tx('Eksporter')}</button>
         </div>
       </div>
+      {S.doc && <MissingMedia uses={thumbUses(S.doc, tx)} church={(id) => files.blob(id).then((b) => !!b, () => false)} onFound={(refs) => refs.forEach((r) => p.images.retry(r))} />}
       {S.narrow ? (
         // Mobil: lerretet øverst (hele tiden synlig), paneler som glir opp over ikonlinjen nederst
         <div className={s.mobileWork}>
@@ -168,7 +178,7 @@ export function Editor(p: EditorProps) {
         })}
       </div>
       )}
-      {!S.narrow && <WorkspaceBackdrop source={root} />}
+      {!S.narrow && <WorkspaceBackdrop of={S.tplId ?? S.layoutId} />}
     </div>
   )
 }

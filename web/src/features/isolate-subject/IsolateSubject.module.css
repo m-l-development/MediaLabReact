@@ -495,6 +495,7 @@
   padding: 2px;
   border-radius: 999px;
   background: var(--color-chip-on);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .toggle i::after {
@@ -517,7 +518,7 @@
 
 .toggle[aria-pressed='true'] i {
   justify-content: flex-end;
-  background: var(--color-on-accent);
+  background: var(--color-accent);
 }
 
 .toggle[aria-pressed='true'] i::after {
@@ -809,3 +810,6 @@
     margin-bottom: 8px;
   }
 }
+
+/* når utklippet er klart, er nedlastingen alltid synlig nederst i panelet */
+.download { position: sticky; bottom: 0; z-index: 2; border-radius: var(--radius-md); }

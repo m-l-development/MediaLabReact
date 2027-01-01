@@ -198,6 +198,52 @@
   cursor: pointer;
 }
 
+/* kortet med favorittstjerne: stjernen står ved navnet, så den ikke dekker malen */
+.cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.cell > :first-child > :not(:first-child) {
+  padding-right: 34px;
+}
+
+.fav {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.fav:hover {
+  color: var(--color-text-strong);
+}
+
+.fav[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.fav[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+@media (pointer: coarse) {
+  .fav {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .card:hover,
 .card:focus-visible {
   border-color: var(--color-border);

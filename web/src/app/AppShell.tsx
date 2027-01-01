@@ -13,7 +13,7 @@ import { stickyTitle } from './sticky-title'
 import { TestBanner } from './TestRole'
 import { AccountMenu } from './AccountMenu'
 import { hrefFor, type Route } from './router'
-import { TOOL_GROUP } from '../domain/tool'
+import { ToolMenu } from './ToolMenu'
 
 interface AppShellProps {
   route: Route
@@ -59,8 +59,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
           {!isHub && (
             <span className={styles.backGroup}>
               <BackPill />
-              {/* verktøyene i SoMe-mappen (Photo Design, Motion Design): tilbake til mappen på forsiden */}
-              {route.name === 'tool' && TOOL_GROUP[route.tool] === 'some' && <SomePill />}
+              <ToolMenu route={route} me={me} />
             </span>
           )}
         </header>
@@ -73,17 +72,10 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, children, realMe 
         </main>
       )}
 
-      {canAdmin(me) && !bare && !isHub && (
-        <a className={`${styles.fab} ${styles.adminFab}`} href={hrefFor({ name: 'admin' })} title={t('nav.admin')}>
-          <Icon name="shield" size={16} />
-          <span className="visually-hidden">{t('nav.admin')}</span>
-        </a>
-      )}
-
       <div className={styles.dock}>
         {isHub && <LangToggle />}
-        {/* forsiden: Admin, konto og lys/mørk står i toppmenyen, bare rapportknappen nederst */}
-        {isHub && canAdmin(me) && <a className={styles.fab} href={hrefFor({ name: 'admin' })} title={t('nav.admin')} aria-label={t('nav.admin')}><Icon name="shield" size={16} /></a>}
+        {/* Admin, konto og lys/mørk står i toppmenyen på alle sidene. På mobil i verktøyene er linjen full, og Admin står i kontomenyen */}
+        {!bare && canAdmin(me) && <a className={isHub ? styles.fab : `${styles.fab} ${styles.adminTop}`} href={hrefFor({ name: 'admin' })} title={t('nav.admin')} aria-label={t('nav.admin')}><Icon name="shield" size={16} /></a>}
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
         {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
@@ -126,15 +118,6 @@ function ThemeButton() {
 }
 
 /** «← Media Lab»: går alltid til forsiden (ikke til en mappe eller appen man sist var i). */
-function SomePill() {
-  const t = useT()
-  return (
-    <Link to={{ name: 'hub' }} hash="some" className={styles.backPill} data-ml-back="some" aria-label={t('nav.someFolder')}>
-      <Icon name="back" size={16} /> <span className={styles.pillText}>{t('nav.someFolder')}</span>
-    </Link>
-  )
-}
-
 function BackPill() {
   const t = useT()
   return (

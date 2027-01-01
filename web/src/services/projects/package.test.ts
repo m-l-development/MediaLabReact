@@ -202,6 +202,8 @@ describe('prosjektpakke (.mlproj)', () => {
     expect(warned.warn).toBe(true)
     await expect(exportProjectPackage({ projects, assets }, schema, p.id, { limits: { max: 100, warn: 50 } })).rejects.toMatchObject({ code: 'pakke_for_stor' })
     await expect(readPackage(small.blob, { limits: { max: 10 } })).rejects.toMatchObject({ code: 'pakke_for_stor' })
+    // en for stor prosjektbeskrivelse stoppes når filen lages, ikke først når den skal åpnes igjen
+    await expect(exportProjectPackage({ projects, assets }, schema, p.id, { limits: { max: 1e6, warn: 1e6, manifest: 10 } })).rejects.toMatchObject({ code: 'pakke_historikk' })
   })
 
   it('leser deflate-komprimerte filer (pakker laget med andre ZIP-programmer)', async () => {

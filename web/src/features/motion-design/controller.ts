@@ -1,4 +1,3 @@
-import { softCopy } from '../../shared/ui/soft-copy'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -11,11 +10,19 @@ import { bitmapImages, blobBitmap, closePic } from '../../shared/lib/blob-image'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
 import { createStore, type Store } from '../../shared/lib/store'
 import { idle } from '../../shared/lib/idle'
-import { audioStats, beats, clearAudioCache, pcm, toWav, wave } from './engine/audio'
+import { DN_STD } from './engine/denoise'
+import { envelope, type Envelope } from './engine/long'
+import { cutPauses, findPauses, lostSubs, PAUSE_STD, type PauseOpts } from './engine/pauses'
+import { heavy, makeProxy, ProxyNote } from './engine/proxy'
+import { proxyDbName, proxyDel, proxyGet, proxyIds, proxyPut } from '../../infrastructure/idb/proxy-db'
+import { localDataWiped } from '../../infrastructure/local-user'
+import { LiveDenoise } from './engine/denoise-live'
+import { AudioGapError, AudioNote, exportAudio, type AudioFormat } from './engine/export-audio'
+import { audioStats, beats, clearAudioCache, freeLong, pcm, toWav, wave } from './engine/audio'
 import { canEncode, exportMp4 } from './engine/export'
 import {
   clamp, clipDur, colorClip, coverCrop, create, frameOverlay, exportSize, fixLanes, fmtEta, fmtT, FONTS, FORMATS, fromSrt, layout, mediaClip, mixOf, music, normalize,
-  contentDur, ovDur, overlay, srcTime, TEMPLATES, text, toSrt, TRANS, totalDur, uid, usedMedia, voiced, duckAt,
+  audioDur, contentDur, ovDur, overlay, srcTime, TEMPLATES, text, toSrt, TRANS, totalDur, uid, usedMedia, voiced, duckAt,
   LAYER_LABEL, LAYER_ROW, layerKey, type LayerType,
   type Clip, type Format, type Media, type MediaClip, type Music, type Overlay, type Project, type Sub, type TextItem, type TrackKey,
 } from './engine/model'
@@ -51,7 +58,7 @@ export interface Menu { x: number; y: number; items: (MenuItem | 'sep')[] }
 export interface Xform { type: Kind; id: string; mode: 'move' | 'crop' }
 /** Eksportinnstillinger i Avansert: oppløsning, bildefrekvens, kvalitet, lyd, undertekster i bildet og område (sekunder). */
 export interface ExpAdv { res: '720' | '1080' | '4k'; fps: 24 | 25 | 30 | 60; quality: 'low' | 'mid' | 'high'; audio: boolean; subs: boolean; range: 'all' | 'custom'; from: number; to: number }
-export interface ExpState { q: '1080-30' | '1080-60' | '4k-30' | '4k-60'; busy: boolean; pct: number; phase: Msg | null; msg: Msg | null; err: boolean; adv?: ExpAdv }
+export interface ExpState { q: '1080-30' | '1080-60' | '4k-30' | '4k-60'; busy: boolean; pct: number; phase: Msg | null; msg: Msg | null; err: boolean; adv?: ExpAdv; kind: 'video' | 'audio'; af: AudioFormat }
 export interface AiState { lang: 'norwegian' | 'english'; model: string; busy: boolean; msg: Msg | null; err: boolean }
 export interface Hit { kind: 'music' | 'clip' | 'ov' | 'stage'; t: number; lane?: number; idx?: number }
 export interface TransHit { kind: 'tin' | 'tout' | 'clip'; id: string; t: number }
@@ -118,6 +125,13 @@ export interface MState {
   hasClip: boolean
   hasLook: { aud: boolean } | null
   lastExp: boolean
+  pause: PauseState | null
+  /** Lett arbeidskopi som lages nå. */
+  light: { id: string; pct: number } | null
+  /** Videoene som har en arbeidskopi i bruk. */
+  lightHave: string[]
+  /** En lydfil er eksportert i økten (kan lagres i Dine medier). */
+  lastAud: boolean
   /** Avansert mediebibliotek: filene fra siste import som ikke kunne brukes, med årsak. */
   binErr: { name: string; why: Phrase }[]
   /** Avansert: valgt kategori i inspektøren (Klipp, Effekter, Animasjon, Hastighet, Lyd). */
@@ -129,6 +143,9 @@ export interface MState {
   /** Øker når noe utenfor tilstanden er endret (bølgeformer, filer, historikk). */
   rev: number
 }
+
+/** Dialogen «Fjern pauser». `list` = pausene som blir borte med valgte innstillinger (null = ingen tydelig forskjell på tale og stillhet). */
+export interface PauseState { kind: 'clip' | 'music'; id: string; busy: boolean; pct: number; opts: PauseOpts; list: [number, number][] | null; /** Undertekster som ligger i pausene og blir borte. */ subs: number; msg: Phrase | null }
 
 export interface MDeps {
   repo: MdRepo
@@ -168,6 +185,8 @@ export const ZMAX = 1200
 /** Tidslinjens lengde: det lengste av innholdet og prosjektvarigheten. */
 export const tlEnd = (p: Project): number => Math.max(contentDur(p), totalDur(p))
 
+/** Flere elementer enn dette lages bare rundt spillehodet. */
+const MANY = 24
 const LIM: Record<'video' | 'image' | 'audio', number> = { video: 4e9, image: 60e6, audio: 600e6 }
 export const TRDUR: Record<string, number> = { whip: 0.4, match: 0.2, ramp: 0.5, xzoom: 0.6, chroma: 0.5, leak: 0.9, mask: 0.7 }
 export const HX = [-1, 0, 1, 1, 1, 0, -1, -1]
@@ -323,7 +342,7 @@ export class MotionController {
   private clip: { items: { type: Kind; it: Item }[]; t0: number; st: number[]; stamp: string } | null = null
   private lookClip: { col: AnyRec; aud: AnyRec | null } | null = null
   private exporting = false
-  private abort = false
+  private lastAudBlob: { blob: Blob; name: string } | null = null
   private lastExpBlob: { blob: Blob; name: string } | null = null
   private vo: { rec: MediaRecorder; st: MediaStream; t0: number } | null = null
   private voI: ReturnType<typeof setInterval> | undefined
@@ -335,8 +354,7 @@ export class MotionController {
   readonly els: {
     root: HTMLDivElement | null; canvas: HTMLCanvasElement | null; stage: HTMLDivElement | null; tl: HTMLDivElement | null; tlInner: HTMLDivElement | null
     clipRow: HTMLDivElement | null; ovRow: HTMLDivElement | null; musicRow: HTMLDivElement | null; ph: HTMLDivElement | null; time: HTMLSpanElement | null
-    backdrop: HTMLCanvasElement | null
-  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null, backdrop: null }
+  } = { root: null, canvas: null, stage: null, tl: null, tlInner: null, clipRow: null, ovRow: null, musicRow: null, ph: null, time: null }
   private refs: Partial<Record<keyof MotionController['els'], (el: never) => void>> = {}
 
   constructor(deps: MDeps) {
@@ -357,8 +375,8 @@ export class MotionController {
       ready: false, view: 'home', entries: [], fmt: null, cw: '1080', ch: '1080', tplThumbs: {}, tplTheme: readTheme(st.get('motiondesign.tpltheme')), msg: null, proj: null, projectId: null, sel: null, multi: [], t: 0, playing: false,
       zoom: 60, tab: 'media', replaceFor: null, exp: null, ai: { lang: 'norwegian', model: 'onnx-community/whisper-base', busy: false, msg: null, err: false },
       toast: null, saved: '', autosave: st.get('motiondesign.autosave') === '1', adv: st.get('motiondesign.advanced') === '1', pv: { w: 640, h: 360, cw: 640, ch: 360 }, full: false, immersive: false, narrow: false, vw: 1440, dragOver: false,
-      clipDrag: null, packing: false, syncBusy: false, secOpen, drawer: 'l', menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
-      folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
+      clipDrag: null, packing: false, syncBusy: false, pause: null, light: null, lightHave: [], secOpen, drawer: 'l', menu: null, trDrag: null, medDrag: null, xform: null, inlineText: null, curveCh: 'm', folder: null, folderDlg: false,
+      folderBusy: null, waiting: [], picker: null, vo: null, hasClip: false, hasLook: null, lastExp: false, lastAud: false, binErr: [], insp: 'clip', tlView: { l: 0, w: 30 }, tlH: Number(st.get('motiondesign.tlh')) || null, rev: 0,
     })
   }
 
@@ -419,6 +437,7 @@ export class MotionController {
     }
     cancelAnimationFrame(this.raf)
     this.raf = requestAnimationFrame(this.loop)
+    setTimeout(() => this.alive && void this.tidyLight(), 4000)
   }
 
   dispose(): void {
@@ -434,8 +453,6 @@ export class MotionController {
     }
     this.alive = false
     this.aiStop?.abort()
-    // en eksport som pågår, stopper (filene den leser, frigjøres under)
-    this.abort = true
     cancelAnimationFrame(this.raf)
     clearInterval(this.voI)
     clearTimeout(this.toastT)
@@ -443,6 +460,7 @@ export class MotionController {
     this.ro?.disconnect()
     this.rootRo?.disconnect()
     this.closeMedia()
+    this.dnLive.dispose()
     this.hid?.remove()
     this.hid = null
   }
@@ -615,6 +633,7 @@ export class MotionController {
     }
     if (!still) this.closeMedia()
     const urls: Record<string, string> = {}
+    const sizes: Record<string, number> = {}
     let fst = await this.d.files.status(p).catch((): FolderStatus => ({ folder: null, access: false, inBrowser: 0, notCopied: 0 }))
     if (!still && fst.folder && !fst.access && (await this.d.files.requestAccess(p).catch(() => false))) fst = await this.d.files.status(p)
     let missing = 0
@@ -625,6 +644,7 @@ export class MotionController {
         continue
       }
       urls[m.id] = URL.createObjectURL(b)
+      sizes[m.id] = b.size
       if (m.kind === 'image' && /png|webp|gif/.test(b.type) && !/^data:image\/(webp|png)/.test(m.thumb)) {
         const bm = await blobBitmap(b)
         if (bm) {
@@ -644,19 +664,26 @@ export class MotionController {
         }
       }
     }
+    const light = await this.loadLight(p)
     if (still && !still()) {
-      for (const u of Object.values(urls)) URL.revokeObjectURL(u)
+      for (const u of [...Object.values(urls), ...Object.values(light)]) URL.revokeObjectURL(u)
       return false
     }
     this.closeMedia()
     this.urls = urls
+    this.sizes = sizes
+    this.lights = light
     this.dirty = false
     this.past = []
     this.future = []
     this.t = 0
     this.playing = false
     clearAudioCache()
-    this.set({ view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, xform: null, menu: null, rev: this.s.rev + 1 })
+    // resultater fra et annet prosjekt skal ikke kunne sendes videre herfra
+    this.lastExpBlob = null
+    this.lastAudBlob = null
+    this.expAdv = { ...this.expAdv, range: 'all', from: 0, to: 0 }
+    this.set({ lastExp: false, lastAud: false, view: 'edit', proj: p, projectId, sel: null, multi: [], t: 0, playing: false, tab: 'media', replaceFor: null, exp: null, saved: '', msg: null, folder: fst, lightHave: Object.keys(light), xform: null, menu: null, rev: this.s.rev + 1 })
     void projFonts(p) // fonter fra biblioteket lastes ved bruk; tegnesløyfen bruker dem når de er klare
     this.location()
     if (missing) this.flash(fst.folder && !fst.access ? '{n} filer ligger i prosjektmappen. Gi tilgang under «Prosjektmappe».' : '{n} filer mangler og vises tomme.', { n: missing })
@@ -667,7 +694,9 @@ export class MotionController {
   }
 
   closeMedia(): void {
+    this.dropJob()
     for (const v of Object.values(this.M.vids)) {
+      this.dnLive.drop(v)
       try {
         v.pause()
         v.removeAttribute('src')
@@ -678,6 +707,7 @@ export class MotionController {
       }
     }
     for (const a of Object.values(this.auds)) {
+      this.dnLive.drop(a)
       try {
         a.pause()
         a.removeAttribute('src')
@@ -686,7 +716,10 @@ export class MotionController {
         // allerede fjernet
       }
     }
-    for (const u of Object.values(this.urls)) URL.revokeObjectURL(u)
+    for (const u of [...Object.values(this.urls), ...Object.values(this.lights)]) URL.revokeObjectURL(u)
+    this.lights = {}
+    this.pauseEnv = null
+    if (this.s.pause) this.set({ pause: null })
     this.M = { vids: {}, imgs: {} }
     this.auds = {}
     this.urls = {}
@@ -869,7 +902,9 @@ export class MotionController {
     }
     const s0 = this.s.proj
     if (!s0) return
-    const n = markFixed(s0, this.linkFollow(s0, fn(s0)), key)
+    const q = fn(s0)
+    // «Fjern pauser» har alt flyttet alt som hører til (cutPauses)
+    const n = markFixed(s0, key === 'pauses' ? q : this.linkFollow(s0, q), key)
     const had = new Set<string>()
     const pin = new Set<string>()
     for (const k of ['texts', 'ov', 'music'] as const) for (const x of s0[k]) had.add(x.id)
@@ -1137,15 +1172,271 @@ export class MotionController {
 
   /* ---------- medieelementer ---------- */
 
+/**
+   * Et opptak uten pauser kan bli hundrevis av klipp. Nettleseren klarer ikke så mange videoelementer samtidig, så da
+   * finnes bare de som ligger rundt spillehodet. null = få nok til å ha alle, som før.
+   */
+  private nearEls(p: Project): Set<string> | null {
+    const nv = [...p.clips, ...p.ov].reduce((n, c) => n + (c.kind === 'video' ? 1 : 0), 0)
+    if (nv <= MANY && p.music.length <= MANY) {
+      this.winT = null
+      return null
+    }
+    const t = this.winT ?? this.t
+    this.winT = t
+    const out = new Set<string>()
+    const add = (id: string, a: number, b: number) => { if (b > t - 2 && a < t + 10) out.add(id) }
+    for (const l of layout(p)) add(l.c.id, l.start, l.end)
+    for (const o of p.ov) add(o.id, o.start, o.start + ovDur(o))
+    for (const m of p.music) add(m.id, m.start, m.loop ? Infinity : m.start + m.out - m.in)
+    return out
+  }
+  /** Tidspunktet elementene er valgt rundt, når det er for mange til å ha alle. */
+  private winT: number | null = null
+  private follow(t: number): void {
+    if (this.winT === null || Math.abs(t - this.winT) < 1) return
+    this.winT = t
+    this.syncMediaEls()
+  }
+
+  /** Venter til videoene ved tiden `t` er lastet (og med `seek`: står på riktig bilde). */
+  private async ready(t: number, seek: boolean): Promise<void> {
+    const p = this.s.proj
+    if (!p) return
+    this.follow(t)
+    const on: { v: HTMLVideoElement; at: number }[] = []
+    const add = (id: string, at: number) => {
+      const v = this.M.vids[id]
+      if (v) on.push({ v, at })
+    }
+    for (const l of layout(p)) if (l.c.kind === 'video' && t >= l.start - 0.1 && t < l.end) add(l.c.id, srcTime(l.c, Math.max(0, t - l.start)))
+    for (const o of p.ov) if (o.kind === 'video' && t >= o.start - 0.1 && t < o.start + ovDur(o)) add(o.id, srcTime(o, Math.max(0, t - o.start)))
+    if (!seek && on.every(({ v }) => v.readyState >= 2 || v.error || this.stuck.has(v))) return
+    const wait = (v: HTMLVideoElement, ok: () => boolean) => (ok() || v.error || this.stuck.has(v) ? Promise.resolve() : new Promise<void>((r) => {
+      const evs = ['loadedmetadata', 'loadeddata', 'seeked', 'canplay', 'error']
+      const done = () => {
+        clearTimeout(to)
+        for (const e of evs) v.removeEventListener(e, look)
+        r()
+      }
+      const look = () => { if (ok() || v.error) done() }
+      const to = setTimeout(() => {
+        // en video som aldri blir klar, skal ikke stoppe hvert eneste bilde i eksporten
+        this.stuck.add(v)
+        done()
+      }, 8000)
+      for (const e of evs) v.addEventListener(e, look)
+    }))
+    await Promise.all(on.map(async ({ v, at }) => {
+      await wait(v, () => v.readyState >= 1)
+      if (seek ? Math.abs(v.currentTime - at) > 0.02 : v.readyState < 2 && !v.seeking) v.currentTime = at
+      await wait(v, () => !v.seeking && v.readyState >= 2)
+    }))
+  }
+  private stuck = new WeakSet<HTMLVideoElement>()
+
+  /* ---------- lett arbeidskopi ---------- */
+
+  /** Arbeidskopiene (media-ID → adresse). Brukes bare i forhåndsvisningen. */
+  private lights: Record<string, string> = {}
+  private sizes: Record<string, number> = {}
+  /** Originalene er i bruk (eksport, stillbilde). `hold`: tegnesløyfen venter så lenge. */
+  private orig = 0
+  private hold = 0
+  private lightStop = false
+
+  /** Kjører `fn` med originalene i stedet for arbeidskopiene. */
+  private async withOriginals<T>(fn: () => Promise<T>): Promise<T> {
+    if (!Object.keys(this.lights).length) return fn()
+    this.orig++
+    this.hold++
+    this.syncMediaEls()
+    try {
+      return await fn()
+    } finally {
+      this.orig--
+      this.syncMediaEls()
+      if (this.alive && !this.orig) await this.ready(this.t, true).catch(() => undefined)
+      this.hold--
+    }
+  }
+
+  hasLight = (id: string): boolean => id in this.lights
+  isHeavy = (m: Media): boolean => heavy(m, this.sizes[m.id] ?? 0)
+
+  private async loadLight(p: Project): Promise<Record<string, string>> {
+    const out: Record<string, string> = {}
+    const me = this.d.owner || null
+    if (typeof indexedDB === 'undefined') return out
+    try {
+      const have = new Set(await proxyIds(me))
+      for (const m of p.media) {
+        const r = have.has(m.id) ? await proxyGet(me, m.id) : undefined
+        if (r) out[m.id] = URL.createObjectURL(r.blob)
+      }
+    } catch {
+      // uten arbeidskopier brukes originalene
+    }
+    return out
+  }
+
+  /** Kopier av videoer som ikke finnes lenger, og kopier som er over 60 dager gamle, slettes. */
+  private async tidyLight(): Promise<void> {
+    const me = this.d.owner || null
+    if (typeof indexedDB === 'undefined') return
+    try {
+      if (!(await indexedDB.databases()).some((d) => d.name === proxyDbName(me))) return
+      for (const id of await proxyIds(me)) {
+        const r = await proxyGet(me, id)
+        const gone = (await this.d.files.name(id)) === null
+        if (r && !this.hasLight(id) && (gone || Date.now() - r.at > 60 * 864e5)) await proxyDel(me, id)
+      }
+    } catch {
+      // prøves igjen neste gang
+    }
+  }
+
+  private dropLight(id: string): void {
+    const u = this.lights[id]
+    if (!u) return
+    delete this.lights[id]
+    this.syncMediaEls()
+    URL.revokeObjectURL(u)
+    this.set({ lightHave: Object.keys(this.lights) })
+  }
+
+  async makeLight(m: Media): Promise<void> {
+    if (this.s.light || this.hasLight(m.id)) return
+    const me = this.d.owner || null
+    const blob = await this.getBlob(m.id)
+    if (!blob) {
+      this.flash('Filen mangler. Legg den inn på nytt og prøv igjen.')
+      return
+    }
+    this.lightStop = false
+    const stop = () => this.lightStop || !this.alive
+    this.set({ light: { id: m.id, pct: 0 } })
+    let url = ''
+    try {
+      const out = await makeProxy(blob, m, { aborted: stop, onPct: (pct) => this.set({ light: { id: m.id, pct } }) })
+      url = URL.createObjectURL(out)
+      const got = await probe('video', url)
+      if (!got || Math.abs(got.dur - m.dur) > 0.5) throw new ProxyNote('Denne videoen kan ikke gjøres om til arbeidskopi i nettleseren. Den kan brukes som før.')
+      if (stop() || localDataWiped()) throw new Error('abort')
+      await proxyPut(me, m.id, { blob: out, at: Date.now() })
+      if (!this.alive || !this.s.proj?.media.some((x) => x.id === m.id)) return
+      this.lights[m.id] = url
+      this.set({ lightHave: Object.keys(this.lights) })
+      url = ''
+      if (!this.orig) this.syncMediaEls()
+      this.flash('Arbeidskopien er klar. Eksporten bruker fortsatt originalen.')
+    } catch (e) {
+      if (!this.alive) return
+      if (e instanceof ProxyNote) this.flash(e.message as Phrase)
+      else if (!(e instanceof Error && e.message === 'abort')) this.flash('Nettleseren har ikke plass til arbeidskopien.')
+    } finally {
+      if (url) URL.revokeObjectURL(url)
+      if (this.alive) this.set({ light: null })
+    }
+  }
+
+  stopLight(): void {
+    this.lightStop = true
+  }
+
+  async deleteLight(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      await proxyDel(this.d.owner || null, id).catch(() => undefined)
+      this.dropLight(id)
+    }
+    this.flash('Arbeidskopien er slettet. Originalen brukes i forhåndsvisningen.')
+  }
+
+  /* ---------- fjern pauser ---------- */
+
+  private pauseEnv: { media: string; env: Envelope } | null = null
+
+  async openPauses(kind: 'clip' | 'music', id: string): Promise<void> {
+    const x = this.pauseItem(kind, id)
+    if (!x) return
+    if (kind === 'clip' && (x as MediaClip).rev) {
+      this.flash('Slå av baklengs avspilling før du fjerner pauser.')
+      return
+    }
+    if (kind === 'music' && (x as Music).loop) {
+      this.flash('Slå av «Gjenta til videoen er slutt» før du fjerner pauser.')
+      return
+    }
+    this.stop()
+    const st: PauseState = { kind, id, busy: true, pct: 0, opts: this.s.pause?.opts ?? PAUSE_STD, list: null, subs: 0, msg: null }
+    this.set({ pause: st })
+    const mine = () => this.alive && this.s.pause?.id === id && this.s.pause.busy
+    try {
+      if (this.pauseEnv?.media !== x.media) {
+        const blob = await this.getBlob(x.media)
+        const env = blob ? await envelope(blob, { aborted: () => !mine(), onPct: (pct) => mine() && this.set((s) => (s.pause ? { pause: { ...s.pause, pct } } : null)) }) : null
+        if (!mine()) return
+        if (!env) {
+          this.set({ pause: { ...st, busy: false, msg: 'Lyden i filen kunne ikke leses, så pausene kan ikke finnes.' } })
+          return
+        }
+        this.pauseEnv = { media: x.media, env }
+      }
+      this.set({ pause: { ...st, busy: false } })
+      this.setPause({})
+    } catch {
+      if (mine()) this.set({ pause: { ...st, busy: false, msg: 'Lyden i filen kunne ikke leses, så pausene kan ikke finnes.' } })
+    }
+  }
+
+  private pauseItem(kind: 'clip' | 'music', id: string): MediaClip | Music | null {
+    const p = this.s.proj
+    if (kind === 'music') return p?.music.find((m) => m.id === id) ?? null
+    const c = p?.clips.find((k) => k.id === id)
+    return c?.kind === 'video' ? c : null
+  }
+
+  setPause(o: Partial<PauseOpts>): void {
+    const S = this.s.pause
+    const x = S && this.pauseItem(S.kind, S.id)
+    if (!S || !x || !this.pauseEnv) return
+    const opts = { ...S.opts, ...o }
+    const p = this.s.proj
+    const list = findPauses(this.pauseEnv.env, x.in, x.out, opts)
+    this.set({ pause: { ...S, opts, list, subs: p?.subs.length && list?.length ? lostSubs(p, cutPauses(p, S.kind, S.id, list)) : 0 } })
+  }
+
+  applyPauses(): void {
+    const S = this.s.pause
+    const p = this.s.proj
+    if (!S?.list?.length || !p) return
+    const n = cutPauses(p, S.kind, S.id, S.list)
+    this.set({ pause: null })
+    if (!n) {
+      this.flash('Klippet er bare stillhet, så ingenting er endret.')
+      return
+    }
+    if (n.clips.length > 2000 || n.music.length > 2000) {
+      this.flash('Det blir for mange klipp. Øk lengden på pausene som skal fjernes.')
+      return
+    }
+    this.hk = null // alltid et eget steg i «Angre»
+    this.setProj(() => n, true, 'pauses')
+    this.seek(Math.min(this.t, totalDur(n)))
+    this.flash(S.list.length === 1 ? '1 pause er fjernet. Angre med Ctrl+Z.' : '{n} pauser er fjernet. Angre med Ctrl+Z.', { n: S.list.length })
+  }
+
   syncMediaEls(): void {
     const p = this.s.proj
     if (!p) return
     const vids = new Set<string>()
     const mus = new Set<string>()
+    const near = this.nearEls(p)
     for (const c of [...p.clips, ...p.ov]) {
-      if (c.kind !== 'video') continue
+      if (c.kind !== 'video' || (near && !near.has(c.id))) continue
       vids.add(c.id)
-      const url = this.urls[c.media]
+      const light = this.orig ? undefined : this.lights[c.media]
+      const url = light ?? this.urls[c.media]
       if (!url) continue
       let v = this.M.vids[c.id]
       if (!v) {
@@ -1156,14 +1447,19 @@ export class MotionController {
         this.hid?.appendChild(v)
         this.M.vids[c.id] = v
       }
-      if (v.dataset.m !== c.media) {
+      if (v.dataset.m !== c.media || (v.dataset.l === '1') !== !!light) {
         v.dataset.m = c.media
+        v.dataset.l = light ? '1' : ''
+        // arbeidskopien kan ikke spilles likevel: bruk originalen
+        this.stuck.delete(v)
+        v.onerror = light ? () => this.dropLight(c.media) : null
         v.src = url
       }
     }
     for (const k of Object.keys(this.M.vids)) {
       if (vids.has(k)) continue
       const v = this.M.vids[k]
+      if (v) this.dnLive.drop(v)
       try {
         v?.pause()
         v?.removeAttribute('src')
@@ -1175,6 +1471,7 @@ export class MotionController {
       delete this.M.vids[k]
     }
     for (const m of p.music) {
+      if (near && !near.has(m.id)) continue
       mus.add(m.id)
       const url = this.urls[m.media]
       if (!url) continue
@@ -1191,6 +1488,8 @@ export class MotionController {
     }
     for (const k of Object.keys(this.auds)) {
       if (mus.has(k)) continue
+      const a = this.auds[k]
+      if (a) this.dnLive.drop(a)
       try {
         this.auds[k]?.pause()
         this.auds[k]?.removeAttribute('src')
@@ -1256,7 +1555,7 @@ export class MotionController {
     if (!this.alive) return
     this.raf = requestAnimationFrame(this.loop)
     const p = this.s.proj
-    if (this.s.view !== 'edit' || !p || this.exporting) return
+    if (this.s.view !== 'edit' || !p || this.exporting || this.hold) return
     const T = totalDur(p)
     if (this.playing) {
       const t = this.pt0 + (now - this.pn0) / 1000
@@ -1274,6 +1573,7 @@ export class MotionController {
   }
 
   private syncPlayback(p: Project, T: number): void {
+    this.follow(this.t)
     const L = layout(p)
     const t = this.t
     const pl = this.playing
@@ -1283,12 +1583,12 @@ export class MotionController {
       this.vp = p
       this.vr = voiced(p)
     }
-    const sync = (v: HTMLVideoElement, c: { speed: number; rev: boolean; in: number; out: number; muted: boolean }, start: number, end: number, vol: number) => {
+    const sync = (v: HTMLVideoElement, c: { speed: number; rev: boolean; in: number; out: number; muted: boolean; dn?: number | undefined }, start: number, end: number, vol: number) => {
       const sp = c.speed || 1
       const target = srcTime(c, t - start)
       if (t >= start && t < end) {
         v.muted = !!c.muted || vol <= 0
-        v.volume = clamp(vol, 0, 1)
+        this.dnLive.set(v, c.dn ?? 0, clamp(vol, 0, 1))
         if (pl && !c.rev) {
           // tonehøyden følger farten, som i eksporten (AudioBufferSourceNode.playbackRate); før bevarte nettleseren den
           if (v.preservesPitch !== false) v.preservesPitch = false
@@ -1341,23 +1641,13 @@ export class MotionController {
         const target = m.in + (m.loop ? rel % seg : rel)
         const fi = m.fadeIn > 0 ? clamp(rel / m.fadeIn, 0, 1) : 1
         const fo = m.fadeOut > 0 ? clamp((len - rel) / m.fadeOut, 0, 1) : 1
-        a.volume = clamp(m.vol * fi * fo * mh, 0, 1)
+        this.dnLive.set(a, m.dn ?? 0, clamp(m.vol * fi * fo * mh, 0, 1))
         if (a.paused) {
           a.currentTime = target
           a.play().catch(() => undefined)
         } else if (Math.abs(a.currentTime - target) > 0.3) a.currentTime = target
       } else if (!a.paused) a.pause()
     }
-  }
-
-  private backdropAt = 0
-  /** Uskarp bakgrunn bak panelene (PC): en bitte liten kopi av bildet, høyst fem ganger i sekundet. */
-  private drawBackdrop(src: HTMLCanvasElement, now: number): void {
-    const b = this.els.backdrop
-    if (!b || this.s.full || now - this.backdropAt < 200) return
-    this.backdropAt = now
-    if (!b.offsetParent) return
-    softCopy(b, src)
   }
 
   private draw(p: Project): void {
@@ -1372,7 +1662,6 @@ export class MotionController {
     } catch {
       // et bilde som ikke kan tegnes, hoppes over
     }
-    this.drawBackdrop(c, t0)
     if (this.s.full) {
       // fullskjerm viser bare komposisjonen (ingen markering); for treg 4K-tegning under avspilling: ned til 1080p
       if (this.playing && !this.fullDown && c.width > 2600) {
@@ -1421,8 +1710,13 @@ export class MotionController {
     this.pt0 = this.t
     this.pn0 = performance.now()
     this.playing = true
+    // støyfjerningen trenger lydmotoren, og den får bare startes av et trykk
+    if (this.dnLive.used || [...p.clips, ...p.ov, ...p.music].some((x) => 'dn' in x && x.dn)) this.dnLive.start()
     this.set({ playing: true })
   }
+
+  /** Støyfjerning i forhåndsvisningen. */
+  readonly dnLive = new LiveDenoise()
 
   stop(): void {
     if (!this.playing) {
@@ -2622,9 +2916,20 @@ export class MotionController {
 
   private async mediaFor(id: string, f: Blob, k: Media['kind'], name: string): Promise<Media | null> {
     const exists = this.s.proj?.media.find((x) => x.id === id)
-    if (exists) return exists
+    if (exists) {
+      // filen manglet i nettleseren og er lagt inn på nytt: klippene som bruker den, virker igjen
+      if (!this.urls[id]) {
+        this.urls[id] = URL.createObjectURL(f)
+        this.sizes[id] = f.size
+        delete this.waves[id]
+        if (exists.kind !== 'image') setTimeout(() => void this.makeWave(id, f), 50)
+        this.syncMediaEls()
+      }
+      return exists
+    }
     const url = this.urls[id] ?? URL.createObjectURL(f)
     this.urls[id] = url
+    this.sizes[id] = f.size
     const meta = await probe(k, url)
     if (!meta) {
       URL.revokeObjectURL(url)
@@ -3488,6 +3793,7 @@ export class MotionController {
       const base = over?.base ?? this.syncSource(p0)
       const bm = base.music.find((x) => x.id === m.id) ?? m
       const a = await pcm(this.getBlob, m.media, 0, null).catch(() => null)
+      freeLong()
       const cur = this.s.proj
       if (!a || !cur || !a.x.length) {
         this.flash('Fant ikke takten i sporet.')
@@ -4034,7 +4340,7 @@ export class MotionController {
     const col: AnyRec = {}
     const aud: AnyRec = {}
     for (const k of ['look', 'bri', 'con', 'sat', 'dim', 'temp', 'tint', 'blur', 'vig', 'grain', 'cS', 'cM', 'cH', 'curves']) if (it[k] !== undefined) col[k] = it[k]
-    if (it.kind === 'video') for (const k of ['vol', 'muted', 'afi', 'afo']) if (it[k] !== undefined) aud[k] = it[k]
+    if (it.kind === 'video') for (const k of ['vol', 'muted', 'afi', 'afo', 'dn']) if (it[k] !== undefined) aud[k] = it[k]
     this.lookClip = { col, aud: Object.keys(aud).length ? aud : null }
     this.set({ hasLook: { aud: !!this.lookClip.aud } })
     this.flash('Farge og lyd kopiert.')
@@ -4054,7 +4360,7 @@ export class MotionController {
       if (!ids.has(x.id)) return x
       if (what === 'aud') {
         if (x.kind !== 'video') return x
-        const o = { ...x, vol: src.vol, muted: src.muted } as T & AnyRec
+        const o = { ...x, vol: src.vol, muted: src.muted, dn: src.dn } as T & AnyRec
         if ('afi' in x || 'afi' in src) {
           o.afi = src.afi || 0
           o.afo = src.afo || 0
@@ -4123,6 +4429,21 @@ export class MotionController {
     if (!this.playing) this.togglePlay()
   }
 
+  /** Støyfjerning for alle klipp og overlegg med lyd på én gang (av igjen når alle har det). Musikken røres ikke. */
+  cleanClips(): void {
+    const p = this.s.proj
+    if (!p) return
+    const has = [...p.clips, ...p.ov].filter((x): x is MediaClip | Overlay => x.kind === 'video')
+    if (!has.length) {
+      this.flash('Fant ingen videoklipp å fjerne støy fra.')
+      return
+    }
+    const off = has.every((x) => x.dn)
+    const ap = <T extends Clip | Overlay>(x: T): T => (x.kind === 'video' ? { ...x, dn: off ? undefined : (x as MediaClip).dn ?? DN_STD } : x)
+    this.setProj((q) => ({ ...q, clips: q.clips.map(ap), ov: q.ov.map(ap) }))
+    this.flash(off ? 'Støyfjerning er slått av.' : 'Støyfjerning er slått på for alle klipp.')
+  }
+
   async levelClips(): Promise<void> {
     const p = this.s.proj
     if (!p) return
@@ -4135,6 +4456,7 @@ export class MotionController {
     }
     this.flash('Analyserer lyd …')
     for (const it of items) it.s = await audioStats(this.getBlob, it.media, it.a, it.b).catch(() => null)
+    freeLong()
     const ok = items.filter((it) => it.s && it.s.rms > 0.002)
     if (!ok.length) {
       this.flash('Fant ingen lyd å utjevne.')
@@ -4150,6 +4472,7 @@ export class MotionController {
   async beatMarkers(m: Music): Promise<void> {
     this.flash('Analyserer lyd …')
     const r = await beats(this.getBlob, m.media, m.in, m.out).catch(() => null)
+    freeLong()
     const p = this.s.proj
     if (!r || !p) {
       this.flash('Fant ikke takten i sporet.')
@@ -4167,25 +4490,10 @@ export class MotionController {
     this.flash('Markører satt på takten.')
   }
 
-  async freeze(): Promise<void> {
-    const p = this.s.proj
-    if (!p) return
-    const t = this.t
-    const L = layout(p)
-    const x = this.selItem()
-    const l = (x?.type === 'clip' ? L.find((y) => y.c.id === x.it.id && t >= y.start && t < y.end) : undefined) ?? [...L].reverse().find((y) => t >= y.start && t < y.end && y.c.kind === 'video')
-    if (!l || l.c.kind !== 'video') {
-      this.flash('Flytt spillehodet inn i et videoklipp.')
-      return
-    }
-    const v = this.M.vids[l.c.id]
-    if (!v?.videoWidth) {
-      this.flash('Videoen er ikke klar ennå.')
-      return
-    }
-    this.stop()
-    const c = l.c
-    const st = srcTime(c, t - l.start)
+  /** Bildet i videoelementet ved tiden `st` i filen. */
+  private async grab(id: string, st: number): Promise<HTMLCanvasElement | null> {
+    const v = this.M.vids[id]
+    if (!v?.videoWidth) return null
     if (Math.abs(v.currentTime - st) > 0.02) {
       await new Promise<void>((r) => {
         const f = () => {
@@ -4201,6 +4509,31 @@ export class MotionController {
     cv.width = v.videoWidth
     cv.height = v.videoHeight
     cv.getContext('2d')?.drawImage(v, 0, 0)
+    return cv
+  }
+
+  async freeze(): Promise<void> {
+    const p = this.s.proj
+    if (!p) return
+    const t = this.t
+    const L = layout(p)
+    const x = this.selItem()
+    const l = (x?.type === 'clip' ? L.find((y) => y.c.id === x.it.id && t >= y.start && t < y.end) : undefined) ?? [...L].reverse().find((y) => t >= y.start && t < y.end && y.c.kind === 'video')
+    if (!l || l.c.kind !== 'video') {
+      this.flash('Flytt spillehodet inn i et videoklipp.')
+      return
+    }
+    const c = l.c
+    this.stop()
+    const cv = await this.withOriginals(async () => {
+      if (this.orig) await this.ready(t, true)
+      return this.grab(c.id, srcTime(c, t - l.start))
+    })
+    if (!cv) {
+      this.flash('Videoen er ikke klar ennå.')
+      return
+    }
+    if (this.s.proj?.id !== p.id) return
     const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/jpeg', 0.92))
     if (!blob) return
     let id: string
@@ -4452,6 +4785,7 @@ export class MotionController {
     }
     this.openMenu(e, [
       !multi && (kind === 'clip' || kind === 'text' || kind === 'music') ? this.mi('Del ved spillehodet', 'S', () => this.split()) : null,
+      !multi && (kind === 'clip' || kind === 'music') && this.pauseItem(kind, id) ? this.mi('Fjern pauser …', '', () => void this.openPauses(kind, id)) : null,
       !multi && kind === 'clip' && it.kind === 'video' ? this.mi('Frys bilde', '', () => void this.freeze()) : null,
       !multi && kind === 'music' ? this.mi('Markører på takten', '', () => void this.beatMarkers(it as Music)) : null,
       !multi && (kind === 'text' || kind === 'ov' || (kind === 'clip' && it.kind !== 'color')) ? this.mi('Transformer', '', () => this.startXf(kind, id, 'move')) : null,
@@ -4601,6 +4935,8 @@ export class MotionController {
       !vis ? this.mi('Legg på lydspor', '', () => this.addToTrack(m, 'a')) : null,
       vis && rep ? this.mi('Bytt media i valgt klipp', '', () => this.replaceClip(rep, m)) : null,
       'sep',
+      m.kind === 'video' && !this.hasLight(m.id) && !this.s.light ? this.mi('Lag lett arbeidskopi', '', () => void this.makeLight(m)) : null,
+      this.hasLight(m.id) ? this.mi('Slett arbeidskopien', '', () => void this.deleteLight([m.id])) : null,
       this.mi('Fjern fra biblioteket', '', () => this.removeMedia(m), true),
     ])
   }
@@ -4633,11 +4969,11 @@ export class MotionController {
   /** Tar editoren imot en innliming nå (ikke mens eksporten, en velger eller en meny er åpen)? */
   get canPaste(): boolean {
     const S = this.s
-    return S.view === 'edit' && !!S.proj && !S.exp && !S.picker && !S.folderDlg && !S.menu
+    return S.view === 'edit' && !!S.proj && !S.exp && !S.picker && !S.folderDlg && !S.pause && !S.menu
   }
 
   onKey(e: KeyboardEvent): void {
-    if (this.s.view !== 'edit' || this.s.exp || this.s.picker || this.s.folderDlg) return
+    if (this.s.view !== 'edit' || this.s.exp || this.s.picker || this.s.folderDlg || this.s.pause) return
     // fullskjerm: Escape avslutter (også der nettleseren selv ikke gjør det)
     if (e.key === 'Escape' && this.s.full) {
       e.preventDefault()
@@ -4805,10 +5141,17 @@ export class MotionController {
 
   openExport(): void {
     this.stop()
-    const T = this.s.proj ? totalDur(this.s.proj) : 0
-    const a = this.expAdv
     const pr = this.s.proj?.res
-    this.set((s) => ({ exp: { q: s.exp?.q ?? (pr === '4k' ? '4k-30' : '1080-30'), busy: false, pct: 0, phase: null, msg: null, err: false, adv: { ...a, ...(pr ? { res: pr } : {}), to: a.range === 'custom' && a.to > a.from ? Math.min(a.to, T) : T, from: a.range === 'custom' ? Math.min(a.from, T) : 0 } } }))
+    this.set((s) => ({ exp: { kind: 'video', af: this.expAf, q: s.exp?.q ?? (pr === '4k' ? '4k-30' : '1080-30'), busy: false, pct: 0, phase: null, msg: null, err: false, adv: { ...this.expAdv, ...(pr ? { res: pr } : {}), ...this.rangeFor('video') } } }))
+  }
+
+  /** Det valgte området, tilpasset videoen eller lyden (lyden kan være lengre enn bildene). Passer det ikke, gjelder hele prosjektet. */
+  private rangeFor(kind: ExpState['kind']): Pick<ExpAdv, 'range' | 'from' | 'to'> {
+    const p = this.s.proj
+    const T = !p ? 0 : kind === 'audio' ? audioDur(p) : totalDur(p)
+    const a = this.expAdv
+    const to = Math.min(a.to, T)
+    return a.range === 'custom' && a.from < to ? { range: 'custom', from: a.from, to } : { range: 'all', from: 0, to: T }
   }
 
   /** Avanserte eksportinnstillinger (huskes til neste eksport i økten). */
@@ -4816,9 +5159,22 @@ export class MotionController {
     this.set((s) => {
       if (!s.exp?.adv || s.exp.busy) return null
       const adv = { ...s.exp.adv, ...o }
-      this.expAdv = adv
+      // områdets egne verdier huskes bare når de endres, ikke når de er tilpasset videoens lengde
+      const { range, from, to } = 'range' in o || 'from' in o || 'to' in o ? adv : this.expAdv
+      this.expAdv = { ...adv, range, from, to }
       if (o.res) queueMicrotask(() => this.rememberRes(adv.res))
       return { exp: { ...s.exp, adv, msg: null } }
+    })
+  }
+
+  private expAf: AudioFormat = 'speech'
+  /** Eksporter videoen eller bare lyden, og formatet på lydfilen (huskes i økten). */
+  pickExport(o: { kind?: 'video' | 'audio'; af?: AudioFormat }): void {
+    if (o.af) this.expAf = o.af
+    this.set((s) => {
+      if (!s.exp || s.exp.busy) return null
+      const n = { ...s.exp, ...o, msg: null, err: false }
+      return { exp: n.adv ? { ...n, adv: { ...n.adv, ...this.rangeFor(n.kind) } } : n }
     })
   }
 
@@ -4839,7 +5195,64 @@ export class MotionController {
   }
 
   abortExport(): void {
-    this.abort = true
+    if (this.job) this.job.stop = true
+  }
+
+  /** Eksporten som pågår. Hver eksport har sin egen, så en avbrutt jobb aldri våkner igjen når den neste starter. */
+  private job: { stop: boolean } | null = null
+  private startJob(): { stop: boolean } {
+    if (this.job) this.job.stop = true
+    const job = { stop: false }
+    this.job = job
+    this.exporting = true
+    return job
+  }
+  /** Prosjektet lukkes eller byttes: eksporten stopper, og resultatet havner ikke i det neste prosjektet. */
+  private dropJob(): void {
+    if (!this.job) return
+    this.job.stop = true
+    this.job = null
+    this.exporting = false
+  }
+
+  /** Bare lyden som egen fil, f.eks. talen som podkast. */
+  async doExportAudio(): Promise<void> {
+    const e = this.s.exp
+    const p = this.s.proj
+    if (!e || e.busy || !p) return
+    this.stop()
+    const job = this.startJob()
+    this.set({ exp: { ...e, busy: true, pct: 0, phase: { p: 'Forbereder …' }, msg: null, err: false } })
+    const nameOf = (id: string) => p.media.find((m) => m.id === id)?.name ?? ''
+    try {
+      const A = e.adv
+      const res = await exportAudio(p, {
+        format: e.af, getBlob: this.getBlob, aborted: () => job.stop,
+        ...(A?.range === 'custom' ? { from: A.from, to: A.to } : {}),
+        onProgress: (pct, phase, vars) => this.alive && this.job === job && !job.stop && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
+      })
+      if (job.stop) throw new Error('abort')
+      const name = `${fileBase(p)}.${res.ext}`
+      this.lastAudBlob = { blob: res.blob, name }
+      this.d.download(res.blob, name)
+      const v = { len: fmtT(res.dur), mb: (res.blob.size / 1048576).toFixed(1), files: res.silent.map(nameOf).filter(Boolean).join(', ') }
+      const base: Phrase = res.fell ? 'Lydfilen er klar: {len} · {mb} MB. Denne nettleseren kan ikke lage M4A, så filen ble WAV.' : 'Lydfilen er klar: {len} · {mb} MB.'
+      const msg: Msg = v.files ? { p: '{rest} Uten lyd: {files}.', v: { rest: this.d.t(base, v), files: v.files } } : { p: base, v }
+      this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 100, phase: null, msg, err: false }, lastAud: true } : { lastAud: true }))
+    } catch (err) {
+      if (this.job !== job) return
+      const ab = err instanceof Error && err.message === 'abort'
+      const msg: Msg = ab ? { p: 'Eksporten ble avbrutt.' }
+        : err instanceof AudioGapError ? { p: err.why === 'unreadable' ? 'Lyden i «{file}» kunne ikke leses. Den kan være for lang for minnet på denne enheten, eller i et format nettleseren ikke støtter.' : err.why === 'size' ? 'Filen «{file}» er for stor til at nettleseren kan lese lyden i den. Del opp filen, eller bruk en mindre utgave.' : 'Filen «{file}» mangler, så lyden i den kan ikke tas med. Legg den inn på nytt og prøv igjen.', v: { file: nameOf(err.media) } }
+          : err instanceof AudioNote ? { p: err.message as Phrase }
+            : { p: 'Noe gikk galt: {err}', v: { err: err instanceof Error ? this.d.t(err.message) : String(err) } }
+      this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 0, phase: null, msg, err: !ab } } : null))
+    } finally {
+      if (this.job === job) {
+        this.job = null
+        this.exporting = false
+      }
+    }
   }
 
   async doExport(): Promise<void> {
@@ -4857,10 +5270,12 @@ export class MotionController {
     const f = A ? String(A.fps) : f0
     const sz = exportSize(p, q)
     const pe = A && !A.subs ? { ...p, tracks: { ...p.tracks, subs: { ...p.tracks.subs, hide: true } } } : p
-    this.abort = false
     this.stop()
-    this.exporting = true
+    const job = this.startJob()
     this.set({ exp: { ...e, busy: true, pct: 0, phase: { p: 'Forbereder …' }, msg: null, err: false } })
+    this.orig++
+    this.stuck = new WeakSet()
+    if (Object.keys(this.lights).length) this.syncMediaEls()
     try {
       await Promise.all(Object.values(this.M.vids).map((v) => (v.readyState >= 1 ? 0 : new Promise((r) => {
         v.addEventListener('loadedmetadata', r, { once: true })
@@ -4875,10 +5290,11 @@ export class MotionController {
       }))))
       const t0 = performance.now()
       const res = await exportMp4(pe, {
-        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => this.abort,
+        w: sz.w, h: sz.h, fps: Number(f), M: this.M, getBlob: this.getBlob, aborted: () => job.stop, need: (t) => this.ready(t, false), near: (t) => this.follow(t),
         ...(A ? { quality: A.quality, audio: A.audio, ...(A.range === 'custom' ? { from: A.from, to: A.to } : {}) } : {}),
-        onProgress: (pct, phase, vars) => this.alive && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
+        onProgress: (pct, phase, vars) => this.alive && this.job === job && !job.stop && this.set((s) => (s.exp ? { exp: { ...s.exp, pct, phase: vars ? { p: phase, v: vars } : { p: phase } } } : null)),
       })
+      if (job.stop) throw new Error('abort')
       const name = `${fileBase(p)}-${q === '4k' ? '4k' : `${q}p`}${f}.${res.ext ?? 'mp4'}`
       this.lastExpBlob = { blob: res.blob, name }
       this.d.download(res.blob, name)
@@ -4888,16 +5304,22 @@ export class MotionController {
       const msg: Msg = fell ? { p: '4K · 60 fps støttes ikke i denne nettleseren, så videoen er eksportert i 4K · 30 fps. {rest}', v: { rest: this.d.t(msg0.p, msg0.v) } } : msg0
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 100, phase: null, msg, err: false }, lastExp: true } : { lastExp: true }))
     } catch (err) {
+      if (this.job !== job) return
       const ab = err instanceof Error && err.message === 'abort'
       const m = err instanceof Error ? this.d.t(err.message) : String(err)
       this.set((s) => (s.exp ? { exp: { ...s.exp, busy: false, pct: 0, phase: null, msg: ab ? { p: 'Eksporten ble avbrutt.' } : { p: 'Noe gikk galt: {err}', v: { err: m } }, err: !ab } } : null))
     } finally {
-      this.exporting = false
+      this.orig--
+      if (Object.keys(this.lights).length) this.syncMediaEls()
+      if (this.job === job) {
+        this.job = null
+        this.exporting = false
+      }
     }
   }
 
   get isBusy(): boolean {
-    return this.exporting || !!this.s.exp?.busy || this.s.ai.busy
+    return this.exporting || !!this.s.light || !!this.s.exp?.busy || this.s.ai.busy
   }
 
   /** Stillbilde av spillehodet til Dine medier. */
@@ -4908,12 +5330,16 @@ export class MotionController {
     const c = document.createElement('canvas')
     c.width = z.w
     c.height = z.h
-    try {
-      const g = c.getContext('2d')
-      if (g) drawFrame(g, z.w, z.h, p, this.M, this.t, null)
-    } catch {
-      // tomt bilde
-    }
+    const at = this.t
+    await this.withOriginals(async () => {
+      if (this.orig) await this.ready(at, true)
+      try {
+        const g = c.getContext('2d')
+        if (g) drawFrame(g, z.w, z.h, p, this.M, at, null)
+      } catch {
+        // tomt bilde
+      }
+    })
     const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
     if (!b) return
     await this.d.toMedia(b, `${fileBase(p)}-stillbilde.png`).then((id) => this.sent(id, to, 'Stillbildet er lagret i Dine medier.'), () => this.flash('Kunne ikke lagre i Dine medier.'))
@@ -4924,6 +5350,13 @@ export class MotionController {
     const v = this.lastExpBlob
     if (!v) return
     await this.d.toMedia(v.blob, v.name).then((id) => this.sent(id, to, 'Videoen er lagret i Dine medier.'), () => this.flash('Kunne ikke lagre i Dine medier.'))
+  }
+
+  /** Den siste lydfilen til Dine medier. */
+  async sendAudio(to?: ToolId): Promise<void> {
+    const v = this.lastAudBlob
+    if (!v) return
+    await this.d.toMedia(v.blob, v.name).then((id) => this.sent(id, to, 'Lydfilen er lagret i Dine medier.'), () => this.flash('Kunne ikke lagre i Dine medier.'))
   }
 
   /** Lagret i Dine medier: åpne mottakeren («Bruk i …») eller si fra. */

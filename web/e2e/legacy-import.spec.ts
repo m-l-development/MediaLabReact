@@ -148,7 +148,8 @@ test('Thumbnail Studio: mal og kategori fra forrige versjon hentes, kan åpnes o
   const errors = await errorsOf(p)
   await p.goto('/app/thumbnail-studio')
   await expect(p.getByText(/1 maler er hentet fra forrige versjon/)).toBeVisible({ timeout: 20_000 })
-  await p.getByRole('button', { name: /Søndagsmøte/ }).click()
+  // den hentede malen ligger også under kategoriene på startsiden, så kategorien er den første
+  await p.getByRole('button', { name: /Søndagsmøte/ }).first().click()
   await expect(p.getByRole('button', { name: tplName, exact: true })).toHaveCount(1)
   await p.getByRole('button', { name: tplName, exact: true }).click()
   await expect(p.locator('[data-ts-view="edit"]')).toBeVisible()

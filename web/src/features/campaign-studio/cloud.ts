@@ -304,11 +304,14 @@ export class CampaignCloud {
     })
   }
 
+  /** Listen over kampanjene i skyen. Egen lesing, ikke en handling: den skal aldri sperre det brukeren gjør imens. */
   async refresh(churchId: string | null): Promise<void> {
-    await this.action(async () => {
+    try {
       const [list, trash, usage] = await Promise.all([this.svc.list('campaign-studio'), this.svc.list('campaign-studio', { trash: true }), this.svc.usage(churchId)])
-      this.set({ list, trash, usage })
-    })
+      if (this.alive) this.set({ list, trash, usage, listError: '' })
+    } catch (e) {
+      if (this.alive) this.fail(e)
+    }
   }
 
   /** Gjenoppretter en skyversjon for alle. Endringer her lastes opp først, så de også blir tatt vare på. */

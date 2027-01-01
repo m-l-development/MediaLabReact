@@ -23,6 +23,9 @@ async function views(page: Page, opts: { yaw: number; gain: number; roll?: numbe
     const P = g0.getImageData(0, 0, c0.width, c0.height).data, PW = c0.width, PH = c0.height
     const span = (110 * Math.PI) / 180, fS = PW / span // piksler per radian på sylinderen
     const f = w / 2 / Math.tan((fov * Math.PI) / 360)
+    // fast frø: samme støy i hver kjøring. Med tilfeldig støy falt ett av bildene med lite kjennetegn (hvit vegg) ut omtrent 1 av 6 ganger
+    let seed = 7
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
     const out: string[] = []
     for (const o of opts) {
       const c = document.createElement('canvas')
@@ -44,7 +47,7 @@ async function views(page: Page, opts: { yaw: number; gain: number; roll?: numbe
         const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0
         for (let k = 0; k < 3; k++) {
           const a = P[(y0 * PW + x0) * 4 + k]!, b = P[(y0 * PW + x0 + 1) * 4 + k]!, cc = P[((y0 + 1) * PW + x0) * 4 + k]!, d = P[((y0 + 1) * PW + x0 + 1) * 4 + k]!
-          id.data[q + k] = ((a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + d * fx) * fy) * o.gain + (o.noise ? (Math.random() + Math.random() + Math.random() - 1.5) * 2 * o.noise : 0)
+          id.data[q + k] = ((a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + d * fx) * fy) * o.gain + (o.noise ? (rnd() + rnd() + rnd() - 1.5) * 2 * o.noise : 0)
         }
         id.data[q + 3] = 255
       }

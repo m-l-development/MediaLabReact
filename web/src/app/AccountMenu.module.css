@@ -259,8 +259,9 @@ a.nav { text-decoration: none; }
   width: 34px;
   height: 20px;
   border-radius: 999px;
-  background: var(--color-text-muted);
+  background: var(--color-chip-on);
   transition: background 0.15s;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
 }
 .trackOn {
   background: var(--color-accent);
@@ -277,6 +278,7 @@ a.nav { text-decoration: none; }
 }
 .trackOn .knob {
   left: 16px;
+  background: var(--color-on-accent);
 }
 .addr {
   font-size: 12px;

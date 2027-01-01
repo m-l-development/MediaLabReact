@@ -3,7 +3,7 @@ import type { AssetId } from '../../domain/ids'
 import type { AssetService } from '../../services/assets/asset-service'
 import type { FontUse, Missing } from '../../shared/export/missing'
 import { isBundled, openBundled } from '../photo-design/engine/bundled'
-import { pdFonts, pdMissing, pdSrcs } from '../photo-design/engine/missing'
+import { pdFonts, pdMissing, pdSrcs, pdUses } from '../photo-design/engine/missing'
 import type { Page } from './model'
 import { readable, type MediaCache } from './ui'
 
@@ -17,6 +17,10 @@ export function exportMissing(pages: readonly Page[], both: boolean, lost: Reado
   }
   return { missing, fonts: pages.flatMap((p) => pdFonts(p.stored.doc, both)) }
 }
+
+/** Alle bildene sidene viser, med «side: lag» (ST-03). */
+export const pageUses = (pages: readonly Page[], word: string): { ref: string; where: string }[] =>
+  pages.flatMap((p) => pdUses(p.stored.doc, word).map((u) => ({ ...u, where: `${p.name}: ${u.where}` })))
 
 /**
  * Bildene som ikke lar seg hente eller tegne. Eksporten leser bildene på nytt, så også bilder forhåndsvisningen har lastet,

@@ -17,10 +17,10 @@ const LABEL: Record<CloudStatus, Phrase> = {
   error: 'Skylagringen feilet', conflict: 'Må velges: endret to steder', deleted: 'Slettet i skyen', lost: 'Ikke lenger delt med deg', newer: 'Krever nyere versjon',
 }
 const GROUPS: [CloudPrincipal, Phrase][] = [['role:church_admin', 'Alle Admin'], ['perm:brand_profile_edit', 'Alle Designere']]
-const when = (d: string) => new Date(d).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })
-const mb = (n: number) => (n / 1048576).toLocaleString('nb-NO', { maximumFractionDigits: 1 })
+export const when = (d: string) => new Date(d).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })
+export const mb = (n: number) => (n / 1048576).toLocaleString('nb-NO', { maximumFractionDigits: 1 })
 
-function useChurch() {
+export function useChurch() {
   const { auth } = useServices()
   const st = useStore(auth.state)
   return activeChurch(st.status === 'ready' ? st.me : null)
@@ -271,54 +271,6 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
         }} data-cs-cloud-trash="">{tx('Flytt til papirkurven')}</button>}
         <button type="button" className={s.primary} onClick={onClose}>{tx('Lukk')}</button>
       </div>
-    </Modal>
-  )
-}
-
-/** Kampanjene i skyen: mine, delt med meg og papirkurven. */
-export function CloudListDialog({ c, cloud, tx }: { c: CampaignController; cloud: CampaignCloud; tx: Tx }) {
-  const C = useStore(cloud.state)
-  const church = useChurch()
-  const churchId = church?.id ?? null
-  const [tab, setTab] = useState<'mine' | 'shared' | 'trash'>('mine')
-  useEffect(() => {
-    void cloud.refresh(churchId)
-  }, [cloud, churchId])
-  const rows = (tab === 'trash' ? C.trash : C.list?.filter((p) => p.mine === (tab === 'mine'))) ?? null
-  const act = (fn: () => Promise<unknown>) => void cloud.action(async () => void (await fn())).then((ok) => { if (ok) void cloud.refresh(churchId) })
-  return (
-    <Modal label={tx('Kampanjer i skyen')} onClose={() => c.set({ dialog: null })} wide>
-      <div className={s.tabs} role="tablist">
-        {([['mine', 'Mine'], ['shared', 'Delt med meg'], ['trash', 'Papirkurv']] as const).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={s.tab} onClick={() => setTab(k)} data-cs-cloud-tab={k}>{tx(l)}</button>
-        ))}
-      </div>
-      {C.listError && <p role="alert" data-cs-cloud-msg="">{tx(C.listError as Phrase)}</p>}
-      {!rows && !C.listError && <p className={s.note}>{tx('Laster …')}</p>}
-      <ul className={s.verList} data-cs-cloud-list={tab}>
-        {rows?.map((p) => (
-          <li key={p.id} data-cs-cloud-item={p.name}>
-            <span><b>{p.name}</b><br /><span className={s.note}>
-              {tab === 'trash' && p.purge_at ? tx('Slettes {date}', { date: new Date(p.purge_at).toLocaleDateString('nb-NO') }) : tx('Endret {date} av {name}', { date: when(p.updated_at), name: p.updated_by_name ?? p.owner_name })}
-              {tab === 'shared' && ` · ${tx('Eier: {name}', { name: p.owner_name })} · ${tx(p.role === 'editor' ? 'Kan redigere' : 'Kan se')}`}
-              {tab === 'mine' && p.shared && ` · ${tx('Delt med hele menigheten')}`}
-              {tab === 'mine' && p.member_count > 0 && ` · ${tx('Delt med {n}', { n: p.member_count })}`}
-            </span></span>
-            <span className={s.rowWrap}>
-              {tab !== 'trash' && <button type="button" className={s.primary} disabled={C.busy} onClick={() => void cloud.open(p.id)} data-cs-cloud-open={p.name}>{tx('Åpne')}</button>}
-              {tab === 'trash' && p.mine && <>
-                <button type="button" className={s.ghost} disabled={C.busy} onClick={() => act(() => cloud.svc.undelete(p.id))} data-cs-cloud-undelete={p.name}>{tx('Hent tilbake')}</button>
-                <button type="button" className={s.danger} disabled={C.busy} onClick={() => { if (window.confirm(tx('Slette «{name}» for godt fra skyen? Dette kan ikke angres.', { name: p.name }))) act(() => cloud.svc.purge(p.id)) }} data-cs-cloud-purge={p.name}>{tx('Slett for godt')}</button>
-              </>}
-            </span>
-          </li>
-        ))}
-        {rows && !rows.length && <li className={s.note}>{tx(tab === 'trash' ? 'Papirkurven er tom.' : 'Ingen kampanjer her ennå. Åpne en kampanje og velg «Lagre i skyen».')}</li>}
-      </ul>
-      {C.usage && <p className={s.note} data-cs-cloud-usage="">
-        {tx('Du bruker {a} av {b} MB i skyen.', { a: mb(C.usage.user_bytes), b: mb(C.usage.user_limit) })}
-        {C.usage.church_bytes != null && C.usage.church_limit != null && ` ${tx('Menighetens delte kampanjer bruker {a} av {b} MB.', { a: mb(C.usage.church_bytes), b: mb(C.usage.church_limit) })}`}
-      </p>}
     </Modal>
   )
 }
