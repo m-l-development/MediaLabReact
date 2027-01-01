@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frontOf, reid, syncFront, solidAlpha } from './front'
+import { depthOf, followEdge, frontFor, frontOf, reid, setDepth, syncFront, type Front } from './front'
 import { imageLayer, shapeLayer, textLayer, type ImageLayer, type PdDoc, type TextLayer } from './model'
 import { areaContrast, covered, DARK, LIGHT, refit, titleOver, type Ink, type Probe } from './readable'
 import { loadLibrary } from './templates'
@@ -110,8 +110,66 @@ describe('tittelen er aldri dekket av toningen, og tekst som står sammen får s
     }
   })
 })
-describe('rydding av masken', () => {
+describe('kanten på masken', () => {
+  const w = 60, h = 60
+  const px = new Uint8ClampedArray(w * h * 4)
+  for (let i = 0; i < w * h; i++) px.set(i % w < 30 ? [20, 20, 20, 255] : [230, 230, 230, 255], i * 4)
   it('usikre deler forsvinner, sikre deler blir hele', () => {
-    expect([0, 80, 100, 200, 255].map(solidAlpha)).toEqual([0, 0, 0, 255, 255])
+    const flat = (v: number) => followEdge(px, new Uint8ClampedArray(w * h).fill(v), w, h)[30 * w + 10]
+    expect([0, 50, 210, 255].map(flat)).toEqual([0, 0, 255, 255])
+  })
+  it('en maske som er litt feil, legger seg etter kanten i bildet', () => {
+    // motivet er de mørke 30 kolonnene, men masken slutter ett piksel for sent
+    const a = new Uint8ClampedArray(w * h).map((_, i) => (i % w < 31 ? 255 : 0))
+    const o = followEdge(px, a, w, h)
+    expect(o[30 * w + 28]).toBeGreaterThan(235)
+    expect(o[30 * w + 30]).toBeLessThan(128)
+    expect(o[30 * w + 32]).toBeLessThan(40)
+  })
+})
+
+describe('valg per tekst: foran, bak et objekt eller av', () => {
+  const T = (d: PdDoc, id: string) => d.layers.find((l) => l.id === id) as TextLayer
+  const nf = (): Front => ({ ...imageLayer({ src: 'm:eget', cutSrc: 'm:a', locked: true }), id: 'n', cutOf: 'b', own: true })
+  it('én tekst endres, de andre beholder sitt', () => {
+    const d = doc()
+    expect(depthOf(d, T(d, 't'))).toBe('behind')
+    expect(depthOf(d, T(d, 'u'))).toBe('front')
+    const both = setDepth(d, 'u', 'behind', frontOf(d, 'b') as Front)
+    expect([depthOf(both, T(both, 't')), depthOf(both, T(both, 'u'))]).toEqual(['behind', 'behind'])
+    const one = setDepth(both, 't', 'off')
+    expect([depthOf(one, T(one, 't')), depthOf(one, T(one, 'u'))]).toEqual(['off', 'behind'])
+    const back = setDepth(one, 't', 'front')
+    expect(T(back, 't')).not.toHaveProperty('noCut')
+  })
+  it('hver tekst kan stå bak sitt eget objekt', () => {
+    const d = setDepth(doc(), 'u', 'behind', nf())
+    expect(frontFor(d, 't')?.src).toBe('m:cut')
+    expect(frontFor(d, 'u')?.src).toBe('m:eget')
+  })
+  it('når ingen tekst står bak motivet, fjernes det, og en slettet tekst rydder etter seg', () => {
+    expect(setDepth(doc(), 't', 'front').layers.some((l) => l.id === 'f')).toBe(false)
+    const d = setDepth(doc(), 'u', 'behind', nf())
+    expect(syncFront({ ...d, layers: d.layers.filter((l) => l.id !== 'u') }).layers.some((l) => l.id === 'n')).toBe(false)
+  })
+  it('nye ID-er: listen følger tekstene', () => {
+    const l = reid(setDepth(doc(), 'u', 'behind', nf()).layers)
+    const F = l.find((q) => q.type === 'image' && q.src === 'm:eget') as Front
+    expect(F.behind).toEqual([l.find((q) => q.type === 'text' && q.text === 'Kl. 11')?.id])
+  })
+  it('nytt bilde: eget valg beholdes og utsnittet røres ikke; «Av» beholder fargen', () => {
+    const d = setDepth(setDepth(doc({ cz: 1.3, cx: 0.2 }), 'u', 'behind', nf()), 't', 'off')
+    const r = refit(d, 'b', probe(245, [0, 0, 1, 1]), ink(), { crop: true })
+    expect(frontFor(r.doc, 'u')?.src).toBe('m:eget')
+    expect(r.doc.layers.find((l) => l.id === 'b')).toMatchObject({ cz: 1.3, cx: 0.2 })
+    expect(txt(r.doc, 't').color).toBe(LIGHT)
+    expect(r.doc.layers.some((l) => l.type === 'shape' && l.tone === 'top')).toBe(true)
+  })
+  it('ny toning ligger også bak et motiv med egen liste', () => {
+    const d = setDepth(doc(), 'u', 'behind', nf())
+    const r = refit(d, 'b', probe(128, [0.45, 0.25, 0.6, 0.95], 110), ink(), { crop: false })
+    const tones = r.doc.layers.filter((l) => l.type === 'shape' && l.tone).map((l) => l.id)
+    expect(tones.length).toBeGreaterThan(0)
+    expect(frontFor(r.doc, 't')?.behind).toEqual(expect.arrayContaining([tones[0]]))
   })
 })

@@ -1251,6 +1251,42 @@ button:disabled {
   outline: none;
 }
 
+/* «Foran / Bak objekt / Av» per tekst */
+.depth {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.depthTitle,
+.depthName {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.depthName {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.depthList {
+  display: grid;
+  gap: 12px;
+}
+
+.depthTag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .layerBtn,
 .layerDel {
   display: flex;
@@ -2704,7 +2740,7 @@ button:disabled {
   flex-direction: column;
   gap: 12px;
   padding: 20px clamp(12px, 3vw, 40px);
-  background: rgba(8, 8, 8, 0.94);
+  background: rgba(8, 8, 8, 0.98);
   color: var(--color-text-strong);
 }
 .maskHead {

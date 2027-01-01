@@ -2,7 +2,7 @@ import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
 import { shrink } from './raster'
 import { isIos } from '../../../services/ai/transformers'
-import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type ModelKey, type Phase, type SamPrompt } from './segmenter'
+import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
  * AI-segmenteringen (Segmenter) i egen tråd, med samme grensesnitt som Segmenter. Brukes av Isolate Subject, Photo
@@ -32,7 +32,7 @@ export class AiSegmenter {
   private w: Worker | null = null
   private core: Segmenter | null = null
   private seq = 0
-  private loaded = new Set<ModelKey>()
+  private loaded = new Set<CutKey>()
   /** Bildet AI-tråden har analysert for «Merk i bildet» (sendes bare på nytt når det er et annet bilde). */
   private img: { src: HTMLCanvasElement; id: number } | null = null
   private imgSeq = 0
@@ -150,19 +150,19 @@ export class AiSegmenter {
     })
   }
 
-  isModelLoaded(key: ModelKey): boolean {
-    return this.direct ? this.direct.isModelLoaded(key) : this.loaded.has(key)
+  isModelLoaded(key: CutKey): boolean {
+    return this.direct ? key !== 'subject' && key !== 'people' && this.direct.isModelLoaded(key) : this.loaded.has(key)
   }
 
   /**
    * Feiler WebGPU, huskes det (her, for AI-tråden har ikke localStorage), og kjøringen gjentas på WASM i en ny tråd.
    */
-  async removeBackground(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+  async removeBackground(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const gen = this.gen
     try {
-      return await this.cutout(key, src, onPhase, onPct, gpuFailed(key))
+      return await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
     } catch (e) {
-      if (!(e instanceof GpuError)) throw e
+      if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)
       this.core = null
       if (gen !== this.gen) throw new CancelledError()
@@ -170,8 +170,9 @@ export class AiSegmenter {
     }
   }
 
-  private async cutout(key: ModelKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
-    if (this.direct) return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
+  private async cutout(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, wasmOnly: boolean): Promise<Mask> {
+    if (this.direct && (key === 'subject' || key === 'people')) return this.direct.cutout(key, src, onPhase, onPct)
+    if (this.direct && key !== 'subject' && key !== 'people') return this.direct.removeBackground(key, src, onPhase, onPct, src, wasmOnly)
     const gen = this.gen
     // bare så stort som modellen ser: full oppløsning ga flere hundre MB ekstra i tråden og flere sekunder ventetid
     const bmp = await createImageBitmap(shrink(src, bgScale(key, src.width, src.height)))

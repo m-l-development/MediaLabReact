@@ -1,7 +1,7 @@
 import { refineMask } from '../../isolate-subject/engine/mask'
 import { loadToCanvas, toBlob } from '../../isolate-subject/engine/raster'
 import { AiSegmenter } from '../../isolate-subject/engine/segment-client'
-import type { ModelKey } from '../../isolate-subject/engine/segmenter'
+import type { CutKey } from '../../isolate-subject/engine/segmenter'
 
 /**
  * Valgfritt AI-utklipp i Thumbnail Studio (TS-08): Person = MODNet, Objekt = ormbg, lokalt i nettleseren.
@@ -14,7 +14,7 @@ export class Cutout {
     const src = await loadToCanvas(blob)
     const w = src.width
     const h = src.height
-    const key: ModelKey = kind === 'person' ? 'fast' : 'fine'
+    const key: CutKey = kind === 'person' ? 'people' : 'fine'
     let phase: 'model' | 'run' = 'model'
     onProgress('model', 0)
     const a = await this.seg.removeBackground(key, src, (p) => {

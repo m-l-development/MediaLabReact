@@ -1,4 +1,4 @@
-import { syncFront, frontOf, isFront } from './front'
+import { behindIds, syncFront, frontOf, isFront } from './front'
 import { shapeLayer, textBox, type ImageLayer, type PdDoc, type PdLayer, type ShapeLayer, type TextLayer } from './model'
 
 /**
@@ -141,6 +141,9 @@ export function covered(p: Probe, at: (x: number, y: number) => number, ink: Ink
   return { all: o / ink.pts.length, worst }
 }
 
+/** Møter teksten motivet der den står nå? */
+export const touches = (p: Probe, L: ImageLayer, ink: Ink | null): boolean => !ink || covered(p, sampler(p, L, L), ink).all > 0.004
+
 const grid = (n: number): number[] => (n < 2 ? [0] : Array.from({ length: n }, (_, i) => -1 + (2 * i) / (n - 1)))
 
 /** Utsnittene som prøves: hele bredden/høyden i små steg, med litt zoom. */
@@ -162,13 +165,15 @@ const boxOf = (T: TextLayer) => {
 const join = (bs: ReturnType<typeof boxOf>[]) => ({ x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) })
 
 /** Teksten malen styrer fargen på (brukeren har ikke valgt en annen). */
-const auto = (L: PdLayer): L is TextLayer => L.type === 'text' && !L.hidden && !!L.autoC && L.autoC.toLowerCase() === String(L.color).toLowerCase()
+const auto = (L: PdLayer): L is TextLayer => L.type === 'text' && !L.hidden && !L.noCut && !!L.autoC && L.autoC.toLowerCase() === String(L.color).toLowerCase()
 
 /** Tittelen over bildet: den største teksten rett under utklippet, ellers den største i dokumentet. */
 export function titleOver(d: PdDoc, baseId: string): TextLayer | null {
   const i = d.layers.findIndex((L) => L.id === baseId)
   const f = d.layers.findIndex((L) => isFront(L) && L.cutOf === baseId)
-  const ts = d.layers.slice(i + 1, f > i ? f : undefined).filter((L): L is TextLayer => L.type === 'text' && !L.hidden && !!String(L.text).trim())
+  const F = d.layers[f]
+  const ids = F && isFront(F) && F.behind ? new Set(behindIds(d, F)) : null
+  const ts = (ids ? d.layers.filter((L) => ids.has(L.id)) : d.layers.slice(i + 1, f > i ? f : undefined)).filter((L): L is TextLayer => L.type === 'text' && !L.hidden && !L.noCut && !!String(L.text).trim())
   return ts.sort((a, b) => b.size - a.size)[0] ?? null
 }
 
@@ -186,10 +191,12 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
   const front = frontOf(d, baseId)
   const T = titleOver(d, baseId)
   const tb = ink ? { x0: ink.x0, x1: ink.x1, y0: Math.min(...ink.pts.map((q) => q[1])), y1: Math.max(...ink.pts.map((q) => q[1])) } : T ? boxOf(T) : null
-  const cs = opt.crop ? crops(p, L0) : [{ cz: L0.cz, cx: L0.cx, cy: L0.cy }]
+  // brukeren har selv valgt hva som står bak hva: bare fargene og toningen tilpasses
+  const keep = !!opt.keep || !!front?.own
+  const cs = opt.crop && !keep ? crops(p, L0) : [{ cz: L0.cz, cx: L0.cx, cy: L0.cy }]
   let best: { sc: number; c: Crop } | null = null
   // 1) tittelen bak motivet: et utsnitt der motivet dekker litt av ordet, men ikke for mye
-  if (opt.keep) {
+  if (keep) {
     if (front?.src) best = { sc: 0, c: cs[0] as Crop }
   } else if (!opt.over && front && p.subject && ink?.pts.length) {
     // de små tekstene skal helst ikke stå på motivet
@@ -285,7 +292,7 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
         const low = grad(y0, h, [[0, strip(t.rgb, 0)], [k, strip(t.rgb, t.q * 0.95)], [1, strip(t.rgb, Math.min(0.92, t.q * 1.15))]], 'low')
         tones.push(low)
         if (room) over.add(low)
-        else if (onSubject && !opt.keep) {
+        else if (onSubject && !keep) {
           // ingen plass til toning mellom tittelen og de små tekstene: er de vanskelige å lese på selve motivet, står alt foran
           const m = inSubject(p, at, b), l = lum(...rgbOf(t.text))
           if (m.share > 0.06 && Math.min(contrast(l, m.lo), contrast(l, m.hi)) < 3) return refit(d, baseId, p, ink, { ...opt, over: true })
@@ -293,8 +300,13 @@ export function refit(d: PdDoc, baseId: string, p: Probe, ink: Ink | null, opt: 
       }
     }
   }
+  // tekster som er «Av», beholder fargen sin, og da også toningen de sto på
+  const off = d.layers.filter((q) => q.type === 'text' && !q.hidden && !!q.noCut && !!q.autoC)
+  for (const q of old) if (q.tone !== 'full' && !tones.some((t) => t.tone === q.tone) && off.some((T2) => Math.abs(T2.y - q.y) <= q.h / 2)) tones.push(q)
   const layers: PdLayer[] = []
-  for (const q of d.layers) {
+  for (const q0 of d.layers) {
+    // toningen ligger bak motivet, også når motivet har en egen liste
+    const q = isFront(q0) && q0.cutOf === baseId && q0.behind ? { ...q0, behind: [...q0.behind.filter((id) => !old.some((t) => t.id === id)), ...tones.filter((t) => !over.has(t)).map((t) => t.id)] } : q0
     if (q.type === 'shape' && q.tone) continue
     if (q.id === baseId) {
       layers.push({ ...(q as ImageLayer), ...crop })

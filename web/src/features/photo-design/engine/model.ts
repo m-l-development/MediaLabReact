@@ -146,6 +146,15 @@ export interface ImageLayer extends Base {
   cutOf?: string
   /** Bildet (`src`) motivet ble klippet fra; er bildet under byttet, brukes utklippet ikke. */
   cutSrc?: string | null
+  /**
+   * Lagene (ID) som står bak dette motivet. Bare de skjules av det, uansett rekkefølge, og motivet tegnes ikke på nytt:
+   * bildet under vises urørt. Mangler (fotomalene) = motivet tegnes over alt som ligger under det.
+   */
+  behind?: string[]
+  /** Brukeren har selv valgt tekstene eller objektet: utsnittet og valget beholdes når bildet byttes. */
+  own?: boolean
+  /** Objektet er valgt i bildet av brukeren (ellers hovedmotivet). */
+  picked?: boolean
 }
 
 /** Oppskriften til et panorama: kildebildene (Dine medier), kameraene fra analysen og alle innstillinger. */
@@ -163,6 +172,8 @@ export interface TextLayer extends Base {
   type: 'text'
   /** Fargen malen har satt etter bildet bak; lik `color` til brukeren velger en annen. Se engine/readable.ts. */
   autoC?: string
+  /** «Av»: teksten legges aldri bak et motiv, og fargen tilpasses ikke når bildet byttes. */
+  noCut?: boolean
   text: string
   font: string
   weight: number

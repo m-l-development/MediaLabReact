@@ -1,7 +1,8 @@
-import { hasWebGpu, loadTransformers, progressTracker, type RawImageLike, type SamInputs, type SamModelLike, type SamProcessorLike, type TransformersLib } from '../../../services/ai/transformers'
+import { hasWebGpu, loadTransformers, progressTracker, type OnnxModelLike, type RawImageLike, type SamInputs, type SamModelLike, type SamProcessorLike, type TransformersLib } from '../../../services/ai/transformers'
 import { localStore } from '../../../shared/lib/storage'
+import { fuse, hasPeople } from './fuse'
 import { isDegenerate, type Mask } from './mask'
-import { alphaAtSize, makeCanvas, rgbaOf, shrink } from './raster'
+import { alphaAtSize, makeCanvas, maskCanvas, rgbaOf, shrink } from './raster'
 
 /**
  * Modellene (IS-03, IS-04, IS-06). Objekt var BiRefNet_lite, men den feiler i Chrome 154 både på WebGPU (shaderfeil)
@@ -11,6 +12,14 @@ import { alphaAtSize, makeCanvas, rgbaOf, shrink } from './raster'
 export const MODELS = { fine: 'onnx-community/ormbg-ONNX', fast: 'Xenova/modnet' } as const
 export const SAM_ID = 'Xenova/slimsam-77-uniform'
 export type ModelKey = keyof typeof MODELS
+/**
+ * Det verktøyene ber om. `subject` = hovedmotivet, `people` = bare folk: modellene stemmer sammen (fuse.ts). `fine` og `fast`
+ * er én modell alene.
+ */
+export type CutKey = ModelKey | 'subject' | 'people'
+/** Hvor mennesker er i bildet (MediaPipe selfie multiclass, Apache 2.0, 4 MB): egen fil, se public/ai/LES-MEG.md. */
+const PEOPLE_FILE = 'personer-1'
+const PEOPLE_SIDE = 256
 
 /** Presisjon per modell og enhet. ormbg støttes ikke av WebGPU i ONNX Runtime (MaxPool med ceil), så den kjøres bare på WASM. */
 const RUN: Record<ModelKey, { gpu: string | null; wasm: string }> = {
@@ -22,7 +31,7 @@ const RUN: Record<ModelKey, { gpu: string | null; wasm: string }> = {
 const MODEL_SIDE: Record<ModelKey, number> = { fine: 1024, fast: 512 }
 /** Lengste side SlimSAM ser. */
 const SAM_SIDE = 1024
-export const bgScale = (key: ModelKey, W: number, H: number): number => Math.min(1, MODEL_SIDE[key] / Math.min(W, H))
+export const bgScale = (key: CutKey, W: number, H: number): number => Math.min(1, MODEL_SIDE[key === 'fast' ? 'fast' : 'fine'] / Math.min(W, H))
 export const samScale = (W: number, H: number): number => Math.min(1, SAM_SIDE / Math.max(W, H))
 /** Størrelsen masken skal ha (originalbildets), når bildet som analyseres er skalert ned. */
 export interface Size { width: number; height: number }
@@ -127,6 +136,7 @@ export interface SamPrompt {
 export class Segmenter {
   private pipes: Partial<Record<ModelKey, Pipe>> = {}
   private sam: { model: SamModelLike; proc: SamProcessorLike } | null = null
+  private peopleNet: OnnxModelLike | null = null
   private embedding: { src: HTMLCanvasElement; inputs: SamInputs; emb: Record<string, unknown> } | null = null
 
   /** Nedlastinger som pågår: et nytt klikk, nytt bilde eller bytte av modus venter på den samme i stedet for å starte en ny. */
@@ -218,6 +228,67 @@ export class Segmenter {
     }
     if (pipe.dtype === 'fp16' && isDegenerate(a)) throw new GpuError('ubrukelig maske')
     return a
+  }
+
+  private async loadPeople(T: TransformersLib, onPct: (n: number) => void): Promise<OnnxModelLike> {
+    if (this.peopleNet) return this.peopleNet
+    // filen ligger hos oss: transformers.js ser etter den der bare mens den lastes
+    T.env.allowLocalModels = true
+    T.env.localModelPath = `${location.origin}${import.meta.env.BASE_URL}`
+    try {
+      return (this.peopleNet = await stallGuard((activity) => T.AutoModel.from_pretrained('ai', {
+        config: { model_type: 'personer' }, subfolder: '', model_file_name: PEOPLE_FILE, dtype: 'fp32', device: 'wasm',
+        progress_callback: progressTracker((n) => { activity(); onPct(n) }),
+      })))
+    } finally {
+      T.env.allowLocalModels = false
+    }
+  }
+
+  /** Hvor sannsynlig det er at hvert punkt er en del av et menneske (hud, hår, klær). */
+  private async people(T: TransformersLib, src: HTMLCanvasElement, W: number, H: number, onPct: (n: number) => void): Promise<Mask> {
+    const net = await this.loadPeople(T, onPct)
+    const S = PEOPLE_SIDE
+    const c = makeCanvas(S, S)
+    c.getContext('2d')?.drawImage(src, 0, 0, S, S)
+    const px = rgbaOf(c)
+    const x = new Float32Array(S * S * 3)
+    for (let i = 0; i < S * S; i++) for (let k = 0; k < 3; k++) x[i * 3 + k] = (px[i * 4 + k] as number) / 255
+    const out = Object.values(await net({ input_29: new T.Tensor('float32', x, [1, S, S, 3]) }))[0]?.data
+    if (!out || out.length !== S * S * 6) throw new Error('Tomt svar fra modellen')
+    const a = new Uint8ClampedArray(S * S)
+    for (let i = 0; i < a.length; i++) {
+      let max = -Infinity, sum = 0
+      for (let k = 0; k < 6; k++) max = Math.max(max, out[i * 6 + k] as number)
+      for (let k = 0; k < 6; k++) sum += Math.exp((out[i * 6 + k] as number) - max)
+      a[i] = Math.round(255 * (1 - Math.exp((out[i * 6] as number) - max) / sum))
+    }
+    return alphaAtSize(maskCanvas(a, S, S), W, H)
+  }
+
+  /**
+   * Hovedmotivet (`subject`) eller folkene (`people`) i bildet. Uten mennesker er det Objekt-modellen alene. Feiler en av
+   * tilleggsmodellene (nett, minne), brukes det de andre ga: et litt dårligere utklipp er bedre enn ingen.
+   */
+  async cutout(key: 'subject' | 'people', src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src): Promise<Mask> {
+    const T = await loadTransformers()
+    const W = size.width, H = size.height
+    const ready = !!this.peopleNet && !!this.pipes.fine
+    onPhase(ready ? 'run' : 'model')
+    // fremdriften går én gang fra 0 til 100 for alle filene, etter størrelsen på dem
+    const part = (from: number, to: number) => (n: number) => onPct(Math.round(from + ((to - from) * n) / 100))
+    const q = await this.people(T, src, W, H, part(0, 6)).catch(() => null)
+    const found = !!q && hasPeople(q)
+    if (!this.pipes.fine) {
+      onPhase('model')
+      await this.pipe(T, 'fine', part(6, found ? 62 : 100), true)
+    }
+    if (found) await (this.pipes.fast ? null : this.pipe(T, 'fast', part(62, 100), true))?.catch(() => undefined)
+    onPhase('run')
+    const o = await this.removeBackground('fine', src, () => undefined, () => undefined, size, true)
+    if (!q || !found) return o
+    const n = await this.removeBackground('fast', src, () => undefined, () => undefined, size, true).catch(() => null)
+    return fuse(o, n ?? q, q, W, H, key === 'people')
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */
@@ -325,6 +396,8 @@ export class Segmenter {
   /** Frigjør modellene (kalles når verktøyet lukkes). */
   dispose(): void {
     for (const p of Object.values(this.pipes)) void p?.dispose?.().catch(() => undefined)
+    void this.peopleNet?.dispose?.().catch(() => undefined)
+    this.peopleNet = null
     this.pipes = {}
     this.loading.clear()
     this.samLoading = null

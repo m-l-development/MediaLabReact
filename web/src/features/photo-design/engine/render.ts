@@ -1,4 +1,4 @@
-import { syncFront } from './front'
+import { isFront, syncFront, type Front } from './front'
 import { blobBitmap } from '../../../shared/lib/blob-image'
 import { freeCanvas } from '../../../shared/lib/free-canvas'
 import { drawFill, fillOn } from '../../../shared/fill/fill'
@@ -724,6 +724,24 @@ function drawLayer(g: G, L: PdLayer, M: Media, o: RenderOptions & { scale: numbe
   g.restore()
 }
 
+/**
+ * Et lag bak et motiv i bildet: laget tegnes for seg, motivet viskes ut av det, og resten legges på bildet. Bildet under
+ * røres ikke, så motivet er alltid de originale bildepunktene (også i hår og myke kanter).
+ */
+function drawBehind(g: G, L: PdLayer, fronts: Front[], M: Media, o: RenderOptions & { scale: number }) {
+  const c = mk(g.canvas.width, g.canvas.height)
+  const t = ctx(c)
+  t.setTransform(g.getTransform())
+  drawLayer(t, { ...L, blend: 'source-over' }, M, o)
+  for (const F of fronts) drawLayer(t, { ...F, id: F.cutOf, op: 1, blend: 'destination-out', adj: ADJ, dev: null, tint: null, shadows: null }, M, o)
+  g.save()
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.globalCompositeOperation = L.blend || 'source-over'
+  g.drawImage(c, 0, 0)
+  g.restore()
+  free(c)
+}
+
 /** Tegneskalaen (lerretets piksler per dokumentpiksel) i nåværende transform. */
 function devScale(g: G): number {
   const m = g.getTransform()
@@ -1072,9 +1090,14 @@ export function render(g: G, docIn: PdDoc, scale: number, M: Media, oIn: RenderO
   const vg = !!doc.vig?.on
   let vi = vg ? doc.layers.findIndex((L) => L.type === 'text' && !L.hidden) : -1
   if (vg && (doc.vig?.top || vi < 0)) vi = doc.layers.length
+  const cuts = doc.layers.filter(isFront).filter((F) => !F.hidden && !!F.src && M.media.has(F.src))
   doc.layers.forEach((L, i) => {
     if (i === vi) drawVig(g, doc, bl)
-    if (!L.hidden) drawLayer(g, L, M, o)
+    // et motiv med egen liste tegnes ikke selv: det viskes ut av tekstene som står bak det
+    if (L.hidden || (isFront(L) && L.behind)) return
+    const over = cuts.filter((F) => F.behind?.includes(L.id))
+    if (over.length) drawBehind(g, L, over, M, o)
+    else drawLayer(g, L, M, o)
   })
   if (vg && vi === doc.layers.length) drawVig(g, doc, bl)
   g.restore()

@@ -1,16 +1,16 @@
 import { AiSegmenter } from '../../isolate-subject/engine/segment-client'
-import type { ModelKey } from '../../isolate-subject/engine/segmenter'
+import type { CutKey } from '../../isolate-subject/engine/segmenter'
 import { mk } from './render'
 
 /**
- * AI-utklipp i Photo Design (PD-10): Person = MODNet, Objekt = ormbg, lokalt i nettleseren.
+ * AI-utklipp i Photo Design (PD-10): Person og hovedmotiv = modellene stemmer sammen (fuse.ts), Objekt = ormbg, lokalt i nettleseren.
  * Gir en maske (hvit med alfa) i bildets størrelse, eller null når modellen ikke fant et tydelig motiv.
  */
 export class PhotoCutout {
   private seg = new AiSegmenter()
 
-  async run(src: HTMLCanvasElement, kind: 'person' | 'object', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<HTMLCanvasElement | null> {
-    const key: ModelKey = kind === 'person' ? 'fast' : 'fine'
+  async run(src: HTMLCanvasElement, kind: 'person' | 'object' | 'subject', onProgress: (phase: 'model' | 'run', pct: number) => void): Promise<HTMLCanvasElement | null> {
+    const key: CutKey = kind === 'person' ? 'people' : kind === 'subject' ? 'subject' : 'fine'
     let phase: 'model' | 'run' = 'model'
     onProgress('model', 0)
     const a = await this.seg.removeBackground(key, src, (p) => {

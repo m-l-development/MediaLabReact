@@ -18,7 +18,7 @@ import type { PointerEvent as RPE } from 'react'
 import * as FX from '../../shared/fx/fx'
 import { PAL, type PhotoController, type PState } from './controller'
 import { Range } from './Ui'
-import { fixedW, pdFace, textBox, ADJ, BLEED, BLEND_HELP, BLENDS, CROP_SHAPES, dims, FORMATS, fromCMYK, LOOKS, mmOf, SHAPES, toCMYK, type Adj, type CurveKey, type ImageLayer, type PdLayer } from './engine/model'
+import { fixedW, pdFace, textBox, ADJ, BLEED, BLEND_HELP, BLENDS, CROP_SHAPES, dims, FORMATS, fromCMYK, LOOKS, mmOf, SHAPES, toCMYK, type Adj, type CurveKey, type ImageLayer, type PdLayer, type TextLayer } from './engine/model'
 import { NumField } from '../../shared/ui/NumField'
 import { BgColor } from '../../shared/ui/BgColor'
 import { CurveGradient } from '../../shared/fill/CurveGradient'
@@ -256,9 +256,14 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
                 <button type="button" className={s.smallBtn} onClick={() => P({ flipX: !L.flipX })}>{tx('Speil')}</button>
                 <button type="button" className={s.smallBtn} onClick={() => void c.trimEdges()}>{tx('Fjern tomme kanter')}</button>
                 <button type="button" className={s.smallBtn} onClick={() => c.showWhole()}>{tx('Vis hele bildet')}</button>
-                {has && !L.cutOf && <button type="button" className={c.isBehind(L.id) ? s.smallBtnOn : s.smallBtn} aria-pressed={c.isBehind(L.id)} title={tx('Legger tittelen bak motivet i bildet')} data-pd-behind="" onClick={() => void c.setBehind(L.id, !c.isBehind(L.id))}>{tx('Tekst bak motivet')}</button>}
                 {L.pano && <button type="button" className={s.smallBtnOn} data-pd-pano-edit="" onClick={() => c.openPano()}>{tx('Rediger panorama …')}</button>}
               </div>
+              {has && !L.cutOf && c.textsOver(L.id).length > 0 && (
+                <div className={s.depthList} data-pd-depths="">
+                  <span className={s.eyebrowSm}>{tx('Tekstene på bildet')}</span>
+                  {c.textsOver(L.id).map((T) => <DepthPick key={T.id} T={T} c={c} S={S} tx={tx} named />)}
+                </div>
+              )}
               {S.tool === 'crop' && <span className={s.warnNote}>{tx('Dra i bildet for å flytte utsnittet. Dra i kantene for å beskjære rammen.')}</span>}
               {/* beskjæringsform: de vanligste som knapper, resten i en liste */}
               {(S.tool === 'crop' || (L.cshape && L.cshape !== 'rect')) && (
@@ -292,6 +297,7 @@ export function Props({ c, S, tx, pickFile }: { c: PhotoController; S: PState; t
                   <textarea rows={3} data-pd-text="1" value={L.text} onChange={(e) => P({ text: e.target.value.slice(0, 2000) }, 'text')} />
                 </TextLiveField>
               </label>
+              {c.hasBase(L.id) && <DepthPick T={L} c={c} S={S} tx={tx} />}
               <Toggle label={tx('Fast tekstbredde')} on={!!L.bw} onClick={() => P(L.bw ? { bw: null } : { bw: Math.ceil(Math.min(textBox(L).w * 1.02, d.w * 0.9) / (L.tsx || 1)) + 1 })} />
               {!!L.bw && <Range label={tx('Tekstbredde')} min={Math.max(8, Math.round(L.size))} max={Math.max(d.w, L.bw)} step={1} val={L.bw} show={px(L.bw)} on={(x) => P({ bw: x }, 'bw')} def={Math.round(d.w * 0.8)} reset={() => P({ bw: Math.round(d.w * 0.8) })} />}
               {!!L.bw && <span className={s.note}>{tx(fixedW(L) ? 'Teksten brytes av seg selv. Dra i siden av tekstboksen for å endre bredden.' : 'Bredden brukes ikke når teksten har en egen form.')}</span>}
@@ -948,4 +954,23 @@ function Extras({ L, S, tx, P, pickFile }: { L: PdLayer; S: PState; tx: Tx; P: (
     out.push(<ShadowFields key="shf" value={L.shadows} shape={L.type === 'shape'} onChange={(shadows, key) => P({ shadows }, key)} />)
   }
   return out.length ? <div className={s.extras} data-pd-extras="">{out}</div> : null
+}
+
+/** Foran bildet, bak et objekt i det, eller av – for én tekst. Samme valg i tekstpanelet og i lista på bildet (`named`). */
+function DepthPick({ T, c, S, tx, named }: { T: TextLayer; c: PhotoController; S: PState; tx: Tx; named?: boolean }) {
+  const at = c.depth(T.id)
+  const busy = !!S.busy
+  const name = String(T.text).replace(/\s+/g, ' ').trim().slice(0, 40)
+  const opts = [['front', 'Foran', 'Teksten står foran alt i bildet'], ['behind', 'Bak objekt', 'Teksten står bak et objekt i bildet'], ['off', 'Av', 'Ikke bruk funksjonen på denne teksten: den står foran, og fargen endres ikke når du bytter bilde']] as const
+  return (
+    <div className={s.depth} data-pd-depth={T.id}>
+      <span className={named ? s.depthName : s.depthTitle}>{named ? name : tx('Tekst og objekt')}</span>
+      <div className={s.seg} role="group" aria-label={`${tx('Tekst og objekt')}: ${name}`}>
+        {opts.map(([k, l, help]) => (
+          <button key={k} type="button" aria-pressed={at === k} title={tx(help)} data-pd-depth-set={k} disabled={busy || !!T.locked} onClick={() => void c.setTextDepth(T.id, k)}>{tx(l)}</button>
+        ))}
+      </div>
+      {at !== 'off' && c.canPick && <button type="button" className={s.smallBtn} data-pd-depth-pick="" disabled={busy || !!T.locked} onClick={() => c.openPickBehind(T.id)}>{tx(at === 'behind' ? 'Velg et annet objekt …' : 'Velg objekt …')}</button>}
+    </div>
+  )
 }
