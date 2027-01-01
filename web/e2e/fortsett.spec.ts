@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /* «Fortsett» på forsiden skal åpne selve prosjektet, ikke bare verktøyet. */
-test('forsiden: «Fortsett» åpner prosjektet i Photo design', async ({ page }) => {
+test('forsiden: «Fortsett» åpner prosjektet i Photo Design', async ({ page }) => {
   await page.goto('/app/photo-design')
   await page.locator('[data-tpl="blank"]').click()
   await expect(page.locator('[data-pd-view="edit"]')).toBeVisible()

@@ -135,7 +135,7 @@ describe('filer', () => {
     expect(q.media.map((m) => m.id)).toEqual(['m-ny'])
     expect(q.clips.map((c) => c.kind)).toEqual(['video', 'color'])
     expect(q.logo.src).toBe('')
-    await expect(unpack(new Blob(['tull og tøys']), async () => null)).rejects.toThrow('ikke en Motion design-prosjektfil')
+    await expect(unpack(new Blob(['tull og tøys']), async () => null)).rejects.toThrow('ikke en Motion Design-prosjektfil')
   })
 
   it('filtype ut fra navnet når nettleseren ikke oppgir den', () => {

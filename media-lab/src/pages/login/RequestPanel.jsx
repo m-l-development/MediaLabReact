@@ -10,7 +10,7 @@ const ERR = { form_expired: 'Skjemaet var åpent for lenge eller ble sendt for r
 
 const TEXT = {
   account: { open: 'Be om brukerkonto', head: 'Forespørsel om brukerkonto', lead: 'Fyll ut skjemaet, så behandler en administrator forespørselen. Du får en e-post med invitasjon hvis den blir godkjent.', church: 'Menighet / annet', done: 'Takk! Forespørselen er mottatt. Du får svar på e-post når den er behandlet.' },
-  price: { open: 'Send forespørsel om pris', head: 'Forespørsel om pris', lead: 'Skriv hvem dere er, så får dere svar på e-post.', church: 'Menighet eller organisasjon', done: 'Takk! Forespørselen er mottatt. Dere får svar på e-post.' },
+  price: { open: 'Send forespørsel om pris', head: 'Forespørsel om pris', lead: 'Fyll ut skjemaet, så får dere svar på e-post.', church: 'Menighet eller organisasjon', done: 'Takk! Forespørselen er mottatt. Dere får svar på e-post.' },
 };
 
 /* topic: 'account' (brukerkonto) eller 'price' (pris). Begge havner i «Forespørsler» i admin. */

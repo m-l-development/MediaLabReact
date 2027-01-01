@@ -201,7 +201,7 @@ describe('import fra dagens delte mappe', () => {
     const legacy = await openDatabase(legacyName('medialab-share', w.userId, null), 1, (db) => db.createObjectStore('items', { keyPath: 'id' }))
     const tx = legacy.transaction('items', 'readwrite')
     // Nodes Blob kan klones av testmiljøets IndexedDB (happy-doms Blob kan ikke).
-    tx.objectStore('items').put({ id: 's-1', name: 'Plakat.png', type: 'image/png', size: 4, from: 'Photo design', created: 100, thumb: '', blob: new NodeBlob(['data'], { type: 'image/png' }) })
+    tx.objectStore('items').put({ id: 's-1', name: 'Plakat.png', type: 'image/png', size: 4, from: 'Photo Design', created: 100, thumb: '', blob: new NodeBlob(['data'], { type: 'image/png' }) })
     tx.objectStore('items').put({ id: 's-2', name: 'Feil.txt', type: 'text/plain', size: 1, from: '', created: 50, thumb: '', blob: new NodeBlob(['x'], { type: 'text/plain' }) })
     await new Promise((r) => (tx.oncomplete = r))
     legacy.close()

@@ -1,7 +1,6 @@
 /* Hovedsiden rundt innloggingen (/login): hva Media Lab er, appen i bruk, verktøyene og forespørsel om pris.
-   Skjermbildene og filmen er tatt opp fra den ekte appen (public/images/login/). Skriv bare det appen faktisk kan. */
+   Skjermbildene, filmen og eksemplene er laget i den ekte appen (public/images/login/). Skriv bare det appen faktisk kan. */
 import React from 'react';
-import { LiquidGlass } from '../../../../web/src/shared/ui/LiquidGlass.tsx';
 import { ToolGlyph } from '../../../../web/src/features/hub/ToolGlyph.tsx';
 import { T } from './fields.jsx';
 import RequestPanel from './RequestPanel.jsx';
@@ -9,42 +8,68 @@ import './landing.css';
 
 const IMG = '/images/login/';
 const TOOLS = [
-  ['motion-design', 'Motion design', 'Klipp video med tekst, musikk, undertekster og overganger.'],
-  ['photo-design', 'Photo design', 'Lag plakater og innlegg fra 200 ferdige maler, eller start med ditt eget bilde.'],
-  ['loop-studio', 'Loop Studio', 'Skriv inn ukens program og få en video som går i loop på skjermen.'],
-  ['thumbnail-studio', 'Thumbnail Studio', 'Lag forsidebilder til YouTube med samme oppsett hver gang.'],
-  ['campaign-studio', 'Campaign Studio', 'Lag ett arrangement i alle formater, med samme dato og sted på alle sidene.'],
-  ['isolate-subject', 'Isolate Subject', 'Fjern bakgrunnen fra et bilde av en person, en ting eller en logo.'],
-  ['mockups', 'Mockups', 'Se designet på en mobil, en skjerm eller på trykk før dere bruker det.'],
+  ['motion-design', 'Motion Design', 'Rediger video med tekst, musikk, undertekster og overganger.'],
+  ['photo-design', 'Photo Design', 'Lag plakater og innlegg med ferdige maler og egne bilder.'],
+  ['loop-studio', 'Loop Studio', 'Lag ukens program som en video i loop.'],
+  ['thumbnail-studio', 'Thumbnail Studio', 'Lag forsidebilder til YouTube med faste oppsett.'],
+  ['campaign-studio', 'Campaign Studio', 'Lag materiell til et arrangement i flere formater, med felles dato og sted.'],
+  ['isolate-subject', 'Isolate Subject', 'Fjern bakgrunnen fra bilder av personer, gjenstander og logoer.'],
+  ['mockups', 'Mockups', 'Forhåndsvis designet på mobil, skjerm og trykksaker.'],
 ];
 /* Når hvert steg begynner i filmen (sekunder). */
-const STEPS = [[0, 'Velg verktøy'], [3.2, 'Velg en mal'], [8.2, 'Skriv din egen tekst'], [13.9, 'Last ned'], [18.2, 'Se det på en skjerm']];
-const FACTS = [
-  ['Felles filer', 'Logoer, bakgrunner og faste bilder ligger i menighetens egen mappe, og kan hentes fram i verktøyene.'],
-  ['Hver sin bruker', 'Alle som hjelper til, har sin egen innlogging. Menigheten bestemmer hvem som er med.'],
-  ['På PC og mobil', 'Alt åpnes i nettleseren. Dere trenger ikke å installere noe.'],
+const STEPS = [[0, 'Velg verktøy'], [3.2, 'Velg mal'], [9.9, 'Tilpass teksten'], [15.4, 'Last ned'], [20.2, 'Forhåndsvis på skjerm']];
+/* Ferdige ting laget med malene i appen. */
+const MADE = [
+  ['Innlegg og plakater', 'Til sosiale medier, skjerm og trykk.', ['eks-kirke', 'eks-stille']],
+  ['Ukeprogram', 'Video i loop til skjermene i kirken.', ['eks-program']],
+  ['Forsidebilder', 'Til YouTube, med fast oppsett.', ['eks-aapen']],
 ];
+const FAQ = [
+  ['Må vi installere noe?', 'Nei. Media Lab brukes i nettleseren, på PC og mobil.'],
+  ['Kreves det erfaring med design?', 'Nei. Dere kan begynne med en ferdig mal og tilpasse tekst og bilde.'],
+  ['Kan flere i menigheten bruke Media Lab?', 'Ja. Hver bruker har sin egen innlogging. Logoer, bakgrunner og faste bilder ligger i felles mapper.'],
+  ['Kan andre menigheter se filene våre?', 'Nei. Ved samarbeid med en annen menighet velger dere selv hvilke bilder som deles.'],
+  ['Hvordan får vi tilgang?', 'Velg «Logg inn» og deretter «Be om brukerkonto». Dere får svar på e-post.'],
+];
+/* «|» er linjeskift i de store overskriftene. */
+const lines = s => T(s).split('|').map((l, i) => <React.Fragment key={i}>{i > 0 && <> <br /></>}{l}</React.Fragment>);
 
-function TopBar({ focused }) {
-  const [, redraw] = React.useReducer(n => n + 1, 0);
+/* Siden er lys til brukeren selv har valgt lys eller mørk i Media Lab. */
+const look = () => { let v = null; try { v = localStorage.getItem('medialab.theme'); } catch (e) {} return v === 'dark' ? 'dark' : 'light'; };
+function useLook() {
+  const [l, set] = React.useState(look);
   React.useEffect(() => {
-    window.addEventListener('medialab-theme', redraw);
-    return () => window.removeEventListener('medialab-theme', redraw);
+    const on = () => set(look());
+    window.addEventListener('medialab-theme', on);
+    return () => window.removeEventListener('medialab-theme', on);
   }, []);
-  const lang = window.MLI18N ? window.MLI18N.lang : 'no', light = !!window.MLTheme && window.MLTheme.mode === 'light';
-  return <header className="lp-top">
-    <span className="lp-logo" aria-hidden="true" />
-    <span className="lp-brand">Media Lab</span>
+  return l;
+}
+
+function TopBar({ focused, light, signedIn, onLogin }) {
+  const [solid, setSolid] = React.useState(false);
+  React.useEffect(() => {
+    const on = () => setSolid(window.scrollY > 24);
+    on(); window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  const lang = window.MLI18N ? window.MLI18N.lang : 'no';
+  return <header className="lp-top" data-solid={(solid && !focused) || undefined}>
+    <a className="lp-home" href="#topp" aria-label="Media Lab"><span className="lp-logo" aria-hidden="true" /><span className="lp-brand">Media Lab</span></a>
     {!focused && <nav className="lp-nav" aria-label={T('Innhold')}>
-      <a href="#slik">{T('Slik virker det')}</a><a href="#verktoy">{T('Verktøy')}</a><a href="#pris">{T('Pris')}</a>
+      <a href="#slik">{T('Slik fungerer det')}</a><a href="#verktoy">{T('Verktøy')}</a><a href="#pris">{T('Pris')}</a>
     </nav>}
-    <div className="lp-lang" role="group" aria-label={T('Språk')} data-no-i18n="1">
-      {[['no', 'NO', 'Norsk'], ['en', 'EN', 'English']].map(([k, t, n]) => <button key={k} type="button" aria-pressed={lang === k} title={n} onClick={() => window.MLI18N.set(k)}>{t}</button>)}
+    <div className="lp-right">
+      <div className="lp-lang" role="group" aria-label={T('Språk')} data-no-i18n="1">
+        {[['no', 'NO', 'Norsk'], ['en', 'EN', 'English']].map(([k, t, n]) => <button key={k} type="button" aria-pressed={lang === k} title={n} onClick={() => window.MLI18N.set(k)}>{t}</button>)}
+      </div>
+      <button type="button" className="lp-theme" title={T(light ? 'Bytt til mørk modus' : 'Bytt til lys modus')} aria-label={T(light ? 'Bytt til mørk modus' : 'Bytt til lys modus')}
+        onClick={() => window.MLTheme.set(light ? 'dark' : 'light')}>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>
+      </button>
+      {!focused && (signedIn ? <a className="lp-pill" href="/app/">{T('Åpne Media Lab')}</a>
+        : <button type="button" className="lp-pill" onClick={onLogin} data-lp-login="top">{T('Logg inn')}</button>)}
     </div>
-    <button type="button" className="lp-theme" title={T(light ? 'Bytt til mørk modus' : 'Bytt til lys modus')} aria-label={T(light ? 'Bytt til mørk modus' : 'Bytt til lys modus')}
-      onClick={() => window.MLTheme.set(light ? 'dark' : 'light')}>
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>
-    </button>
   </header>;
 }
 
@@ -66,70 +91,117 @@ function Film() {
   }, []);
   const step = STEPS.reduce((n, [t], i) => (at >= t - 0.05 ? i : n), 0);
   return <section className="lp-section" id="slik">
-    <h2>{T('Fra mal til ferdig bilde')}</h2>
-    <p className="lp-lead">{T('Se hvordan et innlegg blir til i Photo design. Opptaket er fra selve appen.')}</p>
-    <video ref={ref} className="lp-shot" poster={IMG + 'fra-mal-til-ferdig.webp'} width="1440" height="900" muted playsInline controls preload="none"
-      aria-label={T('Opptak fra appen: fra mal til ferdig bilde')} onTimeUpdate={e => setAt(e.currentTarget.currentTime)}>
-      <source src={IMG + 'fra-mal-til-ferdig.mp4'} type="video/mp4" />
-    </video>
-    <ol className="lp-steps">
-      {STEPS.map(([t, name], i) => <li key={t}><button type="button" aria-current={i === step ? 'step' : undefined}
-        onClick={() => { const v = ref.current; setAt(t); v.currentTime = t; v.play().catch(() => {}); }}>{T(name)}</button></li>)}
-    </ol>
+    <h2 className="lp-big">{lines('Fra mal|til ferdig bilde')}</h2>
+    <div className="lp-stage">
+      <ol className="lp-steps">
+        {STEPS.map(([t, name], i) => <li key={t}><button type="button" aria-current={i === step ? 'step' : undefined}
+          onClick={() => { const v = ref.current; setAt(t); v.currentTime = t; v.play().catch(() => {}); }}>{T(name)}</button></li>)}
+      </ol>
+      <video ref={ref} poster={IMG + 'fra-mal-til-ferdig.webp'} width="1440" height="900" muted playsInline controls preload="none"
+        aria-label={T('Video: fra mal til ferdig bilde')} onTimeUpdate={e => setAt(e.currentTarget.currentTime)}>
+        <source src={IMG + 'fra-mal-til-ferdig.mp4'} type="video/mp4" />
+      </video>
+    </div>
   </section>;
 }
 
 function Tools() {
-  const [cur, setCur] = React.useState(0);
+  const [cur, setCur] = React.useState(1);   // Motion Design står allerede øverst på siden
   const tabs = React.useRef([]);
   const [id, name, text] = TOOLS[cur];
   const onKey = e => {
-    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
     e.preventDefault(); const n = (cur + d + TOOLS.length) % TOOLS.length; setCur(n); tabs.current[n].focus();
   };
-  return <section className="lp-section" id="verktoy">
-    <h2>{T('Sju verktøy, én innlogging')}</h2>
-    <div className="lp-tabs" role="tablist" aria-label={T('Verktøy')} onKeyDown={onKey}>
-      {TOOLS.map(([k, n], i) => <button key={k} type="button" role="tab" id={'tab-' + k} aria-selected={i === cur} aria-controls="lp-tool" tabIndex={i === cur ? 0 : -1}
-        ref={el => { tabs.current[i] = el; }} onClick={() => setCur(i)}><ToolGlyph id={k} /><span>{n}</span></button>)}
+  return <section className="lp-section lp-tools" id="verktoy">
+    <div className="lp-toollist">
+      <h2>{T('Sju verktøy, én innlogging')}</h2>
+      <div role="tablist" aria-orientation="vertical" aria-label={T('Verktøy')} onKeyDown={onKey}>
+        {TOOLS.map(([k, n], i) => <button key={k} type="button" role="tab" id={'tab-' + k} aria-selected={i === cur} aria-controls="lp-tool" tabIndex={i === cur ? 0 : -1}
+          ref={el => { tabs.current[i] = el; }} onClick={() => setCur(i)}>{n}</button>)}
+      </div>
+      <div className="lp-tooltext"><ToolGlyph id={id} /><p>{T(text)}</p></div>
     </div>
-    <div id="lp-tool" role="tabpanel" aria-labelledby={'tab-' + id}>
-      <p className="lp-lead">{T(text)}</p>
-      <img key={id} className="lp-shot" src={IMG + id + '.webp'} alt={T('Skjermbilde av') + ' ' + name} width="1680" height="1050" loading="lazy" />
+    <div id="lp-tool" role="tabpanel" aria-labelledby={'tab-' + id} className="lp-toolshot">
+      <img key={id} src={IMG + id + '.webp'} alt={T('Skjermbilde av') + ' ' + name} width="1680" height="1050" loading="lazy" />
     </div>
   </section>;
 }
 
-export default function Landing({ focused, children }) {
+/* Kirkerommet ligger bak, og appvinduet løfter seg når man ruller. */
+function useRise(ref) {
+  React.useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let id = 0;
+    const draw = () => { id = 0; const y = Math.min(window.scrollY, 1200); if (ref.current) ref.current.style.setProperty('--rise', (-y * 0.05).toFixed(1) + 'px'); };
+    const on = () => { if (!id) id = requestAnimationFrame(draw); };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(id); };
+  }, []);
+}
+
+/* focused: bare panelet (lenker fra e-post, koder, nytt passord). open: panelet er åpent når siden kommer fram. */
+export default function Landing({ focused, open, signedIn, children }) {
   const [, redraw] = React.useReducer(n => n + 1, 0);
+  const [asked, setAsked] = React.useState(false);
+  const hero = React.useRef(null), light = useLook() === 'light', show = focused || open || asked;
+  useRise(hero);
   React.useEffect(() => {
     window.addEventListener('medialab-lang', redraw);
     return () => window.removeEventListener('medialab-lang', redraw);
   }, []);
-  return <div className="lp" data-ml-theme="1" data-focused={focused || undefined}>
+  const login = () => {
+    setAsked(true);
+    window.scrollTo({ top: 0 });
+    setTimeout(() => { const i = document.querySelector('.lp-panel input:not([type=checkbox])'); if (i) i.focus({ preventScroll: true }); }, 60);
+  };
+  return <div className="lp" id="topp" data-look={light ? 'light' : 'dark'} data-ml-theme="1" data-focused={focused || undefined}>
+    <TopBar focused={focused} light={light} signedIn={signedIn} onLogin={login} />
     <main>
-      <div className="lp-hero">
-        <div className="lp-photo" aria-hidden="true" />
-        <TopBar focused={focused} />
+      <div className="lp-hero" ref={hero} data-login={show || undefined}>
+        <div className="lp-room" aria-hidden="true" />
         {!focused && <div className="lp-intro">
-          <h1>{T('Alt menigheten viser fram, laget på ett sted')}</h1>
-          <p>{T('Video, plakater, ukeprogram og forsidebilder. Media Lab er sju verktøy i nettleseren, laget for menigheter.')}</p>
+          <h1>{lines('Alt klart|til søndag.')}</h1>
+          <p>{T('Verktøy for video, plakater, ukeprogram og forsidebilder til menigheten.')}</p>
+          {!show && <div className="lp-go">
+            <button type="button" className="lp-primary" onClick={login} data-lp-login="hero">{T('Logg inn')}</button>
+            <a className="lp-white" href="#slik">{T('Slik fungerer det')}</a>
+          </div>}
         </div>}
-        {children}
+        {show && children}
+        {!focused && <>
+          <div className="lp-window"><img src={IMG + 'motion-design.webp'} alt={T('Skjermbilde av') + ' Motion Design'} width="1680" height="1050" /></div>
+        </>}
       </div>
       {!focused && <>
-        <Film />
-        <Tools />
+        <div className="lp-sky">
         <section className="lp-section">
-          <h2>{T('Laget for at flere kan hjelpe til')}</h2>
-          <dl className="lp-facts">{FACTS.map(([h, t]) => <div key={h}><dt>{T(h)}</dt><dd>{T(t)}</dd></div>)}</dl>
+          <h2 className="lp-big">{lines('Det menigheten|trenger hver uke')}</h2>
+          <ul className="lp-made">{MADE.map(([h, t, pics]) => <li key={h}>
+            <div className="lp-card" data-n={pics.length}>{pics.map(p => <img key={p} src={IMG + p + '.webp'} alt="" loading="lazy" />)}</div>
+            <h3>{T(h)}</h3><p>{T(t)}</p>
+          </li>)}</ul>
         </section>
+        <Film />
+        </div>
+        <Tools />
         <section className="lp-section lp-price" id="pris">
-          <div><h2>{T('Hva koster det?')}</h2><p className="lp-lead">{T('Send en kort forespørsel, så får dere svar på e-post.')}</p></div>
+          <h2 className="lp-big">{T('Pris')}</h2>
+          <p className="lp-lead">{T('Send en forespørsel, så får dere svar på e-post.')}</p>
           <RequestPanel topic="price" />
+        </section>
+        <section className="lp-section lp-faq">
+          <h2 className="lp-big">{T('Spørsmål og svar')}</h2>
+          <div>{FAQ.map(([q, a]) => <details key={q}><summary>{T(q)}</summary><p>{T(a)}</p></details>)}</div>
         </section>
       </>}
     </main>
-    <footer className="lp-footer">Design by Kristen Utvikling</footer>
+    {!focused && <footer className="lp-footer">
+      <div className="lp-end">
+        <p className="lp-big">{lines('Kom i gang|med Media Lab.')}</p>
+        {signedIn ? <a className="lp-white" href="/app/">{T('Åpne Media Lab')}</a> : <button type="button" className="lp-white" onClick={login}>{T('Logg inn')}</button>}
+      </div>
+      <p className="lp-credit"><span className="lp-logo" aria-hidden="true" />Design by Kristen Utvikling</p>
+    </footer>}
   </div>;
 }

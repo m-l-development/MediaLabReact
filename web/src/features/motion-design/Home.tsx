@@ -68,7 +68,7 @@ export function Home({ c, S, tx, folders, onOpenFile, onGrantWaiting }: { c: Mot
   }
   return (
     <div className={st.page}>
-      <StartHead title="Motion design" lead={tx('Lag promovideoer og innhold til Instagram og Facebook med klipp, tekst, musikk og overganger.')}>
+      <StartHead title="Motion Design" lead={tx('Lag promovideoer og innhold til Instagram og Facebook med klipp, tekst, musikk og overganger.')}>
         <button type="button" className={st.quiet} onClick={onOpenFile}>{tx('Åpne prosjektfil')}</button>
         {folders && <button type="button" className={st.quiet} title={tx('Åpne et prosjekt fra en mappe på PC-en (også fra en annen PC)')} onClick={() => void c.openFolder()}>{tx('Åpne prosjektmappe')}</button>}
         <button type="button" className={st.primary} data-md-new="" onClick={() => c.newProject()}>{tx('Nytt prosjekt')}</button>

@@ -41,7 +41,7 @@ test('bygget kjører under produksjonens CSP: forsiden, alle verktøy og Loop-ed
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
   expect(await check()).toEqual([])
   for (const [url, ready] of [
-    ['/app/photo-design', 'Photo design'], ['/app/thumbnail-studio', 'Thumbnail Studio'], ['/app/motion-design', 'Motion design'],
+    ['/app/photo-design', 'Photo Design'], ['/app/thumbnail-studio', 'Thumbnail Studio'], ['/app/motion-design', 'Motion Design'],
     ['/app/mockups', null], ['/app/isolate-subject', null], ['/app/medier', null],
   ] as const) {
     await page.goto(url)

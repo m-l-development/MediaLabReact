@@ -28,7 +28,7 @@ async function size(page: Page, file: string): Promise<{ w: number; h: number; r
 test('startsiden: formater, malene og sikkerhetskopi', async ({ page }) => {
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
-  await expect(page.getByRole('heading', { level: 1, name: 'Photo design' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Photo Design' })).toBeVisible()
   // «Tomt», «Bilde med tittel» og de 200 fotomalene
   await openLib(page)
   await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(202)

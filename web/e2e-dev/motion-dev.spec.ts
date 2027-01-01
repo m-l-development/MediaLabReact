@@ -75,7 +75,7 @@ test('Motion Design: hele arbeidsflyten innlogget i Dev, med ekte eksport', asyn
     await page.getByRole('button', { name: 'Tilbake', exact: true }).click()
     await expect(page).toHaveURL(/\/app\/$/)
     await page.getByRole('button', { name: /SoMe/ }).click()
-    await page.getByRole('link', { name: /Motion design/i }).click()
+    await page.getByRole('link', { name: /Motion Design/i }).click()
     await expect(page.getByRole('link', { name: /SoMe-mappen/ })).toBeVisible()
 
     // nytt prosjekt, Avansert

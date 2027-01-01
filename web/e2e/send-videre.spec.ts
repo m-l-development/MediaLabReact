@@ -72,7 +72,7 @@ test('Campaign: går man ut av editoren mens sidene lagres, stopper det uten fei
   await expect(page.locator('[data-cs-export]')).toBeEnabled()
 })
 
-test('Loop: stillbildet rett inn i Isolate Subject, og videoen rett inn i Motion design', async ({ page }, info) => {
+test('Loop: stillbildet rett inn i Isolate Subject, og videoen rett inn i Motion Design', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'Videoeksporten testes på PC')
   test.setTimeout(240_000)
   const errors: string[] = []
