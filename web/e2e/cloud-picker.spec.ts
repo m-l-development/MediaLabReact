@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
+import { discardUnsaved } from './ask'
 import { png } from './png'
 
 /** Bildevelgeren med mange bilder: miniatyrer etter hvert som de vises, hvert bilde lastes ned høyst én gang. Falsk filliste, ingen ekte kall. */
 test.setTimeout(60000)
 test('Fellesmappe: bare synlige bilder lastes ned, og ingen på nytt neste gang', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'samme velger; knappen ligger i eget panel på mobil')
+  discardUnsaved(page)
   const got: string[] = []
   let n = 0
   await page.route('**/src/app/services.ts*', async (route) => {

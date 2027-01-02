@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { discardUnsaved } from './ask'
 
 /** Små telefoner og telefon på siden: ikonlinjen er hel, delene i editoren ligger ikke oppå hverandre, og siden kan rulles. */
 const box = async (page: Page, sel: string) => {
@@ -10,6 +11,7 @@ const box = async (page: Page, sel: string) => {
 test.skip(({ isMobile }) => !isMobile, 'mobil')
 
 test('Photo på siden: hele ikonlinjen ligger inne i editoren', async ({ page }) => {
+  discardUnsaved(page)
   for (const width of [734, 852]) {
     await page.setViewportSize({ width, height: 343 })
     await page.goto('/app/photo-design')
