@@ -317,7 +317,7 @@ export class Segmenter {
     const ready = !!this.peopleNet && !!this.pipes.fine
     onPhase(ready ? 'run' : 'model')
     // fremdriften går én gang fra 0 til 100 for alle filene, etter størrelsen på dem
-    const part = (from: number, to: number) => (n: number) => onPct(Math.round(from + ((to - from) * n) / 100))
+    const part = (from: number, to: number) => (n: number) => onPct(n ? Math.round(from + ((to - from) * n) / 100) : 0)
     const skip = () => {
       this.tired = true
       return null

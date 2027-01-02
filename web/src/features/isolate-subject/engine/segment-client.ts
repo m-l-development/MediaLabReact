@@ -1,9 +1,9 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
-import { fill, fits, parts } from './complete'
+import { fill, fits, parts, type Part } from './complete'
 import { crisp, EDGE_SIDE, EDGE_SIDE_SMALL, matted, sharpen } from './matte'
 import { alphaAtSize, maskCanvas, rgbaOf, shrink } from './raster'
-import { isIos } from '../../../services/ai/transformers'
+import { isIos, keepStored } from '../../../services/ai/transformers'
 import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
@@ -107,6 +107,7 @@ export class AiSegmenter {
 
   private call(q: SegRequest, transfer: Transferable[], onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask | null> {
     clearTimeout(this.idle)
+    keepStored()
     const w = this.worker()
     return new Promise<Mask | null>((resolve, reject) => {
       const end = () => {
@@ -125,7 +126,8 @@ export class AiSegmenter {
           this.downloading = false
           onPhase(m.phase)
         } else if (m.type === 'pct') {
-          this.downloading = m.pct < 100
+          // 0 = modellen leses fra nettleseren: ingenting å la gå ferdig
+          this.downloading = m.pct > 0 && m.pct < 100
           onPct(m.pct)
         }
         else if (m.type === 'done') {
@@ -167,9 +169,18 @@ export class AiSegmenter {
   async removeBackground(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const gen = this.gen
     try {
-      const a = await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
-      if (key !== 'subject' && key !== 'people') return a
-      return await this.edge(src, key === 'subject' ? await this.whole(src, a, onPhase, onPct) : a, onPhase, onPct)
+      if (key !== 'subject' && key !== 'people') return await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
+      // kantmodellen (og SlimSAM når den trengs) er en del av samme nedlasting: fremdriften går én gang fra 0 til 100
+      let at = 0
+      const part = (to: number) => {
+        const from = at
+        at = to
+        return (n: number) => onPct(n && Math.max(1, Math.round(from + ((to - from) * n) / 100)))
+      }
+      let a = await this.cutout(key, src, onPhase, part(73), true)
+      const unsure = key === 'subject' ? parts(a, src.width, src.height) : []
+      if (unsure.length) a = await this.whole(src, a, unsure, onPhase, part(83))
+      return await this.edge(src, a, onPhase, part(100))
     } catch (e) {
       if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)
@@ -193,13 +204,11 @@ export class AiSegmenter {
   }
 
   /**
-   * Er modellen usikker på store deler av motivet, får SlimSAM punkter inni det den fant, og motivet fylles ut (complete.ts).
-   * Ellers gjøres ingenting, og SlimSAM lastes ikke ned. Går det ikke (nett, minne), brukes masken som den er.
+   * Modellen er usikker på store deler av motivet (`list`): SlimSAM får punkter inni det den fant, og motivet fylles ut
+   * (complete.ts). Er den sikker, lastes ikke SlimSAM ned. Går det ikke (nett, minne), brukes masken som den er.
    */
-  private async whole(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+  private async whole(src: HTMLCanvasElement, a: Mask, list: readonly Part[], onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const W = src.width, H = src.height, gen = this.gen
-    const list = parts(a, W, H)
-    if (!list.length) return a
     const found: Mask[] = []
     try {
       let px: Uint8ClampedArray | null = null
