@@ -18,3 +18,24 @@ test('forsiden: «Fortsett» åpner prosjektet i Photo Design', async ({ page })
   // adressen er ryddet, så en omlasting ikke åpner prosjektet over nytt arbeid
   expect(new URL(page.url()).searchParams.get('p')).toBeNull()
 })
+
+test('forsiden: kveldsbildet er standard, lys/mørk-knappen gir nattbildet, og valget huskes', async ({ page }) => {
+  await page.goto('/app/')
+  const hub = page.locator('[data-ml-hub]')
+  const html = page.locator('html')
+  await expect(hub).toHaveAttribute('data-look', 'light')
+  await expect(html).toHaveAttribute('data-theme', 'light') // menyene på forsiden er lyse
+  await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
+  await expect(hub).toHaveAttribute('data-look', 'dark')
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(hub).toHaveAttribute('data-look', 'dark')
+})
+
+test('uten valgt visning er verktøyene mørke som før, også etter et besøk på forsiden', async ({ page }) => {
+  await page.goto('/app/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.locator('[data-ml-hub]').getByText('Mockups').click()
+  await expect(page.locator('[data-ml-hub]')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})

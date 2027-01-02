@@ -32,6 +32,10 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Tester: `src/services/projects/cloud-sync.test.ts` (ekte SQL i PGlite) og `npx playwright test -c e2e-sky/playwright.config.ts` (to brukere, flere «PC-er», uten ekte database).
 
 ## Status
+- **Utgivelse 81 er publisert (2027-01-02):** `main` = cb75bd0, tilbakerulling a8c8f7e. Migreringene for skyprosjekter og mange brukere er kjørt i produksjon.
+- **Runden etter 81 (ingen migreringer):** ny hovedside med innlogging og opptak (`media-lab/src/pages/login/Landing.jsx`), rettelser ved sletting av skyprosjekter, «Lag en video» vises ikke før brukeren har laget noe, og menysiden i lys og mørk visning.
+  - Menysiden: lys (fjorden) er standard. `useLook()` i `web/src/shared/theme/theme.ts` gir mørk bare når brukeren har valgt det, og `setOnHub` lar menyene følge menysiden. Verktøyene er mørke uten valg, som før. Nattbildet er `images/hub/natt-a.webp`. Testet i `e2e/fortsett.spec.ts`.
+  - Ikke prøvd: ekte iPhone/Safari.
 - **Gjennomgang av hele appen som vanlig bruker (web/, 2027-01-01, i den samlede runden etter utgivelse 80):** tester i `e2e/bruker-forventning.spec.ts`.
   - Tekst: ny tekst i Photo, Thumbnail og Motion åpner skrivefeltet med en gang på PC (`onNewText`, `writeNew`; bare når midten av bildet vises, `shared/lib/in-view.ts`). Escape beholder det som er skrevet, Angre tar det bort. Mobil: ny tekst åpner «Rediger»/«Egenskaper».
   - Dialoger: `shared/lib/dialog-keys.ts` (`useDialogKeys`) gir fokus, Tab, Escape og fokus tilbake; `data-dialog-focus` på feltet som skal markeres. Enter lagrer i «Lagre mal», men aldri for en mal delt med menigheten.
