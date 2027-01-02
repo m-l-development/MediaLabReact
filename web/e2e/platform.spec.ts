@@ -134,6 +134,28 @@ test('ny versjon: arbeidet lagres, «Senere» skjuler, «Oppdater nå» laster i
   expect(errors).toEqual([])
 })
 
+test('installert app: på forsiden hentes ny versjon av seg selv én gang, med arbeid åpent vises bare kortet', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'Samme kode på mobil')
+  await page.addInitScript(() => {
+    sessionStorage.setItem('ml.updateCheck', '1')
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q) => (q.includes('display-mode') ? { ...real('all'), matches: true, media: q } as MediaQueryList : real(q))
+  })
+  await page.route('**/app/version.json*', (r) => r.fulfill({ json: { v: 'ny' } }))
+  let loads = 0
+  page.on('load', () => loads++)
+  const card = page.locator('[data-ml-update]')
+  // testsiden er alltid «gammel»: én omlasting, deretter kortet (aldri en løkke)
+  await page.goto('/app/')
+  await expect(card).toBeVisible()
+  expect(loads).toBe(2)
+  await page.evaluate(() => sessionStorage.removeItem('ml.update.auto'))
+  await page.goto('/app/photo-design')
+  await expect(card).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(loads).toBe(3)
+})
+
 test('et verktøy som ikke kunne lastes, repareres ved å hente filene på nytt (PLT-05)', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'Samme kode på mobil')
   let n = 0
@@ -154,7 +176,7 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   // setter dessuten «Ikke nå» på forhånd så kortet ikke dekker andre tester. Manifestet kontrolleres i Chromium-kjøringene.
   test.skip(!!process.env.ML_WEBKIT, 'beforeinstallprompt finnes ikke i Safari/WebKit')
   const m = await (await request.get('/app/manifest.webmanifest')).json() as { start_url: string; scope: string; icons: { src: string }[] }
-  expect([m.start_url, m.scope]).toEqual(['/app/', '/app/'])
+  expect([m.start_url, m.scope]).toEqual(['/app/', '/'])
   for (const i of m.icons) expect((await request.get(i.src)).headers()['content-type']).toBe('image/png')
   await page.addInitScript(() => {
     // Nettleserens installasjonsprompt kan ikke utløses i en test; samme hendelse sendes med en registrert prompt().

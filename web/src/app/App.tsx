@@ -115,7 +115,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
           </section>
         )}
       </ErrorBoundary>
-      {!preview && <UpdateNotice lifecycle={route.name === 'tool' ? lifecycle : null} />}
+      {!preview && <UpdateNotice lifecycle={route.name === 'tool' ? lifecycle : null} hub={route.name === 'hub'} />}
     </AppShell>
   )
 }

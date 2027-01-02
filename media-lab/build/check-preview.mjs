@@ -70,6 +70,8 @@ const appAsset = await get('/app/assets/finnes-ikke.js')
 check('/app/assets/ er åpen (ikke sendt til innlogging)', appAsset.status !== 307, appAsset.status)
 const man = await get('/app/manifest.webmanifest')
 check('/app/manifest.webmanifest: riktig type, no-cache', man.status === 200 && /manifest\+json/.test(man.headers.get('content-type') ?? '') && /no-cache/.test(man.headers.get('cache-control') ?? ''), `${man.status} ${man.headers.get('content-type')}`)
+const page = await get('/login')
+check('siden lagres ikke i nettleseren (installert app får ny versjon)', /no-store/.test(page.headers.get('cache-control') ?? ''), page.headers.get('cache-control') ?? 'mangler')
 check('version.json: no-cache (oppdateringsvarselet)', /no-cache/.test(ver.headers.get('cache-control') ?? ''), ver.headers.get('cache-control') ?? '')
 
 // 5. korte adresser og gamle adresser (samme kilde som vercel.json)

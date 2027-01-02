@@ -1,10 +1,10 @@
 {
   "name": "Media Lab",
   "short_name": "Media Lab",
-  "description": "Loop Studio, Isolate Subject og Thumbnail Studio.",
+  "description": "Bilder, video og trykksaker for menigheten.",
   "id": "/app/",
   "start_url": "/app/",
-  "scope": "/app/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",

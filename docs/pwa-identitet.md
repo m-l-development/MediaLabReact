@@ -2,6 +2,15 @@
 
 Status 2026-10-17: **besluttet – A med omdirigering.** Den nye appen har egen identitet (`id`/`start_url`/`scope` = `/app/`). Ved lanseringen sendes `/`, `/home`, `/media-lab.dc.html` og de andre korte adressene og gamle sidene videre (307) til den nye appen (`media-lab/build/routes.js`, `vercel.json`), så en allerede installert app åpner den nye appen i det gamle vinduet. Dagens app har ingen service worker som kan holde igjen gamle sider. Ikke publisert ennå.
 
+**2027-01-02:** `scope` i den nye appen er `/` (før `/app/`), så innloggingen (`/login`) åpnes inne i det installerte vinduet uten
+adresselinje. `id` og `start_url` er uendret. Innloggingssiden viser til samme manifest som appen, så det bare finnes én app å
+installere. Oppdatering av installert app: se `web/src/app/update.ts`.
+
+**Hvorfor den installerte appen hang på gammel versjon:** nettleseren viser en lagret side uten å spørre serveren når et vindu
+gjenåpnes eller man går tilbake (målt i Chromium: 0 forespørsler med `max-age=0, must-revalidate` og `no-cache`, ny versjon med
+`no-store`). `/app/…` og `/login` sendes derfor med `no-store` (`media-lab/vercel.json`), og appen ser etter ny versjon ved start.
+En installasjon fra en annen adresse enn den appen ligger på nå, får aldri oppdateringer og må installeres på nytt én gang.
+
 ## Manifestene
 
 | Felt | Dagens app (`media-lab/public/manifest.webmanifest`) | Ny app (`web/public/manifest.webmanifest`) |
@@ -9,7 +18,7 @@ Status 2026-10-17: **besluttet – A med omdirigering.** Den nye appen har egen 
 | Adresse | `/manifest.webmanifest` | `/app/manifest.webmanifest` |
 | `id` | `/media-lab.dc.html` | `/app/` |
 | `start_url` | `/media-lab.dc.html` | `/app/` |
-| `scope` | `/` | `/app/` |
+| `scope` | `/` | `/` |
 | `name` / `short_name` | Media Lab / Media Lab | Media Lab / Media Lab |
 | `display` | `standalone` | `standalone` |
 | Ikoner | `/images/app-icon-192.png`, `-512.png`, `-maskable-512.png` | Samme filer |
