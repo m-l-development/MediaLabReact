@@ -87,8 +87,15 @@ describe('innlogging', () => {
     expect(s.state.get().status).toBe('ready')
   })
 
-  it('stab uten MFA-faktor må sette opp totrinnsbekreftelse', async () => {
-    const f = fakes({ whoami: me([{ role: 'developer', church_id: null }]) })
+  it('vanlig bruker uten MFA-faktor går rett inn', async () => {
+    const f = fakes({ whoami: me([]) })
+    const s = createAuthService({ ...f, dev: false })
+    await s.signIn('a@b.no', 'pw')
+    expect(s.state.get()).toMatchObject({ status: 'ready' })
+  })
+
+  it.each(['developer', 'moderator', 'church_admin'])('%s uten MFA-faktor må sette opp totrinnsbekreftelse', async (role) => {
+    const f = fakes({ whoami: me([{ role, church_id: role === 'church_admin' ? 'c1' : null }]) })
     const s = createAuthService({ ...f, dev: false })
     await s.signIn('a@b.no', 'pw')
     expect(s.state.get()).toEqual({ status: 'mfa-setup' })

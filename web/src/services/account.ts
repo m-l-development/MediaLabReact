@@ -113,7 +113,7 @@ export function createAccountService(d: AccountDeps) {
       return { ok: true }
     },
 
-    /** Reservekoder (bare Developer med totrinn i økten; databasen avgjør). Antall ubrukte, eller null. */
+    /** Reservekoder (Admin, Moderator og Developer med totrinn i økten; databasen avgjør). Antall ubrukte, eller null. */
     recoveryCodesLeft: async () => data().rpc<number | null>('recovery_codes_left'),
     /** Ti nye koder. De gamle slutter å virke, og kodene kan ikke hentes igjen. */
     createRecoveryCodes: async () => (await server<{ codes: string[] }>(await d.token(), 'mfa.codes_create')).codes,

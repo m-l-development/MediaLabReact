@@ -1,7 +1,7 @@
-/* Mistet autentiseringsapp: Admin og høyere roller nullstiller totrinnsbekreftelsen for en bruker. Databasen avgjør hvem som
+/* Mistet autentiseringsapp: Developer nullstiller totrinnsbekreftelsen for alle andre, Moderator for Admin. Databasen avgjør hvem som
    kan gjøre det (med brukerens eget token); serveren fjerner faktoren, logger brukeren ut og sender beskjed. Brukeren setter
    opp en ny app ved neste innlogging med e-post og passord.
-   Developer har ingen over seg og bruker i stedet reservekoder: engangskoder som bare vises når de lages (bare hash lagres). */
+   Admin, Moderator og Developer har også reservekoder: engangskoder som bare vises når de lages (bare hash lagres). */
 import { json, fail, UUID } from '../lib/http.js';
 import { publicOrigin } from '../lib/backend.js';
 import { sendTemplated, allowAnon } from '../lib/mail.js';
@@ -40,7 +40,7 @@ export const routes = {
     await ctx.backend.rpcAsServer('mfa_reset_finish', { p_user: user });
     return json({ ok: true, email_sent: await tell(ctx, subject, 'mfa_reset', user) });   // feiler e-posten, får administratoren vite det
   },
-  /* Nye reservekoder til innlogget Developer (databasen krever rollen og totrinn i økten). Vises bare i dette svaret. */
+  /* Nye reservekoder til innlogget Admin, Moderator eller Developer (databasen krever rollen og totrinn i økten). Vises bare i dette svaret. */
   async 'mfa.codes_create'(ctx) {
     const codes = Array.from({ length: 10 }, newCode);
     await ctx.backend.rpcAsUser(ctx.token, 'recovery_codes_replace', { p_hashes: await Promise.all(codes.map(c => hashCode(ctx.claims.sub, c))) });

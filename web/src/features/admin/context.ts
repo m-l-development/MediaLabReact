@@ -29,7 +29,7 @@ export interface AdminCtx {
   dev: boolean
   /** Bare Moderator med MFA. */
   collab: boolean
-  staffNoMfa: boolean
+  roleNoMfa: boolean
   adminOf: string[]
   allowed: Set<Section>
   d: AdminData

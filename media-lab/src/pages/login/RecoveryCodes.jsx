@@ -1,4 +1,4 @@
-/* Reservekoder etter innlogging (bare Developer uten ubrukte koder). Kodene vises bare her og lagres ikke i nettleseren. */
+/* Reservekoder etter innlogging (for Admin, Moderator og Developer uten ubrukte koder). Kodene vises bare her og lagres ikke i nettleseren. */
 import React from 'react';
 import { auth } from '../../services/auth.js';
 import { T } from './fields.jsx';
@@ -12,7 +12,7 @@ export default function RecoveryCodes({ onDone }) {
   return <div className="lp-form" data-recovery-codes>
     <h1 className="lp-h">{T('Reservekoder')}</h1>
     {!codes ? <>
-      <p className="lp-p">{T('Mister du autentiseringsappen, er reservekodene den eneste veien inn. Lag dem nå, det tar under et minutt.')}</p>
+      <p className="lp-p">{T('Mister du autentiseringsappen, kommer du inn igjen med en reservekode. Lag dem nå, det tar under et minutt.')}</p>
       <button type="button" className="lp-primary" onClick={create} disabled={busy}>{T('Lag reservekoder')}</button>
       <button type="button" className="lp-link" onClick={onDone}>{T('Hopp over for nå')}</button>
     </> : <>

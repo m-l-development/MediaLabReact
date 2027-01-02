@@ -267,7 +267,7 @@ select ch_test.cnt('Sky: bruker uten menighet ser ingenting', $q$select jsonb_ar
 select ch_test.err('Sky: bruker uten menighet kan ikke hente', $q$select public.cloud_project_get((select id from tcp where k = 'p1'))$q$, '42501');
 
 -- Admin i menigheten
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.cnt('Sky: Admin leser delt prosjekt', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p1')) ->> 'role' = 'viewer'$q$, 1);
 select ch_test.err('Sky: Admin kan ikke endre innholdet uten egen rolle', $q$select public.cloud_project_save((select id from tcp where k = 'p1'), 'photo-design', 'Plakat', null, ch_test.skel('side-1'), '[]'::jsonb, 4, null, false)$q$, '42501');
 select ch_test.err('Sky: Admin kan ikke gi tilgang', $q$select public.cloud_project_member_set((select id from tcp where k = 'p1'), '00000000-0000-4000-8000-0000000000e7', null, 'viewer')$q$, '42501');
@@ -286,7 +286,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Sky: Designer redigerer via rollegruppen', $q$select 1 where (public.cloud_project_save((select id from tcp where k = 'p4'), 'campaign-studio', 'Basar', null, '{"pages":[1]}'::jsonb, '[]'::jsonb, 1, null, false) ->> 'version')::int = 2$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e7","aal":"aal1"}';
 select ch_test.err('Sky: medlem som ikke er Designer ser ikke prosjektet', $q$select public.cloud_project_get((select id from tcp where k = 'p4'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.cnt('Sky: Admin ser prosjekt som er delt med en gruppe (rolle admin), men kan ikke endre', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p4')) ->> 'role' = 'admin'$q$, 1);
 select ch_test.err('Sky: Admin med rolle admin kan ikke lagre', $q$select public.cloud_project_save((select id from tcp where k = 'p4'), 'campaign-studio', 'Basar', null, '{}'::jsonb, '[]'::jsonb, 2, null, false)$q$, '42501');
 select ch_test.ok('Sky: Admin trekker tilbake Designer-tillatelsen (migrering C)', $q$select public.church_permission_set('e1e1e1e1-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000e6', 'brand_profile_edit', false)$q$);
@@ -294,7 +294,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Sky: uten Designer-tillatelsen forsvinner tilgangen', $q$select public.cloud_project_get((select id from tcp where k = 'p4'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
 select ch_test.ok('Sky: eier gir «Alle Admin» «Kan redigere»', $q$select public.cloud_project_member_set((select id from tcp where k = 'p4'), null, 'role:church_admin', 'editor')$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.cnt('Sky: Admin redigerer via rollegruppen «Alle Admin»', $q$select 1 where (public.cloud_project_save((select id from tcp where k = 'p4'), 'campaign-studio', 'Basar', null, '{"pages":[1,2]}'::jsonb, '[]'::jsonb, 2, null, false) ->> 'version')::int = 3$q$, 1);
 
 -- Høyeste rolle vinner; rollebytte loggføres
@@ -311,7 +311,7 @@ set local role authenticated;
 -- Midlertidig medlemskap som utløper
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
 select ch_test.ok('Sky: eier gir midlertidig medlem «Kan se»', $q$select public.cloud_project_member_set((select id from tcp where k = 'p3'), '00000000-0000-4000-8000-0000000000e8', null, 'viewer')$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e8","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e8","aal":"aal2"}';
 select ch_test.cnt('Sky: midlertidig medlem leser mens tilgangen varer', $q$select 1 where public.cloud_project_get((select id from tcp where k = 'p3')) ->> 'role' = 'viewer'$q$, 1);
 set local role postgres;
 update public.user_roles set expires_at = now() - interval '1 minute' where user_id = '00000000-0000-4000-8000-0000000000e8' and extra_membership;
@@ -373,7 +373,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Sky: redigerer kan ikke slette eierens versjon', $q$select public.cloud_project_version_delete((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før gjenoppretting'))$q$, '42501');
 select ch_test.err('Sky: redigerer kan ikke slette automatiske versjoner', $q$select public.cloud_project_version_delete((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'kind' = 'auto' limit 1))$q$, '42501');
 select ch_test.ok('Sky: redigerer sletter egen navngitt versjon', $q$select public.cloud_project_version_delete((select id from tcp where k = 've2'))$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.ok('Sky: Admin sletter en versjon av et delt prosjekt', $q$select public.cloud_project_version_delete((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Gammel 1'))$q$);
 set local role postgres;
 select ch_test.cnt('Sky: sletting av versjoner er loggført', $q$select 1 from public.audit_logs where action = 'cloud.version.delete' and target_id = (select id::text from tcp where k = 'p1')$q$, 4);
@@ -406,7 +406,7 @@ select ch_test.cnt('Sky: polling viser egne prosjekter og utelater ukjente', $q$
 select ch_test.err('Sky: polling med over 200 id-er avvises', $q$select public.cloud_project_head(array_fill(gen_random_uuid(), array[201]))$q$, '22023');
 
 -- ---------- Papirkurv: myk sletting, gjenoppretting, sletting for godt ----------
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.ok('Sky: Admin i menigheten sletter delt prosjekt (papirkurv)', $q$select public.cloud_project_delete((select id from tcp where k = 'p1'))$q$);
 set local role postgres;
 select ch_test.cnt('Sky: eieren varsles når Admin sletter', $q$select 1 from public.notifications where user_id = '00000000-0000-4000-8000-0000000000e1' and title = 'Et prosjekt er lagt i papirkurven'$q$, 1);
@@ -418,7 +418,7 @@ select ch_test.cnt('Sky: polling melder sletting med navn til den som hadde tilg
 select ch_test.err('Sky: redigerer kan ikke gjenopprette fra papirkurven', $q$select public.cloud_project_undelete((select id from tcp where k = 'p1'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-f1","aal":"aal1"}';
 select ch_test.cnt('Sky: polling røper ikke slettingen for andre', $q$select jsonb_array_elements(public.cloud_project_head(array[(select id from tcp where k = 'p1')]))$q$, 0);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.err('Sky: Admin kan ikke gjenopprette (bare eieren)', $q$select public.cloud_project_undelete((select id from tcp where k = 'p1'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e1","aal":"aal1"}';
 select ch_test.cnt('Sky: slettet prosjekt er borte fra listen', $q$select 1 from jsonb_array_elements(public.cloud_project_list(null)) x where (x ->> 'id')::uuid = (select id from tcp where k = 'p1')$q$, 0);
@@ -484,7 +484,7 @@ select ch_test.err('Sky: annen menighet kan ikke gi prosjektet bort', $q$select 
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e2","aal":"aal1"}';
 select ch_test.err('Sky: redigerer kan ikke tømme fra papirkurven', $q$select public.cloud_project_purge((select id from tcp where k = 'p1'))$q$, '42501');
 select ch_test.cnt('Sky: redigerer henter en versjon med skjelett og hash-liste', $q$select 1 where public.cloud_project_version_get((select (x ->> 'id')::uuid from jsonb_array_elements(public.cloud_project_versions((select id from tcp where k = 'p1'))) x where x ->> 'name' = 'Før gjenoppretting')) ? 'parts'$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-e3","aal":"aal2"}';
 select ch_test.err('Sky: Admin kan ikke tømme fra papirkurven', $q$select public.cloud_project_purge((select id from tcp where k = 'p1'))$q$, '42501');
 select ch_test.err('Sky: Admin kan ikke gi prosjektet bort', $q$select public.cloud_project_transfer((select id from tcp where k = 'p1'), '00000000-0000-4000-8000-0000000000e3')$q$, '42501');
 select ch_test.ok('Sky: Admin trekker tilbake en persons tilgang', $q$select public.cloud_project_member_set((select id from tcp where k = 'p1'), (select id from tcp where k = 'parish'), null, null)$q$);
@@ -544,7 +544,7 @@ select ch_test.ok('Sky-kvote: Kvote 2 lager privat prosjekt QE (200)', $q$insert
 select ch_test.err('Sky-kvote: deling med hele menigheten over grensen avvises (CH055)', $q$select public.cloud_project_share((select id from tcp where k = 'qe'), true)$q$, 'CH055');
 select ch_test.err('Sky-kvote: første deling med en person teller også i menigheten (CH055)', $q$select public.cloud_project_member_set((select id from tcp where k = 'qe'), '00000000-0000-4000-8000-0000000000b7', null, 'viewer')$q$, 'CH055');
 select ch_test.cnt('Sky-kvote: menighetens forbruk vises (800 av 900)', $q$select 1 where public.cloud_project_usage('9a9a9a9a-0000-4000-8000-00000000009a') @> '{"church_bytes":800,"church_limit":900}'$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal2"}';
 select ch_test.cnt('Sky-kvote: Admin ser forbruket per eier i menigheten', $q$select 1 where public.cloud_project_church_usage('9a9a9a9a-0000-4000-8000-00000000009a') = '[{"bytes":600,"owner_name":"Kvote 1","projects":1},{"bytes":200,"owner_name":"Kvote 2","projects":1}]'::jsonb$q$, 1);
 -- gjenoppretting fra papirkurven kontrollerer menighetens kvote
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b8","aal":"aal1"}';
@@ -555,7 +555,7 @@ select ch_test.cnt('Sky-kvote: prosjektet ligger fortsatt i papirkurven', $q$sel
 -- vernet mot databasestørrelsen (CH056): ingen global lås, bare lesing av størrelsen
 create or replace function app.cloud_db_bytes() returns bigint language sql stable security definer set search_path = '' as $$ select 1000000::bigint $$;
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal2"}';
 select ch_test.err('Sky-kvote: vernet mot databasestørrelsen stopper økning for alle (CH056)', $q$select public.cloud_project_save(null, 'photo-design', 'Q6', null, '{"x":1}'::jsonb, '[]'::jsonb, null, null, false)$q$, 'CH056');
 select ch_test.cnt('Sky-kvote: forbruket viser at vernet er nådd', $q$select 1 where public.cloud_project_usage(null) ->> 'db_ok' = 'false'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b7","aal":"aal1"}';
@@ -564,7 +564,7 @@ set local role postgres;
 create or replace function app.cloud_db_bytes() returns bigint language sql stable security definer set search_path = '' as $$ select 0::bigint $$;
 set local role authenticated;
 -- delene teller i kvoten, og det logiske taket per prosjekt (CH051)
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-b9","aal":"aal2"}';
 select ch_test.cnt('Sky-kvote: lagring med en del på 500 byte', $q$select 1 where (public.cloud_project_save(null, 'photo-design', 'Med del', null, ch_test.skel(repeat('p', 500)), ch_test.parts(repeat('p', 500)), null, null, false) ->> 'parts_bytes')::int = 500$q$, 1);
 select ch_test.cnt('Sky-kvote: delene teller i brukerens forbruk (skjelett + deler)', $q$select 1 where (public.cloud_project_usage(null) ->> 'user_bytes')::int = 500 + octet_length(ch_test.skel(repeat('p', 500))::text)$q$, 1);
 set local role postgres;

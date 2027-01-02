@@ -47,7 +47,7 @@ function setup(me: Me, opts: { rpc?: (fn: string) => unknown; server?: () => Pro
 
 beforeEach(() => vi.useRealTimers())
 
-describe('reservekoder (bare Developer)', () => {
+describe('reservekoder (Admin, Moderator og Developer)', () => {
   it('Developer lager koder, ser dem én gang, og andre ser ikke valget', async () => {
     const { server } = setup(DEV, { rpc: (fn) => (fn === 'recovery_codes_left' ? 0 : null), server: async () => ({ ok: true, codes: ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'] }) })
     fireEvent.click(screen.getByRole('button', { name: /Konto og sikkerhet/ }))
@@ -58,6 +58,11 @@ describe('reservekoder (bare Developer)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Jeg har lagret kodene' }))
     expect(screen.queryByText(/AAAA-BBBB/)).toBe(null)
     expect(screen.getByText(/10 ubrukte koder/)).toBeTruthy()
+  })
+  it('Admin har valget', async () => {
+    setup({ ...USER, roles: [{ role: 'church_admin', church_id: 'c1' }] } as never, { rpc: (fn) => (fn === 'recovery_codes_left' ? 4 : null) })
+    fireEvent.click(screen.getByRole('button', { name: /Konto og sikkerhet/ }))
+    expect(await screen.findByText(/4 ubrukte koder/)).toBeTruthy()
   })
   it('vanlig bruker har ikke valget', () => {
     const { data } = setup(USER)

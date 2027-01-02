@@ -94,7 +94,7 @@ export function AccountMenu({ me, realMe, testRole, testAllowed, onSignOut, onSi
 
   let body: ReactNode
   if (view === 'notifications') body = <Notifications list={list} refresh={refresh} back={back()} close={() => setOpen(false)} />
-  else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} developer={realMe.roles.some((r) => r.role === 'developer' && !r.church_id)} />
+  else if (view === 'account') body = <Security back={back()} go={setView} parish={!!realMe.parish} codes={realMe.roles.length > 0} />
   else if (view === 'password' || view === 'password-done') body = <Password realMe={realMe} done={view === 'password-done'} back={back('account')} go={setView} />
   else if (view === 'wipe' && onSignOut) body = <WipeLocalData userId={me.id} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
   else if (view === 'delete' && onSignOut) body = <DeleteAccount realMe={realMe} onCancel={() => setView('account')} onSignOut={onSignOutNow ?? onSignOut} />
@@ -297,7 +297,7 @@ function EmailPrefsBlock({ realMe }: { realMe: Me }) {
   )
 }
 
-function Security({ back, go, parish = false, developer = false }: { back: ReactNode; go: (v: View) => void; parish?: boolean; developer?: boolean }) {
+function Security({ back, go, parish = false, codes = false }: { back: ReactNode; go: (v: View) => void; parish?: boolean; codes?: boolean }) {
   const t = useT()
   const { account } = useServices()
   const [busy, setBusy] = useState(false)
@@ -308,7 +308,7 @@ function Security({ back, go, parish = false, developer = false }: { back: React
       <span className={s.head}>{t('acc.security')}</span>
       {/* Menighetsbrukeren: passordet byttes bare i den årlige popupen eller av Admin; kontoen slettes bare av Admin (deaktiveres). */}
       {!parish && <button type="button" className={`${s.btn} ${s.light}`} data-ch-pwchange="" onClick={() => go('password')}>{t('acc.pw.title')}</button>}
-      {developer && <RecoveryCodes />}
+      {codes && <RecoveryCodes />}
       <button type="button" className={`${s.btn} ${s.light}`} data-ch-export="" disabled={busy}
         onClick={async () => {
           setBusy(true)
@@ -336,7 +336,7 @@ function Security({ back, go, parish = false, developer = false }: { back: React
   )
 }
 
-/** Reservekoder (bare Developer): vei inn når autentiseringsappen er borte. Kodene vises bare når de lages. */
+/** Reservekoder (Admin, Moderator og Developer): vei inn når autentiseringsappen er borte. Kodene vises bare når de lages. */
 function RecoveryCodes() {
   const t = useT()
   const { account } = useServices()

@@ -1,4 +1,4 @@
-import { isStaff, parseMe, type Me } from '../../domain/account'
+import { canAdmin, parseMe, type Me } from '../../domain/account'
 import { createStore, type Store } from '../../shared/lib/store'
 import type { MessageKey } from '../../shared/i18n/messages'
 import { ServiceError, withTimeout } from '../errors'
@@ -85,7 +85,7 @@ export const authErrorKey = (code: string): MessageKey => AUTH_ERRORS[code] ?? '
 
 /**
  * Innloggingsflyten, lik dagens innloggingsside og port (media-lab/src/pages/login, src/shared/auth-gate.js):
- * økt → (MFA-kode hvis faktor finnes og nivået ikke er aal2) → whoami → (MFA-oppsett for stab uten faktor) → klar.
+ * økt → (MFA-kode hvis faktor finnes og nivået ikke er aal2) → whoami → (MFA-oppsett for Admin, Moderator og Developer uten faktor) → klar.
  */
 export function createAuthService(deps: AuthServiceDeps): AuthService {
   const { auth, data, dev } = deps
@@ -189,7 +189,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       return
     }
     writeMe(await session().catch(() => null), me)
-    if (isStaff(me) && mfa && mfa.factors.length === 0) {
+    if (canAdmin(me) && mfa && mfa.factors.length === 0) {
       state.set({ status: 'mfa-setup' })
       return
     }

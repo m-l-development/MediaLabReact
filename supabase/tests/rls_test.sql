@@ -160,7 +160,7 @@ set local role postgres;
 
 -- ---------- Admin i menighet A ----------
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.cnt('Admin A: ser bare menighet A', 'select 1 from public.churches', 1);
 select ch_test.cnt('Admin A: ser medlemmene i A, ikke B', 'select 1 from public.app_users', 4);
 select ch_test.atleast('Admin A: ser loggen for A', $q$select 1 from public.audit_logs where church_id = 'aaaaaaaa-0000-4000-8000-00000000000a'$q$, 1);
@@ -236,7 +236,7 @@ select ch_test.err('Bruker A: kan ikke kalle accept_invitation', $q$select publi
 select ch_test.err('Bruker A: kan ikke se systemstatus', 'select public.system_status()', '42501');
 select ch_test.err('Bruker A: kan ikke deaktivere andre', $q$select public.set_user_status('00000000-0000-4000-8000-000000000005', 'disabled')$q$, '42501');
 select ch_test.err('Bruker A: kan ikke trekke tilbake andres invitasjon (ser den ikke)', $q$select public.revoke_invitation((select id from public.invitations where email = 'ny@test.invalid'))$q$, '22023');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Admin A: kan invitere bruker til A (uten MFA)', $q$select public.create_invitation('Ny2@Test.invalid', 'aaaaaaaa-0000-4000-8000-00000000000a', 'user', repeat('c', 64))$q$);
 select ch_test.ok('Admin A: ny invitasjon til samme adresse erstatter den gamle', $q$select public.create_invitation('ny2@test.invalid', 'aaaaaaaa-0000-4000-8000-00000000000a', 'user', repeat('d', 64))$q$);
 select ch_test.cnt('Admin A: bare én ventende invitasjon per adresse', $q$select 1 from public.invitations where email = 'ny2@test.invalid' and status = 'pending'$q$, 1);
@@ -333,7 +333,7 @@ select ch_test.cnt('Fil: annen bruker får ikke nøkkel til privat fil', $q$sele
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}';
 select ch_test.err('Fil: medlem i B kan ikke laste opp til A', $q$select public.can_upload('aaaaaaaa-0000-4000-8000-00000000000a', 'bilder', false, 1000)$q$, '42501');
 select ch_test.cnt('Fil: medlem i B får ikke nøkler til filer i A', $q$select 1 from public.file_keys(array(select id from public.files))$q$, 0);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Fil: admin kan legge i «logoer»', $q$select public.can_upload('aaaaaaaa-0000-4000-8000-00000000000a', 'logoer', false, 1000)$q$);
 select ch_test.cnt('Fil: admin ser ikke medlemmers private filer', $q$select 1 from public.files where file_name = 'privat.png'$q$, 0);
 select ch_test.ok('Fil: admin kan slette fellesfil i egen menighet', $q$select public.delete_file((select id from public.files where file_name = 'a.png'))$q$);
@@ -360,7 +360,7 @@ select ch_test.cnt('Fil: registrert fil har riktig opplaster', $q$select 1 from 
 
 -- ---------- Varsler (P10) ----------
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.atleast('Varsel: den som inviterte får varsel når invitasjonen godtas', $q$select 1 from public.notifications where kind = 'invitation_accepted'$q$, 1);
 select ch_test.ok('Varsel: admin kan sende melding til menigheten', $q$select public.send_church_message('aaaaaaaa-0000-4000-8000-00000000000a', 'Hei', 'Test')$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
@@ -400,7 +400,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
 select ch_test.ok('Delt disk: medlem lagrer ny loop', $q$select public.loop_disk_save('aaaaaaaa-0000-4000-8000-00000000000a', null, 'TB-delt', 'week', '{"programText":"Søndag kl 11","slides":[],"cfg":{}}', null)$q$);
 select ch_test.cnt('Delt disk: medlem ser menighetens loop', $q$select 1 from public.loop_disk where name = 'TB-delt'$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Delt disk: annet medlem endrer (versjon 1)', $q$select public.loop_disk_save('aaaaaaaa-0000-4000-8000-00000000000a', (select id from public.loop_disk where name = 'TB-delt'), 'TB-delt', 'week', '{"programText":"Endret","slides":[],"cfg":{}}', 1)$q$);
 select ch_test.cnt('Delt disk: versjonen økte til 2', $q$select 1 from public.loop_disk where name = 'TB-delt' and version = 2 and data->>'programText' = 'Endret'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
@@ -420,7 +420,7 @@ select ch_test.err('Delt disk: annen menighet kan ikke slette', $q$select public
 set local role postgres;
 select ch_test.err('Delt disk: annen menighet fant ikke loopen (sletting med kjent id)', $q$set local role authenticated; set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}'; select public.loop_disk_delete((select id from public.loop_disk where name = 'TB-delt' limit 1))$q$, '22023');
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Delt disk: Admin sletter', $q$select public.loop_disk_delete((select id from public.loop_disk where name = 'TB-delt'))$q$);
 select ch_test.cnt('Delt disk: loopen er borte', $q$select 1 from public.loop_disk where name = 'TB-delt'$q$, 0);
 set local role anon;
@@ -455,7 +455,7 @@ select ch_test.cnt('Filtilgang A2: Moderator ser ingen filrader', $q$select 1 fr
 select ch_test.cnt('Filtilgang A2: Moderator får ingen nedlastingsnøkler (utenom menighetenes valgte logoer)', $q$select 1 from public.file_keys(array(select id from ch_test.all_files where id not in (select logo_file_id from public.churches where logo_file_id is not null)))$q$, 0);
 
 -- Koblinger: bare Moderator (med MFA)
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Kobling: Admin kan ikke opprette kobling', $q$select public.create_link('aaaaaaaa-0000-4000-8000-00000000000a', 'bbbbbbbb-0000-4000-8000-00000000000b')$q$, '42501');
 select ch_test.cnt('Kobling: Admin får ikke menighetslisten', 'select 1 from public.church_directory()', 0);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
@@ -496,7 +496,7 @@ select ch_test.err('Overføring: private filer kan aldri overføres', $q$select 
 select ch_test.err('Overføring: kan ikke kopiere den andre menighetens fil', $q$select public.can_transfer((select id from ch_test.all_files where file_name = 'b-delt.png'), (select ab from t18))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-6","aal":"aal1"}';
 select ch_test.err('Overføring: kan ikke kopiere til en kobling egen menighet ikke er med i', $q$select public.can_transfer((select id from ch_test.all_files where file_name = 'k-delt.png'), (select ab from t18))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Overføring: Admin kan kopiere fra Faste', $q$select public.can_transfer((select id from ch_test.all_files where file_name = 'faste-a.png'), (select ab from t18))$q$);
 select ch_test.err('Overføring: kan ikke registrere kopi selv (bare serveren)', $q$select public.register_link_copy('https://test.invalid/auth/v1', 'sub-3', (select id from ch_test.all_files where file_name = 'faste-a.png'), (select ab from t18), 'test/x')$q$, '42501');
 do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; else execute 'set local role postgres'; end if; end $$;
@@ -543,7 +543,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Fjerning: medlem kan ikke fjerne fra Samarbeidsfiler (heller ikke egen overføring)', $q$select public.delete_file((select id from ch_test.all_files where storage_key = 'test/kopi-ab-1.png'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}';
 select ch_test.err('Fjerning: Admin i B kan ikke fjerne A sitt bidrag', $q$select public.delete_file((select id from ch_test.all_files where storage_key = 'test/kopi-ab-1.png'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Fjerning: Admin i A fjerner eget bidrag (kopien slettes)', $q$select public.delete_file((select id from ch_test.all_files where storage_key = 'test/kopi-ab-1.png'))$q$);
 select ch_test.cnt('Fjerning: originalen i A finnes fortsatt', $q$select 1 from public.files where file_name = 'bilde.jpg' and link_id is null$q$, 1);
 
@@ -554,7 +554,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Faste: Moderator kan ikke slette', $q$select public.delete_file((select id from ch_test.all_files where file_name = 'faste-a2.png'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}';
 select ch_test.err('Faste: Admin i annen menighet kan ikke slette', $q$select public.delete_file((select id from ch_test.all_files where file_name = 'faste-a2.png'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Faste: Admin i egen menighet sletter', $q$select public.delete_file((select id from ch_test.all_files where file_name = 'faste-a2.png'))$q$);
 set local role postgres;
 insert into public.memberships (user_id, church_id) values ('00000000-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-00000000000b');
@@ -575,7 +575,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Avsluttet: medlem i B ser ingen Samarbeidsfiler', $q$select 1 from public.files where folder = 'samarbeid'$q$, 0);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
 select ch_test.cnt('Avsluttet: medlem i A ser heller ikke egne kopier', $q$select 1 from public.files where folder = 'samarbeid'$q$, 0);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Avsluttet: ingen nye overføringer', $q$select public.can_transfer((select id from ch_test.all_files where file_name = 'bilde.jpg' and link_id is null), (select ab from t18))$q$, '22023');
 set local role postgres;
 select ch_test.cnt('Avsluttet: kopiene er ikke slettet', $q$select 1 from public.files where link_id = (select ab from t18)$q$, 2);
@@ -608,7 +608,7 @@ select ch_test.err('Gammel modell: for kort navn avvises', $q$select public.upda
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
 select ch_test.cnt('Gammel modell: medlem ser ikke områder', $q$select 1 from public.spaces$q$, 0);
 select ch_test.err('Gammel modell: medlem kan ikke slette område', $q$select public.delete_space((select id from public.spaces limit 1), 'Nytt navn')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Gammel modell: Admin kan ikke opprette område', $q$select public.create_space('Adminområde')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.atleast('Gammel modell: Developer har samarbeidstilgang (som Moderator)', $q$select 1 from public.spaces$q$, 1);
@@ -625,7 +625,7 @@ set local role authenticated;
 -- ---------- Abonnement (P10) ----------
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
 select ch_test.err('Abonnement: medlem kan ikke be om abonnement', $q$select public.request_subscription('aaaaaaaa-0000-4000-8000-00000000000a', 'standard', true, 'x')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Abonnement: admin ber om gratis standard', $q$select public.request_subscription('aaaaaaaa-0000-4000-8000-00000000000a', 'standard', true, 'Liten menighet')$q$);
 select ch_test.err('Abonnement: bare én ventende forespørsel', $q$select public.request_subscription('aaaaaaaa-0000-4000-8000-00000000000a', 'utvidet', false, 'x')$q$, '23505');
 select ch_test.err('Abonnement: admin kan ikke godkjenne selv', $q$select public.decide_subscription_request((select id from public.subscription_requests where status = 'pending' limit 1), true, 'x')$q$, '42501');
@@ -636,7 +636,7 @@ select ch_test.ok_rb('Abonnement: moderator kan godkjenne', $q$select public.dec
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.ok('Abonnement: Developer godkjenner', $q$select public.decide_subscription_request((select id from public.subscription_requests where status = 'pending' and church_id = 'aaaaaaaa-0000-4000-8000-00000000000a'), true, 'Godkjent i test')$q$);
 select ch_test.cnt('Abonnement: godkjenning endrer ikke kvoten (A har fortsatt standard 200 MB)', $q$select 1 from public.churches where id = 'aaaaaaaa-0000-4000-8000-00000000000a' and storage_quota_mb = 200 and not quota_custom$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.cnt('Abonnement: admin ser abonnementet', $q$select 1 from public.church_subscriptions where plan = 'standard' and free_of_charge$q$, 1);
 select ch_test.atleast('Abonnement: admin fikk varsel om avgjørelsen', $q$select 1 from public.notifications where kind = 'subscription'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-8","aal":"aal1"}';
@@ -697,7 +697,7 @@ select ch_test.ok_rb('Kvote: Moderator kan sette egen kvote', $q$select public.s
 select ch_test.ok_rb('Kvote: Moderator kan tilbakestille', $q$select public.reset_church_quota('dddddddd-0000-4000-8000-00000000000d')$q$);
 select ch_test.ok('Kvote: Moderator får kvoteoversikten', $q$select * from public.church_quota_overview()$q$);
 select ch_test.ok('Plan: Moderator får planenes lagring', $q$select * from public.plans_admin()$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Plan: Admin kan ikke endre plan', $q$select public.update_plan('standard', 2048, null, false)$q$, '42501');
 select ch_test.err('Kvote: Admin kan ikke sette kvote for egen menighet', $q$select public.set_church_quota('aaaaaaaa-0000-4000-8000-00000000000a', 9000)$q$, '42501');
 select ch_test.err('Kvote: Admin kan ikke tilbakestille', $q$select public.reset_church_quota('aaaaaaaa-0000-4000-8000-00000000000a')$q$, '42501');
@@ -773,7 +773,7 @@ select ch_test.ok('Pris: tom pris («Avtales») er lov', $q$select public.update
 select ch_test.ok('Plan: Developer setter Standard tilbake til startverdiene', $q$select public.update_plan('standard', (select storage_quota_mb from t21p where code = 'standard'), (select price_nok_month from t21p where code = 'standard'), false)$q$);
 
 -- Godkjenning av abonnement endrer ikke kvoten (verken standard eller egen kvote)
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal2"}';
 select ch_test.ok('Godkjenning: Admin i B ber om Utvidet', $q$select public.request_subscription('bbbbbbbb-0000-4000-8000-00000000000b', 'utvidet', false, 'Test')$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.ok('Godkjenning: Developer godkjenner Utvidet for B', $q$select public.decide_subscription_request((select id from public.subscription_requests where status = 'pending' and church_id = 'bbbbbbbb-0000-4000-8000-00000000000b'), true, 'ok')$q$);
@@ -783,7 +783,7 @@ select ch_test.cnt('Godkjenning: A (godkjent tidligere i testen) har fortsatt 20
 select ch_test.cnt('Godkjenning: ingen kvoteendring er loggført ved godkjenning', $q$select 1 from public.audit_logs where action = 'churches.quota' and meta ->> 'reason' like 'abonnement%' and church_id in ('aaaaaaaa-0000-4000-8000-00000000000a', 'bbbbbbbb-0000-4000-8000-00000000000b')$q$, 0);   -- bare testmenighetene (ekte logger i dev telles ikke)
 set local role authenticated;
 select ch_test.ok('Godkjenning: Developer gir B egen kvote 777 MB', $q$select public.set_church_quota('bbbbbbbb-0000-4000-8000-00000000000b', 777)$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-5","aal":"aal2"}';
 select ch_test.ok('Godkjenning: Admin i B ber om Standard', $q$select public.request_subscription('bbbbbbbb-0000-4000-8000-00000000000b', 'standard', true, 'Test 2')$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.ok('Godkjenning: Developer godkjenner Standard for B', $q$select public.decide_subscription_request((select id from public.subscription_requests where status = 'pending' and church_id = 'bbbbbbbb-0000-4000-8000-00000000000b'), true, 'ok')$q$);
@@ -832,7 +832,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Samlet: User kan ikke endre grensen', $q$select public.set_storage_limit(10)$q$, '42501');
 select ch_test.err('Samlet: User får ikke oversikten', $q$select public.storage_overview()$q$, '42501');
 select ch_test.err('Samlet: User kan ikke lese innstillingen direkte', $q$select total_limit_mb from public.storage_settings$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Samlet: Admin kan ikke endre grensen', $q$select public.set_storage_limit(10)$q$, '42501');
 select ch_test.err('Samlet: Admin får ikke oversikten', $q$select public.storage_overview()$q$, '42501');
 select ch_test.err('Samlet: Admin kan ikke skrive innstillingen direkte', $q$update public.storage_settings set total_limit_mb = 5$q$, '42501');
@@ -908,7 +908,7 @@ select ch_test.err('Tilbakemelding: User kan ikke lese tabellen direkte', $q$sel
 select ch_test.err('Tilbakemelding: User kan ikke skrive direkte', $q$insert into public.feedback (ref, kind, description) values ('TB-HACK', 'bug', 'hack')$q$, '42501');
 select ch_test.err('Tilbakemelding: User kan ikke endre status', $q$select public.set_feedback_status((select id from public.feedback limit 1), 'resolved', null)$q$, '42501');
 select ch_test.err('Tilbakemelding: User kan ikke skrive notat', $q$select public.add_feedback_note(gen_random_uuid(), 'x')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Tilbakemelding: Admin kan sende inn', $q$select public.submit_feedback('bug', null, 'RLS-test fra admin', '{}', 'connecthub-admin', 'ConnectHub Admin', '/connecthub-admin.dc.html', '#/filer', null, '{}', 'aaaaaaaa-0000-4000-8000-00000000000a')$q$);
 select ch_test.err('Tilbakemelding: Admin får ikke innboksen', $q$select * from public.feedback_list()$q$, '42501');
 select ch_test.err('Tilbakemelding: Admin får ikke hendelsene', $q$select * from public.feedback_events_for(gen_random_uuid())$q$, '42501');
@@ -947,7 +947,7 @@ set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-4","aal":"aal1"}';
 select ch_test.cnt('Sende mal: andre ser ikke malen', $q$select jsonb_array_elements(public.my_item_shares('thumbnail-studio'))$q$, 0);
 select ch_test.err('Sende mal: andre kan ikke svare', $q$select public.respond_item_share((select id from tshare), true)$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.cnt('Sende mal: mottakeren ser malen med avsenderens navn', $q$select 1 from jsonb_array_elements(public.my_item_shares('thumbnail-studio')) e where e ->> 'name' = 'RLS-test mal' and e ->> 'from_name' <> '' and e -> 'payload' is null$q$, 1);
 select ch_test.cnt('Sende mal: godta gir innholdet', $q$select 1 where public.respond_item_share((select id from tshare), true) #> '{payload,doc}' is not null$q$, 1);
 select ch_test.err('Sende mal: kan ikke besvares to ganger', $q$select public.respond_item_share((select id from tshare), false)$q$, '22023');
@@ -997,7 +997,7 @@ set local role postgres;
 set local role authenticated;
 
 -- ---------- Menighetens livsløp (P10) ----------
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Livsløp: admin kan ikke endre status direkte', $q$update public.churches set status = 'deleted'$q$, '42501');
 select ch_test.err('Livsløp: admin kan ikke bruke set_church_status', $q$select public.set_church_status('aaaaaaaa-0000-4000-8000-00000000000a', 'temporarily_disabled')$q$, '42501');
 select ch_test.ok('Livsløp: admin kan eksportere egen menighet', $q$select public.export_church('aaaaaaaa-0000-4000-8000-00000000000a')$q$);
@@ -1039,7 +1039,7 @@ update public.user_roles set revoked_at = now() where role = 'developer' and rev
 set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.err('Personvern: eneste Developer kan ikke slette seg selv', 'select public.prepare_account_deletion()', '22023');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.ok('Personvern: admin kan forberede sletting av egen konto', 'select public.prepare_account_deletion()');
 set local role postgres;
 create temp table ch_audit_before as select count(*) n from public.audit_logs;
@@ -1110,7 +1110,7 @@ select ch_test.err('Invitasjon: avvist som Admin for en som er medlem i en annen
 set local role postgres;
 insert into public.memberships (user_id, church_id, status) values ('00000000-0000-4000-8000-000000000023', '31313131-0000-4000-8000-000000000031', 'disabled');
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal2"}';
 select ch_test.err('Én menighet: Admin kan ikke aktivere et medlem som er aktivt i en annen menighet', $q$update public.memberships set status = 'active' where user_id = '00000000-0000-4000-8000-000000000023' and church_id = '31313131-0000-4000-8000-000000000031'$q$, 'CH001');
 select ch_test.err('Invitasjon: Admin kan ikke invitere en som er medlem i en annen menighet', $q$select public.create_invitation('m-other@test.invalid', '31313131-0000-4000-8000-000000000031', 'user', repeat('9', 64))$q$, 'CH001');
 select ch_test.err('Én menighet: Admin kan ikke bruke add_membership', $q$select public.add_membership('00000000-0000-4000-8000-000000000024', '31313131-0000-4000-8000-000000000031')$q$, '42501');
@@ -1133,7 +1133,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Fjerning (før): medlemmet ser egen privat fil og Delt mappe', $q$select 1 from public.files where church_id = '31313131-0000-4000-8000-000000000031'$q$, 3);
 
 -- Fjerning: Admin i M1
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal2"}';
 select ch_test.err('Fjerning: Admin kan ikke fjerne seg selv', $q$select public.remove_membership('00000000-0000-4000-8000-000000000022', '31313131-0000-4000-8000-000000000031')$q$, '42501');
 select ch_test.err('Fjerning: Admin kan ikke fjerne medlemmer i en annen menighet', $q$select public.remove_membership('00000000-0000-4000-8000-000000000023', '32323232-0000-4000-8000-000000000032')$q$, '42501');
 select ch_test.ok('Fjerning: Admin fjerner et medlem i egen menighet', $q$select public.remove_membership('00000000-0000-4000-8000-000000000021', '31313131-0000-4000-8000-000000000031', 'test')$q$);
@@ -1162,7 +1162,7 @@ select ch_test.cnt('Fjerning av Admin: med bekreftelse fjernes medlemskapet og A
 select ch_test.cnt('Fjerning av Admin: menigheten har ingen aktiv Admin', $q$select 1 from public.user_roles where church_id = '31313131-0000-4000-8000-000000000031' and role = 'church_admin' and revoked_at is null$q$, 0);
 select ch_test.err('Fjerning: Moderator kan ikke fjerne seg selv', $q$select public.remove_membership('00000000-0000-4000-8000-000000000002', '31313131-0000-4000-8000-000000000031')$q$, '42501');
 select ch_test.cnt('Fjerning av Admin: stab kan fortsatt administrere menigheten', $q$select 1 from public.memberships where church_id = '31313131-0000-4000-8000-000000000031'$q$, 4);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-m22","aal":"aal2"}';
 select ch_test.cnt('Fjerning av Admin: tidligere Admin har ikke lenger Admin-tilgang', $q$select 1 where app.is_church_admin('31313131-0000-4000-8000-000000000031')$q$, 0);
 select ch_test.rows('Fjerning av Admin: tidligere Admin kan ikke endre medlemskap', $q$update public.memberships set status = 'disabled' where church_id = '31313131-0000-4000-8000-000000000031'$q$, 0);
 
@@ -1244,7 +1244,7 @@ create table ch_test.cbytes as select coalesce(sum(file_size), 0) as before from
 grant select on ch_test.cbytes to authenticated;
 
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Opprydning: Admin får ikke oversikten', 'select * from public.cleanup_overview()', '42501');
 select ch_test.err('Opprydning: Admin får ikke fillisten', $q$select * from public.cleanup_candidates('31313131-0000-4000-8000-000000000031')$q$, '42501');
 select ch_test.err('Opprydning: Admin kan ikke slette', $q$select public.cleanup_private_files('31313131-0000-4000-8000-000000000031', array(select id from ch_test.cfiles where file_name = 'c-1.png'), 1, 100)$q$, '42501');
@@ -1302,7 +1302,7 @@ set local role postgres;
 
 -- ---------- Tilbakemeldinger: fjerne (arkivere) saker ----------
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Arkivering: Admin kan ikke fjerne saker', $q$select public.archive_feedback((select bug_id from t8), 'x')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-4","aal":"aal1"}';
 select ch_test.err('Arkivering: User kan ikke fjerne saker', $q$select public.archive_feedback((select bug_id from t8), 'x')$q$, '42501');
@@ -1331,7 +1331,7 @@ insert into public.user_identities (provider, subject, user_id) values ('https:/
 insert into public.memberships (user_id, church_id) values ('00000000-0000-4000-8000-000000000041', '41414141-0000-4000-8000-000000000041'), ('00000000-0000-4000-8000-000000000042', '41414141-0000-4000-8000-000000000041'), ('00000000-0000-4000-8000-000000000043', '42424242-0000-4000-8000-000000000042');
 insert into public.user_roles (user_id, role, church_id) values ('00000000-0000-4000-8000-000000000041', 'church_admin', '41414141-0000-4000-8000-000000000041');
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.ok('Navn: Admin setter fornavn og etternavn på et medlem i egen menighet', $q$select public.set_user_name('00000000-0000-4000-8000-000000000042', 'Kari', 'Nordmann')$q$);
 select ch_test.cnt('Navn: visningsnavnet er fornavn + etternavn', $q$select 1 from public.app_users where id = '00000000-0000-4000-8000-000000000042' and full_name = 'Kari Nordmann' and first_name = 'Kari' and last_name = 'Nordmann'$q$, 1);
 select ch_test.err('Navn: Admin kan ikke endre navn i en annen menighet', $q$select public.set_user_name('00000000-0000-4000-8000-000000000043', 'Ola', 'B')$q$, '42501');
@@ -1357,7 +1357,7 @@ insert into public.files (church_id, storage_key, file_name, mime_type, file_siz
 create table ch_test.logos as select id, file_name from public.files where file_name in ('logo-n1.png', 'logo-n2.png', 'ikke-logo-n1.png');
 grant select on ch_test.logos to authenticated;
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.ok('Logo: Admin velger logo for egen menighet', $q$select public.set_church_logo('41414141-0000-4000-8000-000000000041', (select id from ch_test.logos where file_name = 'logo-n1.png'))$q$);
 select ch_test.err('Logo: Admin kan ikke bruke en annen menighets fil', $q$select public.set_church_logo('41414141-0000-4000-8000-000000000041', (select id from ch_test.logos where file_name = 'logo-n2.png'))$q$, '22023');
 select ch_test.err('Logo: Admin kan ikke endre logoen til en annen menighet', $q$select public.set_church_logo('42424242-0000-4000-8000-000000000042', (select id from ch_test.logos where file_name = 'logo-n2.png'))$q$, '42501');
@@ -1381,7 +1381,7 @@ insert into public.files (church_id, storage_key, file_name, mime_type, file_siz
 create table ch_test.dl as select id from public.church_links where name = 'M1 – M2 test';
 grant select on ch_test.dl to authenticated;
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-3","aal":"aal2"}';
 select ch_test.err('Sletting av kobling: Admin avvises', $q$select public.delete_link((select id from ch_test.dl))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal1"}';
 select ch_test.err('Sletting av kobling: Moderator uten MFA avvises', $q$select public.delete_link((select id from ch_test.dl))$q$, '42501');
@@ -1427,7 +1427,7 @@ do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') th
 
 -- Opprettelse: bare Developer/Moderator med MFA
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.err('Gruppe: Admin kan ikke opprette gruppe', $q$select public.create_group('Admin-gruppe', null, array['61616161-0000-4000-8000-000000000061', '62626262-0000-4000-8000-000000000062']::uuid[])$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Gruppe: medlem kan ikke opprette gruppe', $q$select public.create_group('Bruker-gruppe', null, array['61616161-0000-4000-8000-000000000061', '62626262-0000-4000-8000-000000000062']::uuid[])$q$, '42501');
@@ -1459,7 +1459,7 @@ select ch_test.cnt('Gruppe: medlem i G3 ser gruppen med navn og alle tre menighe
 select ch_test.cnt('Gruppe: medlem ser ingen tall for kopier (bare stab)', $q$select 1 from public.my_groups() where copies is null and bytes is null and hidden_copies is null$q$, 1);
 select ch_test.cnt('Gruppe: medlem leser gruppen i church_links', $q$select 1 from public.church_links where id = (select id from ch_test.grp where name = 'Påskeprosjekt')$q$, 1);
 select ch_test.cnt('Gruppe: medlemslisten kan ikke leses direkte', $q$select 1 from public.church_link_members$q$, 0);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.cnt('Gruppe: Admin i G1 ser gruppen og menighetene', $q$select 1 from public.my_groups() where name = 'Påskeprosjekt' and jsonb_array_length(members) = 3$q$, 1);
 select ch_test.err('Gruppe: Admin kan ikke endre navn', $q$select public.update_group((select id from ch_test.grp where name = 'Påskeprosjekt'), 'Nytt navn', null)$q$, '42501');
 select ch_test.err('Gruppe: Admin kan ikke legge til menighet', $q$select public.add_group_church((select id from ch_test.grp where name = 'Påskeprosjekt'), '64646464-0000-4000-8000-000000000064')$q$, '42501');
@@ -1469,7 +1469,7 @@ select ch_test.err('Gruppe: Admin får ikke metadata-oversikten', $q$select publ
 select ch_test.err('Gruppe: Admin kan ikke skrive i medlemslisten', $q$insert into public.church_link_members (link_id, church_id) values ((select id from ch_test.grp where name = 'Påskeprosjekt'), '64646464-0000-4000-8000-000000000064')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Gruppe: medlem kan ikke legge til menighet', $q$select public.add_group_church((select id from ch_test.grp where name = 'Påskeprosjekt'), '64646464-0000-4000-8000-000000000064')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g67","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g67","aal":"aal2"}';
 select ch_test.cnt('Gruppe: menighet utenfor (G4) ser ingen grupper', $q$select 1 from public.my_groups()$q$, 0);
 select ch_test.cnt('Gruppe: menighet utenfor (G4) leser ingen grupper i church_links', $q$select 1 from public.church_links where id = (select id from ch_test.grp where name = 'Påskeprosjekt')$q$, 0);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
@@ -1498,7 +1498,7 @@ do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') th
 select ch_test.cnt('Gruppekopi: fire kopier, hver med menigheten som bidro', $q$select 1 from ch_test.gk k join ch_test.gf o on o.file_name = k.file_name and o.church_id = k.church_id$q$, 4);
 select ch_test.cnt('Gruppekopi: originalene er urørt', $q$select 1 from public.files where id in (select id from ch_test.gf) and link_id is null$q$, 8);
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal2"}';
 select ch_test.cnt('Gruppekopi: kopiene teller i kvoten til menigheten som bidro (G3: 180 + 70)', $q$select 1 where (public.storage_usage('63636363-0000-4000-8000-000000000063') ->> 'used_bytes')::bigint = 250$q$, 1);
 
 -- Synlighet og nedlastingslenker
@@ -1509,7 +1509,7 @@ select ch_test.cnt('Gruppefiler: medlem i G1 ser ingen av originalene i G2 og G3
 select ch_test.cnt('Gruppefiler: medlem i G1 får ingen nøkler til originalene i G2 og G3', $q$select 1 from public.file_keys(array(select id from ch_test.gf where church_id <> '61616161-0000-4000-8000-000000000061'))$q$, 0);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g66","aal":"aal1"}';
 select ch_test.cnt('Gruppefiler: medlem i G3 ser kopiene fra G1 og G2', $q$select 1 from public.files where folder = 'samarbeid' and church_id in ('61616161-0000-4000-8000-000000000061', '62626262-0000-4000-8000-000000000062')$q$, 2);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g67","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g67","aal":"aal2"}';
 select ch_test.cnt('Gruppefiler: medlem i G4 (utenfor) ser ingenting', $q$select 1 from public.files where folder = 'samarbeid'$q$, 0);
 select ch_test.cnt('Gruppefiler: medlem i G4 får ingen nøkler', $q$select 1 from public.file_keys(array(select id from ch_test.gk))$q$, 0);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
@@ -1520,11 +1520,11 @@ select ch_test.err('Gruppefiler: Moderator kan ikke slette kopier', $q$select pu
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.cnt('Gruppefiler: Developer uten medlemskap ser ingenting og får ingen nøkler', $q$select 1 from public.files where id in (select id from ch_test.gk) union all select 1 from public.file_keys(array(select id from ch_test.gk))$q$, 0);
 select ch_test.cnt('Gruppefiler: Developer ser antall kopier og størrelse', $q$select 1 from public.my_groups() where id = (select id from ch_test.grp where name = 'Påskeprosjekt') and copies = 4 and bytes = 102 and hidden_copies = 0$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal2"}';
 select ch_test.err('Gruppefiler: Admin i G2 kan ikke fjerne G1 sin kopi', $q$select public.delete_file((select id from ch_test.gk where file_name = 'g1-delt.png'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Gruppefiler: medlem kan ikke fjerne kopier (heller ikke egne)', $q$select public.delete_file((select id from ch_test.gk where file_name = 'g1-delt.png'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal2"}';
 select ch_test.ok_rb('Gruppefiler: Admin i G2 kan fjerne egen kopi', $q$select public.delete_file((select id from ch_test.gk where file_name = 'g2-delt.png'))$q$);
 
 -- Fjerning av G3: kopiene skjules (ikke slettet), andres kopier påvirkes ikke
@@ -1540,7 +1540,7 @@ select ch_test.cnt('Fjerning fra gruppe: medlem i G3 får ingen nøkler', $q$sel
 select ch_test.cnt('Fjerning fra gruppe: medlem i G3 ser ikke gruppen', $q$select 1 from public.my_groups() union all select 1 from public.church_links where id = (select id from ch_test.grp where name = 'Påskeprosjekt')$q$, 0);
 select ch_test.err('Fjerning fra gruppe: medlem i G3 kan ikke dele nye kopier', $q$select public.can_transfer((select id from ch_test.gf where file_name = 'g3-ny.png'), (select id from ch_test.grp where name = 'Påskeprosjekt'))$q$, '42501');
 select ch_test.cnt('Fjerning fra gruppe: originalene i G3 er urørt og synlige for G3', $q$select 1 from public.files where id in (select id from ch_test.gf where church_id = '63636363-0000-4000-8000-000000000063' and file_name <> 'g3-privat.png')$q$, 3);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal2"}';
 select ch_test.err('Fjerning fra gruppe: Admin i G3 kan ikke slette sine skjulte kopier (v1)', $q$select public.delete_file((select id from ch_test.gk where file_name = 'g3-delt.png'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.cnt('Fjerning fra gruppe: medlem i G1 ser fortsatt G1 og G2 sine kopier, ikke G3 sine', $q$select 1 from public.files where folder = 'samarbeid' and church_id <> '63636363-0000-4000-8000-000000000063' union all select 1 from public.files where folder = 'samarbeid' and church_id = '63636363-0000-4000-8000-000000000063'$q$, 2);
@@ -1604,7 +1604,7 @@ select ch_test.cnt('Avsluttet gruppe: G2 ser ingenting før gjenåpning', $q$sel
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.cnt('Avsluttet gruppe: G1 ser ingenting', $q$select 1 from public.files where folder = 'samarbeid' union all select 1 from public.file_keys(array(select id from public.files where storage_key like 'test/gk-%'))$q$, 0);
 select ch_test.err('Avsluttet gruppe: ingen nye kopier', $q$select public.can_transfer((select id from ch_test.gf where file_name = 'g1-delt.png'), (select id from ch_test.grp where name = 'Påskeprosjekt'))$q$, '22023');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.err('Avsluttet gruppe: Admin kan ikke gjenåpne', $q$select public.reopen_link((select id from ch_test.grp where name = 'Påskeprosjekt'))$q$, '42501');
 select ch_test.err('Avsluttet gruppe: Admin kan ikke slette', $q$select public.delete_link((select id from ch_test.grp where name = 'Påskeprosjekt'))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
@@ -1684,7 +1684,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Samarbeidsmappe: medlem i G2 ser alle tre filene i gruppen', $q$select 1 from public.files where link_id = (select id from ch_test.grp where name = 'Opplastingsgruppe')$q$, 3);
 select ch_test.cnt('Samarbeidsmappe: medlem i G2 får nedlastingslenker til alle tre', $q$select 1 from public.file_keys(array(select id from ch_test.gu))$q$, 3);
 select ch_test.err('Samarbeidsmappe: medlem i G2 kan ikke slette G1 sin opplasting', $q$select public.delete_file((select id from ch_test.gu where file_name = 'gu-g1.png'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal2"}';
 select ch_test.err('Samarbeidsmappe: Admin i G2 kan ikke slette G1 sin opplasting', $q$select public.delete_file((select id from ch_test.gu where file_name = 'gu-g1.png'))$q$, '42501');
 select ch_test.ok_rb('Samarbeidsmappe: Admin i G2 kan slette opplasting fra egen menighet', $q$select public.delete_file((select id from ch_test.gu where file_name = 'gu-g2.png'))$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g66","aal":"aal1"}';
@@ -1697,7 +1697,7 @@ select ch_test.err('Samarbeidsmappe: Moderator kan ikke slette', $q$select publi
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Samarbeidsmappe: medlem kan fortsatt ikke slette kopier (bare Admin)', $q$select public.delete_file((select id from ch_test.gu where file_name = 'g1-ny.png'))$q$, '42501');
 select ch_test.ok_rb('Samarbeidsmappe: den som lastet opp, kan slette egen opplasting', $q$select public.delete_file((select id from ch_test.gu where file_name = 'gu-g1.png'))$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.ok_rb('Samarbeidsmappe: Admin i G1 kan slette medlemmets opplasting', $q$select public.delete_file((select id from ch_test.gu where file_name = 'gu-g1.png'))$q$);
 select ch_test.ok_rb('Samarbeidsmappe: Admin i G1 kan fjerne kopien', $q$select public.delete_file((select id from ch_test.gu where file_name = 'g1-ny.png'))$q$);
 
@@ -1736,7 +1736,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Privat: medlem kan ikke laste opp privat (forhåndskontroll)', $q$select public.can_upload('63636363-0000-4000-8000-000000000063', 'bilder', true, 10)$q$, '42501');
 select ch_test.cnt('Privat: eieren ser fortsatt sitt eksisterende private bilde og får lenke', $q$select 1 from public.files where file_name = 'g3-privat.png' union all select 1 from public.file_keys(array(select id from ch_test.gf where file_name = 'g3-privat.png'))$q$, 2);
 select ch_test.err('Privat: eksisterende fil kan ikke gjøres privat direkte', $q$update public.files set visibility = 'private' where file_name = 'g3-delt.png'$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g65","aal":"aal2"}';
 select ch_test.cnt('Privat: Admin ser ikke medlemmets private bilde og får ingen lenke', $q$select 1 from public.files where file_name = 'g3-privat.png' union all select 1 from public.file_keys(array(select id from ch_test.gf where file_name = 'g3-privat.png'))$q$, 0);
 set local role postgres;
 select ch_test.cnt('Privat: ingen private bilder er endret eller slettet', $q$select 1 from public.files where file_name = 'g3-privat.png' and visibility = 'private'$q$, 1);
@@ -1747,7 +1747,7 @@ set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.cnt('Grunnoppsett: finnes ikke ennå (null)', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'loopstudio:week') is null$q$, 1);
 select ch_test.ok('Grunnoppsett: medlem lagrer første versjon', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"A"}', 0)$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.cnt('Grunnoppsett: Admin i samme menighet ser medlemmets versjon', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'loopstudio:week') @> '{"version":1,"data":{"header":"A"},"can_admin":true}'$q$, 1);
 select ch_test.err('Grunnoppsett: lagring på utdatert versjon avvises (CH011)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"X"}', 0)$q$, 'CH011');
 select ch_test.ok('Grunnoppsett: Admin lagrer på riktig versjon', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"B"}', 1)$q$);
@@ -1755,7 +1755,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Grunnoppsett: medlemmet ser Admins endring', $q$select 1 where public.church_settings_get('61616161-0000-4000-8000-000000000061', 'loopstudio:week') @> '{"version":2,"data":{"header":"B"},"can_admin":false}'$q$, 1);
 select ch_test.err('Grunnoppsett: eldre versjon kan ikke overskrive nyere', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"gammel"}', 1)$q$, 'CH011');
 select ch_test.err('Grunnoppsett: medlem kan ikke endre Faste bilder (imgRules)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"B","imgRules":[{"id":"r1","kw":"Bønn"}]}', 2)$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.ok('Grunnoppsett: Admin endrer Faste bilder med referanse til egen fellesfil', format($q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"B","imgRules":[{"id":"r1","kw":"Bønn","bg":"ch:%s"}]}', 2)$q$, (select id from ch_test.gf where file_name = 'g1-delt.png')));
 select ch_test.err('Grunnoppsett: referanse til en annen menighets fil avvises', format($q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"B","imgRules":[{"id":"r1","kw":"Bønn","bg":"ch:%s"}]}', 3)$q$, (select id from ch_test.gf where file_name = 'g2-delt.png')), '42501');
 select ch_test.err('Grunnoppsett: referanse til fil som ikke finnes avvises', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"logoSrc":"ch:00000000-0000-4000-8000-0000000000ff"}', 3)$q$, '42501');
@@ -1797,7 +1797,7 @@ select ch_test.err('Merkevare: medlem kan ikke opprette profilen', $q$select pub
 select ch_test.err('Merkevare: medlem kan ikke opprette en tom profil ({})', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{}', 0)$q$, '42501');
 select ch_test.err('Merkevare: medlem kan ikke lagre andre nøkler i området', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"annet":"x"}', 0)$q$, '42501');
 select ch_test.err('Merkevare: medlem kan ikke gi seg selv Designer', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', true)$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.ok('Merkevare: Admin oppretter profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1d4ed8"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 0)$q$);
 select ch_test.ok('Merkevare: Admin endrer profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#1e40af"},"fonts":{"heading":null,"body":null},"guide":"Bruk blått"}', 1)$q$);
 select ch_test.err('Merkevare: Admin kan ikke gi Designer til en som ikke er medlem', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000064', 'brand_profile_edit', true)$q$, '22023');
@@ -1828,7 +1828,7 @@ select ch_test.cnt('Merkevare: medlem ser ingen tillatelser', $q$select jsonb_ar
 select ch_test.ok('Merkevare: andre områder er uendret (medlem lagrer Thumbnail Studio)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'thumbstudio:cats', '{"cats":[]}', 1)$q$);
 select ch_test.ok('Merkevare: bare det eksakte området er begrenset (brand:other)', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:other', '{"guide":"x"}', 0)$q$);
 -- G2: Admin 63 gir 64 Designer i G2; per menighet
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal2"}';
 select ch_test.err('Merkevare: Admin i G2 kan ikke gi Designer i G1', $q$select public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000068', 'brand_profile_edit', true)$q$, '42501');
 select ch_test.err('Merkevare: Admin i G2 kan ikke lese G1 sin profil', $q$select public.church_settings_get('61616161-0000-4000-8000-000000000061', 'brand:profile')$q$, '42501');
 select ch_test.cnt('Merkevare: Admin i G2 ser ikke G1 sine tillatelser', $q$select jsonb_array_elements(public.church_permissions_list('61616161-0000-4000-8000-000000000061'))$q$, 0);
@@ -1840,7 +1840,7 @@ set local role anon;
 select ch_test.err('Merkevare: ikke innlogget kan ikke lese eller endre tillatelser', $q$select public.church_permissions_list(null)$q$, '42501');
 -- fjerne: Admin trekker tilbake, Designer mister skrivetilgang med en gang
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.cnt('Merkevare: Admin fjerner Designer', $q$select 1 where public.church_permission_set('61616161-0000-4000-8000-000000000061', '00000000-0000-4000-8000-000000000062', 'brand_profile_edit', false) @> '{"changed":true,"granted":false}'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g62","aal":"aal1"}';
 select ch_test.err('Merkevare: tidligere Designer kan ikke lenger endre profilen', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'brand:profile', '{"v":1,"logo":null,"colors":{"primary":"#000000"},"fonts":{"heading":null,"body":null},"guide":"Bruk grønt"}', 3)$q$, '42501');
@@ -1866,14 +1866,14 @@ delete from public.memberships where user_id = '00000000-0000-4000-8000-00000000
 set local role postgres;
 update public.churches set logo_file_id = (select id from ch_test.gf where file_name = 'g2-delt.png') where id = '62626262-0000-4000-8000-000000000062';
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.err('I bruk: Admin kan ikke slette bilde brukt i menighetens grunnoppsett (CH012)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, 'CH012');
 select ch_test.ok_rb('I bruk: ubrukt bilde kan fortsatt slettes', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-ny.png'))$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g64","aal":"aal1"}';
 select ch_test.err('I bruk: uvedkommende får ingen tilgang (avslører ikke bruk)', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g1-delt.png'))$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g63","aal":"aal2"}';
 select ch_test.err('I bruk: Admin kan ikke slette menighetens logo', $q$select public.delete_file((select id from ch_test.gf where file_name = 'g2-delt.png'))$q$, 'CH012');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.ok('I bruk: Admin fjerner bildet fra grunnoppsettet', $q$select public.church_settings_save('61616161-0000-4000-8000-000000000061', 'loopstudio:week', '{"header":"C","imgRules":[]}', 4)$q$);
 select ch_test.cnt('Versjon: church_settings_head gir versjon og rettigheter uten innholdet', $q$select 1 from (select public.church_settings_head('61616161-0000-4000-8000-000000000061', 'loopstudio:week') h, public.church_settings_get('61616161-0000-4000-8000-000000000061', 'loopstudio:week') g) x where h = g - 'data' and (h ->> 'version')::int = 5$q$, 1);
 select ch_test.cnt('Versjon: null når området ikke finnes', $q$select 1 where public.church_settings_head('61616161-0000-4000-8000-000000000061', 'loopstudio:finnesikke') is null$q$, 1);
@@ -1919,7 +1919,7 @@ create temp table ch_test_n1 as select (select count(*) from public.files where 
 grant select on ch_test_n1 to authenticated;
 set local role authenticated;
 -- tilgangskontroll for forespørselen
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('Midlertidig Admin: Admin kan ikke be om tilgang (bare stab)', $q$select public.request_admin_access('41414141-0000-4000-8000-000000000041', '30d')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n42","aal":"aal1"}';
 select ch_test.err('Midlertidig Admin: medlem kan ikke be om tilgang', $q$select public.request_admin_access('41414141-0000-4000-8000-000000000041', '30d')$q$, '42501');
@@ -1973,10 +1973,10 @@ set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n42","aal":"aal1"}';
 select ch_test.err('Midlertidig Admin: medlem kan ikke godkjenne', $q$select public.decide_admin_access((select id from ch_test_req where requester = '00000000-0000-4000-8000-000000000001'), true, '30d')$q$, '42501');
 select ch_test.err('Midlertidig Admin: medlem ser ikke oversikten', $q$select public.admin_access_overview('41414141-0000-4000-8000-000000000041')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-g61","aal":"aal2"}';
 select ch_test.err('Midlertidig Admin: Admin i en annen menighet kan ikke godkjenne', $q$select public.decide_admin_access((select id from ch_test_req where requester = '00000000-0000-4000-8000-000000000001'), true, '30d')$q$, '42501');
 -- Admin i N1 behandler
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.cnt('Midlertidig Admin: Admin ser ventende forespørsler med rolle', $q$select 1 from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'pending') e where e ->> 'role' in ('developer', 'moderator')$q$, 2);
 select ch_test.err('Midlertidig Admin: godkjenning krever varighet', $q$select public.decide_admin_access((select id from ch_test_req where requester = '00000000-0000-4000-8000-000000000001'), true, null)$q$, '22023');
 select ch_test.err('Midlertidig Admin: ugyldig varighet avvises', $q$select public.decide_admin_access((select id from ch_test_req where requester = '00000000-0000-4000-8000-000000000001'), true, '5y')$q$, '22023');
@@ -1999,7 +1999,7 @@ select ch_test.cnt('Midlertidig Admin: min status viser aktiv tilgang med utløp
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
 select ch_test.cnt('Midlertidig Admin: avsenderen ser «Avslått av menighetsadmin»', $q$select 1 from jsonb_array_elements(public.my_admin_access()) e where e ->> 'church_id' = '41414141-0000-4000-8000-000000000041' and e ->> 'state' = 'rejected' and e ->> 'decided_at' is not null$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.cnt('Midlertidig Admin: oversikten viser aktiv midlertidig Admin med varighet og utløp', $q$select 1 from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'active') e where e ->> 'role' = 'developer' and e ->> 'duration' = '30d' and e ->> 'expires_at' is not null and e ->> 'granted_at' is not null$q$, 1);
 select ch_test.cnt('Midlertidig Admin: oversikten viser behandlede forespørsler', $q$select 1 from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'recent') e where e ->> 'status' in ('approved', 'rejected')$q$, 2);
 
@@ -2029,7 +2029,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
 select ch_test.cnt('Trekk tilbake: Moderator sender en ny forespørsel', $q$select 1 where public.request_admin_access('41414141-0000-4000-8000-000000000041') ->> 'state' = 'pending'$q$, 1);
 create temp table ch_test_wd as select (e ->> 'id')::uuid as id from jsonb_array_elements(public.my_admin_access()) e where e ->> 'church_id' = '41414141-0000-4000-8000-000000000041' and e ->> 'state' = 'pending';
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('Trekk tilbake: Admin kan ikke trekke tilbake andres forespørsel', $q$select public.withdraw_admin_access((select id from ch_test_wd))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.err('Trekk tilbake: en annen Developer kan ikke trekke den tilbake', $q$select public.withdraw_admin_access((select id from ch_test_wd))$q$, '42501');
@@ -2038,7 +2038,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.cnt('Trekk tilbake: Moderator trekker tilbake sin ventende forespørsel', $q$select 1 where public.withdraw_admin_access((select id from ch_test_wd)) ->> 'status' = 'cancelled'$q$, 1);
 select ch_test.cnt('Trekk tilbake: avsenderen ser «Trukket tilbake»', $q$select 1 from jsonb_array_elements(public.my_admin_access()) e where e ->> 'church_id' = '41414141-0000-4000-8000-000000000041' and e ->> 'state' = 'cancelled'$q$, 1);
 select ch_test.err('Trekk tilbake: kan ikke trekkes tilbake to ganger', $q$select public.withdraw_admin_access((select id from ch_test_wd))$q$, 'CH020');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.cnt('Trekk tilbake: forsvinner fra Admins ventende liste', $q$select 1 from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'pending') e where (e ->> 'id')::uuid = (select id from ch_test_wd)$q$, 0);
 select ch_test.cnt('Trekk tilbake: vises som trukket tilbake i Admins historikk', $q$select 1 from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'recent') e where (e ->> 'id')::uuid = (select id from ch_test_wd) and e ->> 'status' = 'cancelled'$q$, 1);
 select ch_test.err('Trekk tilbake: Admin kan ikke godkjenne en tilbaketrukket forespørsel', $q$select public.decide_admin_access((select id from ch_test_wd), true, '1d')$q$, 'CH020');
@@ -2047,7 +2047,7 @@ select ch_test.cnt('Trekk tilbake: forespørselen er beholdt (historikk), og ing
 set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
 select ch_test.cnt('Ubestemt tid: Moderator kan be på nytt etter avslag', $q$select 1 where public.request_admin_access('41414141-0000-4000-8000-000000000041') ->> 'state' = 'pending'$q$, 1);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.ok('Ubestemt tid: Admin godkjenner uten utløp', $q$select public.decide_admin_access((select (e ->> 'id')::uuid from jsonb_array_elements(public.admin_access_overview('41414141-0000-4000-8000-000000000041') -> 'pending') e where e ->> 'user_id' = '00000000-0000-4000-8000-000000000002'), true, 'indef')$q$);
 select ch_test.cnt('Ubestemt tid: oppryddingen rører den ikke', $q$select 1 where public.expire_admin_access() = 0$q$, 1);
 set local role postgres;
@@ -2057,7 +2057,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('Fjern tilgang: medlem kan ikke fjerne en midlertidig Admin', $q$select public.revoke_admin_access('41414141-0000-4000-8000-000000000041', '00000000-0000-4000-8000-000000000002')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
 select ch_test.err('Fjern tilgang: midlertidig Admin kan ikke fjerne den faste Admin', $q$select public.revoke_admin_access('41414141-0000-4000-8000-000000000041', '00000000-0000-4000-8000-000000000041')$q$, '22023');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.cnt('Fjern tilgang: Admin fjerner Moderator før utløp (også ubestemt tid)', $q$select 1 where (public.revoke_admin_access('41414141-0000-4000-8000-000000000041', '00000000-0000-4000-8000-000000000002') ->> 'ok')::boolean$q$, 1);
 select ch_test.err('Fjern tilgang: kan ikke fjernes to ganger', $q$select public.revoke_admin_access('41414141-0000-4000-8000-000000000041', '00000000-0000-4000-8000-000000000002')$q$, '22023');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal2"}';
@@ -2152,7 +2152,7 @@ set local role postgres;
 
 -- ---------- E-post: maler, logo, utsendingslogg og grenser før innlogging ----------
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('Mail: Admin kan ikke lese maler', $q$select public.mail_templates()$q$, '42501');
 select ch_test.err('Mail: Admin kan ikke lagre mal', $q$select public.save_mail_template('welcome', 'Hei', '[{"t":"link","label":"Gå"}]'::jsonb)$q$, '42501');
 select ch_test.err('Mail: Admin kan ikke sette logo', $q$select public.set_mail_logo('mail/logo-00000000-0000-4000-8000-000000000001.png', 'image/png')$q$, '42501');
@@ -2224,7 +2224,7 @@ select ch_test.cnt('Forespørsel: én rad per e-post, duplikatet telt', $q$selec
 select ch_test.atleast('Forespørsel: Developer og Moderator varslet i ConnectHub', $q$select 1 from public.notifications where kind = 'request' and user_id in ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002')$q$, 2);
 select ch_test.cnt('Forespørsel: loggen har ingen personopplysninger', $q$select 1 from public.audit_logs where action = 'requests.submit' and (meta::text like '%req1%' or meta::text like '%Kari%')$q$, 0);
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('Forespørsel: Admin får ikke innboksen', $q$select public.account_requests_list()$q$, '42501');
 select ch_test.err('Forespørsel: Admin kan ikke godkjenne', $q$select public.approve_account_request((select id from ch_test.rq where email = 'req2@test.invalid'), 'existing', null, '41414141-0000-4000-8000-000000000041', 'user', md5('forespørsel-1') || md5('fx-1'))$q$, '42501');
 select ch_test.cnt('Forespørsel: Admin leser ingen forespørsler direkte', $q$select 1 from public.account_requests$q$, 0);
@@ -2258,7 +2258,7 @@ select ch_test.ok('Forespørsel: sletting (f.eks. spam)', $q$select public.delet
 select ch_test.err('Varslingsadresser: høyst 3', $q$select public.set_mail_notify_extra(array['a@b.no','c@d.no','e@f.no','g@h.no'])$q$, '22023');
 select ch_test.err('Varslingsadresser: ugyldig adresse avvises', $q$select public.set_mail_notify_extra(array['ikke-epost'])$q$, '22023');
 select ch_test.ok('Varslingsadresser: to adresser lagres', $q$select public.set_mail_notify_extra(array[' Varsel@Example.com ', 'stab@example.com'])$q$);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('Varslingsadresser: Admin kan ikke endre', $q$select public.set_mail_notify_extra(array['x@y.no'])$q$, '42501');
 set local role postgres;
 do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
@@ -2271,7 +2271,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.err('E-postvarsler: User kan ikke lese innstillingen', $q$select public.my_email_prefs()$q$, '42501');
 select ch_test.err('E-postvarsler: User kan ikke slå av', $q$select public.set_my_email_optional(false)$q$, '42501');
 select ch_test.err('E-postvarsler: User kan ikke sette adresse', $q$select public.set_my_notify_email('x@example.com')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-n41","aal":"aal2"}';
 select ch_test.err('E-postvarsler: Admin kan ikke lese innstillingen', $q$select public.my_email_prefs()$q$, '42501');
 select ch_test.err('E-postvarsler: Admin kan ikke sette adresse', $q$select public.set_my_notify_email('x@example.com')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-2","aal":"aal1"}';
@@ -2330,7 +2330,7 @@ select ch_test.cnt('Grense: menighet over grensen fra før beholder alle (12 akt
 
 -- Admin G (uten MFA, som i dag)
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal2"}';
 select ch_test.ok('Grense: Admin inviterer nr. 10', $q$select public.create_invitation('ny10@grense.invalid', 'c0c0c0c0-0000-4000-8000-0000000000c1', 'user', md5('grense-a') || md5('grense-a2'), 7)$q$);
 select ch_test.err('Grense: invitasjon nr. 11 avvises (CH013)', $q$select public.create_invitation('ny11@grense.invalid', 'c0c0c0c0-0000-4000-8000-0000000000c1', 'user', md5('grense-b') || md5('grense-b2'), 7)$q$, 'CH013');
 select ch_test.ok('Grense: ny invitasjon til samme adresse erstatter den gamle (antallet øker ikke)', $q$select public.create_invitation('NY10@grense.invalid', 'c0c0c0c0-0000-4000-8000-0000000000c1', 'user', md5('grense-c') || md5('grense-c2'), 7)$q$);
@@ -2346,13 +2346,13 @@ insert into public.invitations (email, church_id, role, token_hash, expires_at, 
   ('gammel@grense.invalid', 'c0c0c0c0-0000-4000-8000-0000000000c1', 'user', md5('grense-d') || md5('grense-d2'), now() - interval '1 day', '00000000-0000-4000-8000-000000000100');
 select ch_test.cnt('Grense: utløpt invitasjon teller ikke', $q$select 1 where app.member_count('c0c0c0c0-0000-4000-8000-0000000000c1') = 10$q$, 1);
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal2"}';
 select ch_test.err('Grense: «Send på nytt» av utløpt invitasjon ved 10/10 avvises (ville telt igjen)', $q$select public.reissue_invitation((select id from public.invitations where email = 'gammel@grense.invalid'), md5('grense-i') || md5('grense-i2'))$q$, 'CH013');
 set local role postgres;
 
 -- Fjerne/deaktivere frigjør plass; da kan et deaktivert medlem aktiveres igjen
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal2"}';
 select ch_test.rows('Grense: Admin deaktiverer et medlem (frigjør plass)', $q$update public.memberships set status = 'disabled' where user_id = '00000000-0000-4000-8000-000000000108' and church_id = 'c0c0c0c0-0000-4000-8000-0000000000c1'$q$, 1);
 select ch_test.rows('Grense: reaktivering når det er plass', $q$update public.memberships set status = 'active' where user_id = '00000000-0000-4000-8000-000000000109'$q$, 1);
 select ch_test.err('Grense: andre menigheters bruk er skjult', $q$select public.member_usage('c0c0c0c0-0000-4000-8000-0000000000c2')$q$, '42501');
@@ -2393,7 +2393,7 @@ select ch_test.err('Grense: under 13 men fortsatt over 10 – fortsatt ingen nye
 -- Alle databasekall er parameteriserte (PostgREST/RPC). Kontrollerte teststrenger med SQL- og HTML-tegn skal lagres
 -- uendret, og ingen tabell eller rettighet skal påvirkes.
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal2"}';
 select ch_test.err('Injeksjon: navn med SQL- og HTML-tegn avvises av valideringen', $q$select public.set_user_name('00000000-0000-4000-8000-000000000101', 'Robert''); drop table public.churches;--', '<script>alert(1)</script>')$q$, '22023');
 select ch_test.ok('Injeksjon: vanlig navn med apostrof og bindestrek godtas', $q$select public.set_user_name('00000000-0000-4000-8000-000000000101', 'O''Brien', 'Nilsen-Ødegård')$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
@@ -2409,7 +2409,7 @@ select ch_test.atleast('Injeksjon: tidligere tilbakemeldinger er urørt', $q$sel
 
 -- ---------- Livets Ord-standarder (legacy_defaults) ----------
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-ga","aal":"aal2"}';
 select ch_test.cnt('Standarder: whoami har legacy_defaults per menighet (ny menighet: false)', $q$select 1 where (public.whoami() -> 'churches' -> 0 ->> 'legacy_defaults') = 'false'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-1","aal":"aal2"}';
 select ch_test.err('Standarder: feltet kan ikke endres fra klienten (heller ikke av stab)', $q$update public.churches set legacy_defaults = true where id = 'c0c0c0c0-0000-4000-8000-0000000000c1'$q$, '42501');
@@ -2441,7 +2441,7 @@ select ch_test.err('Menighetsbruker: tabellen kan ikke leses direkte', $q$select
 select ch_test.err('Innboks: tabellen kan ikke leses direkte', $q$select id from public.parish_inbox$q$, '42501');
 select ch_test.err('Menighetsbruker: oppslag av brukernavn er bare for serveren', $q$select public.parish_login_lookup('kontor-a')$q$, '42501');
 select ch_test.err('Menighetsbruker: aktivering er bare for serveren', $q$select public.parish_activate(gen_random_uuid(), 'x', 'y')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal2"}';
 select ch_test.err('Menighetsbruker: Admin A kan ikke opprette i menighet B', $q$select public.parish_prepare('a2a2a2a2-0000-4000-8000-0000000000f2', 'kontor-b')$q$, '42501');
 select ch_test.err('Menighetsbruker: ugyldig brukernavn avvises', $q$select public.parish_prepare('a1a1a1a1-0000-4000-8000-0000000000f1', 'Æ x')$q$, '22023');
 select ch_test.ok('Menighetsbruker: Admin A reserverer brukernavn', $q$select public.parish_prepare('a1a1a1a1-0000-4000-8000-0000000000f1', 'Kontor-A')$q$);
@@ -2460,7 +2460,7 @@ select ch_test.err('Menighetsbruker: kan ikke få roller', $q$insert into public
 select ch_test.err('Menighetsbruker: kan ikke bli medlem i en annen menighet', $q$insert into public.memberships (user_id, church_id) select user_id, 'a2a2a2a2-0000-4000-8000-0000000000f2' from public.parish_accounts where username = 'kontor-a'$q$, '42501');
 insert into public.parish_accounts (church_id, username, login_email, status) values ('a2a2a2a2-0000-4000-8000-0000000000f2', 'kontor-b', 'p-00000000-0000-4000-8000-0000000000bb@menighetsbruker.invalid', 'pending');
 set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal2"}';
 select ch_test.cnt('Menighetsbruker: Admin A ser den (uten intern nøkkel)', $q$select 1 where public.parish_account_get('a1a1a1a1-0000-4000-8000-0000000000f1') ->> 'username' = 'kontor-a' and public.parish_account_get('a1a1a1a1-0000-4000-8000-0000000000f1') ->> 'login_email' is null$q$, 1);
 select ch_test.err('Menighetsbruker: nummer to i samme menighet avvises', $q$select public.parish_prepare('a1a1a1a1-0000-4000-8000-0000000000f1', 'kontor-a2')$q$, 'CH040');
 select ch_test.err('Menighetsbruker: brukernavnet må være unikt i systemet', $q$select public.parish_manage('a1a1a1a1-0000-4000-8000-0000000000f1', 'rename', 'KONTOR-B')$q$, 'CH041');
@@ -2501,13 +2501,13 @@ select ch_test.ok('Supabase: Admin logger ut alle økter', $q$select public.pari
 set local role authenticated;
 select ch_test.cnt('Supabase: utlogging stopper tilgangen med en gang (også med gyldig token)', $q$select 1 where public.whoami() is null or to_regclass('auth.sessions') is null$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal2"}';
 select ch_test.ok('Menighetsbruker: Admin deaktiverer', $q$select public.parish_manage('a1a1a1a1-0000-4000-8000-0000000000f1', 'disable')$q$);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a0a0a0a-0000-4000-8000-0000000000aa","aal":"aal1"}';
 select ch_test.cnt('Menighetsbruker: deaktivert gir ingen tilgang', $q$select 1 where public.whoami() is null$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
 select ch_test.cnt('Innboks: deaktivert Menighetsbruker er ikke et mål', $q$select jsonb_array_elements(public.parish_targets())$q$, 0);
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal2"}';
 select ch_test.ok('Menighetsbruker: Admin aktiverer igjen', $q$select public.parish_manage('a1a1a1a1-0000-4000-8000-0000000000f1', 'enable')$q$);
 -- sending
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
@@ -2533,7 +2533,7 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"0a
 select ch_test.cnt('Innboks: Menighetsbrukeren ser filen med avsender', $q$select 1 from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x where x ->> 'name' = 'plakat.png' and x ->> 'from_name' = 'Sender C' and x ? 'created_at'$q$, 1);
 select ch_test.cnt('Innboks: Menighetsbrukeren får nøkkel til åpning', $q$select jsonb_array_elements(public.inbox_keys(array(select (x ->> 'id')::uuid from jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')) x)))$q$, 1);
 select ch_test.err('Innboks: Menighetsbrukeren i A ser ikke innboksen til B', $q$select public.inbox_list('a2a2a2a2-0000-4000-8000-0000000000f2')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal1"}';
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c1","aal":"aal2"}';
 select ch_test.cnt('Innboks: Admin i A ser innboksen', $q$select jsonb_array_elements(public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1'))$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-c2","aal":"aal1"}';
 select ch_test.err('Innboks: vanlig medlem kan ikke lese innboksen', $q$select public.inbox_list('a1a1a1a1-0000-4000-8000-0000000000f1')$q$, '42501');
@@ -2613,19 +2613,15 @@ select ch_test.err('Totrinn: Moderator kan ikke nullstille for Developer', $q$se
 select ch_test.err('Totrinn: Moderator kan ikke nullstille for en annen Moderator', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000004')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal1"}';
 select ch_test.err('Totrinn: Moderator uten totrinn i økten avvises', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
-select ch_test.ok('Totrinn: Admin nullstiller for bruker i egen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.err('Totrinn: Admin kan ikke nullstille for bruker i egen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
 select ch_test.err('Totrinn: Admin kan ikke nullstille for Moderator i egen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000004')$q$, '42501');
-select ch_test.err('Totrinn: Admin kan ikke nullstille i en annen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000007')$q$, '42501');
+select ch_test.err('Totrinn: Admin kan ikke nullstille for bruker i en annen menighet', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000007')$q$, '42501');
 select ch_test.err('Totrinn: Admin kan ikke nullstille for Developer', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$, '42501');
 select ch_test.err('Totrinn: Admin kan ikke kalle serverens del', $q$select public.mfa_reset_finish('70000000-0000-4000-8000-000000000006')$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa6","aal":"aal1"}';
 select ch_test.err('Totrinn: vanlig bruker avvises', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000007')$q$, '42501');
-set local role postgres;
-update public.memberships set status = 'disabled' where user_id = '70000000-0000-4000-8000-000000000006';
-set local role authenticated;
-set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
-select ch_test.err('Totrinn: Admin kan ikke nullstille for et deaktivert medlemskap', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000006')$q$, '42501');
+select ch_test.cnt('Totrinn: en vanlig bruker skal ikke sette opp ny app etter nullstilling', $q$select 1 where public.mfa_recovery_state() = 'ok'$q$, 1);
 set local role postgres;
 insert into public.audit_logs (actor_user_id, action) select '70000000-0000-4000-8000-000000000003', 'mfa.reset' from generate_series(1, 20);
 set local role authenticated;
@@ -2636,16 +2632,23 @@ do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') th
 select ch_test.ok('Totrinn: serveren fullfører', $q$select public.mfa_reset_finish('70000000-0000-4000-8000-000000000006')$q$);
 select ch_test.ok('Totrinn: utsendingsloggen godtar sikkerhetsmeldingen', $q$select public.register_mail('mfa_reset', 'mfa_reset', 'mfa-bru@test.invalid', null, null, 'sent', null)$q$);
 set local role postgres;
-select ch_test.cnt('Totrinn: brukeren er varslet i appen', $q$select 1 from public.notifications where user_id = '70000000-0000-4000-8000-000000000006' and title like 'Totrinnsbekreftelsen%'$q$, 2);
-select ch_test.cnt('Totrinn: nullstillingen er loggført med menighet', $q$select 1 from public.audit_logs where action = 'mfa.reset' and actor_user_id = '70000000-0000-4000-8000-000000000005' and target_id = '70000000-0000-4000-8000-000000000006' and church_id = '71000000-0000-4000-8000-000000000001'$q$, 1);
+select ch_test.cnt('Totrinn: brukeren er varslet i appen', $q$select 1 from public.notifications where user_id = '70000000-0000-4000-8000-000000000006' and title like 'Totrinnsbekreftelsen%'$q$, 1);
+select ch_test.cnt('Totrinn: nullstillingen er loggført med utfører', $q$select 1 from public.audit_logs where action = 'mfa.reset' and actor_user_id = '70000000-0000-4000-8000-000000000003' and target_id = '70000000-0000-4000-8000-000000000005'$q$, 1);
 
--- reservekoder (bare Developer)
+-- reservekoder (Admin, Moderator og Developer)
 set local role authenticated;
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal1"}';
 select ch_test.err('Reservekoder: Developer uten totrinn i økten kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa3","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
-select ch_test.err('Reservekoder: Moderator kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
-select ch_test.cnt('Reservekoder: Moderator får ikke noe antall', $q$select 1 where public.recovery_codes_left() is null$q$, 1);
+select ch_test.ok('Reservekoder: Moderator lager ti', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1","amr":[{"method":"password","timestamp":1}]}';
+select ch_test.err('Reservekoder: Admin uten totrinn i økten kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.ok('Reservekoder: Admin lager ti', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$);
+select ch_test.cnt('Reservekoder: Admin har ti', $q$select 1 where public.recovery_codes_left() = 10$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa7","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.err('Reservekoder: vanlig bruker kan ikke lage koder', $q$select public.recovery_codes_replace((select array_agg(repeat(to_hex(g), 64)) from generate_series(1, 10) g))$q$, '42501');
+select ch_test.cnt('Reservekoder: vanlig bruker får ikke noe antall', $q$select 1 where public.recovery_codes_left() is null$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
 select ch_test.cnt('Reservekoder: ingen fra før', $q$select 1 where public.recovery_codes_left() = 0$q$, 1);
 select ch_test.err('Reservekoder: må være ti forskjellige', $q$select public.recovery_codes_replace((select array_agg(repeat('a', 64)) from generate_series(1, 10) g))$q$, '22023');
@@ -2654,12 +2657,13 @@ select ch_test.cnt('Reservekoder: ti ubrukte', $q$select 1 where public.recovery
 select ch_test.err('Reservekoder: tabellen kan ikke leses', $q$select 1 from public.recovery_codes$q$, '42501');
 select ch_test.err('Reservekoder: klienten kan ikke bruke en kode selv', $q$select public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, '42501');
 set local role postgres;
-insert into public.recovery_codes (user_id, code_hash) values ('70000000-0000-4000-8000-000000000003', repeat('e', 64));
+insert into public.recovery_codes (user_id, code_hash) values ('70000000-0000-4000-8000-000000000007', repeat('e', 64));
 do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'set local role service_role'; end if; end $$;
 select ch_test.cnt('Reservekoder: feil kode avvises', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('f', 64), null)$q$, 0);
 select ch_test.cnt('Reservekoder: en annens kode avvises', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa2', repeat('1', 64), null)$q$, 0);
-select ch_test.cnt('Reservekoder: virker bare for Developer', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa3', repeat('e', 64), null)$q$, 0);
+select ch_test.cnt('Reservekoder: virker ikke for en vanlig bruker', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa7', repeat('e', 64), null)$q$, 0);
 select ch_test.cnt('Reservekoder: riktig kode godtas', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, 1);
+select ch_test.cnt('Reservekoder: Admin bruker en kode', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa5', repeat('2', 64), '90000000-0000-4000-8000-000000000005')$q$, 1);
 select ch_test.cnt('Reservekoder: samme kode virker ikke to ganger', $q$select 1 where public.recovery_code_use('https://test.invalid/auth/v1', 'sub-mfa1', repeat('1', 64), null)$q$, 0);
 select ch_test.ok('Reservekoder: serveren fullfører', $q$select public.recovery_code_finish('https://test.invalid/auth/v1', 'sub-mfa1', null)$q$);
 set local role authenticated;
@@ -2706,7 +2710,8 @@ select ch_test.cnt('Etter nullstilling: reservekode i en annen økt hjelper ikke
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2","amr":[{"method":"otp","timestamp":1},{"method":"totp","timestamp":4000000000}],"session_id":"90000000-0000-4000-8000-000000000001"}';
 select ch_test.cnt('Etter nullstilling: økten der reservekoden ble brukt, fullfører med ny app', $q$select 1 where public.mfa_recovery_state() = 'ok'$q$, 1);
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2"}';
-select ch_test.cnt('Etter nullstilling: uferdig nullstilling vises for den som kan nullstille', $q$select 1 where public.mfa_reset_pending('70000000-0000-4000-8000-000000000006')$q$, 1);
+select ch_test.cnt('Etter nullstilling: uferdig nullstilling vises for den som kan nullstille', $q$select 1 where public.mfa_reset_pending('70000000-0000-4000-8000-000000000005')$q$, 1);
+select ch_test.cnt('Etter nullstilling: en vanlig bruker står ikke som uferdig', $q$select 1 where public.mfa_reset_pending('70000000-0000-4000-8000-000000000006')$q$, 0);
 select ch_test.err('Etter nullstilling: ingen spør om seg selv', $q$select public.mfa_reset_pending('70000000-0000-4000-8000-000000000001')$q$, '42501');
 set local role postgres;
 insert into public.user_roles (user_id, role, church_id) values ('70000000-0000-4000-8000-000000000006', 'moderator', null);
@@ -2726,6 +2731,39 @@ set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"su
 select ch_test.ok('Reservekoder: en annen Developer nullstiller', $q$select public.mfa_reset_start('70000000-0000-4000-8000-000000000001')$q$);
 set local role postgres;
 select ch_test.cnt('Reservekoder: ingen igjen etter nullstilling', $q$select 1 from public.recovery_codes where user_id = '70000000-0000-4000-8000-000000000001'$q$, 0);
+
+-- Admin-rollen virker bare med totrinn i økten (e-post alene er ikke nok etter en nullstilling eller en brukt reservekode)
+set local role postgres;
+insert into public.files (church_id, storage_key, file_name, mime_type, file_size, folder) values ('71000000-0000-4000-8000-000000000001', 'test/mfa-faste.png', 'mfa-faste.png', 'image/png', 10, 'faste');
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"otp","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.cnt('Admin med totrinn: lenke fra e-post og ny app gir ikke Admin-rollen', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 0);
+select ch_test.err('Admin med totrinn: lenke fra e-post og ny app kan ikke invitere', $q$select public.create_invitation('mi1@test.invalid', '71000000-0000-4000-8000-000000000001', 'user', md5('a') || md5('a2'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"otp","timestamp":1},{"method":"totp","timestamp":4000000000}],"session_id":"90000000-0000-4000-8000-000000000005"}';
+select ch_test.cnt('Admin med totrinn: økten der reservekoden ble brukt, får rollen med ny app', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 1);
+select ch_test.cnt('Admin med totrinn: nullstillingen fullføres', $q$select 1 where public.mfa_recovery_state() = 'ok'$q$, 1);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
+select ch_test.cnt('Admin uten totrinn: rollen virker ikke', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 0);
+select ch_test.cnt('Admin uten totrinn: er fortsatt medlem', $q$select 1 where app.is_member('71000000-0000-4000-8000-000000000001')$q$, 1);
+select ch_test.cnt('Admin uten totrinn: ser bare seg selv', $q$select 1 from public.app_users$q$, 1);
+select ch_test.cnt('Admin uten totrinn: ser ikke loggen', $q$select 1 from public.audit_logs$q$, 0);
+select ch_test.err('Admin uten totrinn: kan ikke invitere', $q$select public.create_invitation('mi2@test.invalid', '71000000-0000-4000-8000-000000000001', 'user', md5('b') || md5('b2'))$q$, '42501');
+select ch_test.err('Admin uten totrinn: kan ikke laste opp i Faste', $q$select public.can_upload('71000000-0000-4000-8000-000000000001', 'faste', false, 10)$q$, '42501');
+select ch_test.ok('Admin uten totrinn: kan laste opp i Fellesmappe som medlem', $q$select public.can_upload('71000000-0000-4000-8000-000000000001', 'bilder', false, 10)$q$);
+select ch_test.err('Admin uten totrinn: kan ikke slette filer i Faste', $q$select public.delete_file((select id from public.files where storage_key = 'test/mfa-faste.png'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.cnt('Admin med totrinn: rollen virker', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 1);
+select ch_test.ok('Admin med totrinn: kan invitere', $q$select public.create_invitation('mi3@test.invalid', '71000000-0000-4000-8000-000000000001', 'user', md5('c') || md5('c2'))$q$);
+select ch_test.ok('Admin med totrinn: kan laste opp i Faste', $q$select public.can_upload('71000000-0000-4000-8000-000000000001', 'faste', false, 10)$q$);
+set local role postgres;
+select app.mfa_reset_mark('70000000-0000-4000-8000-000000000001');
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2","amr":[{"method":"otp","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.err('Etter nullstilling: Developer med lenke fra e-post og ny app kan ikke invitere Moderator', $q$select public.create_invitation('mi4@test.invalid', null, 'moderator', md5('d') || md5('d2'))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.ok('Etter nullstilling: Developer med passord og ny app kan invitere Moderator', $q$select public.create_invitation('mi5@test.invalid', null, 'moderator', md5('e') || md5('e2'))$q$);
+set local role postgres;
+delete from public.mfa_resets;
 
 -- ---------- Logging ----------
 select ch_test.atleast('Logg: rolletildeling er loggført med utfører', $q$select 1 from public.audit_logs where action = 'user_roles.insert' and actor_user_id = '00000000-0000-4000-8000-000000000001'$q$, 1);

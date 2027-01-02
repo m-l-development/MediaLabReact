@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useServices } from '../../app/services'
 import { testRoleAllowed } from '../../app/test-role'
-import { hasRole, isStaff, type Me, isInternalKey } from '../../domain/account'
+import { canAdmin, hasRole, type Me, isInternalKey } from '../../domain/account'
 import { BUILD } from '../../infrastructure/build'
 import { backend } from '../../infrastructure/config'
 import type { AuditRow, Invitation } from '../../services/admin'
@@ -58,7 +58,7 @@ export function AdminPage({ me, testRole, sections }: { me: Me; testRole: string
   const dev = hasRole(me, 'developer') && me.mfa
   const collab = hasRole(me, 'moderator') && me.mfa
   const staff = dev || collab
-  const staffNoMfa = isStaff(me) && !me.mfa
+  const roleNoMfa = canAdmin(me) && !me.mfa
   const adminOf = me.roles.filter((r) => r.role === 'church_admin').map((r) => r.church_id).filter((x): x is NonNullable<typeof x> => !!x) as string[]
   const kind: Kind = dev ? 'developer' : collab ? 'moderator' : adminOf.length ? 'admin' : 'user'
   const allowed = sectionsFor({ dev, collab, adminOf, churches: me.churches })
@@ -122,7 +122,7 @@ export function AdminPage({ me, testRole, sections }: { me: Me; testRole: string
   const pendingInvites = d.invites.filter((i) => i.status === 'pending' && new Date(i.expires_at).getTime() > now)
   const nav = NAV.filter(([k]) => allowed.has(k))
   const ctx: AdminCtx = {
-    me, kind, isUser: kind === 'user', staff, dev, collab, staffNoMfa, adminOf, allowed, d, reload, act, say, t,
+    me, kind, isUser: kind === 'user', staff, dev, collab, roleNoMfa, adminOf, allowed, d, reload, act, say, t,
     churchName, userById, userName, canManage, openInvite: (p) => setInvite(p ?? {}), ctxChurch, setCtxChurch,
     admin, collabSvc, files, testRole,
   }
@@ -155,7 +155,7 @@ export function AdminPage({ me, testRole, sections }: { me: Me; testRole: string
             {nav.map(([k, l]) => <a key={k} href={href(k)} className={sec === k ? 'on' : ''}>{t(l)}{(counts[k] ?? 0) > 0 && <span className="ch-count">{counts[k]}</span>}</a>)}
           </nav>
           <main className="ch-main">
-            {staffNoMfa && <p className="ch-note warn">{t('Rollen din krever totrinnsbekreftelse. Logg ut og inn igjen og sett opp autentiseringsappen for å bruke stab-rettighetene.')}</p>}
+            {roleNoMfa && <p className="ch-note warn">{t('Rollen din krever totrinnsbekreftelse. Logg ut og inn igjen og sett opp autentiseringsappen for å bruke rollen.')}</p>}
             {note && <p role="status" className={'ch-note ' + (note.ok ? 'ok' : 'bad')}>{note.err !== undefined ? errText(note.err, t) : note.text}</p>}
             {body}
           </main>
@@ -383,7 +383,8 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const memberCard = useRef<HTMLDivElement>(null)
   const uid = u?.id
   useEffect(() => { if (staff && uid) admin.userActivity(uid).then(setActivity, () => undefined) }, [admin, staff, uid])
-  const canMfa = !!u && u.id !== me.id && !isInternalKey(u.email)
+  // Developer nullstiller for alle andre, Moderator for Admin (databasen avgjør). Vanlige brukere har ikke totrinn.
+  const canMfa = staff && !!u && u.id !== me.id && !isInternalKey(u.email)
   const [mfa, setMfa] = useState<{ id: string; on: 'on' | 'pending' | 'off' | null } | null>(null)
   const mfaOn = mfa && mfa.id === uid ? mfa.on : null
   useEffect(() => {
@@ -524,20 +525,20 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
           )}
           {!dev && <p className="ch-muted" data-ch-devonly="">{t('Bare Developer kan gi eller fjerne rollene Developer og Moderator.')}</p>}
-          <p className="ch-muted">{t('Developer og Moderator må bruke totrinnsbekreftelse for at rollen skal virke.')}</p>
+          <p className="ch-muted">{t('Admin, Moderator og Developer må bruke totrinnsbekreftelse for at rollen skal virke.')}</p>
         </Card>
       )}
 
-      {canMfa && mfaOn !== null && (
+      {canMfa && mfaOn !== null && (mfaOn !== 'off' || roles.length > 0) && (
         <Card title="Totrinnsbekreftelse">
           <div data-ch-mfareset="">
             {mfaOn !== 'off' ? (
               <>
-                <p className="ch-muted">{t(mfaOn === 'pending' ? 'Nullstilt, men brukeren har ikke satt opp en ny autentiseringsapp ennå. Har brukeren også byttet passord, må du nullstille på nytt.' : 'Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
+                <p className="ch-muted">{t(mfaOn === 'pending' ? 'Nullstilt, men brukeren har ikke satt opp en ny autentiseringsapp ennå. Har brukeren også byttet passord, må du nullstille på nytt.' : !roles.length ? 'Brukeren har ikke en rolle som krever totrinnsbekreftelse. Fjern den, så logger brukeren inn med bare passordet.' : 'Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
                 <Btn onClick={runMsg(async () => {
                   confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.') + (mfaOn === 'pending' ? '\n\n' + t('Spør også om brukeren selv byttet passordet sist. Har noen andre gjort det, må brukeren velge nytt passord først.') : ''))
                   const r = await admin.resetMfa(u.id)
-                  setMfa({ id: u.id, on: 'pending' })
+                  setMfa({ id: u.id, on: roles.length ? 'pending' : 'off' })
                   return t(r.email_sent ? 'Totrinnsbekreftelsen er nullstilt. Brukeren har fått beskjed på e-post.' : 'Totrinnsbekreftelsen er nullstilt, men e-posten ble ikke sendt. Gi brukeren beskjed selv.')
                 })}>{t(mfaOn === 'pending' ? 'Nullstill på nytt' : 'Nullstill totrinnsbekreftelse')}</Btn>
               </>
