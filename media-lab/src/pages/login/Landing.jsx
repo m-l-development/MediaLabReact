@@ -105,6 +105,36 @@ function Film() {
   </section>;
 }
 
+/* Appvinduet øverst: stillbildet vises med en gang, og opptaket legger seg oppå når siden er lastet og filmen kan spilles. Første bilde i
+   opptaket er stillbildet, og slutten går rett over i starten. Hentes ikke for dem som har slått av bevegelse eller sparer data. */
+function Window() {
+  const ref = React.useRef(null);
+  const [src, setSrc] = React.useState(null), [on, setOn] = React.useState(false), [stopped, stop] = React.useState(false);
+  React.useEffect(() => {
+    const net = navigator.connection;
+    if (!('IntersectionObserver' in window) || (net && net.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const get = () => setSrc(IMG + (matchMedia('(max-width: 900px)').matches ? 'motion-design-mobil.mp4' : 'motion-design.mp4'));
+    if (document.readyState === 'complete') { get(); return; }
+    window.addEventListener('load', get);
+    return () => window.removeEventListener('load', get);
+  }, []);
+  React.useEffect(() => {
+    const v = ref.current; if (!v) return;
+    if (stopped) { v.pause(); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [src, stopped]);
+  const label = T(stopped ? 'Spill av' : 'Pause');
+  return <div className="lp-window">
+    <img src={IMG + 'motion-design.webp'} alt={T('Skjermbilde av') + ' Motion Design'} width="1680" height="1050" />
+    {src && <video ref={ref} src={src} data-on={on || undefined} muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} onPlaying={() => setOn(true)} />}
+    {on && <button type="button" className="lp-pause" aria-label={label} title={label} onClick={() => stop(!stopped)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{stopped ? <path d="M4 2.2v11.6L13.5 8z" /> : <path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" />}</svg>
+    </button>}
+  </div>;
+}
+
 function Tools() {
   const [cur, setCur] = React.useState(1);   // Motion Design står allerede øverst på siden
   const tabs = React.useRef([]);
@@ -189,7 +219,7 @@ export default function Landing({ focused, open, signedIn, children }) {
         </div>}
         {show && children}
         {!focused && <>
-          <div className="lp-window"><img src={IMG + 'motion-design.webp'} alt={T('Skjermbilde av') + ' Motion Design'} width="1680" height="1050" /></div>
+          <Window />
         </>}
       </div>
       {!focused && <>

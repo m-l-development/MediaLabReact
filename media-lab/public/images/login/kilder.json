@@ -3,7 +3,7 @@
  "lisens": "https://www.pexels.com/license/",
  "bilder": [
   {
-   "fil": "kirke.webp, kirke-mobil.webp, himmel.webp, og bildet i motion-design.webp, loop-studio.webp og eks-program.webp",
+   "fil": "kirke.webp, kirke-mobil.webp, himmel.webp, og bildet i motion-design.webp/.mp4, loop-studio.webp og eks-program.webp",
    "side": "https://www.pexels.com/photo/36508019/",
    "fotograf": "Michael D Beckwith"
   },
@@ -41,6 +41,16 @@
    "fil": "eks-aapen.webp",
    "side": "https://www.pexels.com/photo/1058920/",
    "fotograf": "Elle Hughes"
+  },
+  {
+   "fil": "mikrofonen i motion-design.webp/.mp4",
+   "side": "https://www.pexels.com/photo/64057/",
+   "fotograf": "freestocks.org"
+  },
+  {
+   "fil": "bibelen i motion-design.webp/.mp4",
+   "side": "https://www.pexels.com/photo/5243951/",
+   "fotograf": "Bounthan Lee"
   }
  ]
 }
