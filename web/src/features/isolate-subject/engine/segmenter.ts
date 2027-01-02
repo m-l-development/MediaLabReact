@@ -2,7 +2,7 @@ import { hasWebGpu, loadTransformers, progressTracker, type OnnxModelLike, type 
 import { localStore } from '../../../shared/lib/storage'
 import { fuse, hasPeople } from './fuse'
 import { isDegenerate, type Mask } from './mask'
-import { crisp, EDGE_ID, edgeInput, edgeMask, matted, trimap } from './matte'
+import { EDGE_ID, edgeInput, edgeMask, trimap } from './matte'
 import { alphaAtSize, makeCanvas, maskCanvas, rgbaOf, shrink } from './raster'
 
 /**
@@ -354,8 +354,8 @@ export class Segmenter {
     return p
   }
 
-  /** Jevnere kant på en ferdig maske (matte.ts). `a` er masken i bildets størrelse (`src`), svaret er i `size`. */
-  async edge(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void, onPct: (n: number) => void, size: Size = src): Promise<Mask> {
+  /** Jevnere kant på en ferdig maske (matte.ts). `a` og svaret er i bildets størrelse; AiSegmenter.edge skalerer det opp. */
+  async edge(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const T = await loadTransformers()
     if (!this.edgeNet) onPhase('model')
     const net = await this.loadEdge(T, onPct)
@@ -365,9 +365,7 @@ export class Segmenter {
     const { data, W, H } = edgeInput(rgbaOf(src), tri, w, h)
     const out = Object.values(await net({ pixel_values: new T.Tensor('float32', data, [1, 4, H, W]) }))[0]?.data
     if (!out || out.length !== W * H) throw new Error('Tomt svar fra modellen')
-    const o = crisp(alphaAtSize(maskCanvas(edgeMask(out, tri, w, h, W), w, h), size.width, size.height))
-    matted.add(o)
-    return o
+    return edgeMask(out, tri, w, h, W)
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */

@@ -1,7 +1,8 @@
 import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
-import { EDGE_SIDE, EDGE_SIDE_SMALL, matted } from './matte'
-import { alphaAtSize, maskCanvas, shrink } from './raster'
+import { fill, fits, parts } from './complete'
+import { crisp, EDGE_SIDE, EDGE_SIDE_SMALL, matted, sharpen } from './matte'
+import { alphaAtSize, maskCanvas, rgbaOf, shrink } from './raster'
 import { isIos } from '../../../services/ai/transformers'
 import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
@@ -167,7 +168,8 @@ export class AiSegmenter {
     const gen = this.gen
     try {
       const a = await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
-      return key === 'subject' || key === 'people' ? await this.edge(src, a, onPhase, onPct) : a
+      if (key !== 'subject' && key !== 'people') return a
+      return await this.edge(src, key === 'subject' ? await this.whole(src, a, onPhase, onPct) : a, onPhase, onPct)
     } catch (e) {
       if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)
@@ -191,6 +193,35 @@ export class AiSegmenter {
   }
 
   /**
+   * Er modellen usikker på store deler av motivet, får SlimSAM punkter inni det den fant, og motivet fylles ut (complete.ts).
+   * Ellers gjøres ingenting, og SlimSAM lastes ikke ned. Går det ikke (nett, minne), brukes masken som den er.
+   */
+  private async whole(src: HTMLCanvasElement, a: Mask, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
+    const W = src.width, H = src.height, gen = this.gen
+    const list = parts(a, W, H)
+    if (!list.length) return a
+    const found: Mask[] = []
+    try {
+      let px: Uint8ClampedArray | null = null
+      for (const p of list) {
+        let best: Mask | null = null, top = 0
+        for (const points of [p.more, p.one]) {
+          const s = await this.samMask(src, { points }, [], onPhase, onPct, true)
+          const v = s ? fits(a, s, (px ??= rgbaOf(src)), points, W, H) : 0
+          if (s && v > top) [best, top] = [s, v]
+          if (top > 0.95) break
+        }
+        if (best) found.push(best)
+      }
+    } catch (e) {
+      if (e instanceof CancelledError || gen !== this.gen) throw new CancelledError()
+    }
+    // iPhone: minnet fra modellene frigjøres før kanten regnes ut
+    if (isIos() && this.w && !this.pending.size) this.kill()
+    return fill(a, found, W, H)
+  }
+
+  /**
    * Jevnere kant på en ferdig maske (matte.ts). Et eget kall, så iPhone kan gjøre det i en ny tråd etter at minnet fra de andre
    * modellene er frigjort. Går det ikke (nett, minne), brukes masken som den er.
    */
@@ -202,13 +233,21 @@ export class AiSegmenter {
     const w = small.width, h = small.height
     try {
       const m = w === src.width && h === src.height ? a.slice() : alphaAtSize(maskCanvas(a, src.width, src.height), w, h)
-      if (this.direct) return await this.direct.edge(small, m, onPhase, onPct, src)
+      const full = (o: Mask): Mask => {
+        const g = src.getContext('2d')
+        if (!g || (w === src.width && h === src.height)) return crisp(o)
+        return crisp(sharpen(rgbaOf(small), o, w, h, src.width, src.height, (y, n) => g.getImageData(0, y, src.width, n).data))
+      }
+      const done = (o: Mask): Mask => {
+        const r = full(o)
+        matted.add(r)
+        return r
+      }
+      if (this.direct) return done(await this.direct.edge(small, m, onPhase, onPct))
       const bmp = await createImageBitmap(small)
       if (gen !== this.gen) throw new CancelledError()
-      const o = await this.call({ id: ++this.seq, op: 'edge', bmp, mask: m, size: { width: src.width, height: src.height } }, [bmp], onPhase, onPct)
-      if (!o) return a
-      matted.add(o)
-      return o
+      const o = await this.call({ id: ++this.seq, op: 'edge', bmp, mask: m }, [bmp], onPhase, onPct)
+      return o ? done(o) : a
     } catch (e) {
       if (e instanceof CancelledError || gen !== this.gen) throw new CancelledError()
       return a
