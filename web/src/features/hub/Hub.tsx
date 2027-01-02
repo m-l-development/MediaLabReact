@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { Link } from '../../app/Link'
 import { useServices } from '../../app/services'
 import { preloadTool } from '../../app/tool-loader'
@@ -12,6 +12,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { Icon } from '../../shared/ui/Icon'
 import { useHoverMenu } from '../../shared/ui/useHoverMenu'
 import { useRecent } from '../../shared/recent/recent'
+import { setOnHub, useLook } from '../../shared/theme/theme'
 import { LiquidGlass } from '../../shared/ui/LiquidGlass'
 import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
@@ -92,6 +93,12 @@ export function Hub({ me }: { me: Me | null }) {
     setFolderState(f)
   }
 
+  const look = useLook()
+  useLayoutEffect(() => {
+    setOnHub(true)
+    return () => setOnHub(false)
+  }, [])
+
   const recent = useRecent(4)
   const [greeting] = useState(() => greetingKey(new Date().getHours()))
   const firstName = me ? (displayName(me).split(' ')[0] ?? '') : ''
@@ -100,7 +107,7 @@ export function Hub({ me }: { me: Me | null }) {
   const tools = folder ? FOLDER_TOOLS[folder] : ALL_TOOLS
 
   return (
-    <div className={styles.hub} data-ml-hub="">
+    <div className={styles.hub} data-ml-hub="" data-look={look}>
       <div className={styles.photo} aria-hidden="true" />
       <header className={styles.top}>
         <span className={styles.logo} aria-hidden="true" />

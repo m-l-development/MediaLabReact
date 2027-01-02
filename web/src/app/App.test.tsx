@@ -87,6 +87,10 @@ describe('App (lokal utvikling uten backend)', { timeout: 30000 }, () => {
     expect(await screen.findByRole('link', { name: /Your media/ })).toBeTruthy()
     expect(localStorage.getItem('medialab.lang')).toBe('en')
     fireEvent.click(screen.getByRole('button', { name: 'Switch between light and dark' }))
+    // forsiden: den lyse visningen er standard, så første trykk gir den mørke
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('medialab.theme')).toBe('dark')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch between light and dark' }))
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(localStorage.getItem('medialab.theme')).toBe('light')
     fireEvent.click(screen.getByRole('button', { name: 'NO' }))
