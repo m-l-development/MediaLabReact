@@ -357,7 +357,7 @@ test('sletting før skylisten er lastet, uten svar fra skyen, og slettet fra en 
 
   // skylisten er treg: kampanjen slettes før den er kommet, og skal likevel bort fra skyen
   let asked = ''
-  onAsk(a, (d) => { asked = d.message() })
+  onAsk(a, (d) => { asked = d.message(); void d.accept() })
   let net: 'slow' | 'off' | 'ok' = 'slow'
   await a.route(/\/rpc\//, async (r) => {
     if (net === 'off') return r.abort()
