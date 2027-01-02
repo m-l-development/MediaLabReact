@@ -27,23 +27,24 @@ test('oversikten vises uten konsollfeil, i dagens visuelle uttrykk', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Dine medier/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(20, 20, 20)')
+  // forsiden er lys til brukeren velger mørk
+  expect(bg).toBe('rgb(236, 236, 238)')
   // det store bildet følger med appen
   expect((await page.request.get('/images/hub/fjord.webp')).headers()['content-type']).toBe('image/webp')
   await page.waitForTimeout(600)
-  await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
+  await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
   expect(errors).toEqual([])
 })
 
-test('lys modus og engelsk huskes etter ny innlasting', async ({ page }, info) => {
+test('mørk modus og engelsk huskes etter ny innlasting', async ({ page }, info) => {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
   await page.getByRole('button', { name: 'EN' }).click()
   await page.reload()
   await expect(page.getByRole('link', { name: /Your media/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(236, 236, 238)')
-  await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
+  expect(bg).toBe('rgb(20, 20, 20)')
+  await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
 })
 
 test('opplastet bilde lagres i nettleseren med miniatyr og finnes etter ny innlasting', async ({ page }) => {
@@ -170,8 +171,11 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   const card = page.getByRole('dialog', { name: 'Media Lab som web-app' })
   await expect(card).toBeVisible({ timeout: 6000 })
   await expect(card).toContainText('Åpne Media Lab i eget vindu')
+  // forsiden er lys til brukeren velger mørk, og kortet følger den
+  const shade = (c: typeof card) => c.evaluate((n) => { const [r = 0, g = 0, b = 0] = (getComputedStyle(n).backgroundColor.match(/[\d.]+/g) ?? []).map(Number); return (r + g + b) / 3 })
+  expect(await shade(card), 'lyst kort på lys forside').toBeGreaterThan(190)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: info.outputPath('pwa-mork.png') })
+  await page.screenshot({ path: info.outputPath('pwa-lys.png') })
   await card.getByRole('button', { name: 'Åpne i web-app' }).click()
   expect(await page.evaluate(() => (window as { prompted?: number }).prompted)).toBe(1)
   await expect(card).toBeHidden()
@@ -179,16 +183,16 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   await page.reload()
   await page.waitForTimeout(3500)
   await expect(card).toBeHidden()
-  // etter 14 dager vises det igjen, også i lyst tema og på engelsk
+  // etter 14 dager vises det igjen, også i mørk visning og på engelsk
   await page.evaluate(() => { localStorage.setItem('medialab.pwa.later', String(Date.now() - 15 * 864e5)) })
   await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
   await page.getByRole('button', { name: 'EN' }).click()
   await page.reload()
   const en = page.getByRole('dialog', { name: 'Media Lab as a web app' })
   await expect(en).toBeVisible({ timeout: 6000 })
-  expect(await en.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe('rgba(214, 213, 208, 0.95)')
+  expect(await shade(en), 'mørkt kort på mørk forside').toBeLessThan(60)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: info.outputPath('pwa-lys-en.png') })
+  await page.screenshot({ path: info.outputPath('pwa-mork-en.png') })
   await en.getByRole('button', { name: 'Not now' }).click()
   await expect(en).toBeHidden()
   expect(Number(await page.evaluate(() => localStorage.getItem('medialab.pwa.later')))).toBeGreaterThan(Date.now() - 60_000)
