@@ -154,6 +154,10 @@ export const routes = {
     const sha = hex(await crypto.subtle.digest('SHA-256', bytes));
     const fileName = cleanName(p.file_name, chk.ext);
     try {
+      /* Rettigheten kontrolleres på nytt med brukerens eget token: økten kan være logget ut, eller rollen borte, siden steg 1. */
+      if (p.kind === 'church_logo') await ctx.backend.rpcAsUser(ctx.token, 'can_create_church', {});
+      else if (p.kind === 'link') await ctx.backend.rpcAsUser(ctx.token, 'can_upload_link', { p_link: p.link_id, p_church: p.church_id, p_size: bytes.length });
+      else await ctx.backend.rpcAsUser(ctx.token, 'can_upload', { p_church: p.church_id, p_folder: p.folder, p_private: false, p_size: bytes.length });
       if (p.kind === 'church_logo') {
         const name = String(b.church_name || '').trim().slice(0, 120);
         const c = await ctx.backend.rpcAsServer('create_church_with_logo', { p_issuer: ctx.claims.iss, p_subject: ctx.claims.sub, p_aal: ctx.claims.aal || 'aal1',

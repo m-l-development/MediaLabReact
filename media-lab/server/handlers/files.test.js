@@ -406,6 +406,16 @@ test('upload.finish: video, feil type eller størrelse, manglende fil og avslag 
   assert.deepEqual([(await jcall('upload.finish', id, gone)).status, gone.log.some(x => x[0] === 'get')], [410, false], 'utløpt, annen brukers eller allerede fullført');
 });
 
+test('upload.finish: er økten logget ut eller rollen borte siden steg 1, registreres ingenting og filen slettes', async () => {
+  const id = { id: '66666666-6666-4666-8666-666666666666' }, no = () => { throw Object.assign(new Error(), { code: '42501' }); };
+  for (const [row, check, reg] of [[{ folder: 'logoer' }, 'can_upload', 'register_file'], [{ kind: 'link', link_id: LINK, folder: null }, 'can_upload_link', 'register_link_upload'],
+    [{ kind: 'church_logo', folder: null }, 'can_create_church', 'create_church_with_logo']]) {
+    const b = direct({ upload_take: () => pending({ ...row, file_size: 1000 }), [check]: no }, big(PNG, 1000));
+    assert.equal((await jcall('upload.finish', { ...id, church_name: 'Ny' }, b)).status, 403);
+    assert.ok(b.log.some(x => x[0] === 'del')); assert.ok(!b.log.some(x => x[1] === reg));
+  }
+});
+
 test('upload.finish: Samarbeidsmappe og ny menighet med logo registreres med riktige funksjoner', async () => {
   const id = { id: '66666666-6666-4666-8666-666666666666' };
   const l = direct({ upload_take: () => pending({ kind: 'link', link_id: LINK, folder: null, file_size: 1000 }) }, big(PNG, 1000));

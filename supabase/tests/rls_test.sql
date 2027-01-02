@@ -2763,6 +2763,27 @@ select ch_test.err('Etter nullstilling: Developer med lenke fra e-post og ny app
 set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa1","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
 select ch_test.ok('Etter nullstilling: Developer med passord og ny app kan invitere Moderator', $q$select public.create_invitation('mi5@test.invalid', null, 'moderator', md5('e') || md5('e2'))$q$);
 set local role postgres;
+select app.mfa_reset_mark('70000000-0000-4000-8000-000000000005');
+update public.user_roles set revoked_at = now() where user_id = '70000000-0000-4000-8000-000000000005';
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1","amr":[{"method":"otp","timestamp":1}]}';
+select ch_test.cnt('Rollen tatt bort etter nullstilling: brukeren går rett inn', $q$select 1 where public.mfa_recovery_state() = 'ok'$q$, 1);
+set local role postgres;
+update public.user_roles set revoked_at = null where user_id = '70000000-0000-4000-8000-000000000005';
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"otp","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.cnt('Rollen gitt tilbake: lenke fra e-post og ny app gir den fortsatt ikke', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 0);
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.cnt('Rollen gitt tilbake: passord og ny app gir den', $q$select 1 where app.is_church_admin('71000000-0000-4000-8000-000000000001')$q$, 1);
+set local role postgres;
+create table ch_test.mi as select id from public.invitations where email = 'mi3@test.invalid';
+grant select on ch_test.mi to authenticated;
+set local role authenticated;
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal1"}';
+select ch_test.err('Admin uten totrinn: kan ikke trekke tilbake egen invitasjon', $q$select public.revoke_invitation((select id from ch_test.mi))$q$, '42501');
+set local request.jwt.claims to '{"iss":"https://test.invalid/auth/v1","sub":"sub-mfa5","aal":"aal2","amr":[{"method":"password","timestamp":1},{"method":"totp","timestamp":4000000000}]}';
+select ch_test.ok('Admin med totrinn: kan trekke tilbake egen invitasjon', $q$select public.revoke_invitation((select id from ch_test.mi))$q$);
+set local role postgres;
 delete from public.mfa_resets;
 
 -- ---------- Logging ----------

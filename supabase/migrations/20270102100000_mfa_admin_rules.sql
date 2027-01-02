@@ -33,7 +33,8 @@ language sql security definer set search_path = '' as $$
   on conflict (user_id) do update set high = excluded.high, pw_hash = excluded.pw_hash, keep_session = excluded.keep_session, created_at = now()
 $$;
 
--- Som før, men en vanlig bruker skal ikke sette opp noe: merket fjernes, og innloggingen går videre med passordet.
+-- Som før, men en vanlig bruker skal ikke sette opp noe og går rett videre. Hadde brukeren en rolle da totrinn ble nullstilt
+-- (high), beholdes merket, så kravene gjelder igjen hvis rollen gis tilbake: e-post alene er ikke nok da heller.
 create or replace function public.mfa_recovery_state() returns text
 language plpgsql security definer set search_path = '' as $$
 declare v_user uuid := app.current_user_id(); v_step text;
@@ -43,7 +44,7 @@ begin
   if v_step is null then return 'ok'; end if;
   if not app.session_live() then return 'password'; end if;
   if v_step <> 'done' and app.role_rank(v_user) > 0 then return v_step; end if;
-  delete from public.mfa_resets where user_id = v_user;
+  delete from public.mfa_resets m where m.user_id = v_user and (v_step = 'done' or not m.high);
   return 'ok';
 end $$;
 

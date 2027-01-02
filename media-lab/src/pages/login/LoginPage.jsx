@@ -1,6 +1,6 @@
 import React from 'react';
 import { auth, clearCloudImages, safeNext, passwordProblem, passwordChecks } from '../../services/auth.js';
-import { whoami, canAdmin, recoveryCodesLeft, mfaRecoveryState, parishSelf } from '../../services/data/me.js';
+import { whoami, canAdmin, isDeveloper, recoveryCodesLeft, mfaRecoveryState, parishSelf } from '../../services/data/me.js';
 import { writeMe } from '../../services/me-cache.js';
 import { acceptInvitation } from '../../services/admin.js';
 import RecoveryCodes from './RecoveryCodes.jsx';
@@ -145,7 +145,7 @@ export default function LoginPage() {
     if (reset === 'blocked') { setMode('resetagain'); return; }
     if (st && !st.factors.length && canAdmin(me)) { setMode('enroll'); return; }   // Admin, Moderator og Developer må ha totrinn
     /* Reservekoder er veien inn når appen er borte. Spør til de er laget. */
-    if (canAdmin(me) && st && st.current === 'aal2' && await recoveryCodesLeft().catch(() => null) === 0) { setMode('codes'); return; }
+    if (canAdmin(me) && st && st.current === 'aal2' && await recoveryCodesLeft().catch(() => null) === 0) { setMe(me); setMode('codes'); return; }
     go();
   }, []);
 
@@ -309,7 +309,7 @@ export default function LoginPage() {
     <p className="lp-p">{T('Skriv inn den 6-sifrede koden fra autentiseringsappen din.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
     <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
-    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Bruk en reservekode. Har du ingen, kan en Developer eller Moderator nullstille totrinnsbekreftelsen.')}</p>
+    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Bruk en reservekode. Har du ingen, kan en Developer nullstille totrinnsbekreftelsen. For Admin kan en Moderator også gjøre det.')}</p>
     <button type="button" className="lp-link" data-use-code onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
     <button type="button" className="lp-link" onClick={onLogout}>{T('Avbryt og logg ut')}</button>
   </form>;
@@ -333,11 +333,11 @@ export default function LoginPage() {
   </form>;
   if (mode === 'resetagain') body = <div className="lp-form" data-reset-again>
     <h1 className="lp-h">{T('Totrinnsbekreftelsen må nullstilles på nytt')}</h1>
-    <p className="lp-p">{T('Passordet ble byttet før den nye autentiseringsappen var satt opp. Av sikkerhetshensyn er rollen din ikke aktiv. Bruk en reservekode, eller be en Developer eller Moderator om å nullstille totrinnsbekreftelsen en gang til.')}</p>
+    <p className="lp-p">{T('Passordet ble byttet før den nye autentiseringsappen var satt opp. Av sikkerhetshensyn er rollen din ikke aktiv. Bruk en reservekode, eller be en Developer om å nullstille totrinnsbekreftelsen en gang til. For Admin kan en Moderator også gjøre det.')}</p>
     <button type="button" className="lp-primary" onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
     <button type="button" className="lp-link" onClick={onLogout}>{T('Logg ut')}</button>
   </div>;
-  if (mode === 'codes') body = <RecoveryCodes onDone={go} />;
+  if (mode === 'codes') body = <RecoveryCodes onDone={go} developer={isDeveloper(me)} />;
   if (mode === 'forgot') body = <form onSubmit={onForgot} className="lp-form">
     <h2 className="lp-h">{T('Glemt passordet')}</h2>
     <p className="lp-p">{T('Skriv inn e-postadressen din. Har du en konto, får du en lenke for å sette nytt passord. Åpne lenken i denne nettleseren.')}</p>
@@ -363,7 +363,7 @@ export default function LoginPage() {
     <p className="lp-p">{T('Kontoen din har totrinnsbekreftelse. Skriv inn den 6-sifrede koden fra autentiseringsappen før du velger nytt passord.')}</p>
     <Field label="Kode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required value={code} onChange={e => setCode(e.target.value)} autoFocus />
     <button type="submit" className="lp-primary" disabled={busy}>{T('Bekreft')}</button>
-    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Bruk en reservekode. Har du ingen, kan en Developer eller Moderator nullstille totrinnsbekreftelsen.')}</p>
+    <p className="lp-small" data-mfa-lost>{T('Mistet autentiseringsappen? Bruk en reservekode. Har du ingen, kan en Developer nullstille totrinnsbekreftelsen. For Admin kan en Moderator også gjøre det.')}</p>
     <button type="button" className="lp-link" data-use-code onClick={() => { setErr(null); setCode(''); setMode('usecode'); }}>{T('Bruk en reservekode')}</button>
     <button type="button" className="lp-link" onClick={cancelRecovery}>{T('Avbryt')}</button>
   </form>;

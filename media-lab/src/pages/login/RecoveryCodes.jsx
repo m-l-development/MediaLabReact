@@ -3,7 +3,7 @@ import React from 'react';
 import { auth } from '../../services/auth.js';
 import { T } from './fields.jsx';
 
-export default function RecoveryCodes({ onDone }) {
+export default function RecoveryCodes({ onDone, developer }) {
   const [codes, setCodes] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState(null);
@@ -12,7 +12,7 @@ export default function RecoveryCodes({ onDone }) {
   return <div className="lp-form" data-recovery-codes>
     <h1 className="lp-h">{T('Reservekoder')}</h1>
     {!codes ? <>
-      <p className="lp-p">{T('Mister du autentiseringsappen, kommer du inn igjen med en reservekode. Lag dem nå, det tar under et minutt.')}</p>
+      <p className="lp-p">{T(developer ? 'Er du den eneste med rollen Developer, er reservekodene den eneste veien inn hvis du mister autentiseringsappen. Lag dem nå, det tar under et minutt.' : 'Mister du autentiseringsappen, kommer du inn igjen med en reservekode. Lag dem nå, det tar under et minutt.')}</p>
       <button type="button" className="lp-primary" onClick={create} disabled={busy}>{T('Lag reservekoder')}</button>
       <button type="button" className="lp-link" onClick={onDone}>{T('Hopp over for nå')}</button>
     </> : <>

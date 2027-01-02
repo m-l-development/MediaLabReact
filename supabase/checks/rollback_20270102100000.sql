@@ -136,5 +136,18 @@ begin
   f := app.transfer_check(app.current_user_id(), p_file, p_link);
   return jsonb_build_object('storage_key', f.storage_key, 'church_id', f.church_id, 'mime_type', f.mime_type, 'file_size', f.file_size, 'sha256', f.sha256);
 end $$;
+create or replace function public.revoke_invitation(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_actor uuid := app.current_user_id(); i public.invitations; ok boolean;
+begin
+  if v_actor is null then raise exception 'Ikke innlogget' using errcode = '42501'; end if;
+  select * into i from public.invitations where id = p_id and status = 'pending' for update;
+  if not found then raise exception 'Fant ikke ventende invitasjon' using errcode = '22023'; end if;
+  ok := coalesce(app.is_staff(), false)
+     or coalesce(i.created_by is not null and i.created_by = v_actor, false)
+     or coalesce(i.role = 'user' and i.church_id is not null and app.is_church_admin(i.church_id), false);
+  if not ok then raise exception 'Ingen tilgang' using errcode = '42501'; end if;
+  update public.invitations set status = 'revoked' where id = p_id;
+end $$;
 drop function if exists app.role_session_ok(), app.church_admin_row(uuid, uuid);
 commit;
