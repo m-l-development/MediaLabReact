@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEV, setupAdmin } from './testkit'
@@ -27,11 +28,11 @@ describe('Opprydning (ADM-13)', () => {
     expect((screen.getByLabelText('Velg logo.png') as HTMLInputElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Velg alle klare' }))
     expect(screen.getByText('Valgt: 1 filer · 1.0 MB')).toBeTruthy()
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(screen.getByRole('button', { name: 'Slett valgte filer' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(server).not.toHaveBeenCalledWith('tok', 'file.cleanup', expect.anything())
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(screen.getByRole('button', { name: 'Slett valgte filer' }))
     await waitFor(() => expect(server).toHaveBeenCalledWith('tok', 'file.cleanup', { church_id: 'c1', ids: ['p1'], expected_count: 1, expected_bytes: 1048576 }))
     expect((await screen.findByRole('status')).textContent).toBe('1 filer er slettet (1.0 MB).')
@@ -62,9 +63,9 @@ describe('Forespørsler (ADM-06)', () => {
     fireEvent.click(go)
     await waitFor(() => expect(server).toHaveBeenCalledWith('tok', 'request.approve', { id: 'q1', mode: 'existing', church_name: 'Menighet A', church_id: 'c1', role: 'user' }))
     expect((await screen.findByRole('status')).textContent).toMatch(/Invitasjonen er sendt/)
-    vi.stubGlobal('prompt', vi.fn(() => ' '))
+    vi.spyOn(dialogs, 'text').mockImplementation(async () => ' ')
     fireEvent.click(screen.getByRole('button', { name: 'Avslå' }))
-    await waitFor(() => expect(window.prompt).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.text).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('reject_account_request', expect.anything())
   })
   it('valg C (uten menighet) gir bare stabsroller', async () => {

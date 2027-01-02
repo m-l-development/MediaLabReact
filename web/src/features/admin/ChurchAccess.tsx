@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ACCESS_DURATIONS, type AccessDuration, type AccessOverview, type AccessRequest, type Church, type MyAccess } from '../../services/admin'
 import { clearMe } from '../../services/auth/me-cache'
@@ -12,7 +13,7 @@ import { Badge, Btn, Card, Dialog, Empty } from './ui'
  * med varighet, utløp og fjerning). Alle regler håndheves i databasen (20261020100000_temporary_admin_access.sql);
  * her vises bare valgene, og knapper låses mens et kall pågår (gjentatte klikk gir ingen doble tilganger).
  */
-const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
 const DURATION_LABEL: Record<AccessDuration, string> = { '1d': '1 dag', '30d': '30 dager', '6m': '6 måneder', '1y': '1 år', indef: 'Ubestemt tid' }
 const ROLE_LABEL: Record<string, string> = { developer: 'Developer', moderator: 'Moderator' }
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
@@ -143,18 +144,18 @@ export function TempAdminCard({ church }: { church: Church }) {
   })
   const withdraw = act(async () => {
     if (!pending?.id) return
-    confirmOr(fill(t('Trekke tilbake forespørselen om Admin-tilgang i «{church}»?'), { church: church.name }))
+    await confirmOr(fill(t('Trekke tilbake forespørselen om Admin-tilgang i «{church}»?'), { church: church.name }))
     await admin.withdrawAdminAccess(pending.id)
     say(t('Forespørselen er trukket tilbake.'))
     await load()
   })
   const grant = act(async () => {
-    confirmOr(fill(t('Gi deg selv midlertidig Admin-tilgang i «{church}» ({dur})?'), { church: church.name, dur: t(DURATION_LABEL[dur]) }) + '\n\n' + t('Menigheten har ingen Admin. Tilgangen er midlertidig, kan fjernes når som helst, og din rolle som Developer eller Moderator er uendret.'))
+    await confirmOr(fill(t('Gi deg selv midlertidig Admin-tilgang i «{church}» ({dur})?'), { church: church.name, dur: t(DURATION_LABEL[dur]) }) + '\n\n' + t('Menigheten har ingen Admin. Tilgangen er midlertidig, kan fjernes når som helst, og din rolle som Developer eller Moderator er uendret.'))
     await admin.requestAdminAccess(church.id, dur)
     done()
   })
   const leave = act(async () => {
-    confirmOr(fill(t('Gi fra deg den midlertidige Admin-tilgangen i «{church}»?'), { church: church.name }) + '\n\n' + t('Menighetens data, logo og filer er uendret, og din globale rolle beholdes.'))
+    await confirmOr(fill(t('Gi fra deg den midlertidige Admin-tilgangen i «{church}»?'), { church: church.name }) + '\n\n' + t('Menighetens data, logo og filer er uendret, og din globale rolle beholdes.'))
     await admin.revokeAdminAccess(church.id, me.id)
     done()
   })
@@ -253,13 +254,13 @@ export function AccessCard({ church, named }: { church: Church; named?: boolean 
   if (!isAdmin && !ov.pending.length && !ov.active.length && !ov.recent.length) return null
   const after = async () => { await load(); await reload() }
   const reject = (q: AccessRequest) => act(async () => {
-    confirmOr(fill(t('Avslå forespørselen fra {name}?'), { name: q.name }))
+    await confirmOr(fill(t('Avslå forespørselen fra {name}?'), { name: q.name }))
     await admin.decideAdminAccess(q.id, false)
     say(t('Forespørselen er avslått.'))
     await after()
   })
   const revoke = (userId: string, name: string) => act(async () => {
-    confirmOr(fill(t('Fjerne den midlertidige Admin-tilgangen til {name}?'), { name }) + '\n\n' + t('Personen mister Admin-tilgangen i menigheten med en gang. Kontoen og rollen som Developer eller Moderator beholdes, og menighetens data, logo og filer er uendret.'))
+    await confirmOr(fill(t('Fjerne den midlertidige Admin-tilgangen til {name}?'), { name }) + '\n\n' + t('Personen mister Admin-tilgangen i menigheten med en gang. Kontoen og rollen som Developer eller Moderator beholdes, og menighetens data, logo og filer er uendret.'))
     await admin.revokeAdminAccess(church.id, userId)
     say(t('Tilgangen er fjernet.'))
     await after()
@@ -367,7 +368,7 @@ function MyRequestsCard() {
   const lang = t('nb-NO')
   const withdraw = (m: MyAccess) => act(async () => {
     if (!m.id) return
-    confirmOr(fill(t('Trekke tilbake forespørselen om Admin-tilgang i «{church}»?'), { church: churchName(m.church_id) }))
+    await confirmOr(fill(t('Trekke tilbake forespørselen om Admin-tilgang i «{church}»?'), { church: churchName(m.church_id) }))
     await admin.withdrawAdminAccess(m.id)
     say(t('Forespørselen er trukket tilbake.'))
     await load()

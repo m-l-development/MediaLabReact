@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -116,8 +117,9 @@ test('gammel kampanje med fulle versjonskopier: åpnes, gjenopprettes, flyttes t
   // sletting av en versjon skjer bare på brukerens valg (bekreftelse)
   await page.locator('[data-cs-versions-open]').click()
   const vd2 = page.getByRole('dialog', { name: 'Versjoner' })
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await vd2.locator('[data-cs-ver-del="M0"]').click()
+  await answered(page)
   await expect(vd2.locator('[data-cs-ver-del="M0"]')).toHaveCount(0)
   expect(errors).toEqual([])
 })

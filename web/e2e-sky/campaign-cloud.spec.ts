@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { devices, expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 
 /** Skyprosjekter i Campaign: to brukere, og en ny «PC» = en ny nettleserkontekst (egen IndexedDB). */
@@ -5,7 +6,7 @@ const MAIL = { anna: 'anna@test.invalid', bo: 'bo@test.invalid' }
 
 async function pc(browser: Browser, who: keyof typeof MAIL, device: BrowserContextOptions = {}): Promise<Page> {
   const page = await (await browser.newContext(device)).newPage()
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   if (process.env.SKY_LOG) page.on('console', (m) => console.log(who, m.type(), m.text().slice(0, 300)))
   await page.goto('/app/campaign-studio')
   await page.locator('input[type=email]').fill(MAIL[who])
@@ -356,7 +357,7 @@ test('sletting før skylisten er lastet, uten svar fra skyen, og slettet fra en 
 
   // skylisten er treg: kampanjen slettes før den er kommet, og skal likevel bort fra skyen
   let asked = ''
-  a.on('dialog', (d) => { asked = d.message() })
+  onAsk(a, (d) => { asked = d.message(); void d.accept() })
   let net: 'slow' | 'off' | 'ok' = 'slow'
   await a.route(/\/rpc\//, async (r) => {
     if (net === 'off') return r.abort()

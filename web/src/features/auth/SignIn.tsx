@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useRef, useState, type FormEvent } from 'react'
 import { forgetAccount, rememberAccount, savedAccounts, type SavedAccount } from '../../infrastructure/saved-accounts'
 import type { AuthService } from '../../services/auth/auth-service'
@@ -115,8 +116,8 @@ export function SignIn({ state, auth }: SignInProps) {
     setPassword('')
     setTimeout(() => document.querySelector<HTMLInputElement>('input[autocomplete=current-password]')?.focus(), 30)
   }
-  const remove = (a: SavedAccount) => {
-    if (!window.confirm(`${t('auth.acc.removeQ')}\n\n${a.name} – ${a.email}\n${t('auth.acc.removeNote')}`)) return
+  const remove = async (a: SavedAccount) => {
+    if (!await dialogs.confirm(`${t('auth.acc.removeQ')}\n\n${a.name} – ${a.email}\n${t('auth.acc.removeNote')}`)) return
     forgetAccount(a.email)
     setAccounts(savedAccounts())
     if (sel === a.email) { setSel(null); setEmail('') }

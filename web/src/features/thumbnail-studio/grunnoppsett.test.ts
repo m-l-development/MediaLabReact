@@ -149,7 +149,7 @@ describe('Thumbnail Studio – grunnoppsettet under «Start fra»', () => {
     await start(k)
     expect(await openNew(k)).toContain('#810,440')
     k.c.closeNew()
-    k.c.resetBase()
+    await k.c.resetBase()
     const C = k.c.cat() as Category
     expect(C.baseDoc ?? null).toBeNull()
     expect(k.c.startKey(C, 'base:main')).toMatch(/@std-sunday$/)

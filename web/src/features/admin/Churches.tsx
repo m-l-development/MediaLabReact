@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DEFAULT_QUOTA_MB, type Church } from '../../services/admin'
 import { downloadJson } from '../../services/account'
@@ -33,7 +34,7 @@ function useQuotaOverview(on: boolean, dep: unknown): Record<string, QuotaRow> {
   }, [admin, on, dep])
   return o
 }
-const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
 
 export function ChurchesView() {
   const { d, staff, isUser, userName, files, t } = useAdmin()
@@ -182,7 +183,7 @@ function LogoCard({ church, canUpload }: { church: Church; canUpload: boolean })
     await reload()
   })
   const clear = act(async () => {
-    confirmOr(t('Fjerne logoen?') + '\n\n' + t('Menigheten vises med forbokstaver i stedet. Bildet blir liggende i Faste → Logoer.'))
+    await confirmOr(t('Fjerne logoen?') + '\n\n' + t('Menigheten vises med forbokstaver i stedet. Bildet blir liggende i Faste → Logoer.'))
     await admin.setChurchLogo(church.id, null)
     say(t('Logoen er fjernet.'))
     await reload()
@@ -221,7 +222,7 @@ function ChurchSettings({ church }: { church: Church }) {
   const rename = (e: FormEvent) => { e.preventDefault(); void run(() => admin.renameChurch(church.id, name), 'Navnet er endret.')() }
   const saveQuota = (e: FormEvent) => { e.preventDefault(); void run(() => admin.setQuota(church.id, Math.max(0, Math.min(10240, parseInt(quota, 10) || 0))), 'Lagringskvoten er endret.')() }
   const purge = act(async () => {
-    const n = window.prompt(t('Endelig sletting av menigheten, alle medlemskap og alle filene. Kan ikke angres. Skriv navnet på menigheten for å bekrefte:'))
+    const n = await dialogs.text(t('Endelig sletting av menigheten, alle medlemskap og alle filene. Kan ikke angres. Skriv navnet på menigheten for å bekrefte:'), '', t('Slett for godt'))
     if (n === null) return
     await collabSvc.churchLife.purge(church.id, n)
     say(t('Menigheten er slettet.'))
@@ -263,7 +264,7 @@ function ChurchSettings({ church }: { church: Church }) {
           <div className="ch-row">
             {church.status !== 'active' && <Btn onClick={run(() => collabSvc.churchLife.setStatus(church.id, 'active'), 'Status er endret.')}>{t('Aktiver')}</Btn>}
             {church.status === 'active' && <Btn onClick={run(() => collabSvc.churchLife.setStatus(church.id, 'temporarily_disabled'), 'Status er endret.')}>{t('Deaktiver midlertidig')}</Btn>}
-            {church.status !== 'pending_deletion' && <Btn kind="danger" onClick={run(() => { confirmOr(t('Sette menigheten til sletting? Den deaktiveres nå og kan slettes endelig om 30 dager. Det kan angres frem til da.')); return collabSvc.churchLife.setStatus(church.id, 'pending_deletion') }, 'Status er endret.')}>{t('Sett til sletting')}</Btn>}
+            {church.status !== 'pending_deletion' && <Btn kind="danger" onClick={run(async () => { await confirmOr(t('Sette menigheten til sletting? Den deaktiveres nå og kan slettes endelig om 30 dager. Det kan angres frem til da.')); return collabSvc.churchLife.setStatus(church.id, 'pending_deletion') }, 'Status er endret.')}>{t('Sett til sletting')}</Btn>}
             {church.status === 'pending_deletion' && <Btn kind="danger" onClick={purge}>{t('Slett for godt')}</Btn>}
           </div>
         </Card>

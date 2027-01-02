@@ -71,6 +71,11 @@ export class MdRepo {
     return structuredClone(env.doc.project)
   }
 
+  /** Det lagrede prosjektet bare for visning: grunnlaget for neste lagring røres ikke. */
+  async peek(id: string): Promise<Project> {
+    return structuredClone((await this.projects.open(PROJECT_SCHEMA, id as ProjectId)).doc.project)
+  }
+
   /** Revisjonen denne fanen sist leste eller lagret. */
   revOf(id: string): number | null {
     const e = this.envs.get(id)

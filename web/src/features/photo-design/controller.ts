@@ -1,3 +1,4 @@
+import { whenYes, type Answer } from '../../shared/ui/dialogs'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { patternPaint } from './engine/patterns'
 import { newQr, updateQr, type QrSpec } from '../../shared/qr/qr'
@@ -206,12 +207,14 @@ export interface PDeps {
   /** Avbryter AI-arbeid som pågår (cutout, selectObject og aiFill avvises med CancelledError). */
   cancelAi?(): void
   storage: { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
-  confirm(p: Phrase, v?: Vars): boolean
+  confirm(p: Phrase, v?: Vars): Answer
+  /** Ulagrede endringer fra sist: true = hent, false = forkast, null = ikke svart (endringene skal bli liggende). Mangler den, brukes `confirm`. */
+  rescue?(p: Phrase, v?: Vars): Answer
   /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm` (Avbryt = bli). */
   askLeave?(): Promise<'save' | 'discard' | 'stay'>
   /** Hvem de kopierte lagene tilhører (innlogget bruker). */
   owner?(): string
-  prompt(p: Phrase, def?: string): string | null
+  prompt(p: Phrase, def?: string): string | null | Promise<string | null>
   t(p: Phrase, v?: Vars): string
   now?: () => number
   /** Navnet eksportfilene får for prosjektet `projectId` (Campaign: sidens navn); null/mangler = dokumentets navn. */
@@ -566,7 +569,9 @@ export class PhotoController {
         rescueClear(key)
         continue
       }
-      if (!this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+      const yes = await (this.d.rescue ?? this.d.confirm)('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })
+      if (yes === null || !this.alive) return took
+      if (!yes) {
         rescueClear(key)
         continue
       }
@@ -714,7 +719,7 @@ export class PhotoController {
     // i Campaign tar kampanjen vare på siden: den lagres alltid uten spørsmål
     if (this.dirty && !this.standalone) await this.saveNow()
     if (this.dirty) {
-      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      const a = this.d.askLeave ? await this.d.askLeave() : await this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
       if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
       if (a === 'save') {
         await this.saveNow()
@@ -731,7 +736,7 @@ export class PhotoController {
   }
 
   async delProject(e: PdEntry): Promise<void> {
-    if (!this.d.confirm(e.tpl ? 'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.' : 'Slette prosjektet?\n{name}', { name: e.name })) return
+    if (!await this.d.confirm(e.tpl ? 'Slette malen?\n{name}\n\nDu kan hente den tilbake fra papirkurven i 30 dager.' : 'Slette prosjektet?\n{name}', { name: e.name })) return
     try {
       await this.d.repo.remove(e.id)
     } catch (err) {
@@ -927,8 +932,8 @@ export class PhotoController {
   }
 
   /** Ny kategori (felles for maler og prosjekter). Tomt navn avbryter; et navn som finnes (uansett store/små bokstaver) velges i stedet. → kategorien, eller null. */
-  newCat(mode: 'tpl' | 'proj' | 'doc' = 'tpl'): string | null {
-    const raw = this.d.prompt('Navn på kategorien')
+  async newCat(mode: 'tpl' | 'proj' | 'doc' = 'tpl'): Promise<string | null> {
+    const raw = await this.d.prompt('Navn på kategorien')
     if (raw == null) return null
     const v = raw.trim().replace(/\s+/g, ' ').slice(0, 40)
     if (!v) {
@@ -1120,7 +1125,7 @@ export class PhotoController {
 
   async delSharedTpl(e: SharedPd): Promise<void> {
     const S = this.d.sharedTpls
-    if (!S?.available() || !this.d.confirm('Slette den delte malen «{name}» for hele menigheten?', { name: e.name })) return
+    if (!S?.available() || !await this.d.confirm('Slette den delte malen «{name}» for hele menigheten?', { name: e.name })) return
     try {
       const l = await S.mutate((list) => list.filter((x) => x.id !== e.id))
       if (this.alive) this.set({ sharedTpls: l })
@@ -1159,7 +1164,7 @@ export class PhotoController {
       this.flash('Maks 5 maler per kategori. Slett en mal først.')
       return
     }
-    const nm = (this.d.prompt('Navn på malen', d.name || '') ?? '').trim().slice(0, 60)
+    const nm = (await this.d.prompt('Navn på malen', d.name || '') ?? '').trim().slice(0, 60)
     if (!nm) return
     await this.saveNow()
     try {
@@ -1340,8 +1345,12 @@ export class PhotoController {
         if (Object.keys(lp).length) this.patchL(id, lp as Partial<PdLayer>, 'ts:' + id)
         return
       }
-      if (pdLossy(L0) && !this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+      if (pdLossy(L0)) return whenYes(this.d.confirm('Teksten er fra en mal og har egenskaper (for eksempel slitt overflate, fargeforløp, skygger eller bakgrunnsboks) som endres eller ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.'), () => this.putTextStyle(id, ts))
     }
+    this.putTextStyle(id, ts)
+  }
+
+  private putTextStyle(id: string, ts: TextStyle): void {
     this.patchL(id, (L) => {
       if (L.type !== 'text') return {}
       const clear: Partial<TextLayer> = L.textStyle ? {} : { strokeW: 0, paint: null, fillSrc: null, grunge: 0, arc: 0, ...(L.shadows?.length ? { shadows: null } : {}) }
@@ -2071,7 +2080,7 @@ export class PhotoController {
   }
 
   /** «Slett alle» (TB-7204A6): alle lag som ikke er låst, etter bekreftelse. Kan angres. */
-  delAll(): void {
+  async delAll(): Promise<void> {
     const d = this.s.doc
     if (!d?.layers.length) return
     // motivet foran en tekst er låst, men følger bildet og teksten
@@ -2081,7 +2090,7 @@ export class PhotoController {
       this.flash('Låste lag slettes ikke. Lås dem opp først.')
       return
     }
-    if (!this.d.confirm('Slette alle {n} lag? Du kan angre med Ctrl+Z.', { n: free.length })) return
+    if (!await this.d.confirm('Slette alle {n} lag? Du kan angre med Ctrl+Z.', { n: free.length })) return
     this.setDoc((dd) => ({ ...dd, layers: dd.layers.filter((L) => L.locked) }))
     this.set({ sel: null, multi: [], tool: 'move' })
     if (free.length < mine.length) this.flash('Låste lag slettes ikke. Lås dem opp først.')
@@ -3322,11 +3331,11 @@ export class PhotoController {
     this.flash(on ? 'Bakgrunner og former som går helt ut til kanten, er forlenget 3 mm ut i utfallende område.' : 'Utfallende er slått av.')
   }
 
-  toggleBack(): void {
+  async toggleBack(): Promise<void> {
     const d = this.s.doc
     if (!d) return
     if (d.back) {
-      if (!this.d.confirm('Fjerne baksiden?')) return
+      if (!await this.d.confirm('Fjerne baksiden?')) return
       this.setDoc((q) => (q.side === 'back' && q.back ? { ...q, bg: q.back.bg, layers: q.back.layers, back: null, side: 'front' } : { ...q, back: null, side: 'front' }))
       this.set({ sel: null, multi: [] })
     } else this.setDoc((q) => ({ ...q, back: { bg: q.bg, layers: [] }, side: q.side ?? 'front' }))
@@ -3616,12 +3625,14 @@ export class PhotoController {
    * Sletter de valgte bildene fra serien (etter bekreftelse): de forsvinner fra serien, filmstripen og eksporten.
    * Originalfilene på enheten røres ikke. Slettes bildet som er åpent, åpnes nærmeste gjenværende bilde.
    */
-  batchDelSel(): void {
+  async batchDelSel(): Promise<void> {
     const d0 = this.s.doc
     const sel = new Set(d0?.batch?.sel ?? [])
     if (!d0?.batch || !sel.size) return
-    if (!this.d.confirm('Slette {n} bilder fra bildeserien?\nRedigeringene forsvinner. Originalfilene på enheten slettes ikke.', { n: sel.size })) return
-    const d = syncBatch(d0)
+    if (!await this.d.confirm('Slette {n} bilder fra bildeserien?\nRedigeringene forsvinner. Originalfilene på enheten slettes ikke.', { n: sel.size })) return
+    const d1 = this.s.doc
+    if (!d1?.batch) return
+    const d = syncBatch(d1)
     const b = d.batch as Batch
     const act = b.items[b.active]
     const items = b.items.filter((it) => !sel.has(it.id))

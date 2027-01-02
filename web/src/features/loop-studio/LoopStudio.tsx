@@ -1,5 +1,6 @@
 'use no memo'
 // Visningen leser fra kontrollerne (c.state …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { downloadBlob } from '../../shared/export/download'
 import { useMedia } from '../../shared/ui/useMedia'
 import { WorkspaceBackdrop } from '../../shared/ui/WorkspaceBackdrop'
@@ -220,8 +221,9 @@ export default function LoopStudio({ query, registerLifecycle }: ToolProps) {
             pickLibrary: () => new Promise((res) => setPicker({ kind: 'media', done: res })),
             isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
             toast: showToast,
-            alert: (m) => window.alert(m),
-            confirm: (m) => window.confirm(m),
+            alert: (m) => void dialogs.alert(m),
+            confirm: (m) => dialogs.confirm(m),
+            rescue: (m) => dialogs.rescue(m),
             download,
             toMedia: async (blob, name) => (await assets.register(blob, { name, origin: { type: 'generated', tool: 'loop-studio' } })).id,
             openIn: (tool, id) => void router.navigate({ name: 'tool', tool, query: { asset: id } }),
@@ -268,7 +270,7 @@ function Home(p: {
   sharedDisk: LoopDeps['sharedDisk']
 }) {
   const [, tick] = useReducer((n: number) => n + 1, 0)
-  const [c] = useState(() => new HomeController({ kv: p.kv, repo: p.repo, confirm: (m) => window.confirm(m), t: p.tx, lang: () => p.lang, light: () => p.light, editorHref: p.editorHref, openEditor: p.openEditor, hubHref: p.hubHref, goHub: p.goHub }))
+  const [c] = useState(() => new HomeController({ kv: p.kv, repo: p.repo, confirm: (m) => dialogs.confirm(m), t: p.tx, lang: () => p.lang, light: () => p.light, editorHref: p.editorHref, openEditor: p.openEditor, hubHref: p.hubHref, goHub: p.goHub }))
   // språk, tema og navigering kan endre seg mens siden er åpen
   useEffect(() => {
     c.setDeps({ t: p.tx, lang: () => p.lang, light: () => p.light, openEditor: p.openEditor, goHub: p.goHub })
@@ -284,7 +286,7 @@ function Home(p: {
   useEffect(() => {
     c.themeChanged(p.light)
   }, [c, p.light])
-  const v = { ...c.vals(), bases: { personal: p.bases.personal, central: p.bases.central, prepare: p.bases.prepare ?? null, by: p.bases.by ?? '', editorHref: p.editorHref, open: p.openEditor, confirm: (m: string) => window.confirm(m) }, sharedDisk: p.sharedDisk }
+  const v = { ...c.vals(), bases: { personal: p.bases.personal, central: p.bases.central, prepare: p.bases.prepare ?? null, by: p.bases.by ?? '', editorHref: p.editorHref, open: p.openEditor, confirm: (m: string) => dialogs.confirm(m) }, sharedDisk: p.sharedDisk }
   return <HomeView v={v} tx={p.tx} allTemplates={<LoopTemplates kv={p.kv} tx={p.tx} openEditor={p.openEditor} />} />
 }
 

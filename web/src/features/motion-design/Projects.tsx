@@ -1,5 +1,6 @@
 'use no memo'
 // Leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useState } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import st from '../../shared/ui/Start.module.css'
@@ -14,6 +15,7 @@ import { sameFolder } from '../media-library/folders'
 import { fileBase, type MotionController, type MState } from './controller'
 import { fmtD, FORMATS, uid, type Project } from './engine/model'
 import { pack } from './engine/packfile'
+import { cardCanvas, lookOf, posterMade, queuePoster } from './poster'
 import type { MdEntry, MdStored } from './repo'
 import type { Phrase, Tx } from './texts'
 import s from './MotionDesign.module.css'
@@ -29,18 +31,11 @@ function useDarkThumb(u: string): boolean | null {
     let live = true
     const im = new Image()
     im.onload = () => {
-      const c = document.createElement('canvas')
-      c.width = 24
-      c.height = 24
-      const g = c.getContext('2d', { willReadFrequently: true })
+      const k = cardCanvas({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 })
       let dark = false
-      if (g) {
-        g.drawImage(im, 0, 0, 24, 24)
-        const d = g.getImageData(0, 0, 24, 24).data
-        let sum = 0, sum2 = 0
-        for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * (d[i] ?? 0) + 0.7152 * (d[i + 1] ?? 0) + 0.0722 * (d[i + 2] ?? 0); sum += l; sum2 += l * l }
-        const n = d.length / 4, mean = sum / n
-        dark = !(mean > 28 || Math.sqrt(Math.max(0, sum2 / n - mean * mean)) > 10)
+      if (k) {
+        k.g.drawImage(im, 0, 0, k.c.width, k.c.height)
+        dark = !lookOf(k.g.getImageData(0, 0, k.c.width, k.c.height).data)
       }
       darkMemo.set(u, dark)
       if (live) setV({ u, dark })
@@ -53,9 +48,22 @@ function useDarkThumb(u: string): boolean | null {
   return v && v.u === u ? v.dark : (darkMemo.get(u) ?? null)
 }
 
-/** Prosjektkortets bilde: miniatyren, eller en tydelig reserve (format og varighet) når den mangler eller er mørk. */
-function CardThumb({ thumb, ratio, dur, small }: { thumb: string; ratio: string; dur: string; small: boolean }) {
-  const dark = useDarkThumb(thumb)
+/** Prosjektkortets bilde: miniatyren, ellers et bilde tegnet fra det lagrede prosjektet. Bare et tomt prosjekt får reserven (format og varighet). */
+function CardThumb({ c, e, ratio, small }: { c: MotionController; e: MdEntry; ratio: string; small: boolean }) {
+  const key = `${e.id}:${e.updated}`
+  const bad = useDarkThumb(e.thumb)
+  const [got, setGot] = useState<{ key: string; u: string | null } | null>(null)
+  const { repo, files } = c.store
+  useEffect(() => {
+    if (!bad || posterMade(key) !== undefined) return
+    let live = true
+    void queuePoster(key, () => repo.peek(e.id), (id) => files.open(id), () => live).then((u) => { if (live) setGot({ key, u }) })
+    return () => { live = false }
+  }, [bad, key, e.id, repo, files])
+  const own = got?.key === key ? got.u : posterMade(key)
+  const thumb = bad ? (own ?? '') : e.thumb
+  const dark = bad ? !own : bad
+  const dur = fmtD(e.dur)
   if (dark) {
     return (
       <span className={`${s.cardPic} ${s.cardFallback}`} data-thumb="fallback">
@@ -122,9 +130,9 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     await repo.save(r.key, p)
     await files.writeProject(p).catch(() => false)
   }), () => ft('Navnet er endret.'))
-  function remove(list: readonly Row[]) {
+  async function remove(list: readonly Row[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     // mappen i oversikten og koblingen til prosjektmappen på PC-en beholdes til prosjektet slettes for godt
     void run(() => each(list, (x) => repo.remove(x.key)), (n) => ft('{n} slettet.', { n }), (names) => ft('Ikke slettet: {names}.', { names }))
   }
@@ -159,8 +167,8 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     if (folder !== null) setFolder(n)
     return all(1)
   }, () => ft('Mappen har fått nytt navn.'))
-  function removeFolder(f: string) {
-    if (!window.confirm(ft('Fjerne mappen «{name}»? Prosjektene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
+  async function removeFolder(f: string) {
+    if (!await dialogs.confirm(ft('Fjerne mappen «{name}»? Prosjektene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
     void run(async () => {
       await change((m) => ({ ...assign(m, inside(f), null), names: m.names.filter((x) => !sameFolder(x, f)) }))
       setFolder(null)
@@ -178,7 +186,7 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
         words={{ search: ft('Søk i prosjektene'), title: tx('Dine prosjekter'), many: (n) => ft('{n} prosjekter', { n }), size: ft('Varighet'), move: ft('Flytt til mappe') }}
         ready busy={busy} drop={drop} flash={flash} attrs={(r) => ({ 'data-project': r.key })} open={(r) => void c.openEntry(r.e)}
         status={({ e, folder: f }) => [ratio(e), fmtD(e.dur), folder === null ? f : ''].filter(Boolean).join(' · ')}
-        preview={({ e }, view) => <CardThumb thumb={e.thumb} ratio={ratio(e)} dur={fmtD(e.dur)} small={view === 'list'} />}
+        preview={({ e }, view) => <CardThumb c={c} e={e} ratio={ratio(e)} small={view === 'list'} />}
         move={move} duplicate={duplicate} rename={rename} save={save} remove={remove} tools={<TrashButton trash={trash} px="md" drop={drop} remove={remove} />}
         folders={{ shown: true, go: setFolder, create: (n, l) => void change((m) => ({ ...assign(m, ids(l), n), names: [...m.names, n] })).catch(() => flash(ft('Kunne ikke lagre. Prøv igjen.'))), rename: renameFolder, remove: removeFolder }}
         newItem={{ label: tx('Nytt prosjekt'), onSelect: () => c.newProject() }}

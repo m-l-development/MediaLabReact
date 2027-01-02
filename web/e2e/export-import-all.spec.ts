@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type Download, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import { png } from './png'
@@ -14,7 +15,7 @@ const mobile = () => test.info().project.name === 'mobil'
 async function errorsOf(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   return errors
 }
 /** Trykk (mobil) eller klikk (PC). */

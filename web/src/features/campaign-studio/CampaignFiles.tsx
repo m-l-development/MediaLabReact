@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import { packageErrorText } from '../../services/projects/package'
@@ -83,9 +84,9 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const duplicate = (list: readonly FileRow[], f?: string | null) => void run(() => ops.duplicate(list, f), '{n} kopiert.')
   const upload = (list: readonly FileRow[]) => void run(() => ops.upload(list, churchId), '{n} lagret i skyen.', 'Ikke lagret i skyen: {names}.')
   const restore = (list: readonly FileRow[]) => void run(() => ops.restore(list), '{n} hentet tilbake.')
-  function purge(list: readonly FileRow[]) {
+  async function purge(list: readonly FileRow[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt? Dette kan ikke angres.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt? Dette kan ikke angres.', { n: list.length }))) return
     void run(() => ops.purge(list, trash.purge), '{n} slettet for godt.')
   }
   /** Versjonene finnes bare på enheten: kopien her går i papirkurven, og følger med når kampanjen åpnes igjen. */
@@ -115,13 +116,13 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
       kept(p.here),
       p.skip.length ? tx('{n} kan bare eieren slette, og blir stående.', { n: p.skip.length }) : '',
     ]
-    if (!window.confirm(lines.filter(Boolean).join('\n\n'))) return
+    if (!await dialogs.confirm(lines.filter(Boolean).join('\n\n'))) return
     void run(() => ops.remove(doing), maybe ? '{n} slettet fra denne enheten.' : '{n} slettet.', 'Ikke slettet: {names}. Skyen har ikke bekreftet at alt er lastet opp.')
   }
   /** Frigjør plass her; kampanjen blir liggende i skyen. */
-  function dropHere(list: readonly FileRow[]) {
+  async function dropHere(list: readonly FileRow[]) {
     const mine = list.filter((r) => r.local && r.cloud)
-    if (!mine.length || !window.confirm([tx('Fjerne {n} fra denne enheten? De ligger fortsatt i skyen.', { n: mine.length }), kept(mine)].filter(Boolean).join('\n\n'))) return
+    if (!mine.length || !await dialogs.confirm([tx('Fjerne {n} fra denne enheten? De ligger fortsatt i skyen.', { n: mine.length }), kept(mine)].filter(Boolean).join('\n\n'))) return
     void run(() => ops.dropLocal(mine), '{n} fjernet fra denne enheten.', 'Ikke fjernet: {names}. Skyen har ikke bekreftet at alt er lastet opp.')
   }
   const save = (list: readonly FileRow[]) => void run(async () => {
@@ -153,9 +154,9 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     if (S.folder !== null && !r.kept.length) c.set({ folder: n })
     return r.kept.length ? r : { ...r, ok: 1 }
   }, 'Mappen har fått nytt navn.')
-  function removeFolder(f: string) {
+  async function removeFolder(f: string) {
     const inside = all.filter((x) => x.folder !== null && sameFolder(x.folder, f))
-    if (!window.confirm(tx('Fjerne mappen «{name}»? Kampanjene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
+    if (!await dialogs.confirm(tx('Fjerne mappen «{name}»? Kampanjene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
     void run(async () => {
       const r = await ops.organize(inside, { folder: null })
       if (!r.kept.length) await saveFolders((l) => l.filter((x) => !sameFolder(x, f)))

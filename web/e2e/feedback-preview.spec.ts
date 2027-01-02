@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test } from '@playwright/test'
 
 /**
@@ -92,8 +93,9 @@ test('Alt+Shift+M markerer elementer i den åpne kontomenyen, og menyen virker s
   await expect(dlg.locator('[data-chfb-marked]')).toContainText('<button> «Konto og sikkerhet')
   await expect(page.locator('[data-chfb-tool]')).toHaveCount(0) // ingen markeringsflate igjen
   // menyen virker som før: åpne den og gå til «Konto og sikkerhet»
-  page.once('dialog', (d) => void d.accept()) // «forkaste det du har skrevet?»
+  onceAsk(page, (d) => void d.accept()) // «forkaste det du har skrevet?»
   await dlg.getByRole('button', { name: 'Lukk' }).first().click()
+  await answered(page)
   await expect(dlg).toHaveCount(0)
   await page.locator('[data-ch-account]').last().click()
   await page.getByRole('button', { name: 'Konto og sikkerhet' }).click()

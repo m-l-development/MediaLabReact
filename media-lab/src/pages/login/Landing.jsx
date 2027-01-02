@@ -83,12 +83,25 @@ function useAutoplay(ref, wait, ready = true) {
     v.addEventListener('playing', on); v.addEventListener('pause', off);
     return () => { v.removeEventListener('playing', on); v.removeEventListener('pause', off); };
   }, [ready]);
+  /* Ett forsøk på å starte holder ikke i Safari: et play() mens filmen lastes eller siden ruller, kan bli avbrutt uten beskjed. Så lenge
+     den vises og brukeren ikke har stoppet den, prøves det igjen, også ved neste trykk på siden hvis nettleseren krever det. */
   React.useEffect(() => {
     const v = ref.current; if (!v) return;
     if (stopped) { v.pause(); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
-    io.observe(v);
-    return () => io.disconnect();
+    v.defaultMuted = true; v.muted = true;
+    let shown = false;
+    const go = () => { if (shown && v.paused && !document.hidden) v.play().catch(() => {}); };
+    const near = new IntersectionObserver(all => { if (all.some(e => e.isIntersecting) && v.preload !== 'auto') v.preload = 'auto'; }, { rootMargin: '800px 0px' });
+    const io = new IntersectionObserver(all => { shown = all[all.length - 1].intersectionRatio >= 0.15; if (shown) go(); else v.pause(); }, { threshold: [0, 0.15, 0.3, 0.6] });
+    const id = setInterval(go, 600);
+    near.observe(v); io.observe(v);
+    ['canplay', 'loadeddata'].forEach(k => v.addEventListener(k, go));
+    ['pointerup', 'keyup'].forEach(k => document.addEventListener(k, go));
+    return () => {
+      clearInterval(id); near.disconnect(); io.disconnect();
+      ['canplay', 'loadeddata'].forEach(k => v.removeEventListener(k, go));
+      ['pointerup', 'keyup'].forEach(k => document.removeEventListener(k, go));
+    };
   }, [ready, stopped]);
   /* Står den stille uten at brukeren ba om det (nettleseren sa nei), skal ett trykk starte den. */
   const start = () => { stop(false); ref.current.play().catch(() => {}); };

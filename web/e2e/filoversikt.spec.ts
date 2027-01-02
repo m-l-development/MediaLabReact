@@ -1,10 +1,11 @@
+import { answered, onAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /** Filoversikten fra Campaign i Photo, Motion og Thumbnail: flervalg, mapper/kategorier, kopi, navn, dra og slipp, sletting og omlasting. */
 test.beforeEach(({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'mus og tastatur')
   test.setTimeout(120_000)
-  page.on('dialog', (d) => void d.accept(d.type() === 'prompt' ? 'Kor' : undefined))
+  onAsk(page, (d) => void d.accept(d.type() === 'prompt' ? 'Kor' : undefined))
 })
 const names = (p: Page) => p.locator('[data-file-key] [title]:not(button)').evaluateAll((l) => l.map((x) => (x as HTMLElement).title).sort())
 const pick = (p: Page, n: string) => p.getByRole('checkbox', { name: `Velg «${n}»`, exact: true })
@@ -124,6 +125,7 @@ test('Motion: mapper som overlever omlasting, kopi, klipp ut og lim inn, og slet
 
   // mappen fjernes, prosjektene blir; så slettes begge
   await page.locator('[data-md-folder-del]').click()
+  await answered(page)
   await expect(page.locator('[data-md-folder]')).toHaveCount(0)
   await expect(page.locator('[data-file-key]')).toHaveCount(2)
   await tile(page, 'Alfa').locator('[data-file-focus]').focus()

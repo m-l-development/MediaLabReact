@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 /**
@@ -47,10 +48,10 @@ const setText = (page: Page, t: string) => page.evaluate(`(() => { const c = ${C
 
 async function conflictTabs(context: BrowserContext) {
   const p1 = await context.newPage()
-  p1.on('dialog', (d) => void d.accept())
+  onAsk(p1, (d) => void d.accept())
   await newPhoto(p1, 'Original')
   const p2 = await context.newPage()
-  p2.on('dialog', (d) => void d.accept())
+  onAsk(p2, (d) => void d.accept())
   await openFirstPhoto(p2)
   // begge endrer samme tekst før noen lagrer (fane 2 har da ulagrede endringer og lastes ikke stille på nytt)
   await setText(p2, 'Fra fane 2')
@@ -113,7 +114,7 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
 
   test('Photo: lagringen feiler → varsel, endringene i nødlageret → tilbys etter omlasting og lagres', async ({ page }) => {
     test.setTimeout(120_000)
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await newPhoto(page, 'Lagret')
     await breakSaves(page)
     await setText(page, 'Ville gått tapt')
@@ -131,7 +132,7 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
 
   test('Campaign: tekst i sideeditoren, så omlasting → finnes i lageret eller tilbys og lagres', async ({ page }) => {
     test.setTimeout(120_000)
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await page.goto('/app/campaign-studio')
     await page.locator('[data-cs-new]').click()
     const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })
@@ -158,7 +159,7 @@ test.describe('S-P-04: lagringsfeil og omlasting', () => {
 
   test('Campaign: lagringen feiler → varsel og nødlager → tilbys ved neste åpning', async ({ page }) => {
     test.setTimeout(120_000)
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await page.goto('/app/campaign-studio')
     await page.locator('[data-cs-new]').click()
     const dlg = page.getByRole('dialog', { name: 'Ny kampanje' })

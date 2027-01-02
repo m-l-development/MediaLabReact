@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test, type Page } from '@playwright/test'
 import { EMAIL, EMAIL2, expectHub, injectBackend, PASSWORD, rest, rpc, signInAs } from './helpers'
 
@@ -18,7 +19,7 @@ test('serie fra felles grunnoppsett: skriving mens det lastes går ikke tapt, og
   test.skip(info.project.name === 'mobil', 'kjøres én gang')
   test.setTimeout(240_000)
   const rows = ['| Kontroll | Resultat |', '|---|---|']
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   await signInAs(page, EMAIL, PASSWORD)
   await expectHub(page)
   const church = await churchId(page, 'CH-test Menighet A')

@@ -1,0 +1,133 @@
+/* Spørsmål, navnefelt og meldinger: samme glass som menyene, lyst i lys visning og mørkt i mørk. */
+.dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 24px;
+  background: var(--color-glass);
+  box-shadow: var(--glass-edge), var(--shadow-md);
+  backdrop-filter: var(--glass-blur);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  text-align: left;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.dialog[open] {
+  animation: inn 160ms var(--ease);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.form {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 24px;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.body {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: 16px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.ok,
+.cancel {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--duration) ease;
+}
+
+.cancel {
+  background: var(--glass-hover);
+  color: var(--color-text-strong);
+}
+
+.cancel:hover {
+  background: var(--color-surface-hover);
+}
+
+.ok {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.ok:hover {
+  background: var(--color-accent-strong);
+}
+
+.ok:focus-visible,
+.cancel:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--color-text-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .ok,
+  .cancel {
+    flex: 1 1 0;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] {
+    animation: none;
+  }
+}
+
+@keyframes inn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

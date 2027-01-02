@@ -747,6 +747,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Skriv fornavn eller etternavn.': 'Enter a first name or last name.',
   'Slett': 'Delete',
   'Slett for godt': 'Delete permanently',
+  'Avvis': 'Reject',
   'Slett valgte filer': 'Delete selected files',
   'Slette {count} filer ({size}) fra {church} permanent?': 'Permanently delete {count} files ({size}) from {church}?',
   'Slette den avsluttede samarbeidsgruppen «{name}» permanent?': 'Permanently delete the ended collaboration group “{name}”?',

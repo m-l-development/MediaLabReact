@@ -301,3 +301,18 @@ html { scroll-behavior: smooth; }
 @keyframes lp-room { from { opacity: 0; scale: 1.07; } }
 @keyframes lp-up { from { opacity: 0; translate: 0 36px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .lp-toolshot img, .lp-toolshot img[data-on], .lp-tooltext, .lp-tooltext[data-on] { transition: none; } .lp-window { transform: none; } }
+/* Spørsmålsvinduet (web/src/shared/ui/ask-box.ts) med hovedsidens farger */
+.lp [data-ml-ask] {
+  --color-glass: var(--glass-solid);
+  --color-text: var(--panel-text);
+  --color-text-strong: var(--panel-text);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-hover);
+  --color-on-accent: var(--on-photo);
+  --color-surface-hover: var(--chosen);
+  --glass-hover: var(--hover);
+  --glass-edge: inset 0 0 0 1px var(--line);
+  --glass-blur: blur(26px) saturate(1.7);
+  --shadow-md: 0 20px 60px hsl(0 0% 0% / 0.3);
+  --radius-pill: 14px;
+}

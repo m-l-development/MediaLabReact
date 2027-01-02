@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
 
@@ -63,8 +64,9 @@ test('Campaign: sider kopieres, klippes ut og limes inn med tastene, menyene og 
   await expect(page.locator('[data-cs-page][aria-selected=true]')).toHaveCount(3)
   await page.keyboard.press('Control+d')
   await expect(cards(page)).toHaveCount(6)
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.keyboard.press('Delete')
+  await answered(page)
   await expect(cards(page)).toHaveCount(3)
 
   // Ctrl+klikk velger, og høyreklikk gir en vanlig meny

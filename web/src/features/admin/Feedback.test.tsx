@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADM, DEV, setupAdmin } from './testkit'
@@ -51,9 +52,9 @@ describe('Tilbakemeldinger (ADM-12)', () => {
     fireEvent.change(within(drawer).getByLabelText(/Internt notat/), { target: { value: 'Gjenskapt' } })
     fireEvent.click(within(drawer).getByRole('button', { name: 'Lagre notat' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('add_feedback_note', { p_id: 'f1', p_note: 'Gjenskapt' }))
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(within(drawer).getByRole('button', { name: 'Fjern saken fra innboksen' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('archive_feedback', expect.anything())
   })
   it('Admin har ikke innboksen (kontrollert avvisning)', async () => {
@@ -123,9 +124,9 @@ describe('Tilbakemeldinger: lister, arkiv og handlinger per liste', () => {
   it('avvisning fra listen krever begrunnelse; avbrutt endrer ingenting', async () => {
     const { data } = kit()
     await screen.findByText('TB-NY0001')
-    vi.stubGlobal('prompt', vi.fn(() => null))
+    vi.spyOn(dialogs, 'text').mockImplementation(async () => null)
     fireEvent.change(screen.getByLabelText('Endre status for TB-NY0001'), { target: { value: 'rejected' } })
-    await waitFor(() => expect(window.prompt).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.text).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('set_feedback_status', expect.anything())
     expect(refsIn('Nye saker')).toEqual(['TB-NY0001'])
   })
@@ -172,7 +173,7 @@ describe('Tilbakemeldinger: lister, arkiv og handlinger per liste', () => {
     fireEvent.click(screen.getByLabelText('Velg TB-WK0002'))
     fireEvent.click(screen.getByLabelText('Velg TB-NY0001')) // valg i en annen liste
     const confirm = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirm)
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async (m) => ((confirm) as unknown as (m: string) => never)(m))
     fireEvent.click(within(work).getByRole('button', { name: 'Slett valgte' }))
     await waitFor(() => expect(confirm).toHaveBeenCalled())
     expect(String((confirm.mock.calls[0] as unknown[] | undefined)?.[0])).toMatch(/Slette 1 valgte saker fra «Under behandling»\?[\s\S]*TB-WK0002/)

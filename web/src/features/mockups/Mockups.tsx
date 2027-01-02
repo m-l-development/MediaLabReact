@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { downloadBlob } from '../../shared/export/download'
 import { useServices } from '../../app/services'
@@ -461,7 +462,7 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
             setCardMenu({ x: e.clientX, y: e.clientY, items: [
               { label: t('mockups.menu.open'), onSelect: () => onOpen(m.id) },
               { label: design ? t('mockups.menu.replace') : t('mockups.upload'), onSelect: onUpload },
-              ...(m.source === 'own' ? [{ label: t('mockups.deleteOwn') + ' …', separator: true, onSelect: () => { if (confirm(t('mockups.confirmDeleteOwn'))) void lib.removeOwn(m.id) } }] : []),
+              ...(m.source === 'own' ? [{ label: t('mockups.deleteOwn') + ' …', separator: true, onSelect: async () => { if (await dialogs.confirm(t('mockups.confirmDeleteOwn'))) void lib.removeOwn(m.id) } }] : []),
             ] })
           }}>
             <MoreButton className={styles.cardMore} of={m.name} />
@@ -471,8 +472,8 @@ function Gallery({ entries, allEntries, loading, cat, setCat, lib, design, setti
               <span className={st.meta}>{t(`mockups.cat.${m.cat}`)}</span>
             </button>
             {m.source === 'own' && (
-              <button type="button" className={styles.delete} aria-label={t('mockups.deleteOwn')} title={t('mockups.deleteOwn')} onClick={() => {
-                if (confirm(t('mockups.confirmDeleteOwn'))) void lib.removeOwn(m.id)
+              <button type="button" className={styles.delete} aria-label={t('mockups.deleteOwn')} title={t('mockups.deleteOwn')} onClick={async () => {
+                if (await dialogs.confirm(t('mockups.confirmDeleteOwn'))) void lib.removeOwn(m.id)
               }}>×</button>
             )}
           </li>

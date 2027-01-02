@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import { activeMembers, linkName, MAX_GROUP_CHURCHES, type Group, type GroupMember } from '../../services/collab'
 import { useAdmin } from './context'
@@ -13,7 +14,7 @@ import { Badge, Btn, Card, Empty, Field, List } from './ui'
  */
 interface FileMeta { id: string; church_id: string | null; file_name: string; file_size: number; created_at: string; hidden?: boolean }
 const groupNameOk = (n: string) => { const v = n.trim(); return v.length >= 2 && v.length <= 80 }
-const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
 
 export function LinksView() {
   const { act, say, collabSvc, t } = useAdmin()
@@ -54,7 +55,7 @@ export function LinksView() {
   }
   const removeChurch = (m: GroupMember) => run(async () => {
     if (!cur) return
-    confirmOr(fill(t('Fjerne «{church}» fra samarbeidsgruppen «{name}»?'), { church: m.name, name: linkName(cur) }) + '\n\n'
+    await confirmOr(fill(t('Fjerne «{church}» fra samarbeidsgruppen «{name}»?'), { church: m.name, name: linkName(cur) }) + '\n\n'
       + fill(t('{church} mister med en gang tilgang til gruppen. Kopiene menigheten har delt ({n}), skjules for alle – ingenting slettes. Legges menigheten til igjen, vises kopiene igjen. Andre menigheters kopier påvirkes ikke.'), { church: m.name, n: m.copies || 0 }))
     await collabSvc.links.removeChurch(cur.id, m.church_id)
     return fill(t('«{church}» er fjernet fra gruppen. Kopiene den delte, er skjult.'), { church: m.name })
@@ -67,7 +68,7 @@ export function LinksView() {
     return fill(t(rejoin ? '«{church}» er med i gruppen igjen. Kopiene den delte før, er synlige igjen.' : '«{church}» er lagt til i gruppen. Admin i menighetene er varslet.'), { church: nameOf })
   })
   const end = (l: Group) => run(async () => {
-    confirmOr(fill(t('Avslutte samarbeidsgruppen «{name}»?'), { name: linkName(l) }) + '\n\n' + t('Samarbeidsfilene skjules for alle menighetene i gruppen. Ingen filer slettes, og gruppen kan gjenåpnes.'))
+    await confirmOr(fill(t('Avslutte samarbeidsgruppen «{name}»?'), { name: linkName(l) }) + '\n\n' + t('Samarbeidsfilene skjules for alle menighetene i gruppen. Ingen filer slettes, og gruppen kan gjenåpnes.'))
     return collabSvc.links.end(l.id)
   }, 'Gruppen er avsluttet. Filene er skjult, ingenting er slettet.', l.id)
   const reopen = (l: Group) => run(() => collabSvc.links.reopen(l.id), 'Gruppen er gjenåpnet. Filene er synlige igjen.', l.id)
@@ -75,7 +76,7 @@ export function LinksView() {
   const removeLink = (l: Group) => act(async () => {
     const meta = ((await collabSvc.links.filesMeta(l.id).catch(() => [])) ?? []) as unknown as FileMeta[]
     const n = meta.length, bytes = meta.reduce((a, f) => a + Number(f.file_size || 0), 0)
-    confirmOr(fill(t('Slette den avsluttede samarbeidsgruppen «{name}» permanent?'), { name: linkName(l) }) + '\n\n'
+    await confirmOr(fill(t('Slette den avsluttede samarbeidsgruppen «{name}» permanent?'), { name: linkName(l) }) + '\n\n'
       + (n ? fill(t('{n} kopier i Samarbeidsfiler ({size}) slettes også, medregnet kopier som er skjult. Originalene i menighetene røres ikke.'), { n, size: mb(bytes) }) : t('Gruppen har ingen Samarbeidsfiler.')) + '\n'
       + t('Kan ikke angres. Handlingen loggføres.'))
     const r = (await collabSvc.links.remove(l.id)) as { copies?: number; storage_failed?: number }

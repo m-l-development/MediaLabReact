@@ -1,3 +1,4 @@
+import { dialogs } from '../shared/ui/dialogs'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { displayName, initials, type Me } from '../domain/account'
 import { clearMyLocalData } from '../infrastructure/local-user'
@@ -186,7 +187,7 @@ function Notifications({ list, refresh, back, close }: { list: Notification[]; r
             <Icon name="trashRead" size={16} />
           </button>
           <button type="button" className={s.iconBtn} title={t('acc.notif.clearAll')} aria-label={t('acc.notif.clearAll')} data-ch-notif-clearall=""
-            disabled={!!busy || !list.length} onClick={() => { if (window.confirm(t('acc.notif.confirmClear'))) void tool(() => account.notifications.clear(false), (n) => t('acc.notif.cleared', { n })) }}>
+            disabled={!!busy || !list.length} onClick={async () => { if (await dialogs.confirm(t('acc.notif.confirmClear'))) void tool(() => account.notifications.clear(false), (n) => t('acc.notif.cleared', { n })) }}>
             <Icon name="trash" size={16} />
           </button>
         </span>

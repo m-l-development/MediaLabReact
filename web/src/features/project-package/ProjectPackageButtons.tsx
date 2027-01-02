@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { use, useRef, useState } from 'react'
 import { WorkspaceContext } from '../../app/workspace-factory'
 import type { ProjectId } from '../../domain/ids'
@@ -81,7 +82,7 @@ export function ProjectPackageButtons<TDoc>(props: ProjectPackageButtonsProps<TD
       }
       const project = await ws.projects.open(schema, chosen.id as ProjectId)
       const est = await estimatePackage(project, ws.assets, schema)
-      if (est.warn && !est.tooLarge && !window.confirm(t(lang, 'big', { mb: Math.round(est.bytes / 1024 / 1024) }))) {
+      if (est.warn && !est.tooLarge && !await dialogs.confirm(t(lang, 'big', { mb: Math.round(est.bytes / 1024 / 1024) }))) {
         say('')
         return
       }

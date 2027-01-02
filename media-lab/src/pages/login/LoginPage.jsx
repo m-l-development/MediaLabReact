@@ -8,6 +8,7 @@ import RequestPanel from './RequestPanel.jsx';
 import { Field, PwField, T } from './fields.jsx';
 import Landing from './Landing.jsx';
 import { LiquidGlass } from '../../../../web/src/shared/ui/LiquidGlass.tsx';
+import { show } from '../../../../web/src/shared/ui/ask-box.ts';
 import { savedAccounts, rememberAccount, forgetAccount } from '../../shared/saved-accounts.js';
 
 const ERR = {
@@ -260,7 +261,7 @@ export default function LoginPage() {
   /* Fra hovedsiden: bare denne nettleseren logges ut, ikke brukerens andre enheter. */
   const onLogoutHere = run(async () => { await auth.signOut({ here: true }); setMe(null); setAccounts(savedAccounts()); setMode('login'); });
   const pickAccount = a => { if (isParishEntry(a)) { setKind('parish'); setUsername(a.email.slice(PARISH.length)); } else setKind('personal'); setSel(a.email); setEmail(a.email); setPw(''); setErr(null); setTimeout(() => { const i = document.querySelector('input[autocomplete=current-password]'); if (i) i.focus(); }, 30); };
-  const removeAccount = a => { if (!confirm(T('Fjerne kontoen fra denne enheten?') + '\n\n' + a.name + ' – ' + a.email + '\n' + T('Kontoen slettes ikke. Bare snarveien på denne enheten fjernes.'))) return;
+  const removeAccount = async a => { const r = await show({ kind: 'confirm', ok: T('Fjern'), cancel: T('Avbryt'), host: document.querySelector('.lp'), text: T('Fjerne kontoen fra denne enheten?') + '\n\n' + a.name + ' – ' + a.email + '\n' + T('Kontoen slettes ikke. Bare snarveien på denne enheten fjernes.') }); if (r.by !== 'ok') return;
     forgetAccount(a.email); setAccounts(savedAccounts()); if (sel === a.email) { setSel(null); setEmail(''); } };
 
   let body = null;
