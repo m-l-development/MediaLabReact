@@ -353,7 +353,7 @@ function RecoveryCodes() {
   if (left == null) return null
   const text = (codes ?? []).join('\n')
   const create = async () => {
-    if (left > 0 && !window.confirm(t('acc.codes.replaceQ'))) return
+    if (left > 0 && !await dialogs.confirm(t('acc.codes.replaceQ'))) return
     setBusy(true)
     setMsg(null)
     try {

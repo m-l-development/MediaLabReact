@@ -537,7 +537,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <>
                 <p className="ch-muted">{t(mfaOn === 'pending' ? 'Nullstilt, men brukeren har ikke satt opp en ny autentiseringsapp ennå. Har brukeren også byttet passord, må du nullstille på nytt.' : !roles.length ? 'Brukeren har ikke en rolle som krever totrinnsbekreftelse. Fjern den, så logger brukeren inn med bare passordet.' : 'Har brukeren mistet autentiseringsappen, kan du nullstille den. Brukeren setter opp en ny ved neste innlogging.')}</p>
                 <Btn onClick={runMsg(async () => {
-                  confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.') + (mfaOn === 'pending' ? '\n\n' + t('Spør også om brukeren selv byttet passordet sist. Har noen andre gjort det, må brukeren velge nytt passord først.') : ''))
+                  await confirmOr(fill(t('Nullstille totrinnsbekreftelsen for {name}?'), { name: nm }) + '\n\n' + t('Gjør dette bare når du har snakket med brukeren selv. Brukeren logges ut på alle enheter og får beskjed på e-post.') + (mfaOn === 'pending' ? '\n\n' + t('Spør også om brukeren selv byttet passordet sist. Har noen andre gjort det, må brukeren velge nytt passord først.') : ''))
                   const r = await admin.resetMfa(u.id)
                   setMfa({ id: u.id, on: roles.length ? 'pending' : 'off' })
                   return t(r.email_sent ? 'Totrinnsbekreftelsen er nullstilt. Brukeren har fått beskjed på e-post.' : 'Totrinnsbekreftelsen er nullstilt, men e-posten ble ikke sendt. Gi brukeren beskjed selv.')
