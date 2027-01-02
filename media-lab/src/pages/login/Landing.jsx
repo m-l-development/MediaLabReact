@@ -17,7 +17,7 @@ const TOOLS = [
   ['mockups', 'Mockups', 'Forhåndsvis designet på mobil, skjerm og trykksaker.'],
 ];
 /* Når hvert steg begynner i filmen (sekunder). */
-const STEPS = [[0, 'Velg verktøy'], [3.1, 'Velg mal'], [9.4, 'Tilpass teksten'], [14, 'Last ned'], [18.3, 'Forhåndsvis på skjerm']];
+const STEPS = [[0, 'Velg verktøy'], [3.1, 'Velg mal'], [9.4, 'Tilpass teksten'], [14, 'Last ned']];
 /* Ferdige ting laget med malene i appen. */
 const MADE = [
   ['Innlegg og plakater', 'Til sosiale medier, skjerm og trykk.', ['eks-kirke', 'eks-stille']],
@@ -73,34 +73,54 @@ function TopBar({ focused, light, signedIn, onLogin }) {
   </header>;
 }
 
-/* Filmen har ingen lyd. Den starter når den er synlig, men aldri av seg selv for dem som har slått av bevegelse. */
+/* En film uten lyd som spiller av seg selv og går i ring når den er synlig. Trykker brukeren på pause, blir den stående til brukeren
+   starter den igjen. «wait»: ikke av seg selv (redusert bevegelse). Stopper nettleseren den, vises «Spill av». */
+function useAutoplay(ref, wait, ready = true) {
+  const [stopped, stop] = React.useState(wait), [playing, setPlaying] = React.useState(false);
+  React.useEffect(() => {
+    const v = ref.current; if (!v) return;
+    const on = () => setPlaying(true), off = () => setPlaying(false);
+    v.addEventListener('playing', on); v.addEventListener('pause', off);
+    return () => { v.removeEventListener('playing', on); v.removeEventListener('pause', off); };
+  }, [ready]);
+  React.useEffect(() => {
+    const v = ref.current; if (!v) return;
+    if (stopped) { v.pause(); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [ready, stopped]);
+  /* Står den stille uten at brukeren ba om det (nettleseren sa nei), skal ett trykk starte den. */
+  const toggle = () => { if (playing) stop(true); else { stop(false); ref.current.play().catch(() => {}); } };
+  return { playing, toggle };
+}
+function PlayButton({ playing, toggle }) {
+  const label = T(playing ? 'Pause' : 'Spill av');
+  return <button type="button" className="lp-pause" aria-label={label} title={label} onClick={toggle}>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{playing ? <path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" /> : <path d="M4 2.2v11.6L13.5 8z" />}</svg>
+  </button>;
+}
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function Film() {
   const ref = React.useRef(null);
   const [at, setAt] = React.useState(0);
-  React.useEffect(() => {
-    const v = ref.current; if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
-    let stopped = false;   // har brukeren satt den på pause selv, får den stå
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) { if (!stopped) v.play().catch(() => {}); }
-      else if (!v.paused) { v.dataset.auto = '1'; v.pause(); }
-    }, { threshold: 0.5 });
-    const onPause = () => { if (v.dataset.auto) delete v.dataset.auto; else if (!v.ended && !v.seeking) stopped = true; };
-    const onPlay = () => { stopped = false; };
-    v.addEventListener('pause', onPause); v.addEventListener('play', onPlay); io.observe(v);
-    return () => { io.disconnect(); v.removeEventListener('pause', onPause); v.removeEventListener('play', onPlay); };
-  }, []);
+  const play = useAutoplay(ref, still());
   const step = STEPS.reduce((n, [t], i) => (at >= t - 0.05 ? i : n), 0);
   return <section className="lp-section" id="slik">
     <h2 className="lp-big">{lines('Fra mal|til ferdig bilde')}</h2>
     <div className="lp-stage">
       <ol className="lp-steps">
         {STEPS.map(([t, name], i) => <li key={t}><button type="button" aria-current={i === step ? 'step' : undefined}
-          onClick={() => { const v = ref.current; setAt(t); v.currentTime = t; v.play().catch(() => {}); }}>{T(name)}</button></li>)}
+          onClick={() => { setAt(t); ref.current.currentTime = t; if (!play.playing) play.toggle(); }}>{T(name)}</button></li>)}
       </ol>
-      <video ref={ref} poster={IMG + 'fra-mal-til-ferdig.webp'} width="1440" height="900" muted playsInline controls preload="none"
-        aria-label={T('Video: fra mal til ferdig bilde')} onTimeUpdate={e => setAt(e.currentTarget.currentTime)}>
-        <source src={IMG + 'fra-mal-til-ferdig.mp4'} type="video/mp4" />
-      </video>
+      <div className="lp-film">
+        <video ref={ref} poster={IMG + 'fra-mal-til-ferdig.webp'} width="1440" height="900" muted loop playsInline preload="metadata"
+          aria-label={T('Video: fra mal til ferdig bilde')} onTimeUpdate={e => setAt(e.currentTarget.currentTime)}>
+          <source src={IMG + 'fra-mal-til-ferdig.mp4'} type="video/mp4" />
+        </video>
+        <PlayButton {...play} />
+      </div>
     </div>
   </section>;
 }
@@ -109,29 +129,20 @@ function Film() {
    opptaket er stillbildet, og slutten går rett over i starten. Hentes ikke for dem som har slått av bevegelse eller sparer data. */
 function Window() {
   const ref = React.useRef(null);
-  const [src, setSrc] = React.useState(null), [on, setOn] = React.useState(false), [stopped, stop] = React.useState(false);
+  const [src, setSrc] = React.useState(null), [on, setOn] = React.useState(false);
+  const play = useAutoplay(ref, false, src);
   React.useEffect(() => {
     const net = navigator.connection;
-    if (!('IntersectionObserver' in window) || (net && net.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!('IntersectionObserver' in window) || (net && net.saveData) || still()) return;
     const get = () => setSrc(IMG + (matchMedia('(max-width: 900px)').matches ? 'motion-design-mobil.mp4' : 'motion-design.mp4'));
     if (document.readyState === 'complete') { get(); return; }
     window.addEventListener('load', get);
     return () => window.removeEventListener('load', get);
   }, []);
-  React.useEffect(() => {
-    const v = ref.current; if (!v) return;
-    if (stopped) { v.pause(); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
-    io.observe(v);
-    return () => io.disconnect();
-  }, [src, stopped]);
-  const label = T(stopped ? 'Spill av' : 'Pause');
   return <div className="lp-window">
     <img src={IMG + 'motion-design.webp'} alt={T('Skjermbilde av') + ' Motion Design'} width="1680" height="1050" />
     {src && <video ref={ref} src={src} data-on={on || undefined} muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} onPlaying={() => setOn(true)} />}
-    {on && <button type="button" className="lp-pause" aria-label={label} title={label} onClick={() => stop(!stopped)}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{stopped ? <path d="M4 2.2v11.6L13.5 8z" /> : <path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" />}</svg>
-    </button>}
+    {on && <PlayButton {...play} />}
   </div>;
 }
 
@@ -160,7 +171,7 @@ function Tools() {
 
 /* Bevegelsen på siden: bildene øverst, ved verktøyene og nederst følger rullingen i hver sin fart, og delene kommer rolig fram når
    man når dem. Bare det som ligger under skjermen, skjules først, så alt vises også uten dette. Av for dem som har slått av bevegelse. */
-const SHOWN = '.lp-section .lp-big, .lp-lead, .lp-made > li, .lp-steps, .lp-stage video, .lp-toollist, .lp-toolshot, .lp-request-price, .lp-faq details, .lp-end > *';
+const SHOWN = '.lp-section .lp-big, .lp-lead, .lp-made > li, .lp-steps, .lp-film, .lp-toollist, .lp-toolshot, .lp-request-price, .lp-faq details, .lp-end > *';
 function useMotion(ref, focused) {
   React.useEffect(() => {
     const el = ref.current;

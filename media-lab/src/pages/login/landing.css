@@ -87,6 +87,7 @@ html { scroll-behavior: smooth; }
 .lp-window { position: relative; z-index: 2; box-sizing: border-box; width: min(1120px, 100%); padding: 6px; border-radius: 20px; background: var(--frame); --frame: hsl(0 0% 100% / 0.5); box-shadow: 0 50px 90px -40px var(--under); --under: hsl(26 40% 14% / 0.55); transform: translateY(var(--rise, 0)); will-change: transform; }
 @media (min-width: 901px) {   /* teksten til venstre, kirkerommet toner fram til høyre, innloggingen legger seg over det */
   .lp-hero { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(860px, auto) auto; align-items: start; gap: 0 40px; padding: 0 60px; }
+  .lp-hero[data-login] { grid-template-columns: minmax(0, 1fr) 400px; }   /* fast bredde: ruten skal stå stille uansett hva som står i den */
   .lp-room { top: 0; left: 36%; height: 1060px; background-position: 50% 0; background-size: cover; mask-image: linear-gradient(90deg, transparent, var(--on) 46%), linear-gradient(var(--on) 66%, transparent 98%); mask-composite: intersect; }
   .lp-hero::before { content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 170px; pointer-events: none; background: linear-gradient(var(--haze), var(--haze-soft) 64px, var(--sky-none)); --haze: hsl(34 40% 95% / 0.8); --haze-soft: hsl(34 40% 95% / 0.55); }
   .lp[data-look='dark'] .lp-hero::before { --haze: hsl(24 18% 9% / 0.7); --haze-soft: hsl(24 18% 9% / 0.5); }
@@ -186,7 +187,8 @@ html { scroll-behavior: smooth; }
 .lp-sky::before { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--veil), var(--veil)), url('/images/login/himmel.webp') 50% 0 / 100% 100%; --on: hsl(0 0% 0%); mask-image: linear-gradient(transparent, var(--on) 42%, var(--on) 62%, transparent); }
 .lp-sky > * { position: relative; }
 .lp-stage { display: grid; justify-items: center; gap: 24px; margin-top: 56px; padding-bottom: 160px; }
-.lp-stage video { display: block; width: min(1080px, 100%); height: auto; border-radius: 14px; background: var(--shot); --shot: hsl(0 0% 8%); box-shadow: 0 40px 80px -36px var(--under); --under: hsl(26 40% 14% / 0.5); }
+.lp-film { position: relative; width: min(1080px, 100%); }
+.lp-film video { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--shot); --shot: hsl(0 0% 8%); box-shadow: 0 40px 80px -36px var(--under); --under: hsl(26 40% 14% / 0.5); }
 .lp-steps { display: flex; max-width: 100%; padding: 5px; border-radius: 99px; background: var(--steps); --steps: hsl(0 0% 100% / 0.62); list-style: none; }
 .lp-steps button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--none); color: var(--ink); font-size: 15px; font-weight: 500; white-space: nowrap; --ink: hsl(0 0% 7%); }
 .lp-steps [aria-current] { background: var(--on-photo); }
@@ -261,7 +263,7 @@ html { scroll-behavior: smooth; }
   .lp-lead { margin-top: 16px !important; font-size: 17px; }
   .lp-made { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 48px !important; }
   .lp-stage { gap: 16px; margin: 40px -8px 0; padding: 0 0 96px; }
-  .lp-stage video { border-radius: 10px; }
+  .lp-film video { border-radius: 10px; }
   .lp-steps { box-sizing: border-box; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .lp-steps button { min-height: 44px; padding: 0 16px; }
   .lp-tools { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 40px; }
