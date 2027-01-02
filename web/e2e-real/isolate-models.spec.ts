@@ -31,6 +31,19 @@ async function run(page: Page, kind: 'Objekt' | 'Person') {
   return Date.now() - t0
 }
 
+/** Alt statusfeltet viser mens modellen leses fra nettleseren. */
+const watchStatus = (page: Page) => page.addInitScript(() => {
+  const w = window as unknown as { seen: string[] }
+  w.seen = []
+  new MutationObserver(() => { for (const e of document.querySelectorAll('[role=status]')) w.seen.push(e.textContent ?? '') }).observe(document, { childList: true, subtree: true, characterData: true })
+})
+/** Modellene var lagret: appen sier at de startes, aldri at de lastes ned. */
+async function onlyStarted(page: Page) {
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen)
+  expect(seen.some((s) => s.includes('Starter AI-modellen'))).toBe(true)
+  expect(seen.filter((s) => s.includes('Laster ned'))).toEqual([])
+}
+
 test('Objekt: ferdig fra kald start, hver modellfil hentes én gang, ny åpning henter ingenting på nytt', async ({ page }) => {
   test.setTimeout(400_000)
   const errors: string[] = []
@@ -42,23 +55,16 @@ test('Objekt: ferdig fra kald start, hver modellfil hentes én gang, ny åpning 
   expect(files.length).toBeGreaterThan(0)
   expect(urls.length).toBe(files.length) // ingen fil hentet to ganger
   const before = urls.length
-  // alt som vises mens modellen leses fra nettleseren
-  await page.addInitScript(() => {
-    const w = window as unknown as { seen: string[] }
-    w.seen = []
-    new MutationObserver(() => { for (const e of document.querySelectorAll('[role=status]')) w.seen.push(e.textContent ?? '') }).observe(document, { childList: true, subtree: true, characterData: true })
-  })
+  await watchStatus(page)
   const warm = await run(page, 'Objekt') // ny åpning av siden
   console.log(`Objekt ny åpning: ${Math.round(warm / 100) / 10} s, nye modellforespørsler: ${urls.length - before}`)
   expect(urls.length - before).toBe(0)
-  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen)
-  expect(seen.some((s) => s.includes('Starter AI-modellen'))).toBe(true)
-  expect(seen.filter((s) => s.includes('Laster ned'))).toEqual([]) // modellen var lagret
+  await onlyStarted(page)
   await expect(page.getByText(/Klarte ikke|feil/i)).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test('Person: ferdig, én nedlasting', async ({ page }) => {
+test('Person: ferdig, én nedlasting, ny åpning henter ingenting på nytt', async ({ page }) => {
   test.setTimeout(300_000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -66,5 +72,10 @@ test('Person: ferdig, én nedlasting', async ({ page }) => {
   const ms = await run(page, 'Person')
   console.log(`Person: ${Math.round(ms / 100) / 10} s, modellfiler: ${[...new Set(urls)].length}`)
   expect(urls.length).toBe(new Set(urls).size)
+  const before = urls.length
+  await watchStatus(page)
+  await run(page, 'Person')
+  expect(urls.length - before).toBe(0)
+  await onlyStarted(page)
   expect(errors).toEqual([])
 })

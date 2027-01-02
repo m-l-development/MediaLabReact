@@ -136,7 +136,7 @@ export function progressTracker(onPercent: (pct: number) => void): ProgressCallb
   let last = -1
   return (p) => {
     if (!p || p.status !== 'progress' || !p.total || !p.file) return
-    const end = `/${p.file}`
+    const end = `/${p.file.replace(/^\/+/, '')}` // vår egen fil uten undermappe kommer som «/fil.onnx»
     if ([...found].some((u) => u.endsWith(end) && (!p.name || u.includes(`/${p.name}/`)))) {
       if (last < 0) onPercent(last = 0)
       return

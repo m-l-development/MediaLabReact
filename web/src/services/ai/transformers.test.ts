@@ -66,6 +66,12 @@ describe('modellene i nettleseren', () => {
     // en annen modell med samme filnavn er ikke lagret
     cb({ status: 'progress', name: 'x/b', file: 'onnx/model.onnx', loaded: 30, total: 100 })
     expect(again).toEqual([0, 30])
+    // vår egen modellfil ligger uten undermappe, og navnet kommer da med skråstrek foran
+    await s.put('https://app.test/app/ai/personer-1.onnx', new Response('p'))
+    await s.match('https://app.test/app/ai/personer-1.onnx')
+    const own: number[] = []
+    progressTracker((p) => own.push(p))({ status: 'progress', name: 'ai', file: '/personer-1.onnx', loaded: 100, total: 100 })
+    expect(own).toEqual([0])
   })
   it('full disk eller stengt lager stopper ikke AI-en, men meldes i konsollen', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
