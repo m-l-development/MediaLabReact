@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useState } from 'react'
 import type { CleanupChurch, CleanupFile } from '../../services/admin'
 import { Head } from './common'
@@ -45,7 +46,7 @@ export function CleanupView({ churchId }: { churchId?: string | undefined }) {
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const del = act(async () => {
     if (!chosen.length || !churchId) return
-    if (!window.confirm(fill(t('Slette {count} filer ({size}) fra {church} permanent?'), { count: chosen.length, size: size(bytes), church: cur?.church_name ?? '' }) + '\n\n'
+    if (!await dialogs.confirm(fill(t('Slette {count} filer ({size}) fra {church} permanent?'), { count: chosen.length, size: size(bytes), church: cur?.church_name ?? '' }) + '\n\n'
       + chosen.slice(0, 10).map((x) => '• ' + x.file_name).join('\n') + (chosen.length > 10 ? '\n…' : '') + '\n\n'
       + t('Filene tilhørte tidligere medlemmer og kan ikke hentes tilbake. Menighetens lagringsbruk går ned tilsvarende. Handlingen loggføres.'))) throw new Cancelled('cancel')
     const r = await admin.cleanup(churchId, chosen.map((x) => x.id), chosen.length, bytes)

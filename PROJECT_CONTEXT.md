@@ -19,6 +19,7 @@ Media Lab = verktøy for menigheter (Loop Studio, Thumbnail Studio, Photo Design
 - Grener: `connecthub` = utvikling (Preview → Supabase dev `uatpdmhnwwjgzlxaucsx`); `main` = produksjon (auto-deploy). Prod-DB `cmuienhheklcgtfmpvbe` krever godkjenning per steg.
 - Utgivelse: push `connecthub` → CI (checks, e2e) → release-gate → bot-PR til `main` → **merge bare med brukerens godkjenning**. Etter merge: rebase på `origin/connecthub` før neste push.
 - Tester: `cd web && npm run check` (typecheck, oxlint, vitest, build). E2E: `npx playwright test <spec>` (prosjekter `desktop`, `mobil`; dev-server 5181 uten backend – tilbakemeldingsknappen monteres via `LayoutPreview.mount.tsx`).
+- Spørsmål til brukeren: bruk `dialogs` (`web/src/shared/ui/dialogs.ts`), aldri `confirm`, `prompt` eller `alert` (oxlint `no-alert` stopper dem). `dialogs.rescue` gir `null` når brukeren lukker uten å svare; da skal ulagrede endringer beholdes. Nettlesertester svarer med `onAsk`/`onceAsk`/`answered` i `web/e2e/ask.ts`; et ubesvart spørsmål blir stående. Innloggingssiden bruker samme vindu (`ask-box.ts`). Nettleserens egen advarsel ved lukking av fanen kan ikke byttes ut.
 - Tilbakemeldingsmarkering: Alt+Shift+M; `marked` = {mode, rect %, px, viewport, scroll, element, layout}. Layout = rader `"k x y w h|etikett"` i promille, budsjett ≤ 3000 byte og alltid under 4000 totalt.
 
 ## Skyprosjekter (Campaign)

@@ -34,7 +34,7 @@ export function LoopBases({ v, tx }: { v: HomeVals; tx: (s: unknown) => string }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- load bruker bare stabile tjenester
   }, [])
   const del = async (e: BaseEntry, kind: 'f' | 'p') => {
-    if (!B.confirm(tx('Slette grunnoppsettet') + ' «' + e.name + '»?\n\n' + tx(kind === 'f' ? 'Det slettes for hele menigheten. Serier som allerede er laget fra det, beholdes.' : 'Serier som allerede er laget fra det, beholdes.'))) return
+    if (!await B.confirm(tx('Slette grunnoppsettet') + ' «' + e.name + '»?\n\n' + tx(kind === 'f' ? 'Det slettes for hele menigheten. Serier som allerede er laget fra det, beholdes.' : 'Serier som allerede er laget fra det, beholdes.'))) return
     try {
       if (kind === 'f' && B.central) { await B.central.remove(e.id); load() }
       else { B.personal.remove(e.id); setS((x) => ({ ...x, mine: B.personal.list() })) }

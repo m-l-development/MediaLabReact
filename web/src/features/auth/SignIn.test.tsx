@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ServicesContext, type Services } from '../../app/services'
@@ -49,9 +50,9 @@ describe('kontovelger (AUTH-06)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Ola Nordmann/ }))
     expect((screen.getByLabelText('E-post') as HTMLInputElement).value).toBe('ola@b.no')
     expect(screen.getByText(/Logger inn som/).textContent).toContain('Ola Nordmann')
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(screen.getByRole('button', { name: 'Fjern fra denne enheten: Ola Nordmann' }))
-    expect(savedAccounts()).toEqual([])
+    await waitFor(() => expect(savedAccounts()).toEqual([]))
     vi.unstubAllGlobals()
   })
 })

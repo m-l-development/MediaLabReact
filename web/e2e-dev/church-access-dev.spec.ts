@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test, type Page } from '@playwright/test'
 import { api, dropOwnFactors, EMAIL, EMAIL2, expectHub, injectBackend, PASSWORD2, rest, rpc, setupMfa, signInAs, signInPassword } from './helpers'
 
@@ -22,7 +23,7 @@ test('midlertidig Admin-tilgang og ny menighet med logo', async ({ page, browser
   test.setTimeout(400_000)
   const rows = ['| Kontroll | Resultat |', '|---|---|']
   const ok = (label: string, v: boolean) => { rows.push(`| ${label} | ${v ? 'ja' : '**NEI**'} |`); expect(v, label).toBe(true) }
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   await injectBackend(page)
   await signInPassword(page)
   await setupMfa(page)
@@ -30,7 +31,7 @@ test('midlertidig Admin-tilgang og ny menighet med logo', async ({ page, browser
   const devId = dev.user_id ?? dev.id ?? ''
   const adm = await browser.newContext()
   const q = await adm.newPage()
-  q.on('dialog', (d) => void d.accept())
+  onAsk(q, (d) => void d.accept())
   await injectBackend(q)
   await signInAs(q, EMAIL2, PASSWORD2)
   await expectHub(q)

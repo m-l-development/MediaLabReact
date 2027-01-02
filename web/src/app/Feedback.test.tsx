@@ -1,3 +1,4 @@
+import { dialogs } from '../shared/ui/dialogs'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -141,7 +142,7 @@ describe('Send tilbakemelding', () => {
 
   it('lukking spør før skrevet tekst forkastes', () => {
     const conf = vi.fn(() => false)
-    vi.stubGlobal('confirm', conf)
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async (m) => ((conf) as unknown as (m: string) => never)(m))
     open(vi.fn<Submit>())
     kind('Annet')
     type('Hva gjelder tilbakemeldingen? *', 'tekst')

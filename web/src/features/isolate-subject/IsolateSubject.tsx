@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { downloadBlob } from '../../shared/export/download'
 import { freeCanvas } from '../../shared/lib/free-canvas'
@@ -77,10 +78,10 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
     if (png && embed) embed.onInsert(png, `${s.name || embed.name}-isolert.png`)
   }
 
-  function cancel() {
+  async function cancel() {
     if (!embed) return
     if (s.busy) ctl.cancelRun()
-    if (s.historySize > 0 && !window.confirm(t('isolate.embed.discard'))) return
+    if (s.historySize > 0 && !await dialogs.confirm(t('isolate.embed.discard'))) return
     embed.onCancel()
   }
 
@@ -114,9 +115,9 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   })
 
   /** `ask`: innliming og slipp spør før et åpent bilde erstattes (masken og endringene forsvinner). */
-  function loadFile(file: File, ask = false) {
+  async function loadFile(file: File, ask = false) {
     const cur = ctl.state.get()
-    if (ask && cur.phase !== 'empty' && !window.confirm(t('isolate.replace', { from: cur.name, to: file.name || 'bilde' }))) return
+    if (ask && cur.phase !== 'empty' && !await dialogs.confirm(t('isolate.replace', { from: cur.name, to: file.name || 'bilde' }))) return
     source.current = { blob: file, name: file.name, assetId: null }
     setSavedId(null)
     setMessage(null)

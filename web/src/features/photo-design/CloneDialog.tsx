@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useStageNav } from '../../shared/lib/useStageNav'
 import { CloneSession } from '../../shared/paint/clone'
@@ -72,10 +73,10 @@ export function CloneDialog({ c, image, busy }: { c: PhotoController; image: HTM
     sync()
   }
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
+    const key = async (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        if (!ses.changed || window.confirm(tx('Forkaste strøkene med klonepenselen?'))) c.closeClone()
+        if (!ses.changed || await dialogs.confirm(tx('Forkaste strøkene med klonepenselen?'))) c.closeClone()
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         e.stopPropagation()

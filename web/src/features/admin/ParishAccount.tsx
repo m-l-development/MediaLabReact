@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useServices } from '../../app/services'
 import { passwordChecks } from '../../services/account'
@@ -89,9 +90,9 @@ function ParishCard({ church, name }: { church: string; name: string }) {
               <div className="ch-row">
                 <Btn small onClick={() => { setForm('password'); setErr(null) }} data-ch-parish-setpw="">{t('Endre passord')}</Btn>
                 <Btn small onClick={() => { setForm('rename'); setUsername(acc.username); setErr(null) }}>{t('Endre brukernavn')}</Btn>
-                <Btn small onClick={() => { if (window.confirm(t('Logge ut Menighetsbrukeren på alle enheter? Den må logge inn på nytt med brukernavn og passord.'))) return run(() => parish!.manage(church, 'revoke'), 'Menighetsbrukeren er logget ut på alle enheter.') }} data-ch-parish-revoke="">{t('Logg ut alle innlogginger')}</Btn>
+                <Btn small onClick={async () => { if (await dialogs.confirm(t('Logge ut Menighetsbrukeren på alle enheter? Den må logge inn på nytt med brukernavn og passord.'))) return run(() => parish!.manage(church, 'revoke'), 'Menighetsbrukeren er logget ut på alle enheter.') }} data-ch-parish-revoke="">{t('Logg ut alle innlogginger')}</Btn>
                 {acc.status === 'active'
-                  ? <Btn small kind="danger" onClick={() => { if (window.confirm(t('Deaktivere Menighetsbrukeren? Den logges ut med en gang og kan ikke logge inn før du aktiverer den igjen. Filene i innboksen beholdes.'))) return run(() => parish!.manage(church, 'disable'), 'Menighetsbrukeren er deaktivert.') }} data-ch-parish-disable="">{t('Deaktiver')}</Btn>
+                  ? <Btn small kind="danger" onClick={async () => { if (await dialogs.confirm(t('Deaktivere Menighetsbrukeren? Den logges ut med en gang og kan ikke logge inn før du aktiverer den igjen. Filene i innboksen beholdes.'))) return run(() => parish!.manage(church, 'disable'), 'Menighetsbrukeren er deaktivert.') }} data-ch-parish-disable="">{t('Deaktiver')}</Btn>
                   : <Btn small onClick={() => run(() => parish!.manage(church, 'enable'), 'Menighetsbrukeren er aktivert.')} data-ch-parish-enable="">{t('Aktiver')}</Btn>}
               </div>
             )}

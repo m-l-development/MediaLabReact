@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import type { ProjectEnvelope } from '../../domain/project'
@@ -82,9 +83,9 @@ export function TrashView({ trash, id, px, thumb, many, run, busy, flash, restor
   const rows: Row[] = trash.items.map((p) => ({ key: p.id, name: p.name, folder: null, updated: p.trashedAt ?? 0, thumb: thumb(p), p }))
   const drop = useFileDrop(`${id}-trash`, rows, busy)
   const back = (l: readonly Row[]) => void run(() => each(l, (r) => restore(r.p)), (n) => tx('{n} hentet tilbake.', { n }), (names) => tx('Ikke hentet tilbake: {names}. Kategoriene er fulle.', { names }))
-  function purge(l: readonly Row[]) {
+  async function purge(l: readonly Row[]) {
     const [one] = l
-    if (!one || !window.confirm(l.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} for godt? Dette kan ikke angres.', { n: l.length }))) return
+    if (!one || !await dialogs.confirm(l.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} for godt? Dette kan ikke angres.', { n: l.length }))) return
     void run(() => each(l, (r) => trash.purge(r.p)), (n) => tx('{n} slettet for godt.', { n }))
   }
   return (

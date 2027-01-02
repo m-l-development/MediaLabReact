@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { useServices } from '../../app/services'
 import { WorkspaceContext } from '../../app/workspace-factory'
@@ -132,8 +133,8 @@ export function DropboxFiles({ refresh, onSave = saveBlob, path, onPath }: {
     await assets?.register(imageBlob(await dropbox.download(e.path), e.name), { name: e.name })
     return t('dbx.copiedIn', { name: e.name })
   }, false)
-  const remove = (e: DropboxEntry) => {
-    if (!window.confirm(t(e.tag === 'folder' ? 'dbx.confirmDeleteFolder' : 'dbx.confirmDelete', { name: e.name }))) return
+  const remove = async (e: DropboxEntry) => {
+    if (!await dialogs.confirm(t(e.tag === 'folder' ? 'dbx.confirmDeleteFolder' : 'dbx.confirmDelete', { name: e.name }))) return
     void run('dbx.error.change', async () => {
       await dropbox.remove(e.path)
       setMoving((m) => (m && (m.path === e.path || m.path.startsWith(`${e.path}/`)) ? null : m))

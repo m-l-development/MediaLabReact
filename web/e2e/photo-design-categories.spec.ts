@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -30,7 +31,7 @@ test('kategorier: lage, velge, duplikat og tomt navn, mal og prosjekt i kategori
   test.slow()
   const errors: string[] = []
   queue.length = 0
-  page.on('dialog', (d) => void (d.type() === 'prompt' ? d.accept(queue.shift() ?? '') : d.accept()))
+  onAsk(page, (d) => void (d.type() === 'prompt' ? d.accept(queue.shift() ?? '') : d.accept()))
   page.on('pageerror', (e) => errors.push(e.message))
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/app/photo-design')

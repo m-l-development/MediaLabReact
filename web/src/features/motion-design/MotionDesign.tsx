@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
@@ -66,7 +67,8 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       files,
       isolate: (blob, name, apply) => isoOpen.current(blob, name, apply),
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
-      confirm: (p, v) => window.confirm(say(p, v)),
+      confirm: (p, v) => dialogs.confirm(say(p, v)),
+      rescue: (p, v) => dialogs.rescue(say(p, v)),
       askLeave: () => askLeave(langRef.current),
       owner: userId ?? '',
       t: say,

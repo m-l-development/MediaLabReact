@@ -1,5 +1,6 @@
 'use no memo'
 // Leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { useWorkspace } from '../../app/workspace-factory'
 import type { ProjectId } from '../../domain/ids'
 import { exportProjectPackage } from '../../services/projects/package'
@@ -70,9 +71,9 @@ export function AllTemplates({ c, S, tx, files }: { c: ThumbController; S: State
     void run(async () => done(!fit.length || (await c.editTpls((all) => all.flatMap((t) => (ids.has(t.id) ? [t, { ...clone(t), id: 'new-' + uid(), name: `${t.name} (${tx('kopi')})`, updated: Date.now() }] : [t])))), fit, [...fit, ...list.filter((r) => !ids.has(r.key))]),
       (n) => ft('{n} kopiert.', { n }), (names) => ft('Ikke gjort for {names}: en kategori har plass til høyst {max} maler.', { names, max: MAX_TPL }))
   }
-  function remove(list: TplRow[]) {
+  async function remove(list: TplRow[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} maler? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} maler? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     const ids = new Set(list.map((r) => r.key))
     void run(async () => {
       if (!(await c.editTpls((all) => all.filter((t) => !ids.has(t.id))))) throw new Error('save')

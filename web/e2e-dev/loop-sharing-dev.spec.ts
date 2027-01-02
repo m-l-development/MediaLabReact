@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test, type Page } from '@playwright/test'
 import { api, appears, EMAIL, EMAIL2, expectHub, injectBackend, PASSWORD, PASSWORD2, rest, rpc, signInAs } from './helpers'
 
@@ -24,7 +25,7 @@ test('Loop Studio delt i menigheten: grunnoppsett, malsoppsett og isolering', as
   const ctxB = await browser.newContext({ baseURL: info.project.use.baseURL })
   const b = await ctxB.newPage()
   await injectBackend(b)
-  for (const p of [page, b]) p.on('dialog', (d) => void d.accept())
+  for (const p of [page, b]) onAsk(p, (d) => void d.accept())
   await signInAs(page, EMAIL, PASSWORD)
   await expectHub(page)
   await signInAs(b, EMAIL2, PASSWORD2)
@@ -152,7 +153,7 @@ test('Loop Studio: personlig grunnoppsett, «Del med menigheten» og egne bilder
   const ctxB = await browser.newContext({ baseURL: info.project.use.baseURL })
   const b = await ctxB.newPage()
   await injectBackend(b)
-  for (const p of [page, b]) p.on('dialog', (d) => void d.accept())
+  for (const p of [page, b]) onAsk(p, (d) => void d.accept())
   await signInAs(page, EMAIL, PASSWORD)
   await expectHub(page)
   await signInAs(b, EMAIL2, PASSWORD2)

@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useServices } from '../../app/services'
 import type { AccountRequestRow, Approval, RequestEvent } from '../../services/requests'
@@ -94,7 +95,7 @@ function RequestDetail({ cur, events, run }: { cur: AccountRequestRow; events: R
               <Btn kind="primary" data-ch-reqcreate="" disabled={!!cur.existing_user_id} onClick={() => setDlg({ mode: 'existing', churchName: (cur.church_text || '').replace(PRICE, ''), churchId: '', role: 'user' })}>{t('Opprett bruker')}</Btn>
               {cur.status === 'new' && <Btn onClick={run(() => RQ.setStatus(cur.id, 'in_progress').then(() => undefined), 'Satt til «Under behandling».')}>{t('Under behandling')}</Btn>}
               <Btn kind="danger" onClick={run(async () => {
-                const why = window.prompt(t('Begrunnelse for avslaget (vises bare i ConnectHub):'))
+                const why = await dialogs.text(t('Begrunnelse for avslaget (vises bare i ConnectHub):'), '', t('Avslå'))
                 if (!why || why.trim().length < 2) return false
                 await RQ.reject(cur.id, why.trim())
               }, 'Forespørselen er avslått.')}>{t('Avslå')}</Btn>
@@ -110,7 +111,7 @@ function RequestDetail({ cur, events, run }: { cur: AccountRequestRow; events: R
           </ol>
           <div className="ch-row" style={{ marginTop: 12 }}>
             <Btn small kind="danger" onClick={run(async () => {
-              if (!window.confirm(t('Slette forespørselen permanent (f.eks. spam)? Handlingen loggføres.'))) throw new Cancelled('cancel')
+              if (!await dialogs.confirm(t('Slette forespørselen permanent (f.eks. spam)? Handlingen loggføres.'))) throw new Cancelled('cancel')
               await RQ.remove(cur.id)
               go('foresporsler')
             }, 'Forespørselen er slettet.')}>{t('Slett')}</Btn>

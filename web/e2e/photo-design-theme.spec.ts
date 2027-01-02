@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { discardUnsaved } from './ask'
 
 /**
  * TB-905D74: lys modus i Photo Design-editoren. Verktøylinje, paneler, felt og lagliste blir lyse med lesbar kontrast,
@@ -27,6 +28,7 @@ async function openEditor(page: Page) {
 }
 
 test('lys modus i editoren: lyse flater, lesbar tekst, designet uendret, huskes etter omlasting og navigering', async ({ page }) => {
+  discardUnsaved(page)
   await openEditor(page)
   const editor = '[data-pd-view="edit"]'
   expect((await look(page, editor)).bg, 'mørk modus: mørk editor').toBeLessThan(0.05)

@@ -1,4 +1,5 @@
 'use no memo'
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useRef, useState } from 'react'
 import { activeChurch } from '../../services/shared-setup'
 import { useServices } from '../../app/services'
@@ -52,7 +53,7 @@ export function CloudNotices({ c, cloud, tx, readOnly }: { c: CampaignController
   }
   async function removeHere() {
     const id = c.openId
-    if (!id || !window.confirm(tx('Slette kampanjen på denne enheten? Du kan hente den tilbake fra papirkurven i 30 dager.'))) return
+    if (!id || !await dialogs.confirm(tx('Slette kampanjen på denne enheten? Du kan hente den tilbake fra papirkurven i 30 dager.'))) return
     await c.close()
     await c.remove(id)
   }
@@ -205,8 +206,8 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
         </div>
       )}
       {meta && !owner && members.some((m) => m.user_id === myId) && (
-        <div><button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
-          if (window.confirm(tx('Fjerne deg selv fra kampanjen? Kopien på denne enheten blir liggende som din egen.'))) {
+        <div><button type="button" className={s.ghost} disabled={C.busy} onClick={async () => {
+          if (await dialogs.confirm(tx('Fjerne deg selv fra kampanjen? Kopien på denne enheten blir liggende som din egen.'))) {
             void cloud.action(async () => {
               await cloud.svc.leave(id)
             }).then(async (ok) => {
@@ -223,7 +224,7 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
         {C.localOnly > 0 && meta?.church_id
           ? <div className={s.rowWrap}>
             <span className={`${s.note} ${s.fill}`} data-cs-local-only={C.localOnly}>{tx('{n} bilder finnes bare på denne enheten. De andre ser ikke disse bildene før de ligger i Fellesmappe.', { n: C.localOnly })}</span>
-            <button type="button" className={s.ghost} disabled={C.busy} onClick={() => { if (window.confirm(tx('Legge {n} bilder i Fellesmappe? Alle i menigheten kan se bilder som ligger der.', { n: C.localOnly }))) void cloud.publishImages() }} data-cs-publish="">{tx('Legg bildene i Fellesmappe')}</button>
+            <button type="button" className={s.ghost} disabled={C.busy} onClick={async () => { if (await dialogs.confirm(tx('Legge {n} bilder i Fellesmappe? Alle i menigheten kan se bilder som ligger der.', { n: C.localOnly }))) void cloud.publishImages() }} data-cs-publish="">{tx('Legg bildene i Fellesmappe')}</button>
           </div>
           : C.localOnly === 0 && !C.missing.length && <p className={s.note}>{tx('Alle bildene kan hentes av dem du deler med.')}</p>}
       </>}
@@ -245,11 +246,11 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
           <li key={v.id}>
             <span><b>{v.name ?? tx(v.kind === 'auto' ? 'Automatisk' : 'Manuell')}</b> · {when(v.created_at)}{v.created_by_name ? ` · ${v.created_by_name}` : ''}{v.keep && <em> · {tx('beskyttet')}</em>}</span>
             <span className={s.rowWrap}>
-              {edits && <button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
-                if (window.confirm(tx('Gjenopprette denne versjonen for alle? Det som ligger der nå, tas vare på som en egen versjon.'))) void cloud.restore(v.id).then((ok) => { if (ok) reload() })
+              {edits && <button type="button" className={s.ghost} disabled={C.busy} onClick={async () => {
+                if (await dialogs.confirm(tx('Gjenopprette denne versjonen for alle? Det som ligger der nå, tas vare på som en egen versjon.'))) void cloud.restore(v.id).then((ok) => { if (ok) reload() })
               }} data-cs-cver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>}
-              {(owner || (edits && v.mine && v.kind === 'manual')) && <button type="button" className={s.ghost} disabled={C.busy} onClick={() => {
-                if (window.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: v.name ?? when(v.created_at) }))) act(() => cloud.svc.deleteVersion(v.id))
+              {(owner || (edits && v.mine && v.kind === 'manual')) && <button type="button" className={s.ghost} disabled={C.busy} onClick={async () => {
+                if (await dialogs.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: v.name ?? when(v.created_at) }))) act(() => cloud.svc.deleteVersion(v.id))
               }}>{tx('Slett')}</button>}
             </span>
           </li>
@@ -258,8 +259,8 @@ function LinkedDialog({ id, C, cloud, tx, onClose }: { id: string; C: CloudState
       </ul>
 
       <div className={s.modalFoot}>
-        {owner && <button type="button" className={s.danger} disabled={C.busy} onClick={() => {
-          if (window.confirm(tx('Flytte kampanjen til papirkurven i skyen? Den blir borte for alle den er delt med, og kan hentes tilbake i 30 dager.'))) {
+        {owner && <button type="button" className={s.danger} disabled={C.busy} onClick={async () => {
+          if (await dialogs.confirm(tx('Flytte kampanjen til papirkurven i skyen? Den blir borte for alle den er delt med, og kan hentes tilbake i 30 dager.'))) {
             void cloud.action(() => cloud.svc.remove(id)).then((ok) => {
               if (!ok) return
               onClose()

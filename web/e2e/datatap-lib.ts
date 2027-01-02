@@ -1,4 +1,5 @@
 /* eslint-disable typescript/no-explicit-any -- testhjelper som leser rå IndexedDB-poster */
+import { onAsk } from './ask'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, type Page } from '@playwright/test'
@@ -105,7 +106,7 @@ export async function thumbTexts(page: Page): Promise<string[]> {
 
 export function dialogs(page: Page, answer: boolean | string = true): string[] {
   const seen: string[] = []
-  page.on('dialog', (d) => {
+  onAsk(page, (d) => {
     seen.push(`${d.type()}: ${d.message()}`)
     if (d.type() === 'beforeunload') void d.accept()
     else if (answer === false) void d.dismiss()

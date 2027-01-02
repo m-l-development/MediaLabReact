@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dock } from './dock'
 import { png } from './png'
@@ -73,8 +74,9 @@ test('kampanje: sider, formater, arrangement, redigering, versjoner, eksport og 
   await pages(page).nth(0).locator('input[type=checkbox]').check()
   await page.locator('[data-cs-bulk-dup]').click()
   await expect(pages(page)).toHaveCount(5)
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.locator('[data-cs-bulk-del]').click()
+  await answered(page)
   await expect(pages(page)).toHaveCount(4)
 
   // endre arrangementet: oppdateringsdialogen viser sidene som påvirkes; brukeren velger

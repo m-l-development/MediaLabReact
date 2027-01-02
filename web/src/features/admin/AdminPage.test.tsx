@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServicesContext, type Services } from '../../app/services'
@@ -118,9 +119,9 @@ describe('Brukere og invitasjon (ADM-02, ADM-05)', () => {
     const { data } = setup(DEV)
     act(() => { location.hash = '#/brukere/u1'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
     const drawer = await screen.findByRole('dialog', { name: 'Ola Nordmann' })
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(within(drawer).getByRole('button', { name: 'Fjern fra menigheten' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('remove_membership', expect.anything())
     expect(screen.queryByRole('status')).toBe(null)
     vi.unstubAllGlobals()

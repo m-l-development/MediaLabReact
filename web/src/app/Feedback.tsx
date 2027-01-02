@@ -1,3 +1,4 @@
+import { dialogs } from '../shared/ui/dialogs'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me } from '../domain/account'
@@ -235,8 +236,8 @@ export function FeedbackButton({ me, open, onOpen, fabClass }: { me: Me; open: b
     setF((x) => ({ ...x, vals: { ...x.vals, [k]: v } }))
     if (bad[k] && v.trim().length >= 3) setBad((b) => ({ ...b, [k]: false }))
   }
-  const close = (force = false) => {
-    if (!force && !sent && typed() > 0 && !window.confirm(t('fb.discard'))) return
+  const close = async (force = false) => {
+    if (!force && !sent && typed() > 0 && !await dialogs.confirm(t('fb.discard'))) return
     onOpen(false)
     if (sent || force) reset()
     btn.current?.focus()

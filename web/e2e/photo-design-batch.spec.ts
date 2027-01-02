@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
@@ -236,8 +237,9 @@ test('bildeserie: slett valgte (før det aktive, det aktive, avbryt, ZIP, lagrin
   await item(page, 0).locator('input[type="checkbox"]').check()
   await item(page, 1).locator('input[type="checkbox"]').check()
   await expect(del).toHaveText('Slett valgte (2)')
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await del.click()
+  await answered(page)
   expect(await names()).toEqual(['img03.png', 'img04.png', 'img05.png', 'img06.png'])
   await expect(pos(page)).toHaveText('Bilde 2 av 4')
   await expect(item(page, 1)).toHaveAttribute('data-active', '1')
@@ -246,15 +248,17 @@ test('bildeserie: slett valgte (før det aktive, det aktive, avbryt, ZIP, lagrin
 
   // avbryt i bekreftelsen: ingenting slettes
   await item(page, 3).locator('input[type="checkbox"]').check()
-  page.once('dialog', (d) => void d.dismiss())
+  onceAsk(page, (d) => void d.dismiss())
   await del.click()
+  await answered(page)
   expect(await names()).toHaveLength(4)
   await page.locator('[data-pd-batch-none]').click()
 
   // det aktive bildet (img04) slettes: neste gjenværende åpnes
   await item(page, 1).locator('input[type="checkbox"]').check()
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await del.click()
+  await answered(page)
   await expect.poll(names, { message: 'serien er lastet etter åpning' }).toEqual(['img03.png', 'img05.png', 'img06.png'])
   await expect(pos(page)).toHaveText('Bilde 2 av 3')
   await expect(page.locator('[data-pd-batch-props]')).toContainText('img05.png')
@@ -278,8 +282,9 @@ test('bildeserie: slett valgte (før det aktive, det aktive, avbryt, ZIP, lagrin
   // alle: tom tilstand med import
   await page.locator('[data-pd-batch-all]').click()
   await expect(del).toHaveText('Slett valgte (3)')
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await del.click()
+  await answered(page)
   await expect(page.locator('[data-pd-batch-item]')).toHaveCount(0)
   await expect(page.locator('[data-pd-batch-empty]')).toBeVisible()
   await addImages(page, files().slice(0, 1))

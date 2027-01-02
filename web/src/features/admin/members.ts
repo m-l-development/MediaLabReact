@@ -1,3 +1,4 @@
+import { dialogs, type Answer } from '../../shared/ui/dialogs'
 import type { AdminService, Membership, RoleRow } from '../../services/admin'
 
 /**
@@ -75,28 +76,28 @@ export function removeConfirmText({ name, church, isAdmin }: { name: string; chu
 export class Cancelled extends Error {
   readonly code = 'cancel'
 }
-export const ask = (text: string, confirm: (s: string) => boolean = (s) => window.confirm(s)): void => {
-  if (!confirm(text)) throw new Cancelled('cancel')
+export const ask = async (text: string, confirm: (s: string) => Answer = (s) => dialogs.confirm(s)): Promise<void> => {
+  if (!await confirm(text)) throw new Cancelled('cancel')
 }
 
 export interface MemberTarget { userId: string; churchId: string; name: string; church: string; isAdmin: boolean; roleId?: string | null }
 /** Handlinger med bekreftelse. Returnerer meldingen som skal vises når handlingen er lagret. */
-export function memberActions(admin: AdminService, t: T = same, confirm: (s: string) => boolean = (s) => window.confirm(s)) {
+export function memberActions(admin: AdminService, t: T = same, confirm: (s: string) => Answer = (s) => dialogs.confirm(s)) {
   return {
     async remove({ userId, churchId, name, church, isAdmin }: MemberTarget): Promise<string> {
-      ask(removeConfirmText({ name, church, isAdmin }, t), confirm)
+      await ask(removeConfirmText({ name, church, isAdmin }, t), confirm)
       const r = await admin.removeMembership(userId, churchId, 'Fjernet i ConnectHub Admin', isAdmin)
       return fill(t('{name} er fjernet fra {church}.'), { name, church })
         + (r?.admin_role_revoked ? ' ' + t('Menigheten har nå ingen Admin.') : '')
         + (r?.active_memberships_left === 0 ? ' ' + t('Brukeren har nå ingen aktiv menighet.') : '')
     },
     async disable({ userId, churchId, name, church }: MemberTarget): Promise<string> {
-      ask(fill(t('Deaktivere {name} midlertidig i {church}?'), { name, church }) + '\n\n' + t('Brukeren mister tilgang til menigheten til medlemskapet aktiveres igjen. Ingenting slettes.'), confirm)
+      await ask(fill(t('Deaktivere {name} midlertidig i {church}?'), { name, church }) + '\n\n' + t('Brukeren mister tilgang til menigheten til medlemskapet aktiveres igjen. Ingenting slettes.'), confirm)
       await admin.setMembershipStatus(userId, churchId, 'disabled')
       return t('Medlemskapet er deaktivert.')
     },
     async revokeAdmin({ roleId, name, church }: MemberTarget): Promise<string> {
-      ask(fill(t('Fjerne Admin-rollen fra {name} i {church}?'), { name, church }) + '\n\n' + t('Brukeren blir vanlig medlem. Menigheten står uten Admin til en ny utnevnes.'), confirm)
+      await ask(fill(t('Fjerne Admin-rollen fra {name} i {church}?'), { name, church }) + '\n\n' + t('Brukeren blir vanlig medlem. Menigheten står uten Admin til en ny utnevnes.'), confirm)
       if (roleId) await admin.revokeRole(roleId, 'Admin-siden')
       return t('Admin-rollen er fjernet.')
     },

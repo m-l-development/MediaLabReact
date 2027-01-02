@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { logoPng, png } from './png'
@@ -115,7 +116,7 @@ test('Isolate: innliming i felt og dialoger erstatter ikke bildet; avbrutt ersta
 
   const dialogs: string[] = []
   let answer = false
-  page.on('dialog', (d) => {
+  onAsk(page, (d) => {
     dialogs.push(d.message())
     void (answer ? d.accept() : d.dismiss())
   })
@@ -162,7 +163,7 @@ test('Isolate: «Nytt bilde» (eksplisitt valg) tømmer og lar deg velge et nytt
   await page.locator('[data-run]').click()
   await expect(meta(page)).toBeVisible()
   const dialogs: string[] = []
-  page.on('dialog', (d) => {
+  onAsk(page, (d) => {
     dialogs.push(d.message())
     void d.dismiss()
   })

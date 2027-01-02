@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test } from '@playwright/test'
 import { png } from './png'
 
@@ -35,8 +36,9 @@ test('300 filer: alle beholdes, varsel om stor samling, rask innlasting og manue
   const est = await page.evaluate(async () => (navigator.storage?.estimate ? navigator.storage.estimate() : null))
 
   // Manuell sletting virker fortsatt, med bekreftelse
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.locator('li', { hasText: 'bilde-123.png' }).getByRole('button', { name: /Fjern fra mediene/ }).click()
+  await answered(page)
   await expect(page.getByText('«bilde-123.png» er fjernet.')).toBeVisible()
   await expect(page.locator('[data-media-usage]')).toContainText(`${N - 1} fil(er)`)
 

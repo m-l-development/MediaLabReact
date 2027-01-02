@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test, type Page } from '@playwright/test'
 import { check } from '../e2e/theme-scan'
 
@@ -132,7 +133,7 @@ async function cleanupPhoto(page: Page) {
 test('TB-905D74 og TB-8E2793 Photo Design: lys modus overalt, kategorier for prosjekter', async ({ page }) => {
   // én håndtering av nettleserens dialoger: navn fra køen, bekreftelser godtas
   const queue: string[] = []
-  page.on('dialog', (d) => void (d.type() === 'prompt' ? d.accept(queue.shift() ?? '') : d.accept()))
+  onAsk(page, (d) => void (d.type() === 'prompt' ? d.accept(queue.shift() ?? '') : d.accept()))
   await signIn(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.evaluate(() => localStorage.setItem('medialab.theme', 'light'))

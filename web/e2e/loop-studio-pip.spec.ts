@@ -1,3 +1,4 @@
+import { onceAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
 
@@ -25,10 +26,10 @@ test('uten slides: «+ Bilde» forklarer hva som mangler i stedet for å gjøre 
   await open(page, info.project.name === 'mobil')
   await page.getByRole('button', { name: /^Slides/ }).first().click()
   await expect(page.getByText('Ingen slides', { exact: true })).toBeVisible()
-  const msg = page.waitForEvent('dialog', { timeout: 10_000 }).then(async (d) => { const m = d.message(); await d.accept(); return m })
+  const msg = new Promise<string>((done) => onceAsk(page, async (d) => { await d.accept(); done(d.message()) }))
   const chooser = page.waitForEvent('filechooser', { timeout: 3000 }).then(() => true, () => false)
   await page.getByRole('button', { name: /^\+ Bilde/ }).click()
-  expect(await msg).toBe('Legg til en slide først.')
+  expect(await msg).toBe('Legg til en slide først')
   expect(await chooser).toBe(false)
 })
 

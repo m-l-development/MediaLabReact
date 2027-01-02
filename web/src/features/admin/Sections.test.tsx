@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADM, DEV, setupAdmin } from './testkit'
@@ -33,7 +34,7 @@ describe('Samarbeid (ADM-08)', () => {
   it('sletting av avsluttet gruppe viser antall kopier i bekreftelsen og går via serveren', async () => {
     const { server } = setupAdmin(DEV, { hash: '#/samarbeid', rpc: groupRpc, server: (a) => (a === 'link.delete' ? { ok: true, copies: 1 } : undefined) })
     const confirm = vi.fn((_m: string) => true)
-    vi.stubGlobal('confirm', confirm)
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async (m) => ((confirm) as unknown as (m: string) => never)(m))
     fireEvent.click(await screen.findByRole('button', { name: 'Slett' }))
     await waitFor(() => expect(server).toHaveBeenCalledWith('tok', 'link.delete', { link_id: 'g2' }))
     expect(confirm.mock.calls[0]?.[0]).toMatch(/1 kopier i Samarbeidsfiler \(1.0 MB\) slettes også/)
@@ -41,9 +42,9 @@ describe('Samarbeid (ADM-08)', () => {
   })
   it('avslutning spør først; avbrutt gir ingen endring', async () => {
     const { data } = setupAdmin(DEV, { hash: '#/samarbeid', rpc: groupRpc })
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(await screen.findByRole('button', { name: 'Avslutt' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('end_link', expect.anything())
   })
 })
@@ -58,10 +59,10 @@ describe('Abonnement (ADM-09)', () => {
     expect(screen.getByText('Overbooket')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Endre' }))
     fireEvent.change(screen.getByLabelText('Pris (kr/mnd, tom = Avtales)'), { target: { value: '99' } })
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(screen.getByRole('button', { name: 'Lagre plan' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('update_plan', { p_plan: 'standard', p_quota_mb: 200, p_price_nok_month: 99, p_update_churches: false }))
-    expect((window.confirm as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatch(/Pris: Avtales → 99 kr\/mnd/)
+    expect((dialogs.confirm as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatch(/Pris: Avtales → 99 kr\/mnd/)
     fireEvent.click(screen.getByRole('button', { name: 'Godkjenn' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('decide_subscription_request', { p_id: 's1', p_approve: true, p_note: null }))
   })
