@@ -215,6 +215,24 @@
       ]
     },
     {
+      "source": "/(app|login)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/app/((?!assets/)[^.]*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
       "source": "/images/(.*)",
       "headers": [
         {
