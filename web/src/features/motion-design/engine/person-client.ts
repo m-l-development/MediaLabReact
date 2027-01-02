@@ -3,7 +3,7 @@
  * Modellen ser et utsnitt rundt personen fra forrige bilde. Det gir skarpere kanter når personen er liten i bildet, og
  * hindrer at deler av kroppen faller ut (målt mot hele bildet). Hele bildet sjekkes jevnlig, så nye personer kommer med.
  */
-import { hasWebGpu, isIos } from '../../../services/ai/transformers'
+import { hasWebGpu, isIos, keepStored } from '../../../services/ai/transformers'
 import { gpuFailed, markGpuFailed } from '../../isolate-subject/engine/segmenter'
 import { seek } from './export'
 import { boxOf, change, follow, grayOf, keepBig, MASK_FPS, MASK_SIDE, pack, steady, type Box, type MaskRun, type Span } from './person'
@@ -29,6 +29,7 @@ class PersonWorker {
   constructor(gpu: boolean, onPct: (pct: number) => void) {
     this.gpu = gpu
     this.onPct = onPct
+    keepStored()
     this.w.onmessage = (ev: MessageEvent<PersonReply>) => {
       const m = ev.data
       if (m.type === 'pct') {

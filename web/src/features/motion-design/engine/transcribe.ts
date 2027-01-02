@@ -6,7 +6,7 @@
  * Selve gjenkjenningen kjøres i en egen tråd (transcribe.worker.ts) som avsluttes når teksten er ferdig, så modellens
  * minne frigjøres (før ble en ny modell liggende i hovedtråden for hver kjøring). Uten Worker (tester) kjøres den her.
  */
-import { hasWebGpu, isIos, loadTransformers, progressTracker, type ProgressCallback } from '../../../services/ai/transformers'
+import { hasWebGpu, isIos, keepStored, loadTransformers, progressTracker, type ProgressCallback } from '../../../services/ai/transformers'
 import { CancelledError } from '../../isolate-subject/engine/segment-client'
 import { renderAudio, type GetBlob } from './audio'
 import { totalDur, uid, type Project, type Sub } from './model'
@@ -156,8 +156,9 @@ export async function transcribe(p: Project, getBlob: GetBlob, o: { lang: string
   const buf = await Promise.race([renderAudio(p, getBlob, 16000, total, { noMusic: true, mono: true, raw: true }), stopped])
   if (o.signal?.aborted) throw new CancelledError()
   if (!buf) throw new Error('Fant ingen lyd i videoklippene.')
-  o.onProgress('Laster talemodellen …')
-  const onPct = (pct: number) => o.onProgress('Laster talemodellen … {pct} %', { pct })
+  keepStored()
+  o.onProgress('Starter talemodellen …')
+  const onPct = (pct: number) => (pct ? o.onProgress('Laster ned talemodellen … {pct} %', { pct }) : o.onProgress('Starter talemodellen …'))
   const onListening = (pct: number) => (pct ? o.onProgress('Lytter og skriver … {pct} %', { pct }) : o.onProgress('Lytter og skriver … dette kan ta litt tid'))
   // kopi av lyden (bufferen eies av lydkonteksten)
   const audio = Float32Array.from(buf.getChannelData(0))
