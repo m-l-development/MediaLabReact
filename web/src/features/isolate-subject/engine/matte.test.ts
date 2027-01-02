@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanEdge, crisp, edgeInput, edgeMask, trimap, sharpen } from './matte'
+import { cleanEdge, crisp, edgeInput, edgeMask, lone, trimap, sharpen } from './matte'
 
 describe('kanten på utklippet', () => {
   const W = 100, H = 40
@@ -15,11 +15,12 @@ describe('kanten på utklippet', () => {
     a[20 * W + 20] = 120
     expect(trimap(a, W, H)[20 * W + 20]).toBe(128)
   })
-  it('en smal del langt fra resten har en sikker kjerne', () => {
+  it('en smal del langt fra resten viskes ikke ut', () => {
     const a = half.slice()
     for (let y = 18; y < 23; y++) for (let x = 80; x < 90; x++) a[y * W + x] = 255
     const t = trimap(a, W, H)
-    expect([t[20 * W + 85], t[20 * W + 80]]).toEqual([255, 128])
+    const o = edgeMask(new Float32Array(W * H), t, W, H, W, lone(a, t, W, H))
+    expect([o[20 * W + 85], o[20 * W + 49], o[20 * W + 10]]).toEqual([255, 0, 255])
   })
   it('bildet fylles ut til hele 32-deler, og svaret legges tilbake på riktig plass', () => {
     const px = new Uint8ClampedArray(W * H * 4).fill(255), t = trimap(half, W, H)

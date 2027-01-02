@@ -2,7 +2,7 @@ import { hasWebGpu, loadTransformers, progressTracker, type OnnxModelLike, type 
 import { localStore } from '../../../shared/lib/storage'
 import { fuse, hasPeople } from './fuse'
 import { isDegenerate, type Mask } from './mask'
-import { EDGE_ID, edgeInput, edgeMask, trimap } from './matte'
+import { EDGE_ID, edgeInput, edgeMask, lone, trimap } from './matte'
 import { alphaAtSize, makeCanvas, maskCanvas, rgbaOf, shrink } from './raster'
 
 /**
@@ -365,7 +365,7 @@ export class Segmenter {
     const { data, W, H } = edgeInput(rgbaOf(src), tri, w, h)
     const out = Object.values(await net({ pixel_values: new T.Tensor('float32', data, [1, 4, H, W]) }))[0]?.data
     if (!out || out.length !== W * H) throw new Error('Tomt svar fra modellen')
-    return edgeMask(out, tri, w, h, W)
+    return edgeMask(out, tri, w, h, W, lone(a, tri, w, h))
   }
 
   /** «Merk i bildet» (SlimSAM): maske for punkter/firkant. Bildet analyseres én gang per kildebilde. */

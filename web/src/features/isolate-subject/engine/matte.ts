@@ -29,16 +29,23 @@ function extreme(a: ArrayLike<number>, w: number, h: number, r: number, low: boo
   return o
 }
 
-/**
- * 255 = sikkert motiv, 0 = sikkert bakgrunn, 128 = kanten. Feltet går lengst utover, for der er hårstråene. Smale deler langt fra
- * resten (en fot, en liten person i lufta) får en sikker kjerne: uten noe sikkert i nærheten visket kantmodellen dem ut.
- */
+/** 255 = sikkert motiv, 0 = sikkert bakgrunn, 128 = kanten. Feltet går lengst utover, for der er hårstråene. */
 export function trimap(a: ArrayLike<number>, w: number, h: number): Uint8ClampedArray {
   const k = Math.max(w, h) / 1024
   const lo = extreme(a, w, h, Math.max(2, Math.round(8 * k)), true), hi = extreme(a, w, h, Math.max(3, Math.round(12 * k)), false)
-  const thin = extreme(a, w, h, Math.max(1, Math.round(k)), true), sure = extreme(lo, w, h, Math.max(3, Math.round(16 * k)), false)
   const o = new Uint8ClampedArray(w * h)
-  for (let i = 0; i < o.length; i++) o[i] = (lo[i] as number) > 230 || ((thin[i] as number) > 160 && (sure[i] as number) <= 230) ? 255 : (hi[i] as number) < 25 ? 0 : 128
+  for (let i = 0; i < o.length; i++) o[i] = (lo[i] as number) > 230 ? 255 : (hi[i] as number) < 25 ? 0 : 128
+  return o
+}
+
+/**
+ * Masken der det ikke er noe sikkert motiv i nærheten (ellers 0): en fot, en liten person i lufta. Kantmodellen har ingenting å
+ * gå ut fra der og visket dem ut, så der gjelder det modellene alt hadde funnet.
+ */
+export function lone(a: ArrayLike<number>, tri: ArrayLike<number>, w: number, h: number): Uint8ClampedArray {
+  const near = extreme(tri, w, h, Math.max(3, Math.round((12 * Math.max(w, h)) / 1024)), false)
+  const o = new Uint8ClampedArray(w * h)
+  for (let i = 0; i < o.length; i++) if ((near[i] as number) < 255) o[i] = a[i] as number
   return o
 }
 
@@ -54,12 +61,12 @@ export function edgeInput(px: ArrayLike<number>, tri: ArrayLike<number>, w: numb
   return { data, W, H }
 }
 
-/** Svaret fra modellen som maske. Utenfor feltet gjelder det modellene alt var sikre på. */
-export function edgeMask(alpha: ArrayLike<number>, tri: ArrayLike<number>, w: number, h: number, W: number): Mask {
+/** Svaret fra modellen som maske. Utenfor feltet gjelder det modellene alt var sikre på. `least` = aldri mindre enn dette (`lone`). */
+export function edgeMask(alpha: ArrayLike<number>, tri: ArrayLike<number>, w: number, h: number, W: number, least?: ArrayLike<number>): Mask {
   const o = new Uint8ClampedArray(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, t = tri[i] as number
-    o[i] = t === 128 ? Math.round((alpha[y * W + x] as number) * 255) : t
+    o[i] = t === 128 ? Math.max(Math.round((alpha[y * W + x] as number) * 255), least?.[i] ?? 0) : t
   }
   return o
 }
