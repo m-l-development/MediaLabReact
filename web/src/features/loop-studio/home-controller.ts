@@ -2,6 +2,7 @@
  * Startsiden i Loop Studio, portert fra media-lab/src/pages/loop-studio/logic.js: malkort (kan redigeres, legges til,
  * flyttes og fjernes), «Disk» med lagrede looper (favoritt, slett), lenke til demoen og lagrede grunnoppsett.
  */
+import type { Answer } from '../../shared/ui/dialogs'
 import type { KV } from './bases'
 import type { DiskEntry, LoopRepo } from './store'
 
@@ -25,7 +26,7 @@ type Nav = { preventDefault(): void; button?: number; metaKey?: boolean; ctrlKey
 export interface HomeDeps {
   kv: KV
   repo: LoopRepo
-  confirm(msg: string): boolean
+  confirm(msg: string): Answer
   t(s: string): string
   lang(): 'no' | 'en'
   light(): boolean
@@ -205,8 +206,8 @@ export class HomeController {
           name: String(d.name || 'Uten navn').slice(0, 60),
           meta: [this.deps.t(NAMES[d.base] ?? 'Egen'), d.count ? d.count + (d.count === 1 ? ' slide' : ' slides') : '', fmt(d.savedAt)].filter(Boolean).join(' · '),
           href: this.deps.editorHref(q), go: this.nav(q),
-          onRemove: () => {
-            if (!this.deps.confirm(this.deps.t('Slette') + ' «' + (d.name || this.deps.t('loopen')) + '» ' + this.deps.t('fra Disk?'))) return
+          onRemove: async () => {
+            if (!await this.deps.confirm(this.deps.t('Slette') + ' «' + (d.name || this.deps.t('loopen')) + '» ' + this.deps.t('fra Disk?'))) return
             writeDisk(this.loadDisk().filter((x) => x.id !== d.id))
             void this.deps.repo.removeWork('ukeloop.custom.' + d.id)
           },
@@ -218,7 +219,7 @@ export class HomeController {
         if (editing) this.update((d) => ({ ...d, title: d.title.trim() || DEFAULTS.title }))
         this.setState({ editing: !editing })
       },
-      resetAll: () => { if (this.deps.confirm(this.deps.t('Tilbakestille alle maler og tekster på denne siden?'))) { this.deps.kv.remove(LS_KEY); this.setState({ data: DEFAULTS }) } },
+      resetAll: async () => { if (await this.deps.confirm(this.deps.t('Tilbakestille alle maler og tekster på denne siden?'))) { this.deps.kv.remove(LS_KEY); this.setState({ data: DEFAULTS }) } },
       addTpl: () => {
         const id = 'c-' + Math.random().toString(36).slice(2, 10)
         this.update((d) => ({ ...d, cards: [...d.cards, { id, base: 'blank', cat: 'Mal', title: 'Ny mal', desc: '', btn: 'Velg' }] }))
@@ -238,7 +239,7 @@ export class HomeController {
           href: this.deps.editorHref(q), go: this.nav(q),
           onCat: on(c.id, 'cat', 40), onTitle: on(c.id, 'title', 60), onDesc: on(c.id, 'desc', 300), onBtn: on(c.id, 'btn', 30),
           onBase: (e: InputEv) => { const v = e.target.value; if (BASES.includes(v)) this.setCard(c.id, 'base', v) },
-          onRemove: () => { if (this.deps.confirm(this.deps.t('Fjerne') + ' «' + (c.title || this.deps.t('malen')) + '»?')) this.update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) })) },
+          onRemove: async () => { if (await this.deps.confirm(this.deps.t('Fjerne') + ' «' + (c.title || this.deps.t('malen')) + '»?')) this.update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) })) },
         }
       }),
     }
@@ -247,6 +248,6 @@ export class HomeController {
 
 export type HomeVals = ReturnType<HomeController['vals']> & {
   /** Lagrede grunnoppsett (personlige og felles for menigheten). */
-  bases: { personal: import('./bases').PersonalBases; central: import('./bases').CentralBases | null; prepare?: import('./bases').PrepareForChurch | null; by?: string; editorHref: (q: Record<string, string>) => string; open: (q: Record<string, string>) => void; confirm: (m: string) => boolean }
+  bases: { personal: import('./bases').PersonalBases; central: import('./bases').CentralBases | null; prepare?: import('./bases').PrepareForChurch | null; by?: string; editorHref: (q: Record<string, string>) => string; open: (q: Record<string, string>) => void; confirm: (m: string) => Answer }
   sharedDisk?: import('./controller').LoopDeps['sharedDisk']
 }

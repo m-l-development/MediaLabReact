@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrollerne (c.s, photo.s); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { downloadBlob } from '../../shared/export/download'
 import { PHOTO_FAVS } from '../../shared/templates/favorites'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
@@ -317,7 +318,7 @@ function VersionsDialog({ c, tx, S }: { c: CampaignController; tx: Tx; S: CState
             <span className={s.rowWrap}>
               {v.draft && <button type="button" className={s.ghost} onClick={() => void c.offerDraft(v.id)} data-cs-ver-draft="">{tx('Ta inn …')}</button>}
               <button type="button" className={s.ghost} onClick={() => void c.restore(v.id)} data-cs-ver-restore={v.name ?? v.id}>{tx('Gjenopprett')}</button>
-              <button type="button" className={s.ghost} onClick={() => { if (window.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: label(v) }))) c.deleteVersion(v.id) }} data-cs-ver-del={v.name ?? v.id}>{tx('Slett')}</button>
+              <button type="button" className={s.ghost} onClick={async () => { if (await dialogs.confirm(tx('Slette versjonen «{name}»? Dette kan ikke angres.', { name: label(v) }))) c.deleteVersion(v.id) }} data-cs-ver-del={v.name ?? v.id}>{tx('Slett')}</button>
             </span>
           </li>
         ))}
@@ -528,10 +529,10 @@ function useCloudState(cloud: CampaignCloud | null): CloudState | null {
 const useCloudFlag = (cloud: CampaignCloud | null): boolean => !!useCloudState(cloud)?.on
 
 /** Spør før sletting (kan angres, men sidene forsvinner fra oversikten). */
-function confirmDelete(c: CampaignController, tx: Tx, ids: readonly string[]): boolean {
+async function confirmDelete(c: CampaignController, tx: Tx, ids: readonly string[]): Promise<boolean> {
   if (c.denied()) return false
   const one = ids.length === 1 ? c.page(ids[0] ?? null) : null
-  return ids.length > 0 && window.confirm(one ? tx('Slette «{name}»?', { name: one.name }) : tx('Slette {n} sider?', { n: ids.length }))
+  return ids.length > 0 && await dialogs.confirm(one ? tx('Slette «{name}»?', { name: one.name }) : tx('Slette {n} sider?', { n: ids.length }))
 }
 
 export default function CampaignStudio({ query, registerLifecycle }: ToolProps) {
@@ -596,7 +597,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
       if (!(e.ctrlKey || e.metaKey)) {
         if ((key === 'delete' || key === 'backspace') && ids.length) {
           e.preventDefault()
-          if (confirmDelete(c, tx, ids)) c.removePages(ids)
+          void confirmDelete(c, tx, ids).then((yes) => { if (yes) c.removePages(ids) })
         } else if (key === 'escape' && c.s.sel.length) c.selectAll(false)
         return
       }
@@ -802,7 +803,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
         { label: tx('Gi nytt navn'), disabled: ro, onSelect: () => renamePage(id) },
         { label: tx('Vis i mockup …'), disabled: !!S.busy, onSelect: () => void showMockup(id) },
       ] : []),
-      { label: tx('Slett'), disabled: ro, keys: edit ? '' : 'Delete', separator: true, onSelect: () => { if (confirmDelete(c, tx, ids)) void dropPages(ids, (x) => c.removePages(x)) } },
+      { label: tx('Slett'), disabled: ro, keys: edit ? '' : 'Delete', separator: true, onSelect: () => { void confirmDelete(c, tx, ids).then((yes) => { if (yes) void dropPages(ids, (x) => c.removePages(x)) }) } },
     ]
   }
   function renamePage(id: string) {
@@ -1082,7 +1083,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
               <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); c.duplicatePages([p.id]) }} data-cs-dup1="">{tx('Dupliser')}</button>
               <button type="button" role="menuitem" disabled={!o.up} onClick={(e) => { closeMenu(e); c.movePages([p.id], -1) }}>↑ {tx('Flytt opp')}</button>
               <button type="button" role="menuitem" disabled={!o.down} onClick={(e) => { closeMenu(e); c.movePages([p.id], 1) }}>↓ {tx('Flytt ned')}</button>
-              <button type="button" role="menuitem" className={s.menuDanger} onClick={(e) => { closeMenu(e); if (confirmDelete(c, tx, [p.id])) c.removePages([p.id]) }} data-cs-del="">{tx('Slett')}</button>
+              <button type="button" role="menuitem" className={s.menuDanger} onClick={(e) => { closeMenu(e); void confirmDelete(c, tx, [p.id]).then((yes) => { if (yes) c.removePages([p.id]) }) }} data-cs-del="">{tx('Slett')}</button>
             </div>
           </details>
         </div>
@@ -1138,7 +1139,7 @@ export default function CampaignStudio({ query, registerLifecycle }: ToolProps) 
                 <button type="button" className={s.ghost} disabled={S.readOnly} onClick={() => c.duplicatePages(S.sel)} title={formatKeys('Mod+D')} data-cs-bulk-dup="">{tx('Dupliser')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'theme', pageIds: S.sel, groupId: null } })} data-cs-bulk-theme="">{tx('Bytt mal …')}</button>
                 <button type="button" className={s.ghost} onClick={() => c.set({ dialog: { kind: 'moveGroup', pageIds: S.sel } })} data-cs-bulk-move="">{tx('Flytt til gruppe …')}</button>
-                <button type="button" className={s.danger} disabled={S.readOnly} onClick={() => { if (confirmDelete(c, tx, S.sel)) c.removePages(S.sel) }} data-cs-bulk-del="">{tx('Slett')}</button>
+                <button type="button" className={s.danger} disabled={S.readOnly} onClick={() => { void confirmDelete(c, tx, S.sel).then((yes) => { if (yes) c.removePages(S.sel) }) }} data-cs-bulk-del="">{tx('Slett')}</button>
               </>}
             </div>
           )}

@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_QUOTA_MB, type Church, type StorageUsage } from '../../services/admin'
 import type { ChurchSubscription, Plan, SubscriptionRequest } from '../../services/collab'
@@ -10,7 +11,7 @@ import { Badge, Btn, Card, Field, List, StatusBadge } from './ui'
  * Abonnement, planer, kvoter og samlet lagringsgrense (ADM-09), portert fra SubsView, PlanEditor, StorageCard og
  * ChurchQuotaCard i dagens sections.jsx. Ingen betaling. Planene er bare veiledende og endrer aldri menighetenes kvote.
  */
-const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
 const isOwnQuota = (c: Church) => c.storage_quota_mb !== DEFAULT_QUOTA_MB
 
 function QuotaBadge({ church }: { church: Church }) {
@@ -39,7 +40,7 @@ function PlanEditor({ plan, onCancel, onDone }: { plan: Plan; onCancel: () => vo
       if (quotaChanged) lines.push(t('Planens lagring (veiledende)') + ': ' + String(plan.storage_quota_mb) + ' MB → ' + q + ' MB')
       if (priceChanged) lines.push(t('Pris') + ': ' + priceText(plan.price_nok_month) + ' → ' + priceText(price))
       lines.push(t('Menighetenes faktiske kvoter endres ikke.'))
-      confirmOr(lines.join('\n'))
+      await confirmOr(lines.join('\n'))
       await collabSvc.subscriptions.updatePlan(plan.code, q, price)
       say(t('Planen er endret.'))
       await onDone()
@@ -73,7 +74,7 @@ function StorageCard() {
     e.preventDefault()
     if (!ok || +v === o.limit_mb) return
     void act(async () => {
-      confirmOr(t('Endre den samlede lagringsgrensen') + ': ' + o.limit_mb + ' MB → ' + +v + ' MB?\n\n' + t('Ingen filer slettes. Er bruken over den nye grensen, stoppes nye opplastinger.'))
+      await confirmOr(t('Endre den samlede lagringsgrensen') + ': ' + o.limit_mb + ' MB → ' + +v + ' MB?\n\n' + t('Ingen filer slettes. Er bruken over den nye grensen, stoppes nye opplastinger.'))
       await admin.setStorageLimit(+v)
       say(t('Den samlede lagringsgrensen er endret.'))
       await load()

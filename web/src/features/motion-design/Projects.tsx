@@ -1,5 +1,6 @@
 'use no memo'
 // Leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useState } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import st from '../../shared/ui/Start.module.css'
@@ -122,9 +123,9 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     await repo.save(r.key, p)
     await files.writeProject(p).catch(() => false)
   }), () => ft('Navnet er endret.'))
-  function remove(list: readonly Row[]) {
+  async function remove(list: readonly Row[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     // mappen i oversikten og koblingen til prosjektmappen på PC-en beholdes til prosjektet slettes for godt
     void run(() => each(list, (x) => repo.remove(x.key)), (n) => ft('{n} slettet.', { n }), (names) => ft('Ikke slettet: {names}.', { names }))
   }
@@ -159,8 +160,8 @@ export function Projects({ c, S, tx }: { c: MotionController; S: MState; tx: Tx 
     if (folder !== null) setFolder(n)
     return all(1)
   }, () => ft('Mappen har fått nytt navn.'))
-  function removeFolder(f: string) {
-    if (!window.confirm(ft('Fjerne mappen «{name}»? Prosjektene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
+  async function removeFolder(f: string) {
+    if (!await dialogs.confirm(ft('Fjerne mappen «{name}»? Prosjektene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
     void run(async () => {
       await change((m) => ({ ...assign(m, inside(f), null), names: m.names.filter((x) => !sameFolder(x, f)) }))
       setFolder(null)

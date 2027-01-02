@@ -564,6 +564,7 @@ export const EN = {
   'Kampanjen er ikke lenger delt med deg, eller den er slettet for godt. Den ligger fortsatt på denne enheten.': 'The campaign is no longer shared with you, or it has been permanently deleted. It is still on this device.',
   'Behold her som egen kampanje': 'Keep here as my own campaign',
   'Slett her også': 'Delete here too',
+  'Det finnes endringer i kampanjen som ikke ble lagret ({when}). Vil du hente dem tilbake?': 'There are changes to the campaign that were not saved ({when}). Do you want to restore them?',
   'Slette kampanjen på denne enheten? Du kan hente den tilbake fra papirkurven i 30 dager.': 'Delete the campaign on this device? You can restore it from the trash for 30 days.',
   'Kampanjen er lagret med en nyere versjon av MediaLab. Last siden på nytt for å hente den. Endringene dine er trygge på denne enheten.': 'The campaign was saved with a newer version of MediaLab. Reload the page to get it. Your changes are safe on this device.',
   'Du kan se denne kampanjen, men ikke redigere den.': 'You can view this campaign, but not edit it.',

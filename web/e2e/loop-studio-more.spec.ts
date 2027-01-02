@@ -1,3 +1,4 @@
+import { answered, onAsk } from './ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
@@ -68,7 +69,7 @@ async function webm(page: Page, secs: number): Promise<Buffer> {
 
 test('Disk: favoritt og sletting; malkort flyttes, fjernes og tilbakestilles', async ({ page }) => {
   const errors = await errorsOf(page)
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   await week(page, 'Tirsdag kl 19 Kveldsmat')
   await page.getByRole('button', { name: /Lagre på Disk/ }).click()
   await page.getByPlaceholder('F.eks. Påskemøte 2026').fill('Favoritten')
@@ -83,12 +84,14 @@ test('Disk: favoritt og sletting; malkort flyttes, fjernes og tilbakestilles', a
   await page.getByRole('button', { name: /Disk/ }).click()
   await expect(page.getByRole('button', { name: 'Fjern fra favoritter' })).toBeVisible()
   await page.getByRole('button', { name: 'Slett fra Disk' }).click()
+  await answered(page)
   await expect(page.getByRole('button', { name: /Disk/ })).toContainText('0/10')
 
   const titles = () => page.locator('main a[href*="id="]').evaluateAll((as) => as.map((a) => a.textContent ?? ''))
   await page.getByRole('button', { name: 'Rediger maler' }).click()
   await page.getByRole('button', { name: 'Flytt til høyre' }).first().click()
   await page.getByRole('button', { name: 'Fjern mal' }).last().click()
+  await answered(page)
   await page.getByRole('button', { name: 'Ferdig' }).click()
   const t1 = await titles()
   expect(t1).toHaveLength(3)
@@ -96,6 +99,7 @@ test('Disk: favoritt og sletting; malkort flyttes, fjernes og tilbakestilles', a
   expect(t1[1]).toMatch(/Ukeprogram/)
   await page.getByRole('button', { name: 'Rediger maler' }).click()
   await page.getByRole('button', { name: 'Tilbakestill' }).click()
+  await answered(page)
   await page.getByRole('button', { name: 'Ferdig' }).click()
   const t2 = await titles()
   expect(t2).toHaveLength(4)

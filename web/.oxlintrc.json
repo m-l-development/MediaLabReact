@@ -11,6 +11,7 @@
     "suspicious": "warn"
   },
   "rules": {
+    "no-alert": "error",
     "react/rules-of-hooks": "error",
     "react/only-export-components": [
       "warn",

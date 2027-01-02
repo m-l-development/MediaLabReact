@@ -1,3 +1,4 @@
+import type { Answer } from '../../shared/ui/dialogs'
 import { stallGuard } from '../isolate-subject/engine/segmenter'
 import { drainEncoder, flushEncoder } from '../../shared/export/encoder-wait'
 import { typoOf } from '../../components/text/typo'
@@ -198,7 +199,9 @@ export interface LoopDeps {
   pickLibrary(): Promise<File | null>
   toast(msg: string): void
   alert(msg: string): void
-  confirm(msg: string): boolean
+  confirm(msg: string): Answer
+  /** Ulagrede endringer fra sist: true = hent, false = forkast, null = ikke svart (endringene skal bli liggende). Mangler den, brukes `confirm`. */
+  rescue?(msg: string): Answer
   download(blob: Blob, name: string): void
   /** Lagrer et bilde eller en video i Dine medier. → ID i Dine medier. */
   toMedia(blob: Blob, name: string): Promise<string>
@@ -1041,7 +1044,7 @@ export class LoopController {
   updateBase = async () => {
     const g = this.fromBase
     if (!g || !this.state.ready) return
-    if (!this.deps.confirm(this.t('Oppdatere grunnoppsettet') + ' «' + g.name + '» ' + this.t('med denne serien?') + (g.kind === 'f' ? '\n\n' + this.t('Det gjelder for hele menigheten.') : ''))) return
+    if (!await this.deps.confirm(this.t('Oppdatere grunnoppsettet') + ' «' + g.name + '» ' + this.t('med denne serien?') + (g.kind === 'f' ? '\n\n' + this.t('Det gjelder for hele menigheten.') : ''))) return
     const S = this.state
     let d = entryOf({ name: g.name, base: S.tpl, programText: S.programText, slides: S.slides, cfg: S.cfg }).data, failed = 0
     try {
@@ -1358,7 +1361,7 @@ export class LoopController {
     return rescuePut(rescueKey(this.rescueBase(slot)), { data, rev: this.deps.repo.workRev(slot) }, sigOf(data))
   }
   /** Tilbyr ulagrede endringer fra forrige økt. → innholdet som skal åpnes, ellers null. */
-  private offerRescue(saved: WorkData | null): WorkData | null {
+  private async offerRescue(saved: WorkData | null): Promise<WorkData | null> {
     const slot = this.slot(), base = this.rescueBase(slot)
     for (const { key, r } of rescueEntries<{ data: WorkData; rev: number | null }>(base)) {
       const d = r.data.data
@@ -1366,7 +1369,11 @@ export class LoopController {
       if (saved && r.sig === sigOf(saved)) { rescueClear(key); continue }
       // Loop Studio lagrer alltid av seg selv: har ingen andre lagret imens, er dette bare det siste sekundet, og det hentes uten spørsmål
       const last = r.data.rev === this.deps.repo.workRev(slot)
-      if (!last && !this.deps.confirm(this.t('Det finnes endringer som ikke ble lagret') + ' (' + new Date(r.at).toLocaleString() + '). ' + this.t('Vil du hente dem tilbake?'))) { rescueClear(key); continue }
+      if (!last) {
+        const yes = await (this.deps.rescue ?? this.deps.confirm)(this.t('Det finnes endringer som ikke ble lagret') + ' (' + new Date(r.at).toLocaleString() + '). ' + this.t('Vil du hente dem tilbake?'))
+        if (yes === null || !this.alive) return null
+        if (!yes) { rescueClear(key); continue }
+      }
       rescueAdopt(key, base)
       // noen har lagret serien i mellomtiden: den versjonen legges på Disk før endringene tas i bruk
       if (r.data.rev !== this.deps.repo.workRev(slot)) void this.deps.repo.keepWork(slot).catch(() => undefined)
@@ -1438,7 +1445,8 @@ export class LoopController {
     const sd = this.sharedData ? { programText: this.sharedData.programText || '', slides: okSlides(this.sharedData.slides), cfg: (this.sharedData.cfg ?? {}) as Cfg } : null
     let saved = this.demo || sd ? null : this.loadSaved(tpl)
     const opened = sigOf(saved)
-    if (!this.demo) saved = this.offerRescue(saved) ?? saved
+    if (!this.demo) saved = (await this.offerRescue(saved)) ?? saved
+    if (stale()) return
     const rescued = sigOf(saved) !== opened
     const base: SavedData & Partial<WorkData> = this.demo ? await this.demoData(tpl) : (saved ?? dd ?? sd ?? fb ?? this.defaults(tpl))
     if (stale()) return
@@ -2552,7 +2560,7 @@ export class LoopController {
       this.sharedSaving = false
     }
   }
-  saveToDisk(asNew: boolean) {
+  async saveToDisk(asNew: boolean) {
     if (this.state.saveTarget === 'f') { void this.saveToShared(asNew); return }
     const S = this.state, name = String(S.saveName || '').trim().slice(0, 60) || this.customName || 'Min loop'
     const list = this.diskList()
@@ -2565,10 +2573,11 @@ export class LoopController {
       if (!old) { this.setState({ saveMsg: 'Disken er full, og alle 10 er favoritter. Fjern en stjerne eller slett en loop i Loop Studio.' }); return }
       let when = ''
       try { when = new Date(old.savedAt).toLocaleDateString(this.deps.lang() === 'en' ? 'en-GB' : 'nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) } catch { /* ingen dato */ }
-      if (!this.deps.confirm(this.t('Disken er full (maks 10).') + '\n\n' + this.t('Vil du slette den eldste') + ', «' + (old.name || this.t('Uten navn')) + '»' + (when ? ' ' + this.t('fra') + ' ' + when : '') + ', ' + this.t('for å få plass?') + '\n\n' + this.t('Favoritter blir aldri slettet.'))) {
+      if (!await this.deps.confirm(this.t('Disken er full (maks 10).') + '\n\n' + this.t('Vil du slette den eldste') + ', «' + (old.name || this.t('Uten navn')) + '»' + (when ? ' ' + this.t('fra') + ' ' + when : '') + ', ' + this.t('for å få plass?') + '\n\n' + this.t('Favoritter blir aldri slettet.'))) {
         this.setState({ saveMsg: 'Ikke lagret. Disken er full.' })
         return
       }
+      if (!this.alive) return
       drop.push(old.id)
       void this.deps.repo.removeWork(slotOf('', old.id))
     }
@@ -4001,7 +4010,7 @@ export class LoopController {
   fastExport = async (q4k: boolean) => {
     if (this.exporting || this.state.rec || this.state.busy === 'send') return
     if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
-      if (this.recMime() && this.deps.confirm(this.t('Rask eksport støttes ikke i denne nettleseren.') + '\n\n' + this.t('Vil du ta opp videoen i sanntid i stedet?'))) this.startRec()
+      if (this.recMime() && await this.deps.confirm(this.t('Rask eksport støttes ikke i denne nettleseren.') + '\n\n' + this.t('Vil du ta opp videoen i sanntid i stedet?'))) this.startRec()
       else if (!this.recMime()) this.deps.alert(this.t('Nettleseren kan ikke eksportere video. Bruk Chrome, Edge, Firefox eller Safari.'))
       return
     }
@@ -4684,9 +4693,9 @@ export class LoopController {
             this.kwT = setTimeout(() => this.setRules((rs) => rs, true), 900)
           },
           pick: () => { this.ruleTarget = r.id; this.fileRule.current?.click() },
-          del: () => {
+          del: async () => {
             if (!this.canEditRules()) return
-            if ((r.bg || r.bgPort || r.kw) && !this.deps.confirm(this.t('Slette det faste bildet') + (r.kw ? ' «' + r.kw + '»' : '') + '?\n\n' + this.t('Det fjernes fra Faste bilder i Loop Studio for hele menigheten når du trykker Ferdig. Originalbildet i Felles ressurser eller Fellesmappe blir liggende.'))) return
+            if ((r.bg || r.bgPort || r.kw) && !await this.deps.confirm(this.t('Slette det faste bildet') + (r.kw ? ' «' + r.kw + '»' : '') + '?\n\n' + this.t('Det fjernes fra Faste bilder i Loop Studio for hele menigheten når du trykker Ferdig. Originalbildet i Felles ressurser eller Fellesmappe blir liggende.'))) return
             this.draftRules((ds) => ds.filter((x) => x.id !== r.id), false)
           },
           fromShared: () => { if (!this.canEditRules()) return; void this.pickShared('faste', (ref) => { this.setState({ galleryFor: null }); this.draftRules((ds) => ds.map((x) => (x.id === r.id ? { ...x, [F]: ref } : x))) }) },

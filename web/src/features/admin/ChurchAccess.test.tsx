@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccessSection } from './ChurchAccess'
@@ -53,9 +54,9 @@ describe('Developer/Moderator: midlertidig Admin-tilgang', () => {
     const { data } = setupAdmin(DEV, { hash: '#/menigheter/c1/medlemmer', sections, rpc: rpcWith(overview(), [{ church_id: 'c1', state: 'active', expires_at: '2026-11-18T10:00:00Z', duration: '30d' }]) })
     expect(await screen.findByText('Godkjent – du har nå midlertidig admin-tilgang.')).toBeTruthy()
     expect(screen.getByText(/Tilgangen varer til 18\.11\.2026/)).toBeTruthy()
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(screen.getByRole('button', { name: 'Gi fra meg tilgangen' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('revoke_admin_access', expect.anything())
   })
 
@@ -66,7 +67,7 @@ describe('Developer/Moderator: midlertidig Admin-tilgang', () => {
     const group = await screen.findByRole('radiogroup', { name: 'Varighet' })
     expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['1d', '30d', '6m', '1y', 'indef'])
     fireEvent.click(within(group).getByLabelText('1 år'))
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(screen.getByRole('button', { name: 'Legg meg til som ekstra admin' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('request_admin_access', { p_church: 'c1', p_duration: '1y' }))
   })
@@ -77,7 +78,7 @@ describe('Admin i menigheten: godkjenning, avslag og fjerning', () => {
     const { data } = setupAdmin(ADM, { hash: '#/menigheter/c1/medlemmer', sections, rpc: (fn) => (fn === 'decide_admin_access' ? { status: 'rejected' } : rpcWith(overview({ pending: [PENDING] }))(fn)) })
     const row = await screen.findByText('Dev Eloper', { selector: '[data-ch-access-pending] b' })
     expect(row).toBeTruthy()
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(screen.getByRole('button', { name: 'Avslå Dev Eloper' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('decide_admin_access', { p_request: 'q1', p_approve: false, p_duration: null }))
   })
@@ -114,7 +115,7 @@ describe('Admin i menigheten: godkjenning, avslag og fjerning', () => {
     const modRow = screen.getByText('Mo Derator', { selector: '[data-ch-access-active] b' }).closest('[data-ch-access-active]') as HTMLElement
     expect(modRow.textContent).toContain('Ubestemt tid')
     expect(screen.getByText('Avslått')).toBeTruthy()
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(within(modRow).getByRole('button', { name: 'Fjern tilgang' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('revoke_admin_access', { p_church: 'c1', p_user: 'm1' }))
   })
@@ -173,7 +174,7 @@ describe('Egen seksjon «Admin-tilgang» og tilbaketrekking', () => {
     expect(row.textContent).toMatch(/Ba om tilgang \d{2}\.\d{2}\.\d{4}/)
     expect(screen.getByText('Menighet A')).toBeTruthy()
     expect(within(row).getByRole('button', { name: 'Godkjenn Dev Eloper' })).toBeTruthy()
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(within(row).getByRole('button', { name: 'Avslå Dev Eloper' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('decide_admin_access', { p_request: 'q1', p_approve: false, p_duration: null }))
   })
@@ -184,7 +185,7 @@ describe('Egen seksjon «Admin-tilgang» og tilbaketrekking', () => {
       if (fn === 'withdraw_admin_access') { mine = [{ church_id: 'c1', state: 'cancelled', id: 'q1' }]; return { status: 'cancelled' } }
       return rpcWith(overview(), mine)(fn)
     } })
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => true)
     fireEvent.click(await screen.findByRole('button', { name: 'Trekk tilbake forespørsel' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('withdraw_admin_access', { p_request: 'q1' }))
     expect((await screen.findByText(/Du trakk tilbake forespørselen/)).closest('[data-ch-tempadmin-cancelled]')).toBeTruthy()

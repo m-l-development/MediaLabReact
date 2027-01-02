@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { downloadBlob } from '../../shared/export/download'
 import { useServices } from '../../app/services'
@@ -169,7 +170,7 @@ export function MediaLibrary() {
 
   /** Fjerner bare mappen. Filene legges utenfor den og slettes aldri. */
   async function removeFolder(name: string) {
-    if (!confirm(t('folder.confirmDelete', { name }))) return
+    if (!await dialogs.confirm(t('folder.confirmDelete', { name }))) return
     setBusy(true)
     try {
       for (const a of await assets.query()) if (a.folder === name) await assets.setFolder(a.id, null)
@@ -280,7 +281,7 @@ export function MediaLibrary() {
 
   async function remove(list: readonly Asset[]) {
     const [one] = list
-    if (!one || !confirm(list.length === 1 ? t('media.confirmDelete', { name: one.name }) : t('media.confirmDeleteMany', { count: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? t('media.confirmDelete', { name: one.name }) : t('media.confirmDeleteMany', { count: list.length }))) return
     let deleted = 0, inUse = 0
     try {
       for (const a of list) {

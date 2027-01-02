@@ -1,3 +1,4 @@
+import { whenYes, type Answer } from '../../shared/ui/dialogs'
 import { resolveFontPatch } from '../../components/text/font-width'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import { claimClipboard, newStamp } from '../../shared/lib/app-clipboard'
@@ -238,10 +239,12 @@ export interface Deps {
     by(): string
   }
   storage: { get(k: string): string | null; set(k: string, v: string): void }
-  confirm(p: Phrase, v?: Vars): boolean
+  confirm(p: Phrase, v?: Vars): Answer
+  /** Ulagrede endringer fra sist: true = hent, false = forkast, null = ikke svart (endringene skal bli liggende). Mangler den, brukes `confirm`. */
+  rescue?(p: Phrase, v?: Vars): Answer
   /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
   askLeave?(): Promise<'save' | 'discard' | 'stay'>
-  prompt(p: Phrase, def: string): string | null
+  prompt(p: Phrase, def: string): string | null | Promise<string | null>
   /** Oversatt tekst (navn på grunnoppsett o.l. som lagres). */
   t(p: Phrase, v?: Vars): string
   /** Huskes i adressen (gjenopprettes ved omlasting). */
@@ -529,7 +532,7 @@ export class ThumbController {
       }
       const t = loc.tpl ? this.s.tpls.find((x) => x.id === loc.tpl && x.catId === c.id) : null
       if (t) this.enterEdit(clone(t.doc), t.id, t.name)
-      else this.offerNewRescue(c.id)
+      else void this.offerNewRescue(c.id)
     } finally {
       this.quiet = false
       this.location(true)
@@ -544,7 +547,7 @@ export class ThumbController {
     if (!this.s.ready || locKey(loc) === this.lastLoc) return
     if (this.s.view === 'edit' && this.s.dirty) {
       const r = await this.saveForUpdate()
-      if (r === false && !this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?')) {
+      if (r === false && !await this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?')) {
         this.lastLoc = ''
         this.location()
         return
@@ -807,8 +810,8 @@ export class ThumbController {
     })
   }
 
-  dropKept(k: KeptVersion): void {
-    if (!this.d.confirm('Slette den lagrede versjonen «{name}»? Den kan ikke hentes tilbake.', { name: k.name })) return
+  async dropKept(k: KeptVersion): Promise<void> {
+    if (!await this.d.confirm('Slette den lagrede versjonen «{name}»? Den kan ikke hentes tilbake.', { name: k.name })) return
     const rest = this.s.kept.filter((x) => x.id !== k.id)
     this.set({ kept: rest })
     this.saveKept(rest)
@@ -1037,7 +1040,7 @@ export class ThumbController {
 
   async delSharedTpl(e: SharedTpl): Promise<void> {
     const S = this.d.sharedTpls
-    if (!S?.available() || !this.d.confirm('Slette den delte malen «{name}» for hele menigheten?', { name: e.name })) return
+    if (!S?.available() || !await this.d.confirm('Slette den delte malen «{name}» for hele menigheten?', { name: e.name })) return
     try {
       const l = await S.mutate((list) => list.filter((x) => x.id !== e.id))
       if (this.alive) this.set({ sharedTpls: l })
@@ -1376,7 +1379,7 @@ export class ThumbController {
   openCat(id: string): void {
     this.set({ view: 'cat', catId: id, editCats: false })
     this.location()
-    this.offerNewRescue(id)
+    void this.offerNewRescue(id)
     void this.loadSharedTpls()
     void this.loadInbox()
   }
@@ -1439,8 +1442,8 @@ export class ThumbController {
     this.flash('Nytt grunnoppsett er laget som en kopi av standardoppsettet. Trykk «Rediger» for å tilpasse det.')
   }
 
-  renameLayout(c: Category, l: { id: string; name: string }): void {
-    const v = this.d.prompt('Nytt navn på grunnoppsettet:', l.name)
+  async renameLayout(c: Category, l: { id: string; name: string }): Promise<void> {
+    const v = await this.d.prompt('Nytt navn på grunnoppsettet:', l.name)
     if (v == null) return
     const name = v.trim().slice(0, 40)
     if (!name) return
@@ -1452,14 +1455,14 @@ export class ThumbController {
     this.flash('Standard grunnoppsett for kategorien er endret. Nye maler starter fra det.')
   }
 
-  delLayout(c: Category, l: { id: string; name: string }): void {
-    if (l.id === 'main' || !this.d.confirm('Slette grunnoppsettet «{name}»?\n\nDet slettes for hele menigheten. Maler som allerede er laget fra det, beholdes.', { name: l.name })) return
+  async delLayout(c: Category, l: { id: string; name: string }): Promise<void> {
+    if (l.id === 'main' || !await this.d.confirm('Slette grunnoppsettet «{name}»?\n\nDet slettes for hele menigheten. Maler som allerede er laget fra det, beholdes.', { name: l.name })) return
     void this.persistCats(this.s.cats.map((x) => (x.id === c.id ? { ...x, layouts: (x.layouts ?? []).filter((y) => y.id !== l.id), defaultLayout: x.defaultLayout === l.id ? '' : (x.defaultLayout ?? '') } : x)))
   }
 
-  resetBase(): void {
+  async resetBase(): Promise<void> {
     const c = this.cat()
-    if (!c || !this.d.confirm('Tilbakestille grunnoppsettet til standard?')) return
+    if (!c || !await this.d.confirm('Tilbakestille grunnoppsettet til standard?')) return
     void this.persistCats(this.s.cats.map((x) => (x.id === c.id ? { ...x, baseDoc: null } : x)))
   }
 
@@ -1482,8 +1485,8 @@ export class ThumbController {
   }
 
   /** Bytter kategoriens standardoppsett; et lagret grunnoppsett erstattes bare etter bekreftelse. → false når det ble avbrutt. */
-  setCatBase(c: Category, key: Category['base']): boolean {
-    if (c.baseDoc && !this.d.confirm('Bytte grunnoppsett? Ditt lagrede grunnoppsett for kategorien blir erstattet.')) return false
+  async setCatBase(c: Category, key: Category['base']): Promise<boolean> {
+    if (c.baseDoc && !await this.d.confirm('Bytte grunnoppsett? Ditt lagrede grunnoppsett for kategorien blir erstattet.')) return false
     this.setCat(c.id, { base: key, baseDoc: null })
     return true
   }
@@ -1497,9 +1500,9 @@ export class ThumbController {
     this.set({ editCats: true })
   }
 
-  delCat(c: Category): void {
+  async delCat(c: Category): Promise<void> {
     const n = this.tplsOf(c.id).length
-    if (!this.d.confirm(n ? 'Slette kategorien «{name}»?\nMalene i kategorien slettes også ({n}).' : 'Slette kategorien «{name}»?', { name: c.name, n })) return
+    if (!await this.d.confirm(n ? 'Slette kategorien «{name}»?\nMalene i kategorien slettes også ({n}).' : 'Slette kategorien «{name}»?', { name: c.name, n })) return
     void this.persistCats(this.s.cats.filter((x) => x.id !== c.id))
     void this.persistTpls(this.s.tpls.filter((t) => t.catId !== c.id))
   }
@@ -1513,7 +1516,7 @@ export class ThumbController {
     this.pasted = { key: '-', n: 0 }
     this.set({ view: 'edit', baseEdit, doc, tplId, tplName: name, dirty: false, sel: null, multi: [], hist: [], fut: [], ai: null, exp: false, save: false, logoOpen: false, zoom: 1 })
     // S-P-04/QL-02: ulagrede endringer fra forrige økt tilbys på alle veier inn i editoren
-    if (!baseEdit && !noOffer) this.offerRescue(tplId)
+    if (!baseEdit && !noOffer) void this.offerRescue(tplId)
     void ensureFonts(doc)
     void this.d.images.loadAll(doc)
     this.location()
@@ -1541,7 +1544,7 @@ export class ThumbController {
    * Tilbyr ulagrede endringer i malen som nettopp ble åpnet (alle veier inn i editoren: fra listen, etter omlasting,
    * ny mal). Er nøyaktig det innholdet allerede lagret, ryddes oppføringen stille; ellers spørres brukeren.
    */
-  private offerRescue(tplId: string | null): void {
+  private async offerRescue(tplId: string | null): Promise<void> {
     type R = { doc: Doc; name: string; catId: string | null; tplId: string | null; base?: { doc: Doc; name: string } | null }
     for (const { key, r } of rescueEntries<R>(`ts.${tplId ?? 'new'}`)) {
       if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
@@ -1551,7 +1554,11 @@ export class ThumbController {
         rescueClear(key)
         continue
       }
-      if (!this.d.confirm('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
+      const q = (this.d.rescue ?? this.d.confirm)('Det finnes endringer i malen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })
+      const yes = q instanceof Promise ? await q : q
+      // ikke svart, eller malen er forlatt imens: endringene ligger til neste gang
+      if (yes === null || !this.alive || this.s.view !== 'edit' || this.s.tplId !== tplId) return
+      if (!yes) {
         rescueClear(key)
         continue
       }
@@ -1582,12 +1589,15 @@ export class ThumbController {
   }
 
   /** QL-02: en ny mal som aldri ble lagret, men tatt vare på da fanen ble lukket, tilbys når kategorien åpnes. */
-  private offerNewRescue(catId: string): void {
+  private async offerNewRescue(catId: string): Promise<void> {
     if (this.s.view === 'edit') return
     for (const { key, r } of rescueEntries<{ doc: Doc; name: string; catId: string | null; tplId: string | null }>('ts.new')) {
       if (!r.data.doc || !Array.isArray(r.data.doc.layers)) continue
       if (r.data.catId && r.data.catId !== catId && this.s.cats.some((k) => k.id === r.data.catId)) continue
-      if (!this.d.confirm('Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?', { when: new Date(r.at).toLocaleString() })) {
+      const q = (this.d.rescue ?? this.d.confirm)('Det finnes en ny mal som ikke ble lagret ({when}). Vil du hente den tilbake?', { when: new Date(r.at).toLocaleString() })
+      const yes = q instanceof Promise ? await q : q
+      if (yes === null || !this.alive || this.s.view !== 'cat' || this.s.catId !== catId) return
+      if (!yes) {
         rescueClear(key)
         continue
       }
@@ -1964,7 +1974,7 @@ export class ThumbController {
     if (this.s.dirty && this.s.autoSave && this.autoOk() && !this.autoBusy) await this.autoRun()
     if (!this.alive) return
     if (this.s.dirty) {
-      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?') ? 'discard' : 'stay'
+      const a = this.d.askLeave ? await this.d.askLeave() : await this.d.confirm('Du har endringer som ikke er lagret. Gå tilbake likevel?') ? 'discard' : 'stay'
       if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
       if (a === 'save') {
         // menighetens mal: brukeren velger selv mellom «Oppdater for menigheten» og en egen kopi
@@ -1993,8 +2003,8 @@ export class ThumbController {
     void this.persistTpls(list)
   }
 
-  delTpl(t: Template): void {
-    if (!this.d.confirm('Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.', { name: t.name })) return
+  async delTpl(t: Template): Promise<void> {
+    if (!await this.d.confirm('Slette malen «{name}»? Du kan hente den tilbake fra papirkurven i 30 dager.', { name: t.name })) return
     void this.persistTpls(this.s.tpls.filter((x) => x.id !== t.id))
   }
 
@@ -2156,8 +2166,14 @@ export class ThumbController {
         if (Object.keys(lp).length) this.setL(id, lp as LayerPatch, 'ts:' + id)
         return
       }
-      if (thumbLossy(l) && !this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.')) return
+      if (thumbLossy(l)) return whenYes(this.d.confirm('Teksten har egenskaper fra malen (for eksempel fargeforløp, kontur eller bilde i bokstavene) som ikke kan beholdes med denne endringen. Fortsette? Du kan angre etterpå.'), () => this.putTextStyle(id, ts))
     }
+    this.putTextStyle(id, ts)
+  }
+
+  private putTextStyle(id: string, ts: TextStyle): void {
+    const l = this.layer(id)
+    if (!l || l.type !== 'text') return
     // teksten blir stående der den var når laget får stilen (samme angresteg)
     this.setL(id, { ...legacyClear(l), ...styleWeight(ts), ...(l.textStyle ? {} : convertPlace(l)), textStyle: ts }, 'ts:' + id)
   }

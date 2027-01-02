@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -16,7 +17,7 @@ async function watch(page: Page) {
   const errors: string[] = []
   const dialogs: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('dialog', (d) => {
+  onAsk(page, (d) => {
     if (d.type() !== 'beforeunload') dialogs.push(d.message())
     void d.accept()
   })

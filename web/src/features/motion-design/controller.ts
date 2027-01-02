@@ -1,3 +1,4 @@
+import type { Answer } from '../../shared/ui/dialogs'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -166,7 +167,9 @@ export interface MDeps {
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */
   isolate?(blob: Blob, name: string, apply: (png: Blob, name: string) => void): void
   storage: { get(k: string): string | null; set(k: string, v: string): void }
-  confirm(p: Phrase, v?: Vars): boolean
+  confirm(p: Phrase, v?: Vars): Answer
+  /** Ulagrede endringer fra sist: true = hent, false = forkast, null = ikke svart (endringene skal bli liggende). Mangler den, brukes `confirm`. */
+  rescue?(p: Phrase, v?: Vars): Answer
   /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
   askLeave?(): Promise<'save' | 'discard' | 'stay'>
   /** Hvem de ulagrede endringene tilhører (innlogget bruker). */
@@ -755,7 +758,7 @@ export class MotionController {
     // autolagring på, eller en lagring som pågår: gjør den ferdig, så spørsmålet bare kommer når noe faktisk er ulagret
     if (this.svT || this.saving || (this.s.autosave && this.dirty)) await this.saveNow()
     if (this.dirty) {
-      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      const a = this.d.askLeave ? await this.d.askLeave() : await this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
       if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
       if (a === 'save') {
         await this.saveNow()
@@ -855,7 +858,7 @@ export class MotionController {
   async freeBrowser(): Promise<void> {
     const p = this.s.proj
     if (!p) return
-    if (!this.d.confirm('Fjerne kopiene av filene fra nettleseren? Bare filer som er kontrollert i prosjektmappen fjernes. Prosjektet virker deretter bare når mappen er tilgjengelig på denne PC-en.')) return
+    if (!await this.d.confirm('Fjerne kopiene av filene fra nettleseren? Bare filer som er kontrollert i prosjektmappen fjernes. Prosjektet virker deretter bare når mappen er tilgjengelig på denne PC-en.')) return
     try {
       const n = await this.d.files.freeBrowserCopies(p)
       this.flash('{n} filer er fjernet fra nettleseren. Originalene ligger i prosjektmappen.', { n })
@@ -1024,9 +1027,13 @@ export class MotionController {
       }
       // autolagring på og ingen andre har lagret imens: det siste sekundet hentes uten spørsmål
       const last = this.s.autosave && !!id && this.d.repo.revOf(id) === r.data.rev
-      if (!last && !this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
-        rescueClear(key)
-        continue
+      if (!last) {
+        const yes = await (this.d.rescue ?? this.d.confirm)('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })
+        if (yes === null || !this.alive) return null
+        if (!yes) {
+          rescueClear(key)
+          continue
+        }
       }
       const thumbs = new Map((saved?.media ?? []).map((m) => [m.id, m.thumb]))
       mine = { ...mine, media: mine.media.map((m) => (m.thumb ? m : { ...m, thumb: thumbs.get(m.id) ?? '' })) }
@@ -5249,7 +5256,7 @@ export class MotionController {
       this.set((s) => ({ ai: { ...s.ai, msg: { p: 'Legg til et videoklipp med tale først.' }, err: true } }))
       return
     }
-    if (p.subs.length && !this.d.confirm('Erstatte undertekstene som finnes?')) return
+    if (p.subs.length && !await this.d.confirm('Erstatte undertekstene som finnes?')) return
     this.set((s) => ({ ai: { ...s.ai, busy: true, msg: { p: 'Starter …' }, err: false } }))
     const stop = (this.aiStop = new AbortController())
     try {

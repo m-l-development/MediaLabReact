@@ -1,5 +1,6 @@
 'use no memo'
 // Leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import type { ReactNode } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import type { ProjectId } from '../../domain/ids'
@@ -48,9 +49,9 @@ export function Projects({ c, S, tx, entries, below }: { c: PhotoController; S: 
     else if (cat === null) delete doc.cat
     await repo.save(null, { ...s, doc })
   }), (n) => ft('{n} kopiert.', { n }))
-  function remove(list: readonly Row[]) {
+  async function remove(list: readonly Row[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? ft('Slette «{name}»? Du kan hente tilbake fra papirkurven i 30 dager.', { name: one.name }) : ft('Slette {n} prosjekter? De ligger i papirkurven i 30 dager og kan hentes tilbake.', { n: list.length }))) return
     // QL-13: et prosjekt som er lagret på nytt i en annen fane siden listen ble lest, slettes ikke
     void run(() => each(list, async (r) => {
       try {

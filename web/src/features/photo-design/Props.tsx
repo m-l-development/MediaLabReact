@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { widthPatch } from '../../components/text/font-width'
 import AppFontPicker from '../../components/fontpicker/AppFontPicker'
 import { fontEntry } from '../../components/fontpicker/app-fonts'
@@ -831,8 +832,8 @@ function FxEdit({ c, S, tx }: { c: PhotoController; S: PState; tx: Tx }) {
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} onClick={() => c.patchL(L.id, { seed: ((Math.random() * 1e5) | 0) + 1 })}>{tx('Ny variant')}</button>
         <button type="button" className={s.smallBtn} onClick={() => c.patchL(L.id, { x: d.w / 2, y: d.h / 2, w: d.w, h: d.h, rot: 0 })}>{tx('Fyll bildet')}</button>
-        <button type="button" className={s.smallBtn} onClick={() => {
-          const v = window.prompt(tx('Navn på forhåndsvalget'), L.name)
+        <button type="button" className={s.smallBtn} onClick={async () => {
+          const v = await dialogs.text(tx('Navn på forhåndsvalget'), L.name)
           if (v == null) return
           FX.saveCustom({ fx: L.fx, name: v || L.name, p: L.p || {}, blend: L.blend, seed: L.seed })
           c.flash('Lagret under Egne.')

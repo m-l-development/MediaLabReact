@@ -1,3 +1,4 @@
+import { answered, onceAsk } from '../e2e/ask'
 import crypto from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { api, dropOwnFactors, EMAIL, expectHub, injectBackend, mailLink, PASSWORD, rest, setupMfa, signInPassword } from './helpers'
@@ -90,8 +91,9 @@ test('konto fra invitasjon til sletting: lenke, passord, rolle, medlemskap og «
     await u.getByRole('button', { name: 'Konto' }).click()
     await u.getByRole('button', { name: /Varsler/ }).click()
     await expect(u.getByText('E2E-varsel 3')).toBeVisible({ timeout: 20_000 })
-    u.once('dialog', (d) => void d.accept())
+    onceAsk(u, (d) => void d.accept())
     await u.locator('[data-ch-notif-clearall]').click()
+    await answered(u)
     await expect(u.getByText('Ingen varsler.')).toBeVisible({ timeout: 20_000 })
     rows.push(`| Varsler: merk alle som lest / fjern leste / tøm (med bekreftelse) | ja / «${note1.trim()}» / tom logg |`)
     await u.keyboard.press('Escape')

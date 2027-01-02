@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { discardUnsaved } from './ask'
 import { dock } from './dock'
 import { png } from './png'
 
@@ -67,6 +68,7 @@ async function exportPng(page: Page) {
 }
 
 test('F-27 Thumbnail: beskjær → Bruk → Fjern tomme kanter beholder beskjæringen; angre/gjør om, lagring, gjenåpning, eksport', async ({ page }, info) => {
+  discardUnsaved(page)
   test.skip(info.project.name === 'mobil', 'PC')
   test.setTimeout(300_000)
   const errors: string[] = []

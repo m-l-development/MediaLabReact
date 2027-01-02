@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import type { CloudRole } from '../../services/cloud-projects'
 import type { ProjectId } from '../../domain/ids'
 import type { ProjectEnvelope } from '../../domain/project'
@@ -17,7 +18,8 @@ import {
 } from './model'
 import { rebaseFormat, applyTheme, type Kept, type RemapResult } from './remap'
 import { customPage, groupTheme as groupThemeOf, ownTheme, threadPage, threadPages, type Thread } from './thread'
-import type { Phrase, Vars } from './texts'
+import { langStore } from '../../shared/i18n/i18n'
+import { tr, type Phrase, type Vars } from './texts'
 import { revOf } from '../../domain/project'
 import { isProjectConflict } from '../../services/projects/project-service'
 import { createProjectChannel, type ProjectChannel, type ProjectChannelMsg } from '../../services/projects/project-channel'
@@ -256,7 +258,7 @@ export class CampaignController {
       this.set({ cur: env.doc, view: 'campaign', sel: [], active: null, busy: '', hist: { undo: 0, redo: 0 }, dialog: null })
       const draft = env.doc.versions.find((v) => v.draft)
       if (draft) await this.offerDraft(draft.id)
-      else this.offerRescue(env)
+      else await this.offerRescue(env)
     } catch {
       this.set({ busy: '' })
       this.flash('Kampanjen kunne ikke åpnes.')
@@ -564,7 +566,7 @@ export class CampaignController {
   }
 
   /** Tilbyr ulagrede endringer fra forrige økt (lukket fane, omlasting, lagringsfeil) når kampanjen åpnes. */
-  private offerRescue(env: ProjectEnvelope<Campaign>): void {
+  private async offerRescue(env: ProjectEnvelope<Campaign>): Promise<void> {
     type D = { baseRev: number | null; order: string[]; baseIds: string[]; changed: Page[]; baseSigs?: Record<string, string>; name: string; folder: string | null; cat: string | null; event: EventInfo; groups: Group[]; thread: Thread | null }
     // kan ikke endres nå: endringene blir liggende i nødlageret og tilbys hvis redigering blir gitt igjen
     if (this.s.readOnly) return
@@ -578,7 +580,9 @@ export class CampaignController {
         rescueClear(key)
         continue
       }
-      const ask = typeof window !== 'undefined' ? window.confirm(`Det finnes endringer i kampanjen som ikke ble lagret (${new Date(r.at).toLocaleString()}). Vil du hente dem tilbake?`) : false
+      const ask = typeof window !== 'undefined' ? await dialogs.rescue(tr(langStore.get(), 'Det finnes endringer i kampanjen som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) : false
+      // ikke svart, eller kampanjen er lukket imens: endringene ligger til neste gang
+      if (ask === null || this.s.cur?.id !== env.doc.id || this.s.readOnly) return
       if (!ask) {
         rescueClear(key)
         continue

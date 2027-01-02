@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 import { FIND } from './datatap-lib'
 
@@ -57,7 +58,7 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('Motion: endring rett før siden lastes på nytt', async ({ page }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await newMotion(page)
     await setMd(page, 'Rett før lukking')
     await page.reload()
@@ -66,7 +67,7 @@ test.describe('arbeid overlever feil', () => {
 
   test('Motion: full lagring, ut og inn igjen', async ({ page }) => {
     const asked: string[] = []
-    page.on('dialog', (d) => { asked.push(d.message()); void d.accept() })
+    onAsk(page, (d) => { asked.push(d.message()); void d.accept() })
     await newMotion(page)
     await setFull(page, true)
     await setMd(page, 'Uten plass')
@@ -84,11 +85,11 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('Motion: samme prosjekt i to faner', async ({ page, context }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await newMotion(page)
     await page.waitForTimeout(1200)
     const b = await context.newPage()
-    b.on('dialog', (d) => void d.accept())
+    onAsk(b, (d) => void d.accept())
     await b.goto(page.url())
     await expect.poll(() => mdText(b)).not.toBeNull()
     await setMd(b, 'Fane B')
@@ -107,7 +108,7 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('databaseforbindelsen brytes: neste lagring kobler til igjen', async ({ page }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await newMotion(page)
     await page.waitForTimeout(1200)
     await page.evaluate(() => (window as unknown as { __dbs: IDBDatabase[] }).__dbs.forEach((d) => d.close()))
@@ -119,7 +120,7 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('Loop: endring rett før siden lastes på nytt', async ({ page }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await openLoop(page)
     await setLoop(page, 'Rett før lukking')
     await page.waitForTimeout(100)
@@ -140,7 +141,7 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('Loop: full lagring sier fra, og endringen kommer tilbake', async ({ page }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await openLoop(page)
     await setFull(page, true)
     await setLoop(page, 'Uten plass')
@@ -150,7 +151,7 @@ test.describe('arbeid overlever feil', () => {
   })
 
   test('Loop: samme mal i to faner', async ({ page, context }) => {
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await openLoop(page)
     const b = await context.newPage()
     await openLoop(b)
@@ -173,7 +174,7 @@ test.describe('arbeid overlever feil', () => {
     await setFull(page, true)
     await setMd(page, 'Blir her')
     const msgs: string[] = []
-    page.on('dialog', (d) => { msgs.push(d.message()); void d.dismiss() })
+    onAsk(page, (d) => { msgs.push(d.message()); void d.dismiss() })
     await page.evaluate(() => { history.pushState(null, '', '/app/'); dispatchEvent(new PopStateEvent('popstate')) })
     await expect.poll(() => msgs.length).toBeGreaterThan(0)
     expect(await mdText(page)).toBe('Blir her')
@@ -193,7 +194,7 @@ test.describe('arbeid overlever feil', () => {
     await setMd(page, 'Før oppdatering')
     let loads = 0
     page.on('load', () => loads++)
-    page.on('dialog', (d) => void d.accept())
+    onAsk(page, (d) => void d.accept())
     await page.getByRole('button', { name: 'Oppdater nå' }).click()
     await expect(page.locator('[data-ml-update]')).toContainText('kunne ikke lagres')
     expect(loads).toBe(0)

@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useServices } from '../../app/services'
 import { testRoleAllowed } from '../../app/test-role'
@@ -396,7 +397,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const actions = memberActions(admin, t)
   const run = (fn: () => Promise<unknown>, ok?: string) => act(async () => { await fn(); if (ok) say(t(ok)); await reload() })
   const runMsg = (fn: () => Promise<string>) => act(async () => { const m = await fn(); if (m) say(m); await reload() })
-  const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+  const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
   const nm = u.full_name || u.email
   const saveName = (e: FormEvent) => {
     e.preventDefault()
@@ -481,7 +482,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
               {dev && !self && <Btn small data-ch-revokeglobal="" onClick={() => {
                 // Den siste globale rollen gjør brukeren til User/Admin igjen, og da er grensen én menighet (CH004).
                 if (roleBlocked(global, r, active.length)) { setRoleBlock(r); return }
-                return run(() => { confirmOr(fill(t('Fjerne rollen {role} fra {name}?'), { role: t(ROLE[r.role] ?? r.role), name: nm })); return admin.revokeRole(r.id, 'Admin-siden') }, 'Rollen er fjernet.')()
+                return run(async () => { await confirmOr(fill(t('Fjerne rollen {role} fra {name}?'), { role: t(ROLE[r.role] ?? r.role), name: nm })); return admin.revokeRole(r.id, 'Admin-siden') }, 'Rollen er fjernet.')()
               }}>{t('Fjern')}</Btn>}
             </span>
           )) : <span className="ch-muted">{t('Ingen')}</span>}</div>
@@ -501,7 +502,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 <>
                   <p>{t('Brukeren har nå høyst ett aktivt medlemskap, så rollen kan fjernes.')}</p>
                   <div className="ch-row">
-                    <Btn small kind="danger" onClick={run(async () => { confirmOr(fill(t('Fjerne rollen {role} fra {name}?'), { role: t(ROLE[roleBlock.role] ?? roleBlock.role), name: nm })); await admin.revokeRole(roleBlock.id, 'Admin-siden'); setRoleBlock(null) }, 'Rollen er fjernet.')}>{t('Fjern rollen')}</Btn>
+                    <Btn small kind="danger" onClick={run(async () => { await confirmOr(fill(t('Fjerne rollen {role} fra {name}?'), { role: t(ROLE[roleBlock.role] ?? roleBlock.role), name: nm })); await admin.revokeRole(roleBlock.id, 'Admin-siden'); setRoleBlock(null) }, 'Rollen er fjernet.')}>{t('Fjern rollen')}</Btn>
                     <Btn small onClick={() => setRoleBlock(null)}>{t('Lukk')}</Btn>
                   </div>
                 </>
@@ -511,7 +512,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
           {dev && !self && u.status === 'active' && (
             <div className="ch-row">
               {!global.some((r) => r.role === 'moderator') && <Btn small onClick={run(() => admin.assignRole(u.id, 'moderator', null, 'Admin-siden'), 'Brukeren er nå moderator.')}>{t('Gjør til moderator')}</Btn>}
-              {!global.some((r) => r.role === 'developer') && <Btn small onClick={run(() => { confirmOr(t('Gi Developer-rollen? Developer har full tilgang til hele ConnectHub.')); return admin.assignRole(u.id, 'developer', null, 'Admin-siden') }, 'Brukeren er nå Developer.')}>{t('Gjør til Developer')}</Btn>}
+              {!global.some((r) => r.role === 'developer') && <Btn small onClick={run(async () => { await confirmOr(t('Gi Developer-rollen? Developer har full tilgang til hele ConnectHub.')); return admin.assignRole(u.id, 'developer', null, 'Admin-siden') }, 'Brukeren er nå Developer.')}>{t('Gjør til Developer')}</Btn>}
             </div>
           )}
           {!dev && <p className="ch-muted" data-ch-devonly="">{t('Bare Developer kan gi eller fjerne rollene Developer og Moderator.')}</p>}
@@ -525,7 +526,7 @@ function UserDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <>
               <p className="ch-muted">{t(u.status === 'active' ? 'Deaktivering stenger brukeren ute med en gang, i alle menigheter. Ingenting slettes.' : 'Kontoen er deaktivert. Aktivering gir tilgang igjen.')}</p>
               <div className="ch-row">{u.status === 'active'
-                ? <Btn kind="danger" onClick={run(() => { confirmOr(fill(t('Deaktivere kontoen til {name}?'), { name: nm }) + '\n\n' + t('Brukeren stenges ute med en gang, i alle menigheter. Ingenting slettes, og kontoen kan aktiveres igjen.')); return admin.setUserStatus(u.id, 'disabled') }, 'Kontoen er deaktivert. Brukeren mister tilgang med en gang.')}>{t('Deaktiver konto')}</Btn>
+                ? <Btn kind="danger" onClick={run(async () => { await confirmOr(fill(t('Deaktivere kontoen til {name}?'), { name: nm }) + '\n\n' + t('Brukeren stenges ute med en gang, i alle menigheter. Ingenting slettes, og kontoen kan aktiveres igjen.')); return admin.setUserStatus(u.id, 'disabled') }, 'Kontoen er deaktivert. Brukeren mister tilgang med en gang.')}>{t('Deaktiver konto')}</Btn>
                 : <Btn onClick={run(() => admin.setUserStatus(u.id, 'active'), 'Kontoen er aktivert.')}>{t('Aktiver konto')}</Btn>}</div>
             </>
           )}
