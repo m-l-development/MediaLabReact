@@ -1,6 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { IMAGE_ACCEPT, PRESETS, TRSTD, type MotionController, type MState, type Tab } from './controller'
 import { fmtD, fmtT, totalDur, usedMedia, type Media, type Project } from './engine/model'
 import { WHISPER_MODELS } from './engine/transcribe'
@@ -75,9 +75,12 @@ export function LeftPanel({ c, S, p, tx, onShared, onLogoCloud }: { c: MotionCon
   const T = totalDur(p)
   const vis = p.media.filter((m) => m.kind !== 'audio')
   const lg = p.logo
+  // en ny fane starter øverst, også når den forrige var rullet ned (det er hele ruten som ruller)
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (bar.current?.parentElement) bar.current.parentElement.scrollTop = 0 }, [S.tab])
   // Avansert: samme faner, men Media er mediebiblioteket (spor, varighet, feil per fil) og Musikk heter Lyd
   const tabs = (
-    <div className={s.tabs} role="tablist" aria-label={tx('Legg til')} data-md-left-tabs="">
+    <div ref={bar} className={s.tabs} role="tablist" aria-label={tx('Legg til')} data-md-left-tabs="">
       {TABS.map(([k, l]) => (
         <button key={k} type="button" role="tab" className={s.tab} data-md-tab={k} aria-pressed={S.tab === k} aria-selected={S.tab === k} onClick={() => c.set({ tab: k })}>
           {ICONS[k]}<span>{tx(S.adv && k === 'audio' ? 'Lyd' : l)}</span>

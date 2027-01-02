@@ -204,6 +204,9 @@ html { scroll-behavior: smooth; }
 .lp-toollist [role='tab']:hover { color: var(--soft); }
 .lp-toollist [role='tab'][aria-selected='true'] { color: var(--text); }
 .lp-tooltext { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; max-width: 380px; margin-top: auto; padding-top: 40px; font-size: 17px; font-weight: 500; line-height: 1.35; letter-spacing: -0.015em; text-wrap: balance; }
+.lp-tooltext > div { display: grid; align-items: center; }
+.lp-tooltext p { grid-area: 1 / 1; }
+.lp-tooltext [data-off] { visibility: hidden; }
 .lp[data-look='light'] .lp-tooltext svg { --edge: hsl(220 10% 30%); filter: drop-shadow(0 0 0.5px var(--edge)) drop-shadow(0 0 1px var(--edge)); }
 .lp-toolshot { align-self: end; margin-top: 300px; }
 .lp-toolshot img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 40px 80px -36px var(--under); --under: hsl(26 40% 14% / 0.6); animation: lp-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }

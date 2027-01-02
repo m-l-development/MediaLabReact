@@ -91,8 +91,9 @@ function useAutoplay(ref, wait, ready = true) {
     return () => io.disconnect();
   }, [ready, stopped]);
   /* Står den stille uten at brukeren ba om det (nettleseren sa nei), skal ett trykk starte den. */
-  const toggle = () => { if (playing) stop(true); else { stop(false); ref.current.play().catch(() => {}); } };
-  return { playing, toggle };
+  const start = () => { stop(false); ref.current.play().catch(() => {}); };
+  const toggle = () => { if (ref.current.paused) start(); else stop(true); };
+  return { playing, toggle, start };
 }
 function PlayButton({ playing, toggle }) {
   const label = T(playing ? 'Pause' : 'Spill av');
@@ -112,14 +113,14 @@ function Film() {
     <div className="lp-stage">
       <ol className="lp-steps">
         {STEPS.map(([t, name], i) => <li key={t}><button type="button" aria-current={i === step ? 'step' : undefined}
-          onClick={() => { setAt(t); ref.current.currentTime = t; if (!play.playing) play.toggle(); }}>{T(name)}</button></li>)}
+          onClick={() => { setAt(t); ref.current.currentTime = t; play.start(); }}>{T(name)}</button></li>)}
       </ol>
       <div className="lp-film">
         <video ref={ref} poster={IMG + 'fra-mal-til-ferdig.webp'} width="1440" height="900" muted loop playsInline preload="metadata"
           aria-label={T('Video: fra mal til ferdig bilde')} onTimeUpdate={e => setAt(e.currentTarget.currentTime)}>
           <source src={IMG + 'fra-mal-til-ferdig.mp4'} type="video/mp4" />
         </video>
-        <PlayButton {...play} />
+        <PlayButton playing={play.playing} toggle={play.toggle} />
       </div>
     </div>
   </section>;
@@ -142,26 +143,47 @@ function Window() {
   return <div className="lp-window">
     <img src={IMG + 'motion-design.webp'} alt={T('Skjermbilde av') + ' Motion Design'} width="1680" height="1050" />
     {src && <video ref={ref} src={src} data-on={on || undefined} muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} onPlaying={() => setOn(true)} />}
-    {on && <PlayButton {...play} />}
+    {on && <PlayButton playing={play.playing} toggle={play.toggle} />}
   </div>;
 }
 
+/* Listen går videre av seg selv mens den vises. Velger brukeren et verktøy, blir det stående til det har vært stille i ti sekunder.
+   Går ikke av seg selv for dem som har slått av bevegelse. */
+const TURN = 5000, REST = 10000;
 function Tools() {
   const [cur, setCur] = React.useState(1);   // Motion Design står allerede øverst på siden
+  const [picked, setPicked] = React.useState(0), [seen, setSeen] = React.useState(false);   // picked: teller opp for hvert valg, så ventetiden starter på nytt
+  const box = React.useRef(null);
+  React.useEffect(() => {
+    if (!('IntersectionObserver' in window) || still()) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { threshold: 0.3 });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, []);
+  React.useEffect(() => { if (seen) TOOLS.forEach(([k]) => { new Image().src = IMG + k + '.webp'; }); }, [seen]);
+  React.useEffect(() => {
+    if (!seen) return;
+    const id = setTimeout(() => { setPicked(0); setCur((cur + 1) % TOOLS.length); }, picked ? REST : TURN);
+    return () => clearTimeout(id);
+  }, [cur, picked, seen]);
+  const pick = n => { setCur(n); setPicked(x => x + 1); };
   const tabs = React.useRef([]);
-  const [id, name, text] = TOOLS[cur];
+  const [id, name] = TOOLS[cur];
   const onKey = e => {
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
-    e.preventDefault(); const n = (cur + d + TOOLS.length) % TOOLS.length; setCur(n); tabs.current[n].focus();
+    e.preventDefault(); const n = (cur + d + TOOLS.length) % TOOLS.length; pick(n); tabs.current[n].focus();
   };
-  return <section className="lp-section lp-tools" id="verktoy">
+  return <section className="lp-section lp-tools" id="verktoy" ref={box}>
     <div className="lp-toollist">
       <h2>{T('Sju verktøy, én innlogging')}</h2>
       <div role="tablist" aria-orientation="vertical" aria-label={T('Verktøy')} onKeyDown={onKey}>
         {TOOLS.map(([k, n], i) => <button key={k} type="button" role="tab" id={'tab-' + k} aria-selected={i === cur} aria-controls="lp-tool" tabIndex={i === cur ? 0 : -1}
-          ref={el => { tabs.current[i] = el; }} onClick={() => setCur(i)}>{n}</button>)}
+          ref={el => { tabs.current[i] = el; }} onClick={() => pick(i)}>{n}</button>)}
       </div>
-      <div className="lp-tooltext"><ToolGlyph id={id} /><p>{T(text)}</p></div>
+      <div className="lp-tooltext"><ToolGlyph id={id} />
+        {/* alle tekstene ligger på samme plass, så siden ikke flytter seg når listen går videre */}
+        <div>{TOOLS.map(([k, , t], i) => <p key={k} data-off={i !== cur || undefined}>{T(t)}</p>)}</div>
+      </div>
     </div>
     <div id="lp-tool" role="tabpanel" aria-labelledby={'tab-' + id} className="lp-toolshot">
       <img key={id} src={IMG + id + '.webp'} alt={T('Skjermbilde av') + ' ' + name} width="1680" height="1050" loading="lazy" />
