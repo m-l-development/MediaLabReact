@@ -39,6 +39,7 @@ import { pack, unpack } from './engine/packfile'
 import { boxFrac, drawFrame, type MediaEls, type Rect, type Rects } from './engine/render'
 import { transcribe } from './engine/transcribe'
 import type { FolderStatus, MotionFiles } from './files'
+import { cardCanvas, firstMedia, lookOf } from './poster'
 import type { MdEntry, MdRepo } from './repo'
 import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 import type { Phrase, Vars } from './texts'
@@ -970,23 +971,21 @@ export class MotionController {
    * innhold noe sted: miniatyren av første bilde/video i prosjektet. null = ingen (kortet viser da en reserve).
    */
   private makeThumb(p: Project): string | null {
-    const s = 360 / Math.max(p.w, p.h)
-    const c = document.createElement('canvas')
-    c.width = Math.round(p.w * s)
-    c.height = Math.round(p.h * s)
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return null
+    const k = cardCanvas(p)
+    if (!k) return null
+    const { c, g } = k
+    let some: string | null = null
     const T = totalDur(p)
     const times = [this.t > 0.05 ? this.t : 1.5, 1.5, T * 0.35, T * 0.55, T * 0.75, T * 0.2, T * 0.9].map((t) => Math.max(0, Math.min(t, T - 0.02)))
     for (const t of times) {
       g.save()
       drawFrame(g, c.width, c.height, p, this.M, t, null)
       g.restore()
-      if (hasContent(g, c.width, c.height)) return c.toDataURL('image/jpeg', 0.72)
+      const look = lookOf(g.getImageData(0, 0, c.width, c.height).data)
+      if (look === 'clear') return c.toDataURL('image/jpeg', 0.72)
+      if (look) some ??= c.toDataURL('image/jpeg', 0.72)
     }
-    // reserve: miniatyren av første bilde eller video i prosjektet (lagret ved import)
-    const m = p.media.find((x) => (x.kind === 'image' || x.kind === 'video') && x.thumb)
-    return m ? m.thumb : null
+    return firstMedia(p) ?? some
   }
 
   // ---------- nødlagring: lukking, omlasting og lagringsfeil ----------
@@ -5516,23 +5515,6 @@ export class MotionController {
 /* ---------- hjelpere ---------- */
 
 /** Liten miniatyr (data-URL). Med `alpha` beholdes gjennomsiktighet når den er liten nok. */
-/** Har bildet innhold (ikke en nesten ensfarget mørk flate)? Prøver 24 × 24 punkter. */
-export function hasContent(g: CanvasRenderingContext2D, w: number, h: number): boolean {
-  let sum = 0, sum2 = 0, n = 0
-  for (let y = 0; y < 24; y++) {
-    for (let x = 0; x < 24; x++) {
-      const d = g.getImageData(Math.floor(((x + 0.5) * w) / 24), Math.floor(((y + 0.5) * h) / 24), 1, 1).data
-      const l = 0.2126 * (d[0] ?? 0) + 0.7152 * (d[1] ?? 0) + 0.0722 * (d[2] ?? 0)
-      sum += l
-      sum2 += l * l
-      n++
-    }
-  }
-  const mean = sum / n
-  const sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean))
-  return mean > 28 || sd > 10
-}
-
 /** Har nettleseren ekte fullskjerm for elementet (ikke Safari på iPhone)? */
 export function realFullscreen(el?: Element | null): boolean {
   if (typeof document === 'undefined') return false
