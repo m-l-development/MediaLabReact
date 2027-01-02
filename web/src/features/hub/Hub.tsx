@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { Link } from '../../app/Link'
 import { useServices } from '../../app/services'
 import { preloadTool } from '../../app/tool-loader'
@@ -12,6 +12,7 @@ import { activeChurch } from '../../services/shared-setup'
 import { Icon } from '../../shared/ui/Icon'
 import { useHoverMenu } from '../../shared/ui/useHoverMenu'
 import { useRecent } from '../../shared/recent/recent'
+import { setOnHub, useLook } from '../../shared/theme/theme'
 import { LiquidGlass } from '../../shared/ui/LiquidGlass'
 import { ToolGlyph } from './ToolGlyph'
 import styles from './Hub.module.css'
@@ -92,6 +93,12 @@ export function Hub({ me }: { me: Me | null }) {
     setFolderState(f)
   }
 
+  const look = useLook()
+  useLayoutEffect(() => {
+    setOnHub(true)
+    return () => setOnHub(false)
+  }, [])
+
   const recent = useRecent(4)
   const [greeting] = useState(() => greetingKey(new Date().getHours()))
   const firstName = me ? (displayName(me).split(' ')[0] ?? '') : ''
@@ -100,7 +107,7 @@ export function Hub({ me }: { me: Me | null }) {
   const tools = folder ? FOLDER_TOOLS[folder] : ALL_TOOLS
 
   return (
-    <div className={styles.hub} data-ml-hub="">
+    <div className={styles.hub} data-ml-hub="" data-look={look}>
       <div className={styles.photo} aria-hidden="true" />
       <header className={styles.top}>
         <span className={styles.logo} aria-hidden="true" />
@@ -128,9 +135,8 @@ export function Hub({ me }: { me: Me | null }) {
             </p>
           )}
           <h2 className={styles.title}>{firstName ? t(greeting, { name: firstName }) : t('hub.greetingAnon')}</h2>
-          {last
-            ? <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} title={last.name} data-hub-continue=""><span>{t('hub.continue')}</span></Link>
-            : <Link to={{ name: 'tool', tool: 'motion-design', query: {} }} className={styles.cta} data-hub-start="">{t('hub.start')}</Link>}
+          {/* ingen hovedknapp før brukeren har laget noe: da er verktøyene nederst veien inn */}
+          {last && <Link to={{ name: 'tool', tool: last.tool, query: last.query }} className={styles.cta} title={last.name} data-hub-continue=""><span>{t('hub.continue')}</span></Link>}
         </div>
 
         {recent.length > 0 && (

@@ -21,7 +21,7 @@ async function choose(page: Page, name: string) {
   await expect(dlg).toBeHidden({ timeout: 20_000 })
 }
 
-test('Fellesmappe som bildekilde i Photo Design, Thumbnail Studio, Motion design og Loop Studio', async ({ page }, info) => {
+test('Fellesmappe som bildekilde i Photo Design, Thumbnail Studio, Motion Design og Loop Studio', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'kjøres én gang')
   test.setTimeout(300_000)
   const rows = ['| Verktøy | Resultat |', '|---|---|']
@@ -81,7 +81,7 @@ test('Fellesmappe som bildekilde i Photo Design, Thumbnail Studio, Motion design
       await choose(page, logo)
     })
 
-    await step('Motion design: logo fra Fellesmappe (MD-10)', async () => {
+    await step('Motion Design: logo fra Fellesmappe (MD-10)', async () => {
       await page.goto('/app/motion-design')
       await page.getByRole('button', { name: 'Nytt prosjekt' }).click()
       await page.locator('[data-format="wide"]').click()

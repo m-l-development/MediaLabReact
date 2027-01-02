@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { canAdmin, type Me } from '../domain/account'
 import { setLang, useLang, useT } from '../shared/i18n/i18n'
-import { setTheme, useTheme } from '../shared/theme/theme'
+import { setTheme, useLook, useTheme } from '../shared/theme/theme'
 import { Backdrop } from '../shared/ui/Backdrop'
 import { Icon } from '../shared/ui/Icon'
 import { ShortcutsButton } from '../shared/ui/ShortcutsPanel'
@@ -81,7 +81,7 @@ export function AppShell({ route, me, onSignOut, onSignOutNow, onFrontPage = nul
         {me && <FeedbackButton me={me} fabClass={styles.fab} open={panel === 'feedback'} onOpen={(v) => setPanel(v ? 'feedback' : null)} />}
         {me && <AccountMenu me={me} realMe={realMe ?? me} testRole={testRole} testAllowed={testAllowed} onSignOut={onSignOut} {...(onSignOutNow ? { onSignOutNow } : {})} onFrontPage={onFrontPage} open={panel === 'account'} setOpen={(v) => setPanel(v ? 'account' : null)} fabClass={styles.fab} adminHref={canAdmin(me) ? hrefFor({ name: 'admin' }) : undefined} />}
         {route.name === 'tool' && route.tool && <ShortcutsButton tool={route.tool} fabClass={styles.fab ?? ''} />}
-        <ThemeButton />
+        <ThemeButton hub={isHub} />
       </div>
       {me && <AdoptPrompt userId={me.id} />}
       {testRole && realMe && <TestBanner realMe={realMe} testRole={testRole} />}
@@ -100,9 +100,11 @@ function LangToggle() {
   )
 }
 
-function ThemeButton() {
+function ThemeButton({ hub }: { hub: boolean }) {
   const t = useT()
-  const theme = useTheme()
+  const app = useTheme()
+  const look = useLook()
+  const theme = hub ? look : app
   return (
     <button
       type="button"

@@ -10,7 +10,7 @@ import { importLegacyMotion } from './transfer'
 
 const probe: MediaProbe = { probe: async () => ({ meta: { width: 10, height: 10 } }) }
 
-describe('prosjekter fra forrige versjon av Motion design', () => {
+describe('prosjekter fra forrige versjon av Motion Design', () => {
   it('kopieres én gang; filene legges i Dine medier, og dagens data blir urørt', async () => {
     const userId = `md-${Date.now()}` as UserId
     const { workspace: w, close } = await createWorkspace(userId, { probe, blobCloneable: false })

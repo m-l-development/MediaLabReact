@@ -39,8 +39,8 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   // dra to til en mappe, og ut igjen; mappene overlever omlasting
   await folder(page, 'Jul')
   await folder(page, 'Påske')
-  await card(page, 'Alfa').locator('button').first().click({ modifiers: ['Control'] })
-  await card(page, 'Beta').locator('button').first().click({ modifiers: ['Control'] })
+  await card(page, 'Alfa').locator('button').first().click({ modifiers: ['ControlOrMeta'] })
+  await card(page, 'Beta').locator('button').first().click({ modifiers: ['ControlOrMeta'] })
   await card(page, 'Alfa').dragTo(page.locator('[data-cs-folder="Jul"]'))
   await expect(toast(page)).toContainText('2 flyttet til «Jul»')
   await expect(cards(page)).toHaveCount(2)
@@ -53,15 +53,15 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
 
   // klipp ut, åpne en annen mappe og lim inn; kopier gir en ny kampanje
   await card(page, 'Beta').locator('[data-cs-pick]').check()
-  await page.keyboard.press('Control+x')
+  await page.keyboard.press('ControlOrMeta+x')
   await page.locator('[data-cs-pick-none]').click()
   await page.locator('[data-cs-folder-root]').click()
   await page.locator('[data-cs-folder="Påske"]').click()
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(card(page, 'Beta')).toBeVisible()
   await card(page, 'Beta').locator('button').first().focus()
-  await page.keyboard.press('Control+c')
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(card(page, 'Beta (kopi)')).toBeVisible()
 
   // nytt navn med F2, og nytt navn på mappen
@@ -118,7 +118,7 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   // papirkurven på enheten: hentes tilbake, og slettes igjen
   await page.locator('[data-cs-place="trash"]').click()
   await expect(cards(page)).toHaveCount(2)
-  await page.locator('[data-cs-view="home"]').press('Control+a')
+  await page.locator('[data-cs-view="home"]').press('ControlOrMeta+a')
   await page.locator('[data-cs-restore]').click()
   await expect(toast(page)).toContainText('2 hentet tilbake.')
   await expect(cards(page)).toHaveCount(0)
@@ -178,7 +178,7 @@ test('prosjektfiler slippes inn, og flere lastes ned som én ZIP', async ({ page
   expect(one.suggestedFilename()).toMatch(/\.mlproj$/)
   const bytes = readFileSync(await one.path()).toString('base64')
   await expect(page.locator('[data-cs-picked]')).toHaveCount(0)
-  await page.locator('[data-cs-view="home"]').press('Control+a')
+  await page.locator('[data-cs-view="home"]').press('ControlOrMeta+a')
   expect((await get()).suggestedFilename()).toBe('kampanjer.zip')
   await page.locator('[data-cs-files]').evaluate((el, b64) => {
     const dt = new DataTransfer()

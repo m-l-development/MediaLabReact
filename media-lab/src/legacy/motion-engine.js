@@ -609,7 +609,7 @@
   }
   async function unpack(file) {
     var head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-    if (head.length < 8 || head[0] !== 86 || head[1] !== 70 || head[2] !== 89 || head[3] !== 49) throw new Error('Filen er ikke en Motion design-prosjektfil.');
+    if (head.length < 8 || head[0] !== 86 || head[1] !== 70 || head[2] !== 89 || head[3] !== 49) throw new Error('Filen er ikke en Motion Design-prosjektfil.');
     var n = new DataView(head.buffer).getUint32(4, true); if (n < 2 || n > 30e6 || 8 + n > file.size) throw new Error('Prosjektfilen er skadet.');
     var meta = JSON.parse(new TextDecoder().decode(await file.slice(8, 8 + n).arrayBuffer())), base = 8 + n;
     if (!meta || (meta.app !== 'motiondesign' && meta.app !== 'videofy') || !Array.isArray(meta.files)) throw new Error('Prosjektfilen er skadet.');

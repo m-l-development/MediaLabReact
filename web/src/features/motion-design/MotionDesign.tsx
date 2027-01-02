@@ -110,7 +110,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
       if (failed) c.flash('Prosjektene fra forrige versjon kunne ikke hentes nå. De ligger urørt og prøves igjen neste gang du åpner verktøyet.')
       await c.refresh()
       c.set({ waiting: r.waiting })
-      if (r.added) c.flash('{n} prosjekter er hentet fra forrige versjon av Motion design.', { n: r.added })
+      if (r.added) c.flash('{n} prosjekter er hentet fra forrige versjon av Motion Design.', { n: r.added })
       await c.followLocation(start.current)
     })()
     return () => {
@@ -215,7 +215,7 @@ export default function MotionDesign({ query, registerLifecycle }: ToolProps) {
               const r = await importLegacyMotion(userId, assets, folders, repo).catch(() => ({ added: 0, waiting: S.waiting }))
               c.set({ waiting: r.waiting })
               await c.refresh()
-              if (r.added) c.flash('{n} prosjekter er hentet fra forrige versjon av Motion design.', { n: r.added })
+              if (r.added) c.flash('{n} prosjekter er hentet fra forrige versjon av Motion Design.', { n: r.added })
             })
           }} />
       )}

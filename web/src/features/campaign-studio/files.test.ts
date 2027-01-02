@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CloudProjectMeta } from '../../services/cloud-projects'
 import type { CEntry } from './controller'
 import { folderList, rangeKeys, visibleRows } from '../file-browser/rows'
-import { deletePlan, fileRows, inPlace, trashRows } from './files'
+import { deletePlan, fileRows, inPlace, nowInCloud, trashRows, unsure } from './files'
 
 const e = (id: string, o: Partial<CEntry> = {}): CEntry => ({ id, name: id, folder: null, cat: null, pages: 1, updated: 1, thumb: '', cloud: null, role: null, ver: 1, ...o })
 const m = (id: string, o: Partial<CloudProjectMeta> = {}) => ({ id, name: id, mine: true, role: 'owner', owner_name: 'Test Bo', folder: null, updated_at: '2026-01-01T00:00:00Z', deleted_at: null, version: 1, ...o }) as CloudProjectMeta
@@ -39,5 +39,23 @@ describe('filoversikten', () => {
     const p = deletePlan(rows, true)
     expect([keys(p.trash), keys(p.gone), keys(p.here), keys(p.skip)]).toEqual([['c1', 'c2'], ['her', 'mistet'], ['c3'], ['c4']])
     expect(keys(deletePlan(rows, false).gone)).toHaveLength(6)
+  })
+  it('slettet i skyen fra en annen enhet: står bare på enheten, ikke som «I skyen» eller «Delt med meg»', () => {
+    const list = [e('min', { cloud: 'x1', role: 'owner', folder: 'Jul' }), e('fått', { cloud: 'x2', role: 'editor', folder: 'Eierens' }), e('ny', { cloud: 'x3', role: 'owner' })]
+    // x3 ble lastet opp etter at skylisten ble hentet, og er ikke borte
+    const r = fileRows(list, [], ['x1', 'x2'])
+    expect(r.map((x) => [x.key, !!x.lost, x.shared, x.folder])).toEqual([['min', true, false, 'Jul'], ['fått', true, false, null], ['ny', false, false, null]])
+    expect(keys(inPlace(r, 'cloud'))).toEqual(['ny'])
+    expect(inPlace(r, 'shared')).toEqual([])
+    expect(r.map(unsure)).toEqual([false, false, true])
+    // uten skyliste vet vi ikke
+    expect(fileRows(list, null, ['x1']).some((x) => x.lost)).toBe(false)
+  })
+  it('sletting før skylisten er lastet: raden slås opp på nytt, og skykampanjen går til papirkurven i skyen', () => {
+    const before = fileRows([e('a', { cloud: 'c1', role: 'owner' }), e('b', { cloud: 'c3', role: 'editor' }), e('bare-her')], null)
+    expect(before.map(unsure)).toEqual([true, true, false])
+    const p = deletePlan(nowInCloud(before, [m('c1'), m('c3', { mine: false }), m('annen')], ['c1', 'c3']), true)
+    expect([keys(p.trash), keys(p.here), keys(p.gone)]).toEqual([['c1'], ['c3'], ['bare-her']])
+    expect(nowInCloud(fileRows([], [m('borte')]), [], [])).toEqual([])
   })
 })

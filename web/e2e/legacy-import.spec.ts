@@ -166,7 +166,7 @@ test('Thumbnail Studio: mal og kategori fra forrige versjon hentes, kan åpnes o
   await ctx.close()
 })
 
-test('Motion design: prosjekt fra forrige versjon hentes med bilde og tekst, manglende video beholdes som tomt klipp', async ({ browser }, info) => {
+test('Motion Design: prosjekt fra forrige versjon hentes med bilde og tekst, manglende video beholdes som tomt klipp', async ({ browser }, info) => {
   const img = [...png(64, 36, () => [30, 90, 220, 255])]
   const { ctx, page: p } = await legacyPage(browser, info.project.use.baseURL as string, async (a) => {
     const { img } = a as { img: number[] }
@@ -224,7 +224,7 @@ test('Mockups og Dine medier: tilbud om å hente, hentes én gang, originalene u
       { id: 'mk-bad', name: 'Uten bilde', t: 2 },
     ])
     await put('medialab-share', 'items', [
-      { id: 'sh1', name: 'plakat.png', type: 'image/png', size: file.length, from: 'Photo design', created: 1700000000000, thumb: '', blob: new Blob([new Uint8Array(file)], { type: 'image/png' }) },
+      { id: 'sh1', name: 'plakat.png', type: 'image/png', size: file.length, from: 'Photo Design', created: 1700000000000, thumb: '', blob: new Blob([new Uint8Array(file)], { type: 'image/png' }) },
       { id: 'sh-bad', name: 'mangler.png', type: 'image/png', size: 0, created: 1 },
     ])
   }, { mock, file })
