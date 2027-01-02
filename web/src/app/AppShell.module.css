@@ -14,10 +14,12 @@
   border-radius: var(--radius-sm);
   background: var(--color-text-strong);
   color: var(--color-bg);
+  opacity: 0; /* ellers kommer den til syne når Safari fjærer forbi toppen */
   transform: translateY(-200%);
 }
 
 .skip:focus-visible {
+  opacity: 1;
   transform: none;
 }
 
@@ -577,10 +579,13 @@
 }
 
 /* Startsidene: forsidens bilde ligger bak, roligere, og flisene og feltene er glass over det */
-.start { --start-photo: url('/images/hub/fjord.webp'); }
+.start { --start-photo: url('/images/hub/fjord.webp'); --start-at: center 62%; --start-veil: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)); }
+/* valgt mørk: samme nattbilde som på forsiden. Det er mørkt fra før, så det dempes mindre */
+:root[data-look='dark'] .start { --start-photo: url('/images/hub/natt-a.webp'); --start-at: center; --start-veil: linear-gradient(hsl(216 27% 6% / 0.3), hsl(216 27% 6% / 0.5)); }
 /* mobil: samme bilde i mindre fil, som på forsiden */
 @media (max-width: 900px) {
   .start { --start-photo: url('/images/hub/fjord-mobil.webp'); }
+  :root[data-look='dark'] .start { --start-photo: url('/images/hub/natt-a-mobil.webp'); }
 }
 .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
   --color-surface: hsl(0 0% 100% / 0.1);
@@ -592,7 +597,7 @@
   --color-text-muted: hsl(0 0% 80%);
   --color-text-dim: hsl(0 0% 76%);
   > [data-ml-backdrop] {
-    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), var(--start-photo) center 62% / cover;
+    background: var(--start-veil), var(--start-photo) var(--start-at) / cover;
   }
 }
 :root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {

@@ -39,3 +39,13 @@ test('uten valgt visning er verktøyene mørke som før, også etter et besøk p
   await expect(page.locator('[data-ml-hub]')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })
+
+test('valgt mørk følger med inn i verktøyene: startsidene får nattbildet, uten valg står kveldsbildet', async ({ page }) => {
+  const bg = () => page.locator('[data-ml-start] > [data-ml-backdrop]').evaluate((e) => getComputedStyle(e).backgroundImage)
+  await page.goto('/app/motion-design')
+  await expect.poll(bg).toContain('fjord')
+  await page.goto('/app/')
+  await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
+  await page.locator('[data-ml-hub]').getByText('Motion Design').click()
+  await expect.poll(bg).toContain('natt-a')
+})

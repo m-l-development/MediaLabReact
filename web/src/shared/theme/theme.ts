@@ -10,7 +10,8 @@ const readTheme = (): Theme => (localStore.get(THEME_KEY) === 'light' ? 'light' 
 
 export const themeStore = createStore<Theme>(readTheme())
 
-/** Forsidens visning: kveldsbildet er den lyse og standard, nattbildet vises bare når brukeren har valgt mørk. */
+/** Forsidens visning: kveldsbildet er den lyse og standard, nattbildet vises bare når brukeren har valgt mørk. Startsidene i
+    verktøyene bruker samme bilde (data-look på <html>). */
 const readLook = (): Theme => (localStore.get(THEME_KEY) === 'dark' ? 'dark' : 'light')
 const lookStore = createStore<Theme>(readLook())
 export const useLook = (): Theme => useStore(lookStore)
@@ -21,6 +22,7 @@ let onHub = false
 function apply(theme: Theme): void {
   const shown = onHub ? lookStore.get() : theme
   document.documentElement.dataset.theme = shown
+  document.documentElement.dataset.look = lookStore.get()
   document.documentElement.style.colorScheme = shown
 }
 
