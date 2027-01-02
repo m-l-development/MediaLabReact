@@ -42,9 +42,18 @@ test('Objekt: ferdig fra kald start, hver modellfil hentes én gang, ny åpning 
   expect(files.length).toBeGreaterThan(0)
   expect(urls.length).toBe(files.length) // ingen fil hentet to ganger
   const before = urls.length
+  // alt som vises mens modellen leses fra nettleseren
+  await page.addInitScript(() => {
+    const w = window as unknown as { seen: string[] }
+    w.seen = []
+    new MutationObserver(() => { for (const e of document.querySelectorAll('[role=status]')) w.seen.push(e.textContent ?? '') }).observe(document, { childList: true, subtree: true, characterData: true })
+  })
   const warm = await run(page, 'Objekt') // ny åpning av siden
   console.log(`Objekt ny åpning: ${Math.round(warm / 100) / 10} s, nye modellforespørsler: ${urls.length - before}`)
   expect(urls.length - before).toBe(0)
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen)
+  expect(seen.some((s) => s.includes('Starter AI-modellen'))).toBe(true)
+  expect(seen.filter((s) => s.includes('Laster ned'))).toEqual([]) // modellen var lagret
   await expect(page.getByText(/Klarte ikke|feil/i)).toHaveCount(0)
   expect(errors).toEqual([])
 })

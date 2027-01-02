@@ -3,13 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium, expect, test, webkit } from '@playwright/test'
 
+test.use({ channel: undefined, launchOptions: {} })
+
 test('probe lager', async () => {
   test.setTimeout(1_200_000)
   const W = process.env.ML_MOTOR === 'webkit'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ml-'))
   const img = fs.readFileSync(path.join(import.meta.dirname, '../../media-lab/public/images/mockups/iphone-hand.jpg')).toString('base64')
   for (const round of ['første', 'andre', 'ny nettleser']) {
-    const ctx = await (W ? webkit.launchPersistentContext(dir) : chromium.launchPersistentContext(dir, { channel: 'chrome' }))
+    const ctx = await (W ? webkit.launchPersistentContext(dir, { channel: undefined }) : chromium.launchPersistentContext(dir, { channel: 'chrome' }))
     const page = await ctx.newPage()
     const urls: string[] = []
     ctx.on('request', (r) => { if (/huggingface|hf\.co|\/ai\//.test(r.url())) urls.push(r.url().replace(/\?.*/, '').slice(-90)) })

@@ -33,11 +33,11 @@ export interface RawImageLike {
   toCanvas(): HTMLCanvasElement | OffscreenCanvas
 }
 
-export type ProgressInfo = { status?: string; file?: string; loaded?: number; total?: number }
+export type ProgressInfo = { status?: string; name?: string; file?: string; loaded?: number; total?: number }
 export type ProgressCallback = (p: ProgressInfo) => void
 
 export interface TransformersLib {
-  env: { allowLocalModels: boolean; localModelPath?: string; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
+  env: { allowLocalModels: boolean; localModelPath?: string; useBrowserCache?: boolean; useCustomCache?: boolean; customCache?: ModelStore; backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads?: number } } } }
   pipeline(task: string, model: string, opts: { device: string; dtype: string; progress_callback?: ProgressCallback }): Promise<(input: unknown) => Promise<RawImageLike | RawImageLike[]>>
   SamModel: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamModelLike> }
   AutoProcessor: { from_pretrained(id: string, opts: { progress_callback?: ProgressCallback }): Promise<SamProcessorLike> }
@@ -66,11 +66,56 @@ export interface SamProcessorLike {
   post_process_masks(masks: unknown, original: unknown, reshaped: unknown): Promise<unknown[][]>
 }
 
+/** Modellfilene i nettleseren. Navnet er det transformers.js selv brukte, så det brukerne alt har lastet ned, gjelder fortsatt. */
+const STORE = 'transformers-cache'
+export interface ModelStore {
+  match(url: string): Promise<Response | undefined>
+  put(url: string, r: Response): Promise<void>
+}
+/** Filene som ble funnet i nettleseren: de lastes ikke ned, og skal ikke vises som en nedlasting. */
+const found = new Set<string>()
+
+/**
+ * Lageret transformers.js spør før det laster ned noe. Som bibliotekets eget, men husker hva som alt lå der (progressTracker),
+ * og en fil som ikke lar seg lagre, stopper ikke verktøyet.
+ */
+export function modelStore(all: Pick<CacheStorage, 'open'> | undefined = typeof caches === 'undefined' ? undefined : caches): ModelStore {
+  return {
+    async match(url) {
+      const r = await all?.open(STORE).then((c) => c.match(url, { ignoreVary: true })).catch(() => undefined)
+      if (r) found.add(url)
+      else found.delete(url)
+      return r
+    },
+    async put(url, r) {
+      try {
+        await (await all?.open(STORE))?.put(url, r)
+      } catch (e) {
+        console.warn('AI-modellen kunne ikke lagres i nettleseren og må lastes ned igjen neste gang.', e)
+      }
+    },
+  }
+}
+
+let asked = false
+/**
+ * Ber nettleseren beholde det appen har lagret (modeller og prosjekter), også når disken er nesten full. Ellers kan den
+ * slette alt uten å si fra. Kalles fra siden, for tråder kan ikke spørre. Høyst én gang per åpning.
+ */
+export function keepStored(storage: Pick<StorageManager, 'persist' | 'persisted'> | undefined = typeof navigator === 'undefined' ? undefined : navigator.storage): void {
+  if (asked || !storage?.persist) return
+  asked = true
+  void storage.persisted().then((yes) => yes || storage.persist()).catch(() => undefined)
+}
+
 let lib: Promise<TransformersLib> | null = null
 
 export function loadTransformers(): Promise<TransformersLib> {
   lib ??= import(/* @vite-ignore */ TRANSFORMERS_URL).then((m: TransformersLib) => {
     m.env.allowLocalModels = false
+    m.env.useBrowserCache = false
+    m.env.useCustomCache = true
+    m.env.customCache = modelStore()
     const ort = `${location.origin}${VENDOR}ort-wasm-simd-threaded.jsep`
     m.env.backends.onnx.wasm.wasmPaths = { mjs: `${ort}.mjs${ISOLATED}`, wasm: `${ort}.wasm${ISOLATED}` }
     if (single || isIos()) m.env.backends.onnx.wasm.numThreads = 1
@@ -82,12 +127,20 @@ export function loadTransformers(): Promise<TransformersLib> {
   return lib
 }
 
-/** Samler fremdrift for alle filene en modell består av, i prosent. */
+/**
+ * Samler nedlastingen av alle filene en modell består av, i prosent. Filer som alt ligger i nettleseren, teller ikke: er alle
+ * der, blir det 0 hele veien (fortsatt et livstegn), og appen viser at modellen gjøres klar i stedet for at den lastes ned.
+ */
 export function progressTracker(onPercent: (pct: number) => void): ProgressCallback {
   const files: Record<string, [number, number]> = {}
   let last = -1
   return (p) => {
     if (!p || p.status !== 'progress' || !p.total || !p.file) return
+    const end = `/${p.file}`
+    if ([...found].some((u) => u.endsWith(end) && (!p.name || u.includes(`/${p.name}/`)))) {
+      if (last < 0) onPercent(last = 0)
+      return
+    }
     files[p.file] = [p.loaded ?? 0, p.total]
     const v = Object.values(files)
     const loaded = v.reduce((s, x) => s + x[0], 0)

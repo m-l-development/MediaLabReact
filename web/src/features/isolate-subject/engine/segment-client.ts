@@ -2,7 +2,7 @@ import type { Mask } from './mask'
 import type { SegReply, SegRequest } from './segment.worker'
 import { EDGE_SIDE, EDGE_SIDE_SMALL, matted } from './matte'
 import { alphaAtSize, maskCanvas, shrink } from './raster'
-import { isIos } from '../../../services/ai/transformers'
+import { isIos, keepStored } from '../../../services/ai/transformers'
 import { bgScale, gpuFailed, GpuError, markGpuFailed, samScale, Segmenter, StallError, type CutKey, type Phase, type SamPrompt } from './segmenter'
 
 /**
@@ -106,6 +106,7 @@ export class AiSegmenter {
 
   private call(q: SegRequest, transfer: Transferable[], onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask | null> {
     clearTimeout(this.idle)
+    keepStored()
     const w = this.worker()
     return new Promise<Mask | null>((resolve, reject) => {
       const end = () => {
@@ -124,7 +125,8 @@ export class AiSegmenter {
           this.downloading = false
           onPhase(m.phase)
         } else if (m.type === 'pct') {
-          this.downloading = m.pct < 100
+          // 0 = modellen leses fra nettleseren: ingenting å la gå ferdig
+          this.downloading = m.pct > 0 && m.pct < 100
           onPct(m.pct)
         }
         else if (m.type === 'done') {
@@ -166,8 +168,10 @@ export class AiSegmenter {
   async removeBackground(key: CutKey, src: HTMLCanvasElement, onPhase: (p: Phase) => void, onPct: (n: number) => void): Promise<Mask> {
     const gen = this.gen
     try {
-      const a = await this.cutout(key, src, onPhase, onPct, key !== 'fast' || gpuFailed(key))
-      return key === 'subject' || key === 'people' ? await this.edge(src, a, onPhase, onPct) : a
+      const multi = key === 'subject' || key === 'people'
+      // kantmodellen er en del av samme nedlasting: fremdriften går én gang fra 0 til 100
+      const a = await this.cutout(key, src, onPhase, multi ? (n) => onPct(Math.round(n * 0.73)) : onPct, key !== 'fast' || gpuFailed(key))
+      return multi ? await this.edge(src, a, onPhase, (n) => onPct(n && Math.round(73 + n * 0.27))) : a
     } catch (e) {
       if (!(e instanceof GpuError) || key === 'subject' || key === 'people') throw e
       markGpuFailed(key)

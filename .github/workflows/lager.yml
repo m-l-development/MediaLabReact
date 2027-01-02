@@ -27,4 +27,4 @@ jobs:
       - working-directory: web
         env:
           ML_MOTOR: ${{ matrix.motor }}
-        run: npx playwright test -c e2e-real lager --trace off
+        run: npx playwright test -c e2e-real lager isolate-models --trace off

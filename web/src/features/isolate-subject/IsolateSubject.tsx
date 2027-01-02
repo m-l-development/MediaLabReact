@@ -167,7 +167,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   const targets = embed ? [] : TOOLS.filter((tool) => tool.id !== 'isolate-subject' && tool.load && tool.accepts.includes('image'))
-  const busyLabel = s.busy === 'model' ? (s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
+  const busyLabel = s.busy === 'model' ? (!s.pct || s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
     : s.busy === 'analyze' ? t('isolate.busy.analyze') : s.busy === 'fill' ? t('isolate.busy.fill')
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
@@ -543,10 +543,10 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
       {s.busy && (
         <div className={styles.busy} role="status">
           <span>{busyLabel}</span>
-          {(s.busy === 'model' || (s.busy === 'fill' && s.pct > 0)) && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}
+          {((s.busy === 'model' || s.busy === 'fill') && s.pct > 0) && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}
           {/* AI-utfyllingen gir ingen fremdrift underveis: en stripe som går viser at bildet behandles */}
-          {s.busy === 'fill' && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
-          <small>{s.busy === 'model' ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
+          {(s.busy === 'model' || s.busy === 'fill') && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
+          <small>{s.busy === 'model' && s.pct > 0 ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
           {ctl.canQuickFill() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
           <Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button>
         </div>

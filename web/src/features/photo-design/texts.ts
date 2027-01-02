@@ -528,6 +528,7 @@ export const EN = {
   'Merk det som skal fjernes (rødt) med pensel, former eller «Velg objekt». «Fyll med AI» tegner det som var bak; «Gjør uskarp» gjør bare området uskarpt.': 'Mark what to remove (red) with the brush, shapes or “Select object”. “Fill with AI” draws what was behind it; “Blur” only blurs the area.',
   'Fyll med AI': 'Fill with AI',
   'Gjør uskarp': 'Blur',
+  'Starter AI-modellen …': 'Starting the AI model …',
   'Laster ned AI-modellen … {pct} %': 'Downloading the AI model … {pct} %',
   'Fyller inn … {pct} %': 'Filling in … {pct} %',
   'Maske for lokal justering': 'Mask for local adjustment',
