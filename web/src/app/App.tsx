@@ -1,3 +1,4 @@
+import { dialogs } from '../shared/ui/dialogs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Spinner } from '../shared/ui/Spinner'
 import { Hub } from '../features/hub/Hub'
@@ -75,7 +76,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
   useEffect(() => {
     router.setGuard(async () => {
       // feiler lagringen, avgjør brukeren om de vil gå ut likevel (før forsvant arbeidet uten et ord)
-      return (await saveBeforeLeaving(lifecycle)) || window.confirm(t('leave.unsaved'))
+      return (await saveBeforeLeaving(lifecycle)) || await dialogs.confirm(t('leave.unsaved'))
     })
     return () => router.setGuard(null)
   }, [router, lifecycle, t])
@@ -87,7 +88,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
   }, [route, t])
 
   /** Lagrer først. Går det ikke, velger brukeren om de vil gå likevel. */
-  const canLeave = async () => (await saveBeforeLeaving(lifecycle)) || window.confirm(t('leave.unsaved'))
+  const canLeave = async () => (await saveBeforeLeaving(lifecycle)) || await dialogs.confirm(t('leave.unsaved'))
   const signOut = async () => { await auth.signOut(); openFrontPage(false) }
 
   return (
@@ -114,7 +115,7 @@ function Routes({ me }: { me: Parameters<typeof Hub>[0]['me'] }) {
           </section>
         )}
       </ErrorBoundary>
-      {!preview && <UpdateNotice lifecycle={route.name === 'tool' ? lifecycle : null} />}
+      {!preview && <UpdateNotice lifecycle={route.name === 'tool' ? lifecycle : null} hub={route.name === 'hub'} />}
     </AppShell>
   )
 }

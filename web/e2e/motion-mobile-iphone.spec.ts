@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -55,21 +56,15 @@ test('prosjektkortet: en mal som starter på svart får en miniatyr med innhold 
   expect(L.mean > 28 || L.sd > 10, `kortet har innhold (${JSON.stringify(L)})`).toBe(true)
 })
 
-test('prosjektkortet: tomt prosjekt og eldre prosjekt med svart miniatyr viser en reserve, ikke et svart felt', async ({ page }) => {
-  test.setTimeout(120_000)
-  await newProject(page, 'blank')
-  await saveAndHome(page)
-  const card = page.locator('[data-project] [data-thumb]').first()
-  await expect(card, 'tomt prosjekt: reserve').toHaveAttribute('data-thumb', 'fallback', { timeout: 15_000 })
-  await expect(card).toContainText('16:9')
-  // eldre prosjekt: en helt svart miniatyr lagret av forrige versjon (skrives rett i lagringen)
+/** Eldre prosjekter: en helt svart miniatyr lagret av en tidligere versjon (skrives rett i lagringen). → hvor mange. */
+async function blackThumbs(page: Page): Promise<number> {
   const black = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, 64, 36); return c.toDataURL('image/jpeg', 0.7) })
-  const n = await page.evaluate(async (thumb) => {
+  return page.evaluate(async (thumb) => {
     let changed = 0
     const walk = (o: unknown): boolean => {
       if (!o || typeof o !== 'object') return false
       const r = o as Record<string, unknown>
-      if (typeof r.fmt === 'string' && 'thumb' in r) { r.thumb = thumb; return true }
+      if (typeof r.fmt === 'string' && 'thumb' in r) { r.thumb = thumb; for (const m of (r.media ?? []) as { thumb: string }[]) m.thumb = ''; return true }
       return Object.values(r).some(walk)
     }
     for (const info of await indexedDB.databases()) {
@@ -88,9 +83,57 @@ test('prosjektkortet: tomt prosjekt og eldre prosjekt med svart miniatyr viser e
     }
     return changed
   }, black)
+}
+
+test('prosjektkortet: tomt prosjekt og eldre prosjekt med svart miniatyr viser en reserve, ikke et svart felt', async ({ page }) => {
+  test.setTimeout(120_000)
+  await newProject(page, 'blank')
+  await saveAndHome(page)
+  const card = page.locator('[data-project] [data-thumb]').first()
+  await expect(card, 'tomt prosjekt: reserve').toHaveAttribute('data-thumb', 'fallback', { timeout: 15_000 })
+  await expect(card).toContainText('16:9')
+  const n = await blackThumbs(page)
   expect(n, 'fant prosjektet i lagringen').toBeGreaterThan(0)
   await page.reload()
   await expect(page.locator('[data-project] [data-thumb]').first(), 'eldre svart miniatyr: reserve').toHaveAttribute('data-thumb', 'fallback', { timeout: 15_000 })
+})
+
+test('prosjektkortet: et eldre prosjekt med svart miniatyr får et ekte bilde fra innholdet, og prosjektet endres ikke', async ({ page }) => {
+  test.setTimeout(120_000)
+  await newProject(page, 'theend')
+  await saveAndHome(page)
+  const card = page.locator('[data-project] [data-thumb]').first()
+  await expect(card).toHaveAttribute('data-thumb', 'image', { timeout: 15_000 })
+  expect(await blackThumbs(page)).toBeGreaterThan(0)
+  const stored = () => page.evaluate(async () => {
+    const out: string[] = []
+    for (const info of await indexedDB.databases()) {
+      const db = await new Promise<IDBDatabase>((ok, no) => { const q = indexedDB.open(info.name!); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
+      for (const st of Array.from(db.objectStoreNames)) out.push(...await new Promise<string[]>((ok) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => ok(q.result.map((x) => JSON.stringify(x)).filter((x) => x.includes('"fmt"'))); q.onerror = () => ok([]) }))
+      db.close()
+    }
+    return out.join()
+  })
+  const before = await stored()
+  expect(before).toContain('"fmt"')
+  await page.reload()
+  await expect(card).toHaveAttribute('data-thumb', 'image', { timeout: 20_000 })
+  const L = await cardLook(page)
+  expect(L.mean > 28 || L.sd > 10, `kortet har innhold (${JSON.stringify(L)})`).toBe(true)
+  expect(await stored(), 'prosjektet er urørt').toBe(before)
+})
+
+test('prosjektkortet: en egen video lagret uten miniatyr vises med et bilde fra videoen', async ({ page }) => {
+  test.setTimeout(120_000)
+  await newProject(page, 'blank', 'sq')
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'farger.mp4', mimeType: 'video/mp4', buffer: readFileSync('e2e/fixtures/stor-video.mp4') })
+  await page.locator('[data-media="video"]').first().getByRole('button', { name: 'Legg til' }).click()
+  await expect(page.locator('[data-block="clip"]')).toHaveCount(1)
+  await saveAndHome(page)
+  expect(await blackThumbs(page)).toBeGreaterThan(0)
+  await page.reload()
+  await expect(page.locator('[data-project] [data-thumb]').first()).toHaveAttribute('data-thumb', 'image', { timeout: 20_000 })
+  expect((await cardLook(page)).mean, 'bildet er fra videoen').toBeGreaterThan(20)
 })
 
 test('«Fyll skjermen» der nettleseren mangler fullskjerm for elementer (som Safari på iPhone): portrett og landskap', async ({ page }, info) => {

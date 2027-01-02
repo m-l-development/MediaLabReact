@@ -315,7 +315,7 @@ function ImageCtrl({ ctrl, c, tx, url, pic }: { ctrl: Extract<Ctrl, { k: 'img' }
       )}
       {busy && ai && (
         <div className={s.aiProgress} role="status">
-          <span>{ai.phase === 'model' ? tx('Laster ned AI-modellen … {pct} %', { pct: ai.pct }) : tx('Fjerner bakgrunnen …')}</span>
+          <span>{ai.phase === 'model' && !ai.pct ? tx('Starter AI-modellen …') : ai.phase === 'model' ? tx('Laster ned AI-modellen … {pct} %', { pct: ai.pct }) : tx('Fjerner bakgrunnen …')}</span>
           <div><i style={{ width: `${ai.phase === 'model' ? ai.pct : 100}%` }} /></div>
           <button type="button" className={s.btnSmall} data-ts-ai-cancel="" onClick={() => c.cancelAi()}>{tx('Avbryt')}</button>
         </div>

@@ -29,7 +29,7 @@ const drawn = (page: Page) => page.locator('[data-md-canvas]').evaluate((c: HTML
 test('startsiden, formater og maler, og nettleserens tilbake går ett steg opp', async ({ page }) => {
   const errors = await errorsOf(page)
   await page.goto('/app/motion-design')
-  await expect(page.getByRole('heading', { level: 1, name: 'Motion design' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Motion Design' })).toBeVisible()
   await page.getByRole('button', { name: 'Nytt prosjekt' }).click()
   await expect(page.locator('[data-format]')).toHaveCount(5)
   await page.getByLabel('Bredde').fill('100')
@@ -42,7 +42,7 @@ test('startsiden, formater og maler, og nettleserens tilbake går ett steg opp',
   await page.goBack()
   await expect(page.locator('[data-format]')).toHaveCount(5)
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Motion design' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Motion Design' })).toBeVisible()
   expect(errors).toEqual([])
 })
 

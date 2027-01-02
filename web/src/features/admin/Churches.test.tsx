@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChurchDetail, ChurchesView, InvitesView } from './Churches'
@@ -52,9 +53,9 @@ describe('Medlemmer i menigheten (ADM-04)', () => {
   })
   it('uten Admin i menigheten: midlertidig tilgang spør først; avbrutt gir ingen endring', async () => {
     const { data } = setupAdmin(DEV, { hash: '#/menigheter/c1/medlemmer', sections, rpc: (fn) => (fn === 'admin_access_overview' ? { pending: [], active: [], recent: [], has_admin: false } : fn === 'my_admin_access' ? [] : undefined) })
-    vi.stubGlobal('confirm', vi.fn(() => false))
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => false)
     fireEvent.click(await screen.findByRole('button', { name: 'Legg meg til som ekstra admin' }))
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalled())
     expect(data.rpc).not.toHaveBeenCalledWith('request_admin_access', expect.anything())
   })
 })
@@ -72,11 +73,11 @@ describe('Menighetens innstillinger (ADM-03)', () => {
   })
   it('«Slett for godt» krever navnet; avbrutt sender ingenting; ellers via serveren med navnet', async () => {
     const { server } = setupAdmin(DEV, { hash: '#/menigheter/c2/innstillinger', sections })
-    vi.stubGlobal('prompt', vi.fn(() => null))
+    vi.spyOn(dialogs, 'text').mockImplementation(async () => null)
     fireEvent.click(await screen.findByRole('button', { name: 'Slett for godt' }))
-    await waitFor(() => expect(window.prompt).toHaveBeenCalled())
+    await waitFor(() => expect(dialogs.text).toHaveBeenCalled())
     expect(server).not.toHaveBeenCalledWith('tok', 'church.purge', expect.anything())
-    vi.stubGlobal('prompt', vi.fn(() => 'Menighet B'))
+    vi.spyOn(dialogs, 'text').mockImplementation(async () => 'Menighet B')
     fireEvent.click(screen.getByRole('button', { name: 'Slett for godt' }))
     await waitFor(() => expect(server).toHaveBeenCalledWith('tok', 'church.purge', { church_id: 'c2', confirm_name: 'Menighet B' }))
   })

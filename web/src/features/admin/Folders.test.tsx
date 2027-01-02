@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ADM, DEV, setupAdmin, USR } from './testkit'
@@ -121,7 +122,7 @@ describe('Filer (ADM-07)', () => {
     await waitFor(() => expect(dropbox.createFolder).toHaveBeenCalledWith('Jul', ''))
     await idle()
     const ask = vi.fn((_text?: string) => false)
-    vi.stubGlobal('confirm', ask)
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async (m) => ((ask) as unknown as (m: string) => never)(m))
     fireEvent.click(screen.getByRole('button', { name: 'Slett fra Dropbox: Påske' }))
     expect(ask.mock.calls[0]?.[0]).toMatch(/alt som ligger i den/)
     expect(dropbox.remove).not.toHaveBeenCalled()

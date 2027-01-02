@@ -1,7 +1,7 @@
 /* Hovedsiden med innlogging. Samme uttrykk som forsiden i appen (web/src/features/hub): naturbilde og gjennomsiktig glass.
    Alle farger står som egne variabler i hsl: da lar theme.js dem være, og lys modus styres her. */
 .lp {
-  --bg: hsl(0 0% 5%);
+  --bg: hsl(24 18% 9%);
   --text: hsl(0 0% 95%);
   --soft: hsl(0 0% 72%);
   --line: hsl(0 0% 100% / 0.14);
@@ -15,6 +15,16 @@
   --chosen: hsl(0 0% 100% / 0.24);
   --accent: hsl(6 69% 47%);
   --accent-hover: hsl(6 69% 41%);
+  --solid: hsl(0 0% 100%);
+  --on-solid: hsl(0 0% 5%);
+  --faint: hsl(0 0% 52%);
+  --air: 0.5;
+  --veil: hsl(24 18% 9% / 0.78);
+  --sky: hsl(24 18% 11%);
+  --sky-none: hsl(24 18% 11% / 0);
+  --shade: hsl(24 30% 5% / 0.5);
+  --shade-none: hsl(24 30% 5% / 0);
+  --dim: hsl(24 30% 5% / 0.5);
   --err-bg: hsl(6 70% 22% / 0.85);
   --err: hsl(8 100% 88%);
   --ok: hsl(100 60% 80%);
@@ -26,16 +36,25 @@
   --none: transparent;
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.5;
 }
-html[data-ml-mode='light'] .lp {
-  --bg: hsl(240 6% 96%);
-  --text: hsl(240 8% 7%);
-  --soft: hsl(240 5% 32%);
+.lp[data-look='light'] {
+  color-scheme: light;
+  --air: 1;
+  --veil: hsl(34 40% 95% / 0.5);
+  --sky: hsl(34 34% 90%);
+  --sky-none: hsl(34 34% 90% / 0);
+  --shade: hsl(34 34% 92% / 0.2);
+  --shade-none: hsl(34 34% 92% / 0);
+  --dim: hsl(0 0% 0% / 0);
+  --bg: hsl(34 40% 95%);
+  --text: hsl(24 34% 12%);
+  --soft: hsl(26 13% 36%);
   --line: hsl(240 5% 10% / 0.16);
   --panel-text: hsl(220 12% 8%);
   --panel-soft: hsl(220 10% 20%);
@@ -47,60 +66,68 @@ html[data-ml-mode='light'] .lp {
   --err: hsl(4 75% 34%);
   --ok: hsl(140 65% 22%);
   --glass-solid: hsl(210 25% 96% / 0.84);
-  --glass-tint: hsl(0 0% 100% / 0.62);
+  --glass-tint: hsl(0 0% 100% / 0.84);
   --glass-dim: 1.15;
   --glass-rim: 1;
+  --solid: hsl(24 36% 15%);
+  --on-solid: hsl(0 0% 100%);
+  --faint: hsl(0 0% 52%);
 }
 html { scroll-behavior: smooth; }
-.lp :is(h1, h2, p, dl, dd, ol) { margin: 0; }
+.lp :is(h1, h2, h3, p, ol, ul) { margin: 0; }
 .lp :is(h1, h2) { font-weight: 600; letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
 .lp button { cursor: pointer; }
 .lp button:disabled { cursor: default; opacity: 0.6; }
 .lp main { display: block; }
 
-/* Øverst: bildet over hele skjermen, teksten til venstre og innloggingen til høyre */
-.lp-hero {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  align-items: end;
-  gap: 48px;
-  box-sizing: border-box;
-  min-height: 100vh;
-  min-height: 100dvh;
-  padding: 96px 40px 56px;
+/* Hele siden har ett lys og én palett: krem, stein og gull, hentet fra kirkerommet øverst.
+   Hver del går over i den neste uten kant. Nye bilder må få samme farger, ellers flyter ikke siden. */
+.lp-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.lp-room { position: absolute; right: 0; pointer-events: none; background: linear-gradient(var(--dim), var(--dim)), url('/images/login/kirke.webp'); --on: hsl(0 0% 0%); }
+.lp-window { position: relative; z-index: 2; box-sizing: border-box; width: min(1120px, 100%); padding: 6px; border-radius: 20px; background: var(--frame); --frame: hsl(0 0% 100% / 0.5); box-shadow: 0 50px 90px -40px var(--under); --under: hsl(26 40% 14% / 0.55); transform: translateY(var(--rise, 0)); will-change: transform; }
+@media (min-width: 901px) {   /* teksten til venstre, kirkerommet toner fram til høyre, innloggingen legger seg over det */
+  .lp-hero { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(860px, auto) auto; align-items: start; gap: 0 40px; padding: 0 60px; }
+  .lp-hero[data-login] { grid-template-columns: minmax(0, 1fr) 400px; }   /* fast bredde: ruten skal stå stille uansett hva som står i den */
+  .lp-room { top: 0; left: 36%; height: 1060px; background-position: 50% 0; background-size: cover; mask-image: linear-gradient(90deg, transparent, var(--on) 46%), linear-gradient(var(--on) 66%, transparent 98%); mask-composite: intersect; }
+  .lp-hero::before { content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 170px; pointer-events: none; background: linear-gradient(var(--haze), var(--haze-soft) 64px, var(--sky-none)); --haze: hsl(34 40% 95% / 0.8); --haze-soft: hsl(34 40% 95% / 0.55); }
+  .lp[data-look='dark'] .lp-hero::before { --haze: hsl(24 18% 9% / 0.7); --haze-soft: hsl(24 18% 9% / 0.5); }
+  .lp-hero .lp-intro { justify-self: start; justify-items: start; padding-top: 250px; text-align: left; }
+  .lp-hero .lp-intro h1 { font-size: clamp(72px, 8.2vw, 132px); }
+  .lp-hero .lp-panel { margin: 120px 0 60px; }
+  .lp-hero .lp-window { grid-column: 1 / -1; }
 }
-.lp-photo { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
-.lp-photo::before { content: ''; position: absolute; inset: 0; background: url('/images/hub/fjord.webp') center 62% / cover; }
-.lp-photo::after {
-  --left: hsl(216 27% 7% / 0.66);
-  --clear: hsl(216 27% 7% / 0);
-  --top: hsl(216 27% 7% / 0.5);
-  --mid: hsl(216 27% 7% / 0.1);
-  --bottom: hsl(216 27% 7% / 0.72);
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--left), var(--clear) 62%), linear-gradient(var(--top), var(--clear) 30%, var(--mid) 55%, var(--bottom));
-}
-.lp-top { position: absolute; top: 16px; right: 40px; left: 40px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 48px; color: var(--on-photo); }
+.lp-window img { display: block; width: 100%; height: auto; border-radius: 15px; }
+.lp-window video { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); border-radius: 14px; object-fit: cover; opacity: 0; }
+.lp-window video[data-on] { opacity: 1; }
+.lp-pause { position: absolute; right: 18px; bottom: 18px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--glass); color: var(--on-photo); cursor: pointer; --glass: hsl(0 0% 12% / 0.72); }
+.lp-pause:hover { --glass: hsl(0 0% 24% / 0.85); }
+/* lenker fra e-post og nytt passord: bare panelet over bildet */
+.lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-content: center; min-height: 100vh; min-height: 100dvh; padding: 96px 24px 40px; }
+.lp[data-focused] .lp-room { inset: 0; height: auto; background-position: 50% 0; background-size: cover; mask-image: none; }
+.lp[data-focused] .lp-panel { margin: 0; }
+
+.lp-top { position: fixed; top: 0; right: 0; left: 0; z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px; color: var(--text); transition: background-color 0.2s; --hover: hsl(0 0% 50% / 0.16); --pill: var(--solid); --on-pill: var(--on-solid); }
+.lp-top[data-solid] { background: var(--bg); }
+.lp-home { display: flex; align-items: center; gap: 8px; justify-self: start; min-height: 44px; color: inherit; text-decoration: none; }
 .lp-logo { width: 34px; height: 24px; background: currentColor; mask: url('/images/medialab-merke.png') center / contain no-repeat; }
-.lp-brand { margin-right: auto; font-weight: 600; }
-.lp-nav { display: flex; gap: 4px; margin-right: 16px; }
-.lp-nav a { padding: 10px 16px; border-radius: 8px; color: inherit; font-weight: 500; text-decoration: none; }
-.lp-lang { display: flex; gap: 2px; }
-.lp-lang button, .lp-theme { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: var(--none); color: inherit; font-size: 13px; font-weight: 600; }
-.lp-theme { border-radius: 50%; background: var(--on-photo-chip); --on-photo-chip: hsl(0 0% 100% / 0.16); }
-.lp-top { --hover: hsl(0 0% 100% / 0.18); }
+.lp-brand { font-weight: 600; }
+.lp-nav { display: flex; gap: 4px; }
+.lp-nav a { padding: 10px 16px; border-radius: 99px; color: inherit; font-weight: 500; text-decoration: none; }
+.lp-right { grid-column: 3; display: flex; align-items: center; justify-self: end; gap: 4px; }
+.lp-lang { display: flex; }
+.lp-lang button, .lp-theme { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0; border: 0; border-radius: 99px; background: var(--none); color: inherit; font-size: 13px; font-weight: 600; }
 .lp-nav a:hover, .lp-lang button:hover, .lp-lang [aria-pressed='true'], .lp-theme:hover { background: var(--hover); }
+.lp-pill, .lp-white { display: inline-grid; place-items: center; box-sizing: border-box; min-height: 40px; margin-left: 8px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--pill); color: var(--on-pill); font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.lp-pill:hover, .lp-white:hover { opacity: 0.86; }
+.lp-white { --pill: hsl(0 0% 100%); --on-pill: hsl(0 0% 5%); min-height: 50px; margin: 0; padding: 0 28px; }
 
-.lp-intro { position: relative; display: grid; gap: 16px; max-width: 640px; color: var(--on-photo); }
-.lp-intro h1 { font-size: clamp(34px, 4.4vw, 64px); }
-.lp-intro p { max-width: 480px; color: var(--on-photo-soft); font-size: clamp(16px, 1.3vw, 19px); }
-
+.lp-intro { position: relative; z-index: 2; display: grid; justify-items: center; gap: 24px; color: var(--text); text-align: center; }
+.lp-intro h1 { font-size: clamp(56px, 8.4vw, 128px); font-weight: 500; letter-spacing: -0.055em; line-height: 0.92; }
+.lp-intro p { max-width: 440px; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.35; letter-spacing: -0.015em; text-wrap: balance; }
+.lp-go { display: flex; gap: 8px; margin-top: 8px; }
+.lp-go .lp-primary { min-height: 50px; white-space: nowrap; padding: 0 32px; border-radius: 99px; }
 /* Innloggingspanelet */
-.lp-panel { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-self: center; box-sizing: border-box; width: 100%; padding: 28px; border-radius: 28px; color: var(--panel-text); scroll-margin-top: 80px; }
-.lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.lp-panel { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-self: center; z-index: 3; box-sizing: border-box; width: min(400px, 100%); padding: 28px; border-radius: 28px; color: var(--panel-text); scroll-margin-top: 80px; }
 .lp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .lp-h { font-size: 24px; }
 .lp-p { color: var(--panel-soft); }
@@ -143,55 +170,148 @@ html { scroll-behavior: smooth; }
 .lp-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .lp-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
-/* Under bildet: luft og store skjermbilder, ingen rammer */
-.lp-section { box-sizing: border-box; max-width: 1280px; margin: 0 auto; padding: 96px 40px 0; scroll-margin-top: -32px; }
-.lp-section > h2, .lp-price h2 { font-size: clamp(28px, 3vw, 42px); }
-.lp-lead { max-width: 640px; color: var(--soft); font-size: 17px; }
-.lp-section > h2 + .lp-lead, .lp-price .lp-lead { margin-top: 12px; }
-.lp-shot { display: block; width: 100%; height: auto; margin-top: 32px; border-radius: 16px; background: var(--shot); --shot: hsl(0 0% 8%); }
-.lp-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
-.lp-steps button { width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-top: 2px solid var(--line); background: var(--none); color: var(--soft); text-align: left; }
-.lp-steps button:hover { color: var(--text); }
-.lp-steps [aria-current] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+/* Under bildet: mye luft, store midtstilte overskrifter og bilder uten rammer */
+.lp-section { box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 160px 24px 0; scroll-margin-top: -72px; }
+.lp-big { font-size: clamp(42px, 5.4vw, 80px) !important; font-weight: 500 !important; letter-spacing: -0.05em !important; line-height: 1 !important; text-align: center; }
+.lp-lead { max-width: 500px; margin: 20px auto 0 !important; color: var(--soft); font-size: 18px; line-height: 1.4; letter-spacing: -0.015em; text-align: center; text-wrap: balance; }
 
-.lp-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 32px -8px 24px; }
-.lp-tabs button { display: grid; justify-items: center; gap: 8px; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--none); color: var(--soft); font-size: 14px; font-weight: 500; }
-/* de lyse delene av ikonene trenger en kant på lys bakgrunn */
-html[data-ml-mode='light'] .lp-tabs svg { --edge: hsl(220 10% 30%); filter: drop-shadow(0 0 0.5px var(--edge)) drop-shadow(0 0 1px var(--edge)); }
-.lp-tabs button:hover { color: var(--text); }
-.lp-tabs [aria-selected='true'] { background: var(--tab); color: var(--text); --tab: hsl(0 0% 50% / 0.22); }
+.lp-made { display: grid; grid-template-columns: calc((100% - 36px) * 0.3103 + 12px) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 72px !important; padding: 0; list-style: none; }
+.lp-made h3 { margin-top: 20px; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
+.lp-made p { max-width: 300px; margin-top: 6px; color: var(--soft); font-size: 16px; line-height: 1.4; letter-spacing: -0.01em; text-wrap: balance; }
+.lp-card { display: flex; gap: 12px; }   /* plakatene og de liggende bildene blir like høye */
+.lp-card img { display: block; flex: 1 1 0; width: 0; height: auto; border-radius: 12px; box-shadow: 0 30px 50px -26px var(--under); --under: hsl(26 40% 14% / 0.6); transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .lp-card:hover img { transform: translateY(-8px); } }
 
-.lp-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; margin-top: 32px !important; }
-.lp-facts dt { font-size: 20px; font-weight: 600; }
-.lp-facts dd { margin-top: 8px !important; color: var(--soft); font-size: 16px; }
+/* Én himmel bak eksemplene og filmen. Den toner fram fra flaten over og ut i flaten under. */
+.lp-sky { position: relative; }
+.lp-sky::before { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--veil), var(--veil)), url('/images/login/himmel.webp') 50% 0 / 100% 100%; --on: hsl(0 0% 0%); mask-image: linear-gradient(transparent, var(--on) 42%, var(--on) 62%, transparent); }
+.lp-sky > * { position: relative; }
+.lp-stage { display: grid; justify-items: center; gap: 24px; margin-top: 56px; padding-bottom: 160px; }
+.lp-film { position: relative; width: min(1080px, 100%); }
+.lp-film video { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--shot); --shot: hsl(0 0% 8%); box-shadow: 0 40px 80px -36px var(--under); --under: hsl(26 40% 14% / 0.5); }
+.lp-steps { display: flex; max-width: 100%; padding: 5px; border-radius: 99px; background: var(--steps); --steps: hsl(0 0% 100% / 0.62); list-style: none; }
+.lp-steps button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--none); color: var(--ink); font-size: 15px; font-weight: 500; white-space: nowrap; --ink: hsl(0 0% 7%); }
+.lp-steps [aria-current] { background: var(--on-photo); }
 
-.lp-price { --panel-text: var(--text); --panel-soft: var(--soft); --field: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: center; gap: 48px; }
-.lp-request-price .lp-secondary { width: 100%; min-height: 52px; background: var(--text); color: var(--bg); }
-.lp-request-price .lp-secondary:hover { opacity: 0.88; }
-.lp-footer { padding: 96px 40px 32px; color: var(--soft); font-size: 13px; text-align: center; }
-.lp[data-focused] .lp-footer { display: none; }
+.lp-tools { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding-top: 120px; padding-bottom: 80px; }
+/* tårnet toner ut mot listen, over og under */
+.lp-tools::before { content: ''; position: absolute; top: -60px; bottom: -60px; left: 34%; right: calc(50% - 50vw); background: url('/images/login/taarn.webp') 40% 0 / cover; opacity: var(--air); --on: hsl(0 0% 0%); mask-image: linear-gradient(transparent, var(--on) 30%, var(--on) 62%, transparent), linear-gradient(90deg, transparent, var(--on) 42%); mask-composite: intersect; }
+.lp-tools > * { position: relative; }
+.lp-toollist { display: flex; flex-direction: column; }
+.lp-toollist h2 { font-size: 17px; letter-spacing: 0; }
+.lp-toollist [role='tablist'] { display: grid; justify-items: start; margin-top: 20px; }
+.lp-toollist [role='tab'] { padding: 5px 0; border: 0; background: var(--none); color: var(--faint); font-size: clamp(30px, 3.1vw, 44px); font-weight: 500; letter-spacing: -0.04em; line-height: 1.1; text-align: left; transition: color 0.35s ease; }
+.lp-toollist [role='tab']:hover { color: var(--soft); }
+.lp-toollist [role='tab'][aria-selected='true'] { color: var(--text); }
+.lp-tooltexts { display: grid; align-items: center; margin-top: auto; padding-top: 40px; }
+.lp-tooltext { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; max-width: 380px; grid-area: 1 / 1; opacity: 0; transition: opacity 0.25s ease; font-size: 17px; font-weight: 500; line-height: 1.35; letter-spacing: -0.015em; text-wrap: balance; }
+.lp-tooltext[data-on] { opacity: 1; transition: opacity 0.4s ease 0.1s; }
+.lp[data-look='light'] .lp-tooltext svg { --edge: hsl(220 10% 30%); filter: drop-shadow(0 0 0.5px var(--edge)) drop-shadow(0 0 1px var(--edge)); }
+.lp-toolshot { display: grid; align-self: end; margin-top: 300px; overflow: hidden; border-radius: 14px; box-shadow: 0 40px 80px -36px var(--under); --under: hsl(26 40% 14% / 0.6); }
+/* Det nye bildet toner fram øverst mens det forrige ligger helt synlig under, så bakgrunnen aldri skinner gjennom. */
+.lp-toolshot img { grid-area: 1 / 1; display: block; width: 100%; height: auto; opacity: 0; transform: scale(1.035); will-change: opacity, transform; transition: opacity 0s 0.5s, transform 0s 0.5s; }
+.lp-toolshot img[data-on] { z-index: 1; opacity: 1; transform: none; transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
+
+.lp-price { --panel-text: var(--text); --panel-soft: var(--soft); --field: var(--bg); }
+.lp-request-price { width: min(400px, 100%); margin: 36px auto 0; }
+.lp-request-price > .lp-secondary { justify-self: center; min-height: 50px; padding: 0 28px; border-radius: 99px; background: var(--solid); color: var(--on-solid); }
+.lp-request-price > .lp-secondary:hover { background: var(--solid); opacity: 0.86; }
+.lp-faq > div { max-width: 760px; margin: 56px auto 0; }
+.lp-faq details { border-bottom: 1px solid var(--line); }
+.lp-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; font-size: 18px; font-weight: 500; cursor: pointer; list-style: none; line-height: 1.3; text-wrap: balance; }
+.lp-faq summary::-webkit-details-marker { display: none; }
+.lp-faq summary::after { content: ''; flex: 0 0 auto; width: 14px; height: 14px; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; }
+.lp-faq [open] > summary::after { background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat; }
+.lp-faq details p { max-width: 600px; padding-bottom: 24px; color: var(--soft); font-size: 17px; line-height: 1.45; letter-spacing: -0.01em; text-wrap: pretty; }
+
+/* Nederst står den samme kirken utenfra. Himmelen i bildet har samme krem som flaten over */
+.lp-footer { position: relative; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; height: calc(max(100vw, 1100px) * 0.6668 + 400px); margin-top: 0; padding: 260px 48px 28px; color: var(--text); }
+.lp-footer::before, .lp-footer::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; --on: hsl(0 0% 0%); }
+.lp-footer::before { top: 0; background: linear-gradient(var(--shade), var(--shade)), var(--sky); mask-image: linear-gradient(transparent, var(--on) 300px); }
+.lp-footer::after { height: calc(max(100vw, 1100px) * 0.6668); --foot: hsl(24 40% 10% / 0.45); --foot-none: hsl(24 40% 10% / 0); background: linear-gradient(var(--foot-none) 84%, var(--foot)), linear-gradient(var(--dim), var(--dim)), url('/images/login/bunn.webp') 50% 100% / max(100vw, 1100px) auto no-repeat; mask-image: linear-gradient(transparent, var(--on) 32%); }
+.lp-footer > * { position: relative; z-index: 1; }
+.lp-end { display: grid; justify-items: center; gap: 28px; }
+.lp-credit { color: var(--on-photo); display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
 
 @media (max-width: 900px) {
-  .lp-hero, .lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; padding: 88px 16px 32px; }
-  .lp-photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }
-  .lp-photo::after { --top: hsl(216 27% 7% / 0.78); --clear: hsl(216 27% 7% / 0.18); --left: hsl(216 27% 7% / 0.2); }
-  .lp-top { top: 12px; right: 16px; left: 16px; }
+  /* himmelen over bildet gir plass til teksten, og appvinduet stiger opp nederst i det */
+  .lp-hero { --win: max(560px, 100vw - 32px); --w: 900px; --top: 300px; --h: calc(var(--w) * 0.6668); align-content: start; gap: 28px; padding: 120px 16px 0; background: linear-gradient(var(--sky) calc(var(--top) + 160px), var(--sky-none) calc(var(--top) + var(--h) * 0.5)); }
+  .lp-room { top: var(--top); left: 0; height: var(--h); background-position: 50% 0; background-size: auto 100%; mask-image: linear-gradient(transparent, var(--on) 200px, var(--on) 74%, transparent 99%); }
+  .lp-hero:not([data-login]) { box-sizing: content-box; height: calc(var(--top) + var(--h) * 0.79 + var(--win) * 0.625 - 110px); }
+  .lp-intro h1 { font-size: clamp(56px, 17.5vw, 96px); }
+  .lp-window { justify-self: start; width: var(--win); max-width: none; padding: 5px; border-radius: 16px; }
+  .lp-hero:not([data-login]) .lp-window { position: absolute; top: calc(var(--top) + var(--h) * 0.79); left: 16px; }
+  .lp-hero[data-login] .lp-window { margin-top: 220px; }
+  .lp-hero[data-login] .lp-intro { gap: 12px; }
+  .lp-hero[data-login] .lp-intro h1 { font-size: clamp(40px, 5vw, 72px); }
+  .lp-hero[data-login] .lp-intro h1 br { display: none; }
+  .lp-window img { border-radius: 11px; }
+  .lp-window video { inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 11px; }
+  .lp-pause { right: auto; left: 12px; bottom: 12px; }
+  .lp-hero[data-login]:not(.lp[data-focused] *) { gap: 20px; padding-top: 84px; }
+  .lp-hero[data-login] .lp-intro p { display: none; }
+  .lp[data-focused] .lp-hero { padding: 84px 16px 24px; }
+  .lp-top { height: 60px; padding: 0 16px; grid-template-columns: auto 1fr; }
+  .lp-right { grid-column: 2; gap: 0; }
   .lp-nav { display: none; }
   .lp-lang button, .lp-theme { min-width: 44px; height: 44px; }
-  .lp-intro { gap: 12px; }
+  .lp-lang [aria-pressed='true'] { display: none; }
+  .lp-pill { min-height: 44px; margin-left: 4px; padding: 0 16px; }
   /* LiquidGlass er bare for PC; på mobil har panelet glasset selv */
   .lp-panel { padding: 20px; border-radius: 24px; background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7); }
   .lp-link { min-height: 44px; }
   .lp-p .lp-link { min-height: 0; }
   .lp-kinds button { min-height: 44px; }
-  .lp-section { padding: 64px 16px 0; scroll-margin-top: -32px; }
-  .lp-shot { margin-top: 24px; border-radius: 10px; }
-  .lp-steps { grid-template-columns: 1fr; gap: 0; }
-  .lp-steps button { min-height: 44px; padding: 8px 12px; border-top: 0; border-left: 2px solid var(--line); }
-  .lp-tabs { display: flex; overflow-x: auto; margin: 24px -16px 16px; padding: 0 16px; scrollbar-width: none; }
-  .lp-tabs button { flex: 0 0 116px; }
-  .lp-facts { grid-template-columns: 1fr; gap: 24px; }
-  .lp-price { grid-template-columns: 1fr; gap: 24px; }
-  .lp-footer { padding: 64px 16px 32px; }
+  .lp-section { padding: 104px 16px 0; scroll-margin-top: -40px; }
+  .lp-lead { margin-top: 16px !important; font-size: 17px; }
+  .lp-made { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 48px !important; }
+  .lp-stage { gap: 16px; margin: 40px -8px 0; padding: 0 0 96px; }
+  .lp-film video { border-radius: 10px; }
+  .lp-steps { box-sizing: border-box; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .lp-steps button { min-height: 44px; padding: 0 16px; }
+  .lp-tools { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 40px; }
+  .lp-tools::before { left: -16px; right: -16px; top: -40px; bottom: auto; height: 560px; mask-image: linear-gradient(transparent, var(--on) 30%, var(--on) 60%, transparent); }
+  .lp-toolshot { margin-top: 250px; }
+  .lp-toolshot { z-index: 1; order: -1; }   /* order flytter den også bak bildet */
+  .lp-toollist [role='tab'] { min-height: 44px; font-size: 32px; }
+  .lp-tooltexts { padding-top: 24px; }
+  .lp-footer { height: 900px; padding: 220px 16px 24px; }
+  .lp-footer::after { height: 600px; background-size: auto, auto, auto 100%; background-position: 0 0, 0 0, 50% 0; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (max-width: 540px) {   /* mindre bilde, utsnitt rundt kirken */
+  .lp-room { background-image: linear-gradient(var(--dim), var(--dim)), url('/images/login/kirke-mobil.webp'); background-position: 45% 0; }
+  .lp-footer::after { background-image: linear-gradient(var(--foot-none) 84%, var(--foot)), linear-gradient(var(--dim), var(--dim)), url('/images/login/bunn-mobil.webp'); background-position: 0 0, 0 0, 50% 0; }
+}
+/* Bevegelse, se useMotion i Landing.jsx */
+.lp-tools::before { translate: 0 var(--sink, 0); }
+.lp-footer { overflow: clip; }
+.lp-footer::after { transform-origin: 50% 100%; translate: 0 var(--sink, 0); scale: var(--grow, 1); }
+@media (prefers-reduced-motion: no-preference) {
+  .lp-room { translate: 0 var(--sink, 0); animation: lp-room 2.2s cubic-bezier(0.16, 0.7, 0.2, 1) both; will-change: translate; }
+  .lp-intro > * { animation: lp-up 1s cubic-bezier(0.16, 0.8, 0.2, 1) both; }
+  .lp-intro > :nth-child(2) { animation-delay: 0.12s; }
+  .lp-intro > :nth-child(3) { animation-delay: 0.22s; }
+  .lp-hero .lp-window { animation: lp-up 1.2s cubic-bezier(0.16, 0.8, 0.2, 1) 0.3s both; }
+  [data-in] { transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  [data-in='wait'] { opacity: 0; translate: 0 44px; }
+  .lp-made > li:nth-child(2), .lp-faq details:nth-child(2) { transition-delay: 0.1s; }
+  .lp-made > li:nth-child(3), .lp-faq details:nth-child(3) { transition-delay: 0.2s; }
+}
+@keyframes lp-room { from { opacity: 0; scale: 1.07; } }
+@keyframes lp-up { from { opacity: 0; translate: 0 36px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .lp-toolshot img, .lp-toolshot img[data-on], .lp-tooltext, .lp-tooltext[data-on] { transition: none; } .lp-window { transform: none; } }
+/* Spørsmålsvinduet (web/src/shared/ui/ask-box.ts) med hovedsidens farger */
+.lp [data-ml-ask] {
+  --color-glass: var(--glass-solid);
+  --color-text: var(--panel-text);
+  --color-text-strong: var(--panel-text);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-hover);
+  --color-on-accent: var(--on-photo);
+  --color-surface-hover: var(--chosen);
+  --glass-hover: var(--hover);
+  --glass-edge: inset 0 0 0 1px var(--line);
+  --glass-blur: blur(26px) saturate(1.7);
+  --shadow-md: 0 20px 60px hsl(0 0% 0% / 0.3);
+  --radius-pill: 14px;
+}

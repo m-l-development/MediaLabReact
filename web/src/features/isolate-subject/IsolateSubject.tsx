@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { downloadBlob } from '../../shared/export/download'
 import { freeCanvas } from '../../shared/lib/free-canvas'
@@ -77,10 +78,10 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
     if (png && embed) embed.onInsert(png, `${s.name || embed.name}-isolert.png`)
   }
 
-  function cancel() {
+  async function cancel() {
     if (!embed) return
     if (s.busy) ctl.cancelRun()
-    if (s.historySize > 0 && !window.confirm(t('isolate.embed.discard'))) return
+    if (s.historySize > 0 && !await dialogs.confirm(t('isolate.embed.discard'))) return
     embed.onCancel()
   }
 
@@ -114,9 +115,9 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   })
 
   /** `ask`: innliming og slipp spør før et åpent bilde erstattes (masken og endringene forsvinner). */
-  function loadFile(file: File, ask = false) {
+  async function loadFile(file: File, ask = false) {
     const cur = ctl.state.get()
-    if (ask && cur.phase !== 'empty' && !window.confirm(t('isolate.replace', { from: cur.name, to: file.name || 'bilde' }))) return
+    if (ask && cur.phase !== 'empty' && !await dialogs.confirm(t('isolate.replace', { from: cur.name, to: file.name || 'bilde' }))) return
     source.current = { blob: file, name: file.name, assetId: null }
     setSavedId(null)
     setMessage(null)
@@ -167,7 +168,7 @@ export default function IsolateSubject({ query, registerLifecycle, embed }: Tool
   }
 
   const targets = embed ? [] : TOOLS.filter((tool) => tool.id !== 'isolate-subject' && tool.load && tool.accepts.includes('image'))
-  const busyLabel = s.busy === 'model' ? (s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
+  const busyLabel = s.busy === 'model' ? (!s.pct || s.pct >= 100 ? t('isolate.busy.start') : t('isolate.busy.model', { pct: s.pct }))
     : s.busy === 'analyze' ? t('isolate.busy.analyze') : s.busy === 'fill' ? t('isolate.busy.fill')
       : s.busy === 'seg' ? t('isolate.busy.seg') : t('isolate.busy.run')
 
@@ -543,10 +544,10 @@ function WorkStage({ ctl, busyLabel }: { ctl: IsolateController; busyLabel: stri
       {s.busy && (
         <div className={styles.busy} role="status">
           <span>{busyLabel}</span>
-          {(s.busy === 'model' || (s.busy === 'fill' && s.pct > 0)) && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}
+          {((s.busy === 'model' || s.busy === 'fill') && s.pct > 0) && <div className={styles.bar}><div style={{ width: `${s.pct}%` }} /></div>}
           {/* AI-utfyllingen gir ingen fremdrift underveis: en stripe som går viser at bildet behandles */}
-          {s.busy === 'fill' && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
-          <small>{s.busy === 'model' ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
+          {(s.busy === 'model' || s.busy === 'fill') && !s.pct && <div className={`${styles.bar} ${styles.barRun}`}><div /></div>}
+          <small>{s.busy === 'model' && s.pct > 0 ? t('isolate.busy.modelNote') : s.busy === 'fill' ? t('isolate.busy.fillNote') : t('isolate.busy.note')}</small>
           {ctl.canQuickFill() && <Button size="small" onClick={() => ctl.quickFill()} data-run-quick="">{t('isolate.busy.quick')}</Button>}
           <Button size="small" onClick={() => ctl.cancelRun()} data-run-cancel="">{t('isolate.busy.cancel')}</Button>
         </div>

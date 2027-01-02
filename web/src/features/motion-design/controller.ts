@@ -1,3 +1,4 @@
+import type { Answer } from '../../shared/ui/dialogs'
 import { CancelledError } from '../isolate-subject/engine/segment-client'
 import type { FontEntry } from '../../components/fontpicker/FontPicker.jsx'
 import type { TextStyle } from '../../components/fontpicker/TextStyle.jsx'
@@ -39,6 +40,7 @@ import { pack, unpack } from './engine/packfile'
 import { boxFrac, drawFrame, type MediaEls, type Rect, type Rects } from './engine/render'
 import { transcribe } from './engine/transcribe'
 import type { FolderStatus, MotionFiles } from './files'
+import { cardCanvas, firstMedia, lookOf } from './poster'
 import type { MdEntry, MdRepo } from './repo'
 import { rescueAdopt, rescueClear, rescueClearIf, rescueEntries, rescueKey, rescuePut, sigOf } from '../cloud-projects/rescue'
 import type { Phrase, Vars } from './texts'
@@ -166,7 +168,9 @@ export interface MDeps {
   /** «Isoler motiv …»: hele Isolate Subject i en popup med bildet; `apply` får PNG-en ved «Ferdig – sett inn». */
   isolate?(blob: Blob, name: string, apply: (png: Blob, name: string) => void): void
   storage: { get(k: string): string | null; set(k: string, v: string): void }
-  confirm(p: Phrase, v?: Vars): boolean
+  confirm(p: Phrase, v?: Vars): Answer
+  /** Ulagrede endringer fra sist: true = hent, false = forkast, null = ikke svart (endringene skal bli liggende). Mangler den, brukes `confirm`. */
+  rescue?(p: Phrase, v?: Vars): Answer
   /** Går ut med ulagrede endringer: lagre, ikke lagre eller bli. Uten den brukes `confirm`. */
   askLeave?(): Promise<'save' | 'discard' | 'stay'>
   /** Hvem de ulagrede endringene tilhører (innlogget bruker). */
@@ -755,7 +759,7 @@ export class MotionController {
     // autolagring på, eller en lagring som pågår: gjør den ferdig, så spørsmålet bare kommer når noe faktisk er ulagret
     if (this.svT || this.saving || (this.s.autosave && this.dirty)) await this.saveNow()
     if (this.dirty) {
-      const a = this.d.askLeave ? await this.d.askLeave() : this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
+      const a = this.d.askLeave ? await this.d.askLeave() : await this.d.confirm('Du har endringer som ikke er lagret. Vil du lagre dem før du går tilbake?') ? 'save' : 'stay'
       if (a === 'stay' || !this.alive || this.s.view !== 'edit') return
       if (a === 'save') {
         await this.saveNow()
@@ -855,7 +859,7 @@ export class MotionController {
   async freeBrowser(): Promise<void> {
     const p = this.s.proj
     if (!p) return
-    if (!this.d.confirm('Fjerne kopiene av filene fra nettleseren? Bare filer som er kontrollert i prosjektmappen fjernes. Prosjektet virker deretter bare når mappen er tilgjengelig på denne PC-en.')) return
+    if (!await this.d.confirm('Fjerne kopiene av filene fra nettleseren? Bare filer som er kontrollert i prosjektmappen fjernes. Prosjektet virker deretter bare når mappen er tilgjengelig på denne PC-en.')) return
     try {
       const n = await this.d.files.freeBrowserCopies(p)
       this.flash('{n} filer er fjernet fra nettleseren. Originalene ligger i prosjektmappen.', { n })
@@ -970,23 +974,21 @@ export class MotionController {
    * innhold noe sted: miniatyren av første bilde/video i prosjektet. null = ingen (kortet viser da en reserve).
    */
   private makeThumb(p: Project): string | null {
-    const s = 360 / Math.max(p.w, p.h)
-    const c = document.createElement('canvas')
-    c.width = Math.round(p.w * s)
-    c.height = Math.round(p.h * s)
-    const g = c.getContext('2d', { willReadFrequently: true })
-    if (!g) return null
+    const k = cardCanvas(p)
+    if (!k) return null
+    const { c, g } = k
+    let some: string | null = null
     const T = totalDur(p)
     const times = [this.t > 0.05 ? this.t : 1.5, 1.5, T * 0.35, T * 0.55, T * 0.75, T * 0.2, T * 0.9].map((t) => Math.max(0, Math.min(t, T - 0.02)))
     for (const t of times) {
       g.save()
       drawFrame(g, c.width, c.height, p, this.M, t, null)
       g.restore()
-      if (hasContent(g, c.width, c.height)) return c.toDataURL('image/jpeg', 0.72)
+      const look = lookOf(g.getImageData(0, 0, c.width, c.height).data)
+      if (look === 'clear') return c.toDataURL('image/jpeg', 0.72)
+      if (look) some ??= c.toDataURL('image/jpeg', 0.72)
     }
-    // reserve: miniatyren av første bilde eller video i prosjektet (lagret ved import)
-    const m = p.media.find((x) => (x.kind === 'image' || x.kind === 'video') && x.thumb)
-    return m ? m.thumb : null
+    return firstMedia(p) ?? some
   }
 
   // ---------- nødlagring: lukking, omlasting og lagringsfeil ----------
@@ -1024,9 +1026,13 @@ export class MotionController {
       }
       // autolagring på og ingen andre har lagret imens: det siste sekundet hentes uten spørsmål
       const last = this.s.autosave && !!id && this.d.repo.revOf(id) === r.data.rev
-      if (!last && !this.d.confirm('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })) {
-        rescueClear(key)
-        continue
+      if (!last) {
+        const yes = await (this.d.rescue ?? this.d.confirm)('Det finnes endringer som ikke ble lagret ({when}). Vil du hente dem tilbake?', { when: new Date(r.at).toLocaleString() })
+        if (yes === null || !this.alive) return null
+        if (!yes) {
+          rescueClear(key)
+          continue
+        }
       }
       const thumbs = new Map((saved?.media ?? []).map((m) => [m.id, m.thumb]))
       mine = { ...mine, media: mine.media.map((m) => (m.thumb ? m : { ...m, thumb: thumbs.get(m.id) ?? '' })) }
@@ -5249,7 +5255,7 @@ export class MotionController {
       this.set((s) => ({ ai: { ...s.ai, msg: { p: 'Legg til et videoklipp med tale først.' }, err: true } }))
       return
     }
-    if (p.subs.length && !this.d.confirm('Erstatte undertekstene som finnes?')) return
+    if (p.subs.length && !await this.d.confirm('Erstatte undertekstene som finnes?')) return
     this.set((s) => ({ ai: { ...s.ai, busy: true, msg: { p: 'Starter …' }, err: false } }))
     const stop = (this.aiStop = new AbortController())
     try {
@@ -5516,23 +5522,6 @@ export class MotionController {
 /* ---------- hjelpere ---------- */
 
 /** Liten miniatyr (data-URL). Med `alpha` beholdes gjennomsiktighet når den er liten nok. */
-/** Har bildet innhold (ikke en nesten ensfarget mørk flate)? Prøver 24 × 24 punkter. */
-export function hasContent(g: CanvasRenderingContext2D, w: number, h: number): boolean {
-  let sum = 0, sum2 = 0, n = 0
-  for (let y = 0; y < 24; y++) {
-    for (let x = 0; x < 24; x++) {
-      const d = g.getImageData(Math.floor(((x + 0.5) * w) / 24), Math.floor(((y + 0.5) * h) / 24), 1, 1).data
-      const l = 0.2126 * (d[0] ?? 0) + 0.7152 * (d[1] ?? 0) + 0.0722 * (d[2] ?? 0)
-      sum += l
-      sum2 += l * l
-      n++
-    }
-  }
-  const mean = sum / n
-  const sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean))
-  return mean > 28 || sd > 10
-}
-
 /** Har nettleseren ekte fullskjerm for elementet (ikke Safari på iPhone)? */
 export function realFullscreen(el?: Element | null): boolean {
   if (typeof document === 'undefined') return false

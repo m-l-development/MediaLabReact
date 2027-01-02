@@ -117,7 +117,7 @@ export function installMotionFolders(VF) {
   S.openFromFolder = async dir => {
     if (!(await access(dir, true))) throw new Error('Ingen tilgang til mappen.');
     let meta;
-    try { meta = JSON.parse(await (await (await dir.getFileHandle(JSON_NAME)).getFile()).text()); } catch (e) { throw new Error('Mappen inneholder ikke et Motion design-prosjekt (' + JSON_NAME + ').'); }
+    try { meta = JSON.parse(await (await (await dir.getFileHandle(JSON_NAME)).getFile()).text()); } catch (e) { throw new Error('Mappen inneholder ikke et Motion Design-prosjekt (' + JSON_NAME + ').'); }
     if (!meta || meta.app !== 'motiondesign' || !meta.project || !Array.isArray(meta.files)) throw new Error('Prosjektfilen i mappen er skadet.');
     const p = VF.normalize(meta.project);
     for (const f of meta.files) {

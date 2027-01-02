@@ -151,7 +151,7 @@ export class MotionFiles {
     try {
       meta = JSON.parse(await (await (await dir.getFileHandle(PROJECT_JSON)).getFile()).text()) as typeof meta
     } catch {
-      throw new Error(`Mappen inneholder ikke et Motion design-prosjekt (${PROJECT_JSON}).`)
+      throw new Error(`Mappen inneholder ikke et Motion Design-prosjekt (${PROJECT_JSON}).`)
     }
     if (!meta || meta.app !== 'motiondesign' || !meta.project || !Array.isArray(meta.files)) throw new Error('Prosjektfilen i mappen er skadet.')
     const p = normalize(meta.project)

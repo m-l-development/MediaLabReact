@@ -7,6 +7,7 @@ import RequestPanel from './RequestPanel.jsx';
 import { Field, PwField, T } from './fields.jsx';
 import Landing from './Landing.jsx';
 import { LiquidGlass } from '../../../../web/src/shared/ui/LiquidGlass.tsx';
+import { show } from '../../../../web/src/shared/ui/ask-box.ts';
 import { savedAccounts, rememberAccount, forgetAccount } from '../../shared/saved-accounts.js';
 
 const ERR = {
@@ -71,6 +72,7 @@ export default function LoginPage() {
   /* Invitasjonstokenet flyttes fra adressen til denne fanen (sessionStorage) og slettes når det er brukt. */
   if (/^[A-Za-z0-9_-]{43}$/.test(q.get('invite') || '')) { try { sessionStorage.setItem(INVITE_KEY, q.get('invite')); } catch (e) {} }
   const next = safeNext(q.get('next'));
+  const sent = React.useRef(!!(q.get('next') || q.get('reason')));
   const [mode, setMode] = React.useState('loading');
   const [err, setErr] = React.useState(null);
   const [info, setInfo] = React.useState(null);
@@ -240,7 +242,7 @@ export default function LoginPage() {
   /* Fra hovedsiden: bare denne nettleseren logges ut, ikke brukerens andre enheter. */
   const onLogoutHere = run(async () => { await auth.signOut({ here: true }); setMe(null); setAccounts(savedAccounts()); setMode('login'); });
   const pickAccount = a => { if (isParishEntry(a)) { setKind('parish'); setUsername(a.email.slice(PARISH.length)); } else setKind('personal'); setSel(a.email); setEmail(a.email); setPw(''); setErr(null); setTimeout(() => { const i = document.querySelector('input[autocomplete=current-password]'); if (i) i.focus(); }, 30); };
-  const removeAccount = a => { if (!confirm(T('Fjerne kontoen fra denne enheten?') + '\n\n' + a.name + ' – ' + a.email + '\n' + T('Kontoen slettes ikke. Bare snarveien på denne enheten fjernes.'))) return;
+  const removeAccount = async a => { const r = await show({ kind: 'confirm', ok: T('Fjern'), cancel: T('Avbryt'), host: document.querySelector('.lp'), text: T('Fjerne kontoen fra denne enheten?') + '\n\n' + a.name + ' – ' + a.email + '\n' + T('Kontoen slettes ikke. Bare snarveien på denne enheten fjernes.') }); if (r.by !== 'ok') return;
     forgetAccount(a.email); setAccounts(savedAccounts()); if (sel === a.email) { setSel(null); setEmail(''); } };
 
   let body = null;
@@ -367,7 +369,9 @@ export default function LoginPage() {
 
   /* Hovedsiden står rundt innloggingen. Lenker fra e-post, koder og nytt passord får bare panelet over bildet. */
   const focused = !['loading', 'login', 'signedin', 'forgot', 'forgot-sent'].includes(mode);
-  return <Landing focused={focused}>
+  /* Den som er sendt hit for å logge inn, har logget inn her før eller er innlogget, ser panelet med en gang. Nye besøkende ser siden først. */
+  const open = (sent.current || accounts.length > 0 || !!err || !!info || ['signedin', 'forgot', 'forgot-sent'].includes(mode)) && mode !== 'loading';
+  return <Landing focused={focused} open={open} signedIn={mode === 'signedin'}>
     <section className="lp-panel" id="logg-inn" aria-label={T(mode === 'signedin' ? 'Du er innlogget' : 'Logg inn')}>
       <LiquidGlass />
       {err && <p role="alert" className="lp-err">{T(err)}</p>}

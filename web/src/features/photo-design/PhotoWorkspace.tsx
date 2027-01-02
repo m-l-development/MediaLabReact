@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
@@ -148,10 +149,11 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
         filler.cancel()
       },
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v), remove: (k) => userStore.remove(k) },
-      confirm: (p, v) => window.confirm(say(p, v)),
+      confirm: (p, v) => dialogs.confirm(say(p, v)),
+      rescue: (p, v) => dialogs.rescue(say(p, v)),
       askLeave: () => askLeave(langRef.current),
       owner: () => userId ?? '',
-      prompt: (p, def) => window.prompt(say(p), def),
+      prompt: (p, def) => dialogs.text(say(p), def),
       t: say,
       // N-01: Campaign navngir eksporten etter siden (fast for komponentens levetid, som embedded ellers)
       ...(embedded?.fileBase ? { fileBase: embedded.fileBase } : {}),
@@ -183,7 +185,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
       })
       if (n) {
         await c.refresh()
-        c.flash('{n} prosjekter er hentet fra forrige versjon av Photo design.', { n })
+        c.flash('{n} prosjekter er hentet fra forrige versjon av Photo Design.', { n })
       }
     })()
     // embedded og repo er faste for komponentens levetid (verten monterer en ny editor for et annet lager)
@@ -665,7 +667,7 @@ export default function PhotoWorkspace({ query = {}, registerLifecycle, repo: ma
           void c.refresh()
         } catch (er) {
           const m = er instanceof Error ? er.message : ''
-          c.flash(m === 'file' ? 'Velg en sikkerhetskopi (JSON).' : m === 'read' ? 'Filen kunne ikke leses.' : m === 'format' ? 'Filen er ikke en sikkerhetskopi fra Photo design.' : 'Kunne ikke gjenopprette. Nettleseren kan være full.')
+          c.flash(m === 'file' ? 'Velg en sikkerhetskopi (JSON).' : m === 'read' ? 'Filen kunne ikke leses.' : m === 'format' ? 'Filen er ikke en sikkerhetskopi fra Photo Design.' : 'Kunne ikke gjenopprette. Nettleseren kan være full.')
         }
       }} />
     </div>

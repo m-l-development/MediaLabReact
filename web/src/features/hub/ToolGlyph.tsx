@@ -48,8 +48,9 @@ export function ToolGlyph({ id }: { id: ToolId }) {
     <svg className={styles.glyph} viewBox={`0 0 ${box} ${box}`} aria-hidden="true">
       <defs>
         <linearGradient id={ref('ink')} x1="0" y1="0" x2="0.35" y2="1">
-          <stop offset="0" stopColor="hsl(0 0% 9%)" />
-          <stop offset="0.25" stopColor="hsl(0 0% 0%)" />
+          <stop offset="0" style={{ stopColor: 'var(--ink-top, hsl(0 0% 9%))' }} />
+          <stop offset="0.25" style={{ stopColor: 'var(--ink, hsl(0 0% 0%))' }} />
+          <stop offset="1" style={{ stopColor: 'var(--ink-end, hsl(0 0% 0%))' }} />
         </linearGradient>
         <linearGradient id={ref('clear')} x1="0" y1="0" x2="0.35" y2="1">
           <stop offset="0" stopColor="hsl(0 0% 100%)" stopOpacity="0.92" />

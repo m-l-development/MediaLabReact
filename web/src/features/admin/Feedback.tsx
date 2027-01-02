@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useServices } from '../../app/services'
 import { scrubText } from '../../shared/feedback/feedback-core'
@@ -76,7 +77,7 @@ export function FeedbackView({ selected }: { selected?: string | undefined }) {
   /** «Slett valgte» = den etablerte fjerningen (arkivering): sakene forsvinner fra innboksen, men historikken beholdes og de kan gjenopprettes. */
   const removeMany = (cases: FeedbackCase[], listName: string) => act(async () => {
     if (!cases.length) return
-    if (!window.confirm(fill(t('Slette {n} valgte saker fra «{list}»?'), { n: String(cases.length), list: t(listName) }) + '\n\n' + cases.map((c) => c.ref).join(', ') + '\n\n' + t('Sakene fjernes fra innboksen, men historikken beholdes, og de kan gjenopprettes under «Fjernede saker».'))) throw new Cancelled('cancel')
+    if (!await dialogs.confirm(fill(t('Slette {n} valgte saker fra «{list}»?'), { n: String(cases.length), list: t(listName) }) + '\n\n' + cases.map((c) => c.ref).join(', ') + '\n\n' + t('Sakene fjernes fra innboksen, men historikken beholdes, og de kan gjenopprettes under «Fjernede saker».'))) throw new Cancelled('cancel')
     let ok = 0
     const failed: string[] = []
     for (const c of cases) {
@@ -92,7 +93,7 @@ export function FeedbackView({ selected }: { selected?: string | undefined }) {
     if (status === c.status) return
     let reason = ''
     if (status === 'rejected') {
-      reason = (window.prompt(fill(t('Begrunnelse for å avvise {ref}:'), { ref: c.ref })) ?? '').trim()
+      reason = (await dialogs.text(fill(t('Begrunnelse for å avvise {ref}:'), { ref: c.ref }), '', t('Avvis')) ?? '').trim()
       if (reason.length < 3) { say(t('Skriv en begrunnelse for avvisningen.'), false); return }
     }
     await FB.inbox.setStatus(c.id, status, reason)
@@ -237,7 +238,7 @@ function CaseDrawer({ c, onClose, onCopy, reload }: { c: FeedbackCase; onClose: 
     e.preventDefault()
     void act(async () => {
       const what = c.ref + (c.title || c.description ? ' «' + (c.title || c.description).slice(0, 80) + '»' : '')
-      if (!window.confirm(fill(t('Fjerne sak {what} fra innboksen?'), { what }) + '\n\n' + t('Saken arkiveres: den vises ikke lenger i innboksen, men historikken beholdes, og den kan gjenopprettes under «Fjernede saker».'))) throw new Cancelled('cancel')
+      if (!await dialogs.confirm(fill(t('Fjerne sak {what} fra innboksen?'), { what }) + '\n\n' + t('Saken arkiveres: den vises ikke lenger i innboksen, men historikken beholdes, og den kan gjenopprettes under «Fjernede saker».'))) throw new Cancelled('cancel')
       await FB.inbox.archive(c.id, st.archiveReason.trim())
       say(fill(t('Sak {ref} er fjernet fra innboksen.'), { ref: c.ref }))
       onClose()

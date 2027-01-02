@@ -14,13 +14,6 @@
   font-size: var(--type-body);
   line-height: 1.4;
 }
-:root[data-theme='light'] .hub {
-  --hub-glass: linear-gradient(hsl(0 0% 100% / 0.4), hsl(0 0% 100% / 0.15)), hsl(210 25% 96% / 0.62);
-  --hub-edge: inset 0 1px 0 hsl(0 0% 100% / 0.9), inset 0 0 0 1px hsl(0 0% 100% / 0.45);
-  --hub-hover: hsl(0 0% 100% / 0.6);
-  --hub-text: hsl(220 12% 8%);
-  --hub-soft: hsl(220 10% 22%);
-}
 .hub :is(h1, h2, p) { margin: 0; }
 .hub > :not(.photo, .top, .folders) { position: relative; z-index: 1; }
 
@@ -32,7 +25,11 @@
   background: url('/images/hub/fjord.webp') center 62% / cover;
   animation: drift 50s ease-in-out infinite alternate;
 }
-/* teksten står på bildet i begge modusene, så venstre side og bunnen er alltid mørkere */
+/* mørk visning: et eget nattbilde */
+.hub[data-look='dark'] .photo::before { background-image: url('/images/hub/natt-a.webp'); background-position: center; }
+/* svarte ikoner forsvinner på svart glass: grafitt med lysere topp */
+.hub[data-look='dark'] .tool { --ink-top: hsl(215 8% 62%); --ink: hsl(215 7% 42%); --ink-end: hsl(215 8% 27%); }
+/* teksten står på bildet i begge visningene, så venstre side og bunnen er alltid mørkere */
 .photo::after {
   content: '';
   position: absolute;
@@ -153,7 +150,6 @@
 
 @media (min-width: 901px) {
   .hub { --glass-tint: hsl(0 0% 8% / 0.2); --glass-soft: 5px; --glass-dim: 0.8; --glass-rim: 0.75; }
-  :root[data-theme='light'] .hub { --glass-tint: hsl(0 0% 100% / 0.5); --glass-dim: 1.15; --glass-rim: 1; }
   .recent, .dock, .filesList { isolation: isolate; background: none; box-shadow: none; backdrop-filter: none; }
   .recent, .dock { position: relative; }
   /* «Fortsett der du slapp» følger vinduet: store bilder og tekst, men aldri høyere enn plassen over verktøyene */
@@ -165,12 +161,14 @@
   .recentRow strong { font-size: clamp(16px, 2vh, 19px); }
   .recentRow small { font-size: clamp(14px, 1.7vh, 16px); }
   /* vannet bak er nesten svart: litt lys i glasset, så de svarte ikonene står tydelig */
-  :root:not([data-theme='light']) .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
-  :root:not([data-theme='light']) .recent { --glass-dim: 0.62; --hub-soft: hsl(0 0% 100% / 0.95); }
-  :root:not([data-theme='light']) .filesList { --glass-dim: 0.62; }
+  .dock { --glass-tint: hsl(0 0% 100% / 0.13); --glass-dim: 1.15; }
+  .recent { --glass-dim: 0.62; --hub-soft: hsl(0 0% 100% / 0.95); }
+  .filesList { --glass-dim: 0.62; }
   /* menyen kan ligge over «Fortsett der du slapp»: tettere glass, så teksten bak ikke skinner gjennom */
   .filesList { --glass-soft: 24px; --glass-tint: hsl(0 0% 9% / 0.82); }
-  :root[data-theme='light'] .filesList { --glass-tint: hsl(0 0% 98% / 0.86); }
+  .hub[data-look='light'] .filesList { --glass-dim: 1.15; --glass-rim: 1; --glass-tint: hsl(0 0% 98% / 0.86); --hub-text: hsl(220 12% 8%); --hub-hover: hsl(0 0% 0% / 0.07); }
+  /* mørk visning: svart glass i panelene */
+  .hub[data-look='dark'] :is(.dock, .recent) { --glass-tint: hsl(0 0% 8% / 0.5); --glass-dim: 0.7; }
 }
 /* PC: snarveiene står rett på bildet øverst til høyre, foran språk, Admin, konto og tema (--hub-right settes i AppShell) */
 @media (min-width: 901px) {
@@ -206,7 +204,9 @@
   .stage { margin-inline: 16px; }
 }
 @media (max-width: 900px) {
+  .hub[data-look='dark'] { --hub-glass: linear-gradient(hsl(0 0% 100% / 0.07), hsl(0 0% 100% / 0.02)), hsl(0 0% 2% / 0.6); }
   .photo::before { background: url('/images/hub/fjord-mobil.webp') center / cover; }
+  .hub[data-look='dark'] .photo::before { background-image: url('/images/hub/natt-a-mobil.webp'); }
   .stage { flex: 0 0 auto; flex-direction: column; gap: 24px; }
   .intro { align-self: stretch; padding-top: 72px; }
   .cta { justify-content: center; width: 100%; max-width: none; }

@@ -115,12 +115,14 @@
       timer = setInterval(doSheets, 700);
     } else restoreAll();
   }
-  function set(t) {
-    t = t === 'light' ? 'light' : 'dark'; if (t === mode) return; mode = t;
-    try { localStorage.setItem(KEY, t); } catch (e) {}
-    apply(); window.dispatchEvent(new CustomEvent('medialab-theme', { detail: t }));
+  /* valget lagres også når det er likt visningen: hovedsiden er lys til brukeren har valgt, mens «mode» er mørk uten valg */
+  function set(t, fromTab) {
+    t = t === 'light' ? 'light' : 'dark';
+    if (!fromTab) try { localStorage.setItem(KEY, t); } catch (e) {}
+    if (t !== mode) { mode = t; apply(); }
+    window.dispatchEvent(new CustomEvent('medialab-theme', { detail: t }));
   }
-  window.addEventListener('storage', function (e) { if (e.key === KEY) set(e.newValue); });
+  window.addEventListener('storage', function (e) { if (e.key === KEY) set(e.newValue, true); });
   window.MLTheme = { get mode() { return mode; }, set: set };
   /* floating light/dark switch, bottom right on every page (pages with their own switch mark their root with data-ml-theme) */
   var btn = null;

@@ -183,4 +183,5 @@ All kode ligger i `media-lab/` (React 18 + Vite, deployes til Vercel). Navnene u
 
 ## Regler
 - All ny tekst må ha engelsk oversettelse i `media-lab/src/legacy/i18n.js`.
+- Aldri `confirm`, `prompt` eller `alert` fra nettleseren: bruk `dialogs` fra `web/src/shared/ui/dialogs.ts`.
 - Sikkerhet: valider filtyper/størrelse, ingen hemmelige nøkler i klienten, oppdater CSP ved nye eksterne domener.

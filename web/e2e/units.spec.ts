@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { discardUnsaved } from './ask'
 import { dock } from './dock'
 
 /** Enhetsvalget (PLT-19): klikkbar enhet ved tallfeltene, husket per felt i `medialab.units` som i dagens app. PC og mobil (på mobil ligger feltene i panelene over ikonlinjen). */
@@ -18,6 +19,7 @@ async function newThumbText(page: Page) {
 }
 
 test('Thumbnail Studio: enheten byttes ved klikk, tallet regnes om, og valget huskes', async ({ page }) => {
+  discardUnsaved(page)
   await newThumbText(page)
   const btn = unitButtons(page).first()
   await expect(btn).toBeVisible()

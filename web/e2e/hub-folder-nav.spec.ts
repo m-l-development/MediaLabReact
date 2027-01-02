@@ -6,7 +6,7 @@ const tab = (page: Page, id: 'all' | 'some' | 'tools') => page.locator(`[data-hu
 const shows = async (page: Page, id: 'all' | 'some' | 'tools') => {
   await expect(tab(page, id)).toHaveAttribute('aria-pressed', 'true')
   const link = (name: RegExp) => page.locator('[data-ml-hub]').getByRole('link', { name })
-  await expect(link(/^Motion design/)).toHaveCount(id === 'tools' ? 0 : 1)
+  await expect(link(/^Motion Design/)).toHaveCount(id === 'tools' ? 0 : 1)
   await expect(link(/^Mockups/)).toHaveCount(id === 'some' ? 0 : 1)
   await expect(link(/^Loop Studio/)).toHaveCount(id === 'all' ? 1 : 0)
 }

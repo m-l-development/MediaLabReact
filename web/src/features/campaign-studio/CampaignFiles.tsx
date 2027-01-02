@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useWorkspace } from '../../app/workspace-factory'
 import { packageErrorText } from '../../services/projects/package'
@@ -17,7 +18,7 @@ import type { CampaignCloud, CloudState } from './cloud'
 import { mb, useChurch } from './CloudUi'
 import type { CampaignController, CState } from './controller'
 import { CampaignFileOps, opError } from './file-ops'
-import { CAMPAIGN_FOLDERS_KEY, deletePlan, fileRows, inPlace, trashRows, type FileRow, type Place } from './files'
+import { CAMPAIGN_FOLDERS_KEY, deletePlan, fileRows, inPlace, nowInCloud, trashRows, unsure, type FileRow, type Place } from './files'
 import { CAMPAIGN_SCHEMA, type Campaign } from './model'
 import type { Phrase, Tx } from './texts'
 import { DocPreview, useMediaCache } from './ui'
@@ -42,7 +43,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const on = !!C?.on
   const place: Place = on || wanted === 'trash' ? wanted : 'all'
   const folder = place === 'trash' || place === 'shared' ? null : S.folder
-  const all = useMemo(() => fileRows(S.list, on ? (C?.list ?? null) : null), [S.list, C?.list, on])
+  const all = useMemo(() => fileRows(S.list, on ? (C?.list ?? null) : null, C?.asked), [S.list, C?.list, C?.asked, on])
   const trashed = useMemo(() => trashRows(on ? (C?.trash ?? null) : null, trash.items), [on, C?.trash, trash.items])
   const rows = useMemo(() => (place === 'trash' ? trashed : inPlace(all, place)), [all, place, trashed])
   const rowsInTrash = trashed.length
@@ -83,35 +84,45 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const duplicate = (list: readonly FileRow[], f?: string | null) => void run(() => ops.duplicate(list, f), '{n} kopiert.')
   const upload = (list: readonly FileRow[]) => void run(() => ops.upload(list, churchId), '{n} lagret i skyen.', 'Ikke lagret i skyen: {names}.')
   const restore = (list: readonly FileRow[]) => void run(() => ops.restore(list), '{n} hentet tilbake.')
-  function purge(list: readonly FileRow[]) {
+  async function purge(list: readonly FileRow[]) {
     const [one] = list
-    if (!one || !window.confirm(list.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt? Dette kan ikke angres.', { n: list.length }))) return
+    if (!one || !await dialogs.confirm(list.length === 1 ? tx('Slette «{name}» for godt? Dette kan ikke angres.', { name: one.name }) : tx('Slette {n} kampanjer for godt? Dette kan ikke angres.', { n: list.length }))) return
     void run(() => ops.purge(list, trash.purge), '{n} slettet for godt.')
   }
   /** Versjonene finnes bare på enheten: kopien her går i papirkurven, og følger med når kampanjen åpnes igjen. */
   const kept = (list: readonly FileRow[]) => (list.some((r) => r.local?.versions) ? tx('Versjoner som bare er lagret her, blir med til papirkurven på denne enheten i 30 dager. Åpner du kampanjen her igjen, følger de med.') : '')
-  function remove(list: readonly FileRow[]) {
-    if (!list.length || busy) return
-    if (place === 'trash') return purge(list)
+  async function remove(picked: readonly FileRow[]) {
+    if (!picked.length || busy) return
+    if (place === 'trash') return purge(picked)
+    // skylisten kan mangle eller være gammel: spør skyen først, så teksten under og slettingen blir riktig
+    let list = picked
+    if (cloud && picked.some((r) => r.cloud || r.local?.cloud)) {
+      setBusy(true)
+      const now = await cloud.fresh(churchId).finally(() => setBusy(false))
+      if (now) list = nowInCloud(picked, now.list, now.asked)
+      if (!list.length) return c.flash('Kampanjen er allerede slettet.')
+    }
     const p = deletePlan(list, on)
     const doing = [...p.trash, ...p.gone, ...p.here]
     const [one] = doing
+    const maybe = p.gone.filter(unsure).length, gone = p.gone.length - maybe
     if (!one) return c.flash('Delte kampanjer kan bare eieren slette.')
     const lines = [
       doing.length === 1 ? tx('Slette «{name}»?', { name: one.name }) : tx('Slette {n} kampanjer?', { n: doing.length }),
       p.trash.length ? tx('{n} flyttes til papirkurven i skyen og kan hentes tilbake i 30 dager. Den som en kampanje er delt med, mister den også.', { n: p.trash.length }) : '',
-      p.gone.length ? tx('{n} flyttes til papirkurven på denne enheten og kan hentes tilbake i 30 dager.', { n: p.gone.length }) : '',
+      gone ? tx('{n} flyttes til papirkurven på denne enheten og kan hentes tilbake i 30 dager.', { n: gone }) : '',
+      maybe ? tx('Skyen svarer ikke nå. {n} flyttes bare til papirkurven på denne enheten, og blir liggende i skyen og hos dem den er delt med.', { n: maybe }) : '',
       p.here.length ? tx('{n} er delt med deg og fjernes bare fra denne enheten.', { n: p.here.length }) : '',
       kept(p.here),
       p.skip.length ? tx('{n} kan bare eieren slette, og blir stående.', { n: p.skip.length }) : '',
     ]
-    if (!window.confirm(lines.filter(Boolean).join('\n\n'))) return
-    void run(() => ops.remove(doing), '{n} slettet.', 'Ikke slettet: {names}. Skyen har ikke bekreftet at alt er lastet opp.')
+    if (!await dialogs.confirm(lines.filter(Boolean).join('\n\n'))) return
+    void run(() => ops.remove(doing), maybe ? '{n} slettet fra denne enheten.' : '{n} slettet.', 'Ikke slettet: {names}. Skyen har ikke bekreftet at alt er lastet opp.')
   }
   /** Frigjør plass her; kampanjen blir liggende i skyen. */
-  function dropHere(list: readonly FileRow[]) {
+  async function dropHere(list: readonly FileRow[]) {
     const mine = list.filter((r) => r.local && r.cloud)
-    if (!mine.length || !window.confirm([tx('Fjerne {n} fra denne enheten? De ligger fortsatt i skyen.', { n: mine.length }), kept(mine)].filter(Boolean).join('\n\n'))) return
+    if (!mine.length || !await dialogs.confirm([tx('Fjerne {n} fra denne enheten? De ligger fortsatt i skyen.', { n: mine.length }), kept(mine)].filter(Boolean).join('\n\n'))) return
     void run(() => ops.dropLocal(mine), '{n} fjernet fra denne enheten.', 'Ikke fjernet: {names}. Skyen har ikke bekreftet at alt er lastet opp.')
   }
   const save = (list: readonly FileRow[]) => void run(async () => {
@@ -143,9 +154,9 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     if (S.folder !== null && !r.kept.length) c.set({ folder: n })
     return r.kept.length ? r : { ...r, ok: 1 }
   }, 'Mappen har fått nytt navn.')
-  function removeFolder(f: string) {
+  async function removeFolder(f: string) {
     const inside = all.filter((x) => x.folder !== null && sameFolder(x.folder, f))
-    if (!window.confirm(tx('Fjerne mappen «{name}»? Kampanjene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
+    if (!await dialogs.confirm(tx('Fjerne mappen «{name}»? Kampanjene i den slettes ikke, men legges utenfor mappen.', { name: f }))) return
     void run(async () => {
       const r = await ops.organize(inside, { folder: null })
       if (!r.kept.length) await saveFolders((l) => l.filter((x) => !sameFolder(x, f)))
@@ -160,7 +171,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
     else if (r.cloud) await cloud?.open(r.cloud.id)
     if (c.s.view === 'campaign') c.set({ dialog: { kind: 'cloud' } })
   }
-  const local = (l: readonly FileRow[]) => l.filter((x) => !x.cloud && !x.local?.cloud)
+  const local = (l: readonly FileRow[]) => l.filter((x) => !x.cloud && (!x.local?.cloud || x.lost))
   const cloudPlace = on && place !== 'all' && place !== 'device'
   const placeDrop: Partial<Record<Place, (l: FileRow[]) => void>> = place === 'trash'
     ? { all: restore, cloud: restore }
@@ -170,7 +181,7 @@ export function CampaignFiles({ c, cloud, C, tx, S, place: wanted, setPlace }: {
   const status = (r: FileRow): string => [
     r.size === null ? '' : tx(r.size === 1 ? '{n} side' : '{n} sider', { n: r.size }),
     folder === null ? r.folder ?? '' : '', r.cat ?? '',
-    r.shared ? tx('Delt av {name}', { name: r.cloud?.owner_name ?? tx('en annen') }) : on && !r.here && (r.cloud || r.local?.cloud) ? tx(r.local ? 'I skyen' : 'Bare i skyen') : '',
+    r.shared ? tx('Delt av {name}', { name: r.cloud?.owner_name ?? tx('en annen') }) : on && r.lost ? tx('Ikke lenger i skyen, bare på denne enheten') : on && !r.here && (r.cloud || r.local?.cloud) ? tx(r.local ? 'I skyen' : 'Bare i skyen') : '',
     r.cloud?.mine && (r.cloud.shared || r.cloud.member_count > 0) ? tx('Delt') : '',
     r.here && on ? (versions(r) ? tx(versions(r) === 1 ? '{n} versjon på denne enheten' : '{n} versjoner på denne enheten', { n: versions(r) }) : tx('På denne enheten')) : '', r.here && !r.cloud ? purgeDate(r.here) : '',
     place === 'trash' && r.cloud?.purge_at ? tx('Slettes {date}', { date: new Date(r.cloud.purge_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'nb-NO') }) : '',

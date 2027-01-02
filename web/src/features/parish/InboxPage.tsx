@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useMemo, useState } from 'react'
 import { useServices } from '../../app/services'
 import { hasRole, type Me } from '../../domain/account'
@@ -125,8 +126,8 @@ export function InboxPage({ me }: { me: Me | null }) {
   }
   const selected = shown.filter((f) => sel.has(f.id))
   const toggle = (id: string) => setSel((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const remove = (list: InboxFile[]) => {
-    if (!parish || !list.length || !window.confirm(t('inbox.deleteQ', { n: list.length }))) return
+  const remove = async (list: InboxFile[]) => {
+    if (!parish || !list.length || !await dialogs.confirm(t('inbox.deleteQ', { n: list.length }))) return
     void act(() => parish.remove(list.map((f) => f.id))).then(() => setSel(new Set()))
   }
   const churchName = churches?.find((c) => c.id === church)?.name ?? ''
@@ -187,7 +188,7 @@ export function InboxPage({ me }: { me: Me | null }) {
                       <button type="button" className={s.act} onClick={() => void open(f)} data-ch-inbox-open="">{t('inbox.open')}</button>
                       <button type="button" className={s.act} onClick={() => void download([f])}>{t('inbox.download')}</button>
                       <button type="button" className={s.act} onClick={() => void act(() => parish!.setStatus([f.id], f.status === 'new' ? 'archived' : 'new'))}>{t(f.status === 'new' ? 'inbox.archive' : 'inbox.unarchive')}</button>
-                      <button type="button" className={s.act} onClick={() => { const n = window.prompt(t('inbox.renameQ'), f.name); if (n && n.trim() && n !== f.name) void act(() => parish!.rename(f.id, n.trim())) }}>{t('inbox.rename')}</button>
+                      <button type="button" className={s.act} onClick={async () => { const n = await dialogs.text(t('inbox.renameQ'), f.name); if (n && n.trim() && n !== f.name) void act(() => parish!.rename(f.id, n.trim())) }}>{t('inbox.rename')}</button>
                       <button type="button" className={s.act} data-danger="" onClick={() => remove([f])}>{t('inbox.delete')}</button>
                     </span>
                   </li>

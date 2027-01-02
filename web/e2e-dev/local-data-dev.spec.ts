@@ -16,13 +16,13 @@ const LEGACY_CAT = 'Eierløs kategori fra før'
 
 async function projectNames(p: Page) {
   await p.goto('/app/photo-design')
-  await expect(p.getByRole('heading', { level: 1, name: 'Photo design' })).toBeVisible({ timeout: 30_000 })
+  await expect(p.getByRole('heading', { level: 1, name: 'Photo Design' })).toBeVisible({ timeout: 30_000 })
   await p.waitForTimeout(800)
   return p.locator('[data-project]').evaluateAll((els) => els.map((e) => e.getAttribute('data-project') ?? ''))
 }
 async function hasLegacyCat(p: Page) {
   await p.goto('/app/photo-design')
-  await expect(p.getByRole('heading', { level: 1, name: 'Photo design' })).toBeVisible({ timeout: 30_000 })
+  await expect(p.getByRole('heading', { level: 1, name: 'Photo Design' })).toBeVisible({ timeout: 30_000 })
   return appears(p.getByText(LEGACY_CAT).first(), 3_000)
 }
 async function saveProject(p: Page) {

@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test } from '@playwright/test'
 import { assertClean, CFG, configured, guardedContext, rest, sharedScope, signIn, staffContext, verifyIdentity, whoami, type Guarded } from './guard'
 
@@ -15,8 +16,8 @@ test('Admin-tilgang: avslag, tilbaketrekking, godkjenning med varighet og fjerni
   const admin = await guardedContext(browser, shared)
   const rows = ['| Kontroll | Resultat |', '|---|---|']
   const ok = (k: string, v: boolean) => { rows.push(`| ${k} | ${v ? 'ja' : '**NEI**'} |`); expect(v, k).toBe(true) }
-  staff.page.on('dialog', (d) => void d.accept())
-  admin.page.on('dialog', (d) => void d.accept())
+  onAsk(staff.page, (d) => void d.accept())
+  onAsk(admin.page, (d) => void d.accept())
   try {
     // 0. identitet og utgangspunkt – ingen skriving før dette stemmer
     const sw = await verifyIdentity(staff, 'staff')

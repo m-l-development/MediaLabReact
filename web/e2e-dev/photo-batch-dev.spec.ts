@@ -1,3 +1,4 @@
+import { answered, onceAsk } from '../e2e/ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from '../e2e/png'
@@ -102,8 +103,9 @@ test('Photo Design: bildeserie fra startsiden til ZIP (innlogget, Dev)', async (
     // slett bilde 4 (valgt) – det skal ikke være med i ZIP-en
     await page.locator('[data-pd-batch-item]').nth(3).locator('input[type="checkbox"]').check()
     await expect(page.locator('[data-pd-batch-del]')).toHaveText('Slett valgte (1)')
-    page.once('dialog', (d) => void d.accept())
+    onceAsk(page, (d) => void d.accept())
     await page.locator('[data-pd-batch-del]').click()
+    await answered(page)
     await expect(page.locator('[data-pd-batch-count]')).toHaveText('3 bilder · 2 redigert · 1 uendret')
 
     // 4. ZIP (JPEG)
@@ -123,13 +125,13 @@ test('Photo Design: bildeserie fra startsiden til ZIP (innlogget, Dev)', async (
     // opprydding: serien slettes fra testkontoen
     try {
       if (await page.locator('[data-pd-view="edit"]').count()) {
-        page.once('dialog', (d) => void d.dismiss())
         await page.getByRole('button', { name: /Prosjekter/ }).click()
       }
       const card = page.locator('[data-project="Bildeserie"]')
       for (let i = 0; i < 5 && (await card.count()); i++) {
-        page.once('dialog', (d) => void d.accept())
+        onceAsk(page, (d) => void d.accept())
         await card.first().locator('button[aria-label="Slett prosjekt"]').click()
+        await answered(page)
         await page.waitForTimeout(800)
       }
     } catch {

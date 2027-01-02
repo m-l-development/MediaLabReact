@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { downloadBlob } from '../../shared/export/download'
 import { useEffect, useRef, useState } from 'react'
 import { sendTargets } from '../../app/send-targets'
@@ -187,9 +188,10 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
         by: () => (me ? displayName(me) : ''),
       },
       storage: { get: (k) => userStore.get(k), set: (k, v) => void userStore.set(k, v) },
-      confirm: (p, v) => window.confirm(say(p, v)),
+      confirm: (p, v) => dialogs.confirm(say(p, v)),
+      rescue: (p, v) => dialogs.rescue(say(p, v)),
       askLeave: () => askLeave(langRef.current),
-      prompt: (p, def) => window.prompt(say(p), def),
+      prompt: (p, def) => dialogs.text(say(p), def),
       t: say,
       onLocation: (loc, replace) => void router.navigate({ name: 'tool', tool: 'thumbnail-studio', query: { ...loc } }, { replace }),
     })
@@ -439,7 +441,7 @@ export default function ThumbnailStudio({ query, registerLifecycle }: ToolProps)
       c.flash('Filen kunne ikke leses. Velg en sikkerhetskopi fra Thumbnail Studio.')
       return
     }
-    if (!window.confirm(tx('Gjenopprette fra filen? Kategoriene og malene i denne nettleseren blir erstattet.'))) return
+    if (!await dialogs.confirm(tx('Gjenopprette fra filen? Kategoriene og malene i denne nettleseren blir erstattet.'))) return
     try {
       const r = await restore(f, async (blob, key) => {
         const a = await assets.register(blob, { name: `thumbnail-${key}` })

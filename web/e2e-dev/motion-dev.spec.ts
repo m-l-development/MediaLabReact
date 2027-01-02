@@ -1,3 +1,4 @@
+import { answered, onceAsk } from '../e2e/ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { importFiles, insp, leftTab, main, recordVideo, seekTo, solid, wav } from '../e2e/motion-helpers'
@@ -28,7 +29,6 @@ async function cleanup(page: Page) {
     await page.waitForTimeout(2500)
     // prosjektet kan åpnes igjen fra adressen: tilbake til startsiden
     if (await page.locator('[data-md-canvas]').count()) {
-      page.once('dialog', (dd) => void dd.dismiss())
       await page.getByRole('button', { name: /Prosjekter/ }).first().click({ timeout: 10_000 })
       await page.waitForTimeout(1500)
     }
@@ -38,8 +38,9 @@ async function cleanup(page: Page) {
     const cards = page.locator('[data-project]').filter({ hasText: 'Dev-test' })
     let n = 0
     for (let i = 0; i < 10 && (await cards.count()); i++) {
-      page.once('dialog', (dd) => void dd.accept())
+      onceAsk(page, (dd) => void dd.accept())
       await cards.first().getByRole('button', { name: 'Slett prosjekt' }).click({ timeout: 10_000 })
+      await answered(page)
       await page.waitForTimeout(1500)
       n++
     }
@@ -75,7 +76,7 @@ test('Motion Design: hele arbeidsflyten innlogget i Dev, med ekte eksport', asyn
     await page.getByRole('button', { name: 'Tilbake', exact: true }).click()
     await expect(page).toHaveURL(/\/app\/$/)
     await page.getByRole('button', { name: /SoMe/ }).click()
-    await page.getByRole('link', { name: /Motion design/i }).click()
+    await page.getByRole('link', { name: /Motion Design/i }).click()
     await expect(page.getByRole('link', { name: /SoMe-mappen/ })).toBeVisible()
 
     // nytt prosjekt, Avansert

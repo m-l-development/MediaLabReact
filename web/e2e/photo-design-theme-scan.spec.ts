@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { discardUnsaved } from './ask'
 import { check } from './theme-scan'
 
 /**
@@ -10,6 +11,7 @@ import { check } from './theme-scan'
 test.beforeEach(() => test.skip(test.info().project.name === 'mobil', 'skannes på PC (mobil har egen test for lagverktøy)'))
 
 test('lys modus i hele Photo Design: tekst lesbar og ingen mørke paneler (startside, editor, menyer, dialoger, serie)', async ({ page }) => {
+  discardUnsaved(page)
   test.slow()
   const problems: string[] = []
   await page.setViewportSize({ width: 1440, height: 900 })

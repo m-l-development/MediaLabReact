@@ -1,3 +1,4 @@
+import { dialogs } from '../shared/ui/dialogs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../domain/account'
@@ -86,14 +87,12 @@ describe('kontomenyen (AUTH-08)', () => {
     expect((await screen.findByText('2 varsler fjernet.')).textContent).toBeTruthy()
     // «Tøm» er permanent: avbrutt bekreftelse gjør ingenting
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
-    const before = window.confirm
-    window.confirm = confirm
+    vi.spyOn(dialogs, 'confirm').mockImplementation(async () => confirm() as boolean)
     fireEvent.click(screen.getByRole('button', { name: 'Tøm varslingsloggen' }))
     expect(data.rpc).not.toHaveBeenCalledWith('clear_my_notifications', { p_only_read: false })
     fireEvent.click(screen.getByRole('button', { name: 'Tøm varslingsloggen' }))
     await waitFor(() => expect(data.rpc).toHaveBeenCalledWith('clear_my_notifications', { p_only_read: false }))
     expect(confirm).toHaveBeenCalledTimes(2)
-    window.confirm = before
   })
   it('varsler: feil gir feilmelding, ikke «lyktes»', async () => {
     setup(USER, { rpc: (fn) => { if (fn === 'clear_my_notifications') throw new ServiceError('network'); return null } })

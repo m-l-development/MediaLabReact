@@ -36,7 +36,7 @@ export function LoopSharedDisk({ v, tx }: { v: HomeVals; tx: (s: unknown) => str
   if (!D || !church) return null
   const admin = D.isAdmin()
   const del = async (e: LoopDiskRow) => {
-    if (!v.bases.confirm(tx('Slette loopen') + ' «' + e.name + '»?\n\n' + tx('Den slettes fra menighetens disk for alle i menigheten.'))) return
+    if (!await v.bases.confirm(tx('Slette loopen') + ' «' + e.name + '»?\n\n' + tx('Den slettes fra menighetens disk for alle i menigheten.'))) return
     try {
       await D.svc.remove(e.id)
       load()

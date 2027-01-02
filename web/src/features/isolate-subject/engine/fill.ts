@@ -1,5 +1,6 @@
 import { inpaint } from './inpaint'
 import type { Mask } from './mask'
+import { keepStored } from '../../../services/ai/transformers'
 import { CancelledError } from './segment-client'
 
 /**
@@ -45,6 +46,7 @@ export class FillRunner {
   private stop: ((r: 'stalled' | 'quick' | 'cancel') => void) | null = null
 
   private spawn(): Worker {
+    keepStored()
     this.worker ??= new Worker(new URL('./fill.worker.ts', import.meta.url), { type: 'module' })
     return this.worker
   }

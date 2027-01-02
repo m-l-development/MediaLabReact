@@ -14,10 +14,12 @@
   border-radius: var(--radius-sm);
   background: var(--color-text-strong);
   color: var(--color-bg);
+  opacity: 0; /* ellers kommer den til syne når Safari fjærer forbi toppen */
   transform: translateY(-200%);
 }
 
 .skip:focus-visible {
+  opacity: 1;
   transform: none;
 }
 
@@ -548,18 +550,19 @@
   /* rett på bildet: alltid hvitt, også i lys visning */
   .shell:has([data-ml-hub]) .dock > .lang button { color: hsl(0 0% 100%); }
   .shell:has([data-ml-hub]) .dock > .lang button[aria-pressed='true'] { background: hsl(0 0% 100% / 0.18); }
-  .shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]) { color: hsl(0 0% 100%); background: hsl(0 0% 100% / 0.18); }
-  .shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]):hover { background: hsl(0 0% 100% / 0.3); }
-  .shell:has([data-ml-hub]) .dock .fab { border: 0; backdrop-filter: none; color: var(--color-text-strong); }
+  .shell:has([data-ml-hub]) .dock .fab { border: 0; backdrop-filter: none; }
 }
+.shell:has([data-ml-hub]) .dock .fab { color: hsl(0 0% 100%); }
+.shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]) { background: hsl(0 0% 100% / 0.18); }
+.shell:has([data-ml-hub]) .dock .fab:not([data-ch-feedback]):hover { background: hsl(0 0% 100% / 0.3); }
 .shell:has([data-ml-hub]) .dock [data-ch-feedback] {
   position: fixed;
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
   width: 44px;
   height: 44px;
-  background: var(--color-glass);
-  box-shadow: var(--glass-edge);
+  background: linear-gradient(hsl(0 0% 100% / 0.13), hsl(0 0% 100% / 0.05)), hsl(215 22% 9% / 0.46);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.38), inset 0 0 0 1px hsl(0 0% 100% / 0.12);
   backdrop-filter: var(--glass-blur);
 }
 @media (min-width: 901px) {
@@ -576,10 +579,13 @@
 }
 
 /* Startsidene: forsidens bilde ligger bak, roligere, og flisene og feltene er glass over det */
-.start { --start-photo: url('/images/hub/fjord.webp'); }
+.start { --start-photo: url('/images/hub/fjord.webp'); --start-at: center 62%; --start-veil: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)); }
+/* valgt mørk: samme nattbilde som på forsiden. Det er mørkt fra før, så det dempes mindre */
+:root[data-look='dark'] .start { --start-photo: url('/images/hub/natt-a.webp'); --start-at: center; --start-veil: linear-gradient(hsl(216 27% 6% / 0.3), hsl(216 27% 6% / 0.5)); }
 /* mobil: samme bilde i mindre fil, som på forsiden */
 @media (max-width: 900px) {
   .start { --start-photo: url('/images/hub/fjord-mobil.webp'); }
+  :root[data-look='dark'] .start { --start-photo: url('/images/hub/natt-a-mobil.webp'); }
 }
 .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {
   --color-surface: hsl(0 0% 100% / 0.1);
@@ -591,7 +597,7 @@
   --color-text-muted: hsl(0 0% 80%);
   --color-text-dim: hsl(0 0% 76%);
   > [data-ml-backdrop] {
-    background: linear-gradient(hsl(216 27% 6% / 0.7), hsl(216 27% 6% / 0.8)), var(--start-photo) center 62% / cover;
+    background: var(--start-veil), var(--start-photo) var(--start-at) / cover;
   }
 }
 :root[data-theme='light'] .start:not(:has([data-ml-workspace], [data-loop-view='edit'])) {

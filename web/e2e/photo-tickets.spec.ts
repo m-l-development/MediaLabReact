@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test } from '@playwright/test'
 import { png } from './png'
 
@@ -57,12 +58,14 @@ test('TB-7204A6: «Velg flere» velger lag uten Shift; «Slett alle» spør, sle
   await page.locator('[data-pd-pick-many]').click()
 
   // Slett alle: avbryt i dialogen gjør ingenting
-  page.once('dialog', (d) => void d.dismiss())
+  onceAsk(page, (d) => void d.dismiss())
   await page.locator('[data-pd-del-all]').click()
+  await answered(page)
   await expect(layers).toHaveCount(n)
   // bekreft: alle lag slettes, Ctrl+Z henter dem tilbake
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.locator('[data-pd-del-all]').click()
+  await answered(page)
   await expect(layers).toHaveCount(0)
   await page.locator('[data-pd-wrap]').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+z')

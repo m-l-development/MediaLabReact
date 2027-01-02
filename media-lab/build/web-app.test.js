@@ -26,3 +26,12 @@ test('vercel.json: /app får riktig hurtigbuffer og manifesttype', () => {
   assert.deepEqual(h('/app/assets/(.*)'), [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }]);
   assert.ok(h('/app/manifest.webmanifest').some((x) => x.key === 'Content-Type' && x.value === 'application/manifest+json'));
 });
+
+test('vercel.json: sidene i /app og innloggingen lagres aldri i nettleseren, så en gjenåpnet installert app får ny versjon', () => {
+  // Nettleseren viser lagret HTML uten å spørre ved gjenåpnet vindu og tilbake, også med max-age=0 – bare no-store hindrer det.
+  const cache = (p) => vercel.headers.filter((r) => new RegExp('^' + r.source + '$').test(p)).flatMap((r) => r.headers).filter((h) => h.key === 'Cache-Control').at(-1)?.value;
+  for (const p of ['/app', '/app/', '/app/photo-design', '/app/medier/', '/login']) assert.equal(cache(p), 'no-store', p);
+  assert.match(cache('/app/assets/index-abc.js'), /immutable/);
+  assert.match(cache('/app/manifest.webmanifest'), /no-cache/);
+  assert.match(cache('/app/version.json'), /no-cache/);
+});

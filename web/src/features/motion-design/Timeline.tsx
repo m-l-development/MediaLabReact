@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { LANEH, linkColor, tlEnd, type Kind, type MotionController, type MState, type Tab } from './controller'
 import { TlTools } from './Advanced'
 import { fmtTC, trackName } from './engine/edit'
@@ -114,8 +115,8 @@ export function Timeline({ c, S, p, tx, maxH, fixH }: { c: MotionController; S: 
   }
   const label = (k: TrackKey, lane: number) => p.layers?.[layerKey(k, lane)]?.name ?? tx(LAYER_LABEL[typeOf(k, lane)])
   const shown = (k: TrackKey, lane: number) => (k === 'video' && !p.layers?.[layerKey(k, lane)] ? tx('Hovedvideo') : label(k, lane)) + (!adv && lane > 0 && !p.layers?.[layerKey(k, lane)] ? ' ' + (lane + 1) : '') + (adv ? ' · ' + laneName(k, lane).split(' ')[0] : '')
-  const rename = (k: TrackKey, lane: number) => {
-    const v = window.prompt(tx('Navn på laget (tomt = standardnavnet):'), p.layers?.[layerKey(k, lane)]?.name ?? '')
+  const rename = async (k: TrackKey, lane: number) => {
+    const v = await dialogs.text(tx('Navn på laget (tomt = standardnavnet):'), p.layers?.[layerKey(k, lane)]?.name ?? '')
     if (v !== null) c.renameLayer(k, lane, v, typeOf(k, lane))
   }
   const selId = S.sel?.id

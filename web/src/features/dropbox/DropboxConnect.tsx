@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useState } from 'react'
 import { useServices } from '../../app/services'
 import type { DropboxStatus } from '../../services/dropbox'
@@ -25,7 +26,7 @@ export function DropboxConnect({ status, refresh, classes }: { status: DropboxSt
     }
   }
   const disconnect = async () => {
-    if (!window.confirm(t('dbx.confirmDisconnect'))) return
+    if (!await dialogs.confirm(t('dbx.confirmDisconnect'))) return
     setBusy(true)
     try {
       const r = await dropbox.disconnect()

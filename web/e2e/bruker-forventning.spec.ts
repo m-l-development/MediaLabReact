@@ -232,3 +232,17 @@ test('Startsidene: den lille tittelen i menylinjen er ikke kuttet', async ({ pag
   const [lh, fs] = await t.evaluate((e) => [parseFloat(getComputedStyle(e).lineHeight), parseFloat(getComputedStyle(e).fontSize)])
   expect(lh! / fs!).toBeGreaterThan(1.25)
 })
+
+test('Motion: en ny fane til venstre starter øverst, også når den forrige var rullet ned', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await page.goto('/app/motion-design')
+  await page.getByRole('button', { name: 'Nytt prosjekt' }).click()
+  await page.locator('[data-format="wide"]').click()
+  await page.locator('[data-tpl="blank"]').click()
+  await page.locator('[data-md-tab="trans"]').click()
+  const pane = page.locator('aside').filter({ has: page.locator('[data-md-left-tabs]') })
+  await pane.evaluate((e) => { e.scrollTop = 200 })
+  expect(await pane.evaluate((e) => e.scrollTop)).toBeGreaterThan(50)
+  await page.locator('[data-md-tab="text"]').click({ force: true })
+  await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(0)
+})

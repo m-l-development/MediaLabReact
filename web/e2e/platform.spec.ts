@@ -27,23 +27,24 @@ test('oversikten vises uten konsollfeil, i dagens visuelle uttrykk', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Media Lab' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Dine medier/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(20, 20, 20)')
+  // forsiden er lys til brukeren velger mørk
+  expect(bg).toBe('rgb(236, 236, 238)')
   // det store bildet følger med appen
   expect((await page.request.get('/images/hub/fjord.webp')).headers()['content-type']).toBe('image/webp')
   await page.waitForTimeout(600)
-  await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
+  await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
   expect(errors).toEqual([])
 })
 
-test('lys modus og engelsk huskes etter ny innlasting', async ({ page }, info) => {
+test('mørk modus og engelsk huskes etter ny innlasting', async ({ page }, info) => {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
   await page.getByRole('button', { name: 'EN' }).click()
   await page.reload()
   await expect(page.getByRole('link', { name: /Your media/ })).toBeVisible()
   const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  expect(bg).toBe('rgb(236, 236, 238)')
-  await page.screenshot({ path: info.outputPath('ny-forside-lys.png'), fullPage: true })
+  expect(bg).toBe('rgb(20, 20, 20)')
+  await page.screenshot({ path: info.outputPath('ny-forside-mork.png'), fullPage: true })
 })
 
 test('opplastet bilde lagres i nettleseren med miniatyr og finnes etter ny innlasting', async ({ page }) => {
@@ -134,6 +135,28 @@ test('ny versjon: arbeidet lagres, «Senere» skjuler, «Oppdater nå» laster i
   expect(errors).toEqual([])
 })
 
+test('installert app: på forsiden hentes ny versjon av seg selv én gang, med arbeid åpent vises bare kortet', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobil', 'Samme kode på mobil')
+  await page.addInitScript(() => {
+    sessionStorage.setItem('ml.updateCheck', '1')
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q) => (q.includes('display-mode') ? { ...real('all'), matches: true, media: q } as MediaQueryList : real(q))
+  })
+  await page.route('**/app/version.json*', (r) => r.fulfill({ json: { v: 'ny' } }))
+  let loads = 0
+  page.on('load', () => loads++)
+  const card = page.locator('[data-ml-update]')
+  // testsiden er alltid «gammel»: én omlasting, deretter kortet (aldri en løkke)
+  await page.goto('/app/')
+  await expect(card).toBeVisible()
+  expect(loads).toBe(2)
+  await page.evaluate(() => sessionStorage.removeItem('ml.update.auto'))
+  await page.goto('/app/photo-design')
+  await expect(card).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(loads).toBe(3)
+})
+
 test('et verktøy som ikke kunne lastes, repareres ved å hente filene på nytt (PLT-05)', async ({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'Samme kode på mobil')
   let n = 0
@@ -154,7 +177,7 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   // setter dessuten «Ikke nå» på forhånd så kortet ikke dekker andre tester. Manifestet kontrolleres i Chromium-kjøringene.
   test.skip(!!process.env.ML_WEBKIT, 'beforeinstallprompt finnes ikke i Safari/WebKit')
   const m = await (await request.get('/app/manifest.webmanifest')).json() as { start_url: string; scope: string; icons: { src: string }[] }
-  expect([m.start_url, m.scope]).toEqual(['/app/', '/app/'])
+  expect([m.start_url, m.scope]).toEqual(['/app/', '/'])
   for (const i of m.icons) expect((await request.get(i.src)).headers()['content-type']).toBe('image/png')
   await page.addInitScript(() => {
     // Nettleserens installasjonsprompt kan ikke utløses i en test; samme hendelse sendes med en registrert prompt().
@@ -170,8 +193,11 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   const card = page.getByRole('dialog', { name: 'Media Lab som web-app' })
   await expect(card).toBeVisible({ timeout: 6000 })
   await expect(card).toContainText('Åpne Media Lab i eget vindu')
+  // forsiden er lys til brukeren velger mørk, og kortet følger den
+  const shade = (c: typeof card) => c.evaluate((n) => { const [r = 0, g = 0, b = 0] = (getComputedStyle(n).backgroundColor.match(/[\d.]+/g) ?? []).map(Number); return (r + g + b) / 3 })
+  expect(await shade(card), 'lyst kort på lys forside').toBeGreaterThan(190)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: info.outputPath('pwa-mork.png') })
+  await page.screenshot({ path: info.outputPath('pwa-lys.png') })
   await card.getByRole('button', { name: 'Åpne i web-app' }).click()
   expect(await page.evaluate(() => (window as { prompted?: number }).prompted)).toBe(1)
   await expect(card).toBeHidden()
@@ -179,16 +205,16 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
   await page.reload()
   await page.waitForTimeout(3500)
   await expect(card).toBeHidden()
-  // etter 14 dager vises det igjen, også i lyst tema og på engelsk
+  // etter 14 dager vises det igjen, også i mørk visning og på engelsk
   await page.evaluate(() => { localStorage.setItem('medialab.pwa.later', String(Date.now() - 15 * 864e5)) })
   await page.getByRole('button', { name: 'Bytt mellom lys og mørk' }).click()
   await page.getByRole('button', { name: 'EN' }).click()
   await page.reload()
   const en = page.getByRole('dialog', { name: 'Media Lab as a web app' })
   await expect(en).toBeVisible({ timeout: 6000 })
-  expect(await en.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe('rgba(214, 213, 208, 0.95)')
+  expect(await shade(en), 'mørkt kort på mørk forside').toBeLessThan(60)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: info.outputPath('pwa-lys-en.png') })
+  await page.screenshot({ path: info.outputPath('pwa-mork-en.png') })
   await en.getByRole('button', { name: 'Not now' }).click()
   await expect(en).toBeHidden()
   expect(Number(await page.evaluate(() => localStorage.getItem('medialab.pwa.later')))).toBeGreaterThan(Date.now() - 60_000)
@@ -197,14 +223,14 @@ test('web-app: manifest og ikoner, kortet ved installasjonsprompt, «Ikke nå» 
 test('fast topplinje: tilbakeknappen blir stående og verktøynavnet vises lite ved rulling (PLT-09)', async ({ page }, info) => {
   await page.goto('/app/photo-design')
   const big = page.locator('[data-ml-title]')
-  await expect(big).toHaveText('Photo design')
+  await expect(big).toHaveText('Photo Design')
   const small = page.locator('[data-ml-small-title]')
   await expect(small).toHaveCSS('opacity', '0')
   // rull siden (musehjul på PC; mobil-WebKit har ikke musehjul, der rulles siden som med fingeren)
   if (info.project.name === 'mobil') await page.evaluate(() => scrollBy(0, 600))
   else await page.mouse.wheel(0, 600)
   await expect(small).toHaveCSS('opacity', '1')
-  await expect(small).toHaveText('Photo design')
+  await expect(small).toHaveText('Photo Design')
   const back = page.getByRole('link', { name: /Media Lab/ })
   const box = await back.boundingBox()
   expect(box && box.y).toBeLessThan(40)

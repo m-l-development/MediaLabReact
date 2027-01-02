@@ -8,8 +8,8 @@
   var deploy = /^[a-z0-9-]+\.dc\.html$/.test(decodeURIComponent(location.pathname.split('/').pop() || ''));
   var APPS = [
     { k: 'thumb', name: 'Thumbnail Studio', url: deploy ? '/thumbnailstudio' : 'Thumbnail Studio.dc.html', accept: ['image'] },
-    { k: 'photo', name: 'Photo design', url: deploy ? '/photodesign' : 'Photo Design.dc.html', accept: ['image'] },
-    { k: 'motion', name: 'Motion design', url: deploy ? '/motiondesign' : 'Motion Design.dc.html', accept: ['image', 'video', 'audio'] },
+    { k: 'photo', name: 'Photo Design', url: deploy ? '/photodesign' : 'Photo Design.dc.html', accept: ['image'] },
+    { k: 'motion', name: 'Motion Design', url: deploy ? '/motiondesign' : 'Motion Design.dc.html', accept: ['image', 'video', 'audio'] },
     { k: 'isolate', name: 'Isolate Subject', url: deploy ? '/isolate' : 'Isolate Subject.dc.html', accept: ['image'] },
     { k: 'mockups', name: 'Mockups', url: deploy ? '/mockup' : 'Mockups.dc.html', accept: ['image'] }
   ];

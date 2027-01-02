@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -79,7 +80,7 @@ function mp4Info(b: Buffer): { w: number; h: number; fps: number } {
 test('prosjektmappe: kopier dit, frigjør plass i nettleseren og åpne fra mappen igjen', async ({ page }) => {
   test.setTimeout(120000)
   const errors = await errorsOf(page)
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   await page.addInitScript(() => {
     ;(window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker = async () =>
       (await navigator.storage.getDirectory()).getDirectoryHandle('Mitt prosjekt', { create: true })

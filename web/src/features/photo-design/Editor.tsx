@@ -1,5 +1,6 @@
 'use no memo'
 // Komponentene leser fra kontrolleren (c.selL(), c.s …); kompilatorens mellomlagring ville gitt utdaterte verdier.
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPE } from 'react'
 import { inView } from '../../shared/lib/in-view'
 import { setSnap, snapPref } from '../../shared/lib/snap'
@@ -605,8 +606,7 @@ function StylePanel({ c, S, tx }: EditorProps) {
           {S.cats.map((cc) => <option key={cc} value={cc}>{cc}</option>)}
         </select>
         <button type="button" title={tx('Ny kategori')} aria-label={tx('Ny kategori for prosjektet')} onClick={() => {
-          const nc = c.newCat('doc')
-          if (nc) c.setDocCat(nc)
+          void c.newCat('doc').then((nc) => { if (nc) c.setDocCat(nc) })
         }}>+</button>
       </div>
       <span className={s.note}>{tx('Prosjektet vises under denne kategorien i «Mine prosjekter» på startsiden.')}</span>
@@ -666,7 +666,7 @@ function MaskDialog({ c, S, tx }: EditorProps) {
       <div className={s.maskBody}>
         <MaskEditor image={e.image} mask={e.mask} onChange={() => undefined} selectObject={(x, y) => c.selectInMask(x, y)} {...(mark ? { startKeep: false, startView: 'original' as const } : {})} {...(e.purpose === 'behind' ? { startTool: 'select' as const, labels: { keep: tx('Ta bort merking'), remove: tx('Merk') } } : {})} />
       </div>
-      {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
+      {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' && !fb.pct ? 'Starter AI-modellen …' : fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} data-pd-mask-cancel="" onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
         {e.purpose === 'remove'
@@ -792,18 +792,18 @@ function FxPicker({ c, S, tx }: EditorProps) {
               return (
                 <div key={keyOf(pr)} className={s.fxItem}>
                   <button type="button" title={nm(pr)} data-fx={pr.id} aria-pressed={S.fxPick?.preset === pr.id} onClick={() => c.previewFx(pr)}
-                    onContextMenu={(e) => {
+                    onContextMenu={async (e) => {
                       if (!pr.custom) return
                       e.preventDefault()
-                      if (window.confirm(tx('Slette forhåndsvalget?'))) {
+                      if (await dialogs.confirm(tx('Slette forhåndsvalget?'))) {
                         FX.delCustom(pr.id)
                         setTick((n) => n + 1)
                       }
                     }}
-                    onDoubleClick={(e) => {
+                    onDoubleClick={async (e) => {
                       if (!pr.custom) return
                       e.preventDefault()
-                      const v = window.prompt(tx('Nytt navn'), pr.name)
+                      const v = await dialogs.text(tx('Nytt navn'), pr.name)
                       if (v) {
                         FX.renameCustom(pr.id, v)
                         setTick((n) => n + 1)
@@ -1407,7 +1407,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       {S.dragOver && <div className={s.dropOv}>{tx('Slipp bildet her')}</div>}
       {S.busy && S.busy !== 'exp' && (
         <div className={s.busy} role="status">
-          <span>{tx(S.busy === 'model' ? 'Laster ned AI-modell …' : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
+          <span>{tx(S.busy === 'model' ? (S.pct > 0 ? 'Laster ned AI-modell …' : 'Starter AI-modellen …') : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
           {S.busy === 'model' && S.pct > 0 && <span className={s.dimSm}>{S.pct} %</span>}
           {(S.busy === 'model' || S.busy === 'run') && <button type="button" className={s.smallBtn} data-pd-ai-cancel="" onClick={() => c.cancelAi()}>{tx('Avbryt')}</button>}
         </div>

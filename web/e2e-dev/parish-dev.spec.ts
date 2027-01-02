@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test, type Page } from '@playwright/test'
 import { api, EMAIL, EMAIL2, expectHub, injectBackend, PASSWORD, PASSWORD2, rpc, signInAs, signOut } from './helpers'
 
@@ -63,7 +64,7 @@ test('Menighetsbruker: opprettelse, innlogging, innboks, årlig passord, økter 
   test.skip(info.project.name === 'mobil', 'kjøres én gang (mobilvisningen testes i del 4)')
   test.setTimeout(480_000)
   const username = `e2e-menighet-${Date.now() % 1000000}`
-  page.on('dialog', (d) => void d.accept())
+  onAsk(page, (d) => void d.accept())
   // fremdrift og feil fra siden i loggen (feilsøking)
   const step = (n: string) => console.log(new Date().toISOString().slice(11, 19), 'STEG', n)
   page.on('console', (m) => { if (m.type() === 'error') console.log('KONSOLL', m.text().slice(0, 300)) })
@@ -189,7 +190,7 @@ test('Menighetsbruker: opprettelse, innlogging, innboks, årlig passord, økter 
     const ctxA = await browser.newContext({ baseURL: info.project.use.baseURL })
     const a = await ctxA.newPage()
     await injectBackend(a)
-    a.on('dialog', (d) => void d.accept())
+    onAsk(a, (d) => void d.accept())
     await signInAs(a, EMAIL, PASSWORD)
     await expectHub(a)
     expect((await api(a, 'parish.manage', { church: church!.id, action: 'password', password: PW3 })).ok).toBe(true)

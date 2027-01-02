@@ -188,7 +188,7 @@ class Component extends DCLogic {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; const PD = window.PD;
     if (!/\.json$/i.test(f.name) || f.size > 800e6) { this.flash('Velg en sikkerhetskopi (JSON).'); return; }
     let o; try { o = JSON.parse(await f.text()); } catch (x) { this.flash('Filen kunne ikke leses.'); return; }
-    if (!o || o.app !== 'photodesign' || !Array.isArray(o.projects)) { this.flash('Filen er ikke en sikkerhetskopi fra Photo design.'); return; }
+    if (!o || o.app !== 'photodesign' || !Array.isArray(o.projects)) { this.flash('Filen er ikke en sikkerhetskopi fra Photo Design.'); return; }
     let n = 0; try {
       for (const [k, v] of Object.entries(o.media || {})) { const m = /^data:(image\/(png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(typeof v === 'string' ? v : ''); if (!m || !/^[\w-]{1,40}$/.test(k)) continue; const bin = atob(m[3]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); await PD.store.putMedia(k, new Blob([u], { type: m[1] })); }
       for (const p of o.projects) { if (!p || typeof p.id !== 'string' || !Array.isArray(p.layers) || !(p.w > 0) || !(p.h > 0)) continue; if (p.thumb && !/^data:image\/(jpeg|png);base64,/.test(p.thumb)) p.thumb = ''; await PD.store.put(p); n++; }

@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
@@ -39,8 +40,8 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   // dra to til en mappe, og ut igjen; mappene overlever omlasting
   await folder(page, 'Jul')
   await folder(page, 'Påske')
-  await card(page, 'Alfa').locator('button').first().click({ modifiers: ['Control'] })
-  await card(page, 'Beta').locator('button').first().click({ modifiers: ['Control'] })
+  await card(page, 'Alfa').locator('button').first().click({ modifiers: ['ControlOrMeta'] })
+  await card(page, 'Beta').locator('button').first().click({ modifiers: ['ControlOrMeta'] })
   await card(page, 'Alfa').dragTo(page.locator('[data-cs-folder="Jul"]'))
   await expect(toast(page)).toContainText('2 flyttet til «Jul»')
   await expect(cards(page)).toHaveCount(2)
@@ -53,15 +54,15 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
 
   // klipp ut, åpne en annen mappe og lim inn; kopier gir en ny kampanje
   await card(page, 'Beta').locator('[data-cs-pick]').check()
-  await page.keyboard.press('Control+x')
+  await page.keyboard.press('ControlOrMeta+x')
   await page.locator('[data-cs-pick-none]').click()
   await page.locator('[data-cs-folder-root]').click()
   await page.locator('[data-cs-folder="Påske"]').click()
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(card(page, 'Beta')).toBeVisible()
   await card(page, 'Beta').locator('button').first().focus()
-  await page.keyboard.press('Control+c')
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(card(page, 'Beta (kopi)')).toBeVisible()
 
   // nytt navn med F2, og nytt navn på mappen
@@ -103,12 +104,14 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   await expect(page.locator('[data-cs-picked="2"]')).toBeVisible()
 
   // slett flere med én bekreftelse; avbryt sletter ingenting
-  page.once('dialog', (d) => void d.dismiss())
+  onceAsk(page, (d) => void d.dismiss())
   await page.keyboard.press('Delete')
+  await answered(page)
   await expect(cards(page)).toHaveCount(3)
   let asked = ''
-  page.once('dialog', (d) => { asked = d.message(); void d.accept() })
+  onceAsk(page, (d) => { asked = d.message(); void d.accept() })
   await page.locator('[data-cs-pick-del]').click()
+  await answered(page)
   await expect.poll(() => names(page)).toEqual(['Gamma'])
   expect(asked).toContain('Slette 2 kampanjer?')
   expect(asked).toContain('papirkurven')
@@ -118,17 +121,18 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   // papirkurven på enheten: hentes tilbake, og slettes igjen
   await page.locator('[data-cs-place="trash"]').click()
   await expect(cards(page)).toHaveCount(2)
-  await page.locator('[data-cs-view="home"]').press('Control+a')
+  await page.locator('[data-cs-view="home"]').press('ControlOrMeta+a')
   await page.locator('[data-cs-restore]').click()
   await expect(toast(page)).toContainText('2 hentet tilbake.')
   await expect(cards(page)).toHaveCount(0)
   await page.locator('[data-cs-place="all"]').click()
   await expect(cards(page)).toHaveCount(3)
   await expect(page.getByText('Arbeider …')).toHaveCount(0)
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await cards(page).filter({ hasNotText: 'Gamma' }).first().locator('[data-cs-pick]').check()
   await cards(page).filter({ hasNotText: 'Gamma' }).nth(1).locator('[data-cs-pick]').check()
   await page.keyboard.press('Delete')
+  await answered(page)
   await expect.poll(() => names(page)).toEqual(['Gamma'])
   // det som har ligget der i mer enn 30 dager, slettes når oversikten åpnes
   await page.evaluate(async () => {
@@ -158,9 +162,10 @@ test('mapper, flervalg, taster og dra og slipp', async ({ page }, info) => {
   await expect.poll(() => names(page)).toEqual(['Gamma'])
 
   // å fjerne en mappe sletter ikke kampanjene
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.locator('[data-cs-folder="Påske 2027"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: /^Fjern mappen/ }).click()
+  await answered(page)
   await expect(cards(page)).toHaveCount(3)
   expect(errors).toEqual([])
 })
@@ -178,7 +183,7 @@ test('prosjektfiler slippes inn, og flere lastes ned som én ZIP', async ({ page
   expect(one.suggestedFilename()).toMatch(/\.mlproj$/)
   const bytes = readFileSync(await one.path()).toString('base64')
   await expect(page.locator('[data-cs-picked]')).toHaveCount(0)
-  await page.locator('[data-cs-view="home"]').press('Control+a')
+  await page.locator('[data-cs-view="home"]').press('ControlOrMeta+a')
   expect((await get()).suggestedFilename()).toBe('kampanjer.zip')
   await page.locator('[data-cs-files]').evaluate((el, b64) => {
     const dt = new DataTransfer()
@@ -218,8 +223,9 @@ test('mobil: velg, flytt og slett flere uten mus', async ({ page }, info) => {
   await expect(cards(page)).toHaveCount(2)
   await page.screenshot({ path: info.outputPath('mobil.png') })
   await page.locator('[data-cs-file-menu]').first().click()
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.getByRole('menuitem', { name: 'Slett …' }).click()
+  await answered(page)
   await expect(cards(page)).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

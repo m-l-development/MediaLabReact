@@ -1,3 +1,4 @@
+import { discardUnsaved, onAsk } from './ask'
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { png } from './png'
@@ -28,7 +29,7 @@ async function size(page: Page, file: string): Promise<{ w: number; h: number; r
 test('startsiden: formater, malene og sikkerhetskopi', async ({ page }) => {
   const errors = await errorsOf(page)
   await page.goto('/app/photo-design')
-  await expect(page.getByRole('heading', { level: 1, name: 'Photo design' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Photo Design' })).toBeVisible()
   // «Tomt», «Bilde med tittel» og de 200 fotomalene
   await openLib(page)
   await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(202)
@@ -224,6 +225,7 @@ test('de 10 nye malene åpnes i editoren med lagene sine', async ({ page }) => {
   await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
+  discardUnsaved(page)
   for (const k of ['split', 'verse', 'series', 'countdown', 'news', 'poster', 'thanks', 'facts', 'staff', 'minimal']) {
     await page.goto('/app/photo-design')
     await openLib(page)
@@ -239,7 +241,7 @@ test('alle malene vises på lerretet, også når de åpnes etter hverandre (skri
   await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
-  page.on('dialog', (d) => void d.dismiss())
+  onAsk(page, (d) => void d.dismiss())
   await page.goto('/app/photo-design')
   await openLib(page)
   await expect(page.locator('[data-tpl-picker] [data-tpl]')).toHaveCount(219)
@@ -328,7 +330,7 @@ test('farger i prosjektet: endres i editoren, lagres med prosjektet, huskes for 
   await drawnTemplates(page)
   test.slow()
   const errors = await errorsOf(page)
-  page.on('dialog', (d) => void d.dismiss())
+  onAsk(page, (d) => void d.dismiss())
   await page.goto('/app/photo-design')
   await page.locator('[data-pd-lib-open]').click() // malene står i den felles malpopupen (som i Thumbnail)
   await page.locator('[data-tpl="countdown"]').click()

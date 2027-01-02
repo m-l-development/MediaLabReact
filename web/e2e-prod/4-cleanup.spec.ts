@@ -1,3 +1,4 @@
+import { onAsk } from '../e2e/ask'
 import { expect, test } from '@playwright/test'
 import { assertClean, CFG, configured, guardedContext, rest, sharedScope, signIn, staffContext, verifyIdentity } from './guard'
 
@@ -13,8 +14,8 @@ test('opprydding: ingen ventende eller aktiv Admin-tilgang for stabskontoen i te
   const shared = sharedScope()
   const staff = await staffContext(browser, shared)
   const admin = await guardedContext(browser, shared)
-  staff.page.on('dialog', (d) => void d.accept())
-  admin.page.on('dialog', (d) => void d.accept())
+  onAsk(staff.page, (d) => void d.accept())
+  onAsk(admin.page, (d) => void d.accept())
   try {
     const sw = await verifyIdentity(staff, 'staff')
     await signIn(admin, 'admin')

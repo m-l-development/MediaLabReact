@@ -1,3 +1,4 @@
+import { onAsk } from './ask'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 /**
@@ -83,7 +84,7 @@ async function setup(context: BrowserContext, name: string) {
   p2.on('pageerror', (e) => errors.push(e.message))
   await openCampaign(p2, name)
   await expect(pages(p2)).toHaveCount(12)
-  for (const p of [p1, p2]) p.on('dialog', (d) => void d.accept())
+  for (const p of [p1, p2]) onAsk(p, (d) => void d.accept())
   return { p1, p2, errors }
 }
 

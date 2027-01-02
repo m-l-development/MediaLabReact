@@ -164,7 +164,7 @@ export function Home({ c, S, tx, onBackup, onRestore, onBatch, onOpenFile }: { o
   const ownTpls = TEMPLATES.filter((t) => Object.prototype.hasOwnProperty.call(S.tplSchemes, t.k))
   return (
     <div className={st.page}>
-      <StartHead title="Photo design" lead={tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}>
+      <StartHead title="Photo Design" lead={tx('Lag bilder for sosiale medier og trykk. Velg format og mal, og juster farger, tekst og motiv.')}>
         <button type="button" className={st.button} data-pd-open-file="" title={tx('Åpne et bilde, en PDF eller en Photoshop-fil (PSD) som nytt prosjekt')} onClick={onOpenFile}>{tx('Åpne fil …')}</button>
         <button type="button" className={st.button} data-pd-suggest-open="" title={tx('Få 3–5 forslag til maler ut fra anledning, format og stil')} onClick={() => setSugOpen(true)}>{tx('Forslag …')}</button>
         {/* samme flyt som Thumbnail Studio: «Ny mal …» åpner den felles malpopupen (fargevelgeren står i popupen) */}

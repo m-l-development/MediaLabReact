@@ -1,3 +1,4 @@
+import { dialogs } from '../../shared/ui/dialogs'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useServices } from '../../app/services'
 import { DEFAULT_TEMPLATES, renderMail, TEMPLATE_KEYS, TEMPLATE_NAMES, templateProblem, type Template, type TemplateKey } from '../../shared/mail/mail-render'
@@ -25,7 +26,7 @@ const fetchLogo = async (mail: MailService) => {
   const blob = await fetch(url || '/images/app-icon-192.png').then((r) => r.blob()).catch(() => null)
   return blob ? toDataUrl(blob) : null
 }
-const confirmOr = (text: string) => { if (!window.confirm(text)) throw new Cancelled('cancel') }
+const confirmOr = async (text: string) => { if (!await dialogs.confirm(text)) throw new Cancelled('cancel') }
 
 export function MailView() {
   const { act, say, t } = useAdmin()
@@ -66,9 +67,9 @@ export function MailView() {
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(current(key))
   const problem = templateProblem(draft)
-  const pick = (k: TemplateKey) => {
+  const pick = async (k: TemplateKey) => {
     if (k === key) return
-    if (dirty && !window.confirm(t('Du har endringer som ikke er lagret. Forkaste dem?'))) return
+    if (dirty && !await dialogs.confirm(t('Du har endringer som ikke er lagret. Forkaste dem?'))) return
     setKey(k)
     setDraft(copy(current(k)))
   }
@@ -86,13 +87,13 @@ export function MailView() {
 
   const save = act(async () => { if (problem) return; await mail.save(key, draft.subject.trim(), draft.blocks); say(t('Malen er lagret. Den gjelder e-poster som sendes fra nå av.')); await load(key) })
   const reset = act(async () => {
-    confirmOr(t('Gjenopprette standardmalen?') + '\n\n' + t('Endringene i denne malen erstattes av standardteksten. Handlingen loggføres.'))
+    await confirmOr(t('Gjenopprette standardmalen?') + '\n\n' + t('Endringene i denne malen erstattes av standardteksten. Handlingen loggføres.'))
     await mail.reset(key)
     say(t('Standardmalen er gjenopprettet.'))
     await load(key)
   })
   const test = act(async () => {
-    if (dirty) confirmOr(t('Testen bruker den lagrede malen, ikke endringene som ikke er lagret. Fortsette?'))
+    if (dirty) await confirmOr(t('Testen bruker den lagrede malen, ikke endringene som ikke er lagret. Fortsette?'))
     const r = await mail.test(key)
     say(t('Testen er sendt til') + ' ' + r.to + '.')
     setOutbox(await mail.outbox().catch(() => []))
@@ -107,7 +108,7 @@ export function MailView() {
     setLogo(await fetchLogo(mail))
   })
   const resetLogo = act(async () => {
-    confirmOr(t('Bruke standardlogoen (MediaLab-symbolet) igjen?'))
+    await confirmOr(t('Bruke standardlogoen (MediaLab-symbolet) igjen?'))
     await mail.resetLogo()
     say(t('Standardlogoen brukes igjen.'))
     setSettings(await mail.settings())

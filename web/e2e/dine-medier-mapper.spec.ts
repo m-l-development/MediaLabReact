@@ -1,3 +1,4 @@
+import { answered, onceAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /** Mapper i «Dine medier» og brukerens Dropbox samme sted. Dropbox er en falsk, liten filliste i minnet – ingen ekte kall. */
@@ -89,8 +90,9 @@ test('mapper: opprett, last opp i mappen, nytt navn, tilbakeknappen, og alt stå
   await expect(page.locator('[data-media-folder]')).toHaveText('Påske 2027')
   await expect(cards(page)).toHaveCount(1)
   // fjerning av mappen beholder filen
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await page.getByRole('button', { name: 'Fjern mappen' }).click()
+  await answered(page)
   await expect(page.locator('[data-media-folder-open]')).toHaveCount(0)
   await expect(cards(page)).toHaveCount(1)
   await page.reload()
@@ -149,8 +151,9 @@ test('flere valgt: flytt, last ned som ZIP og fjern; nytt navn beholder filendel
 
   await page.getByRole('button', { name: 'Velg flere' }).click()
   await bar.getByRole('button', { name: 'Velg alle' }).click()
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await bar.getByRole('button', { name: 'Fjern fra mediene' }).click()
+  await answered(page)
   await expect(cards(page)).toHaveCount(0)
   await page.reload()
   await page.goto('/app/medier')
@@ -220,11 +223,13 @@ test('Dropbox i Dine medier: mappe, nytt navn, flytt, konflikt, slett med bekref
   await expect.poll(() => db.get('/Bilder/forside.png')).toBe('file')
   await expect(files.locator('[data-dbx-row="file"]')).toHaveCount(1)
 
-  page.once('dialog', (d) => void d.dismiss())
+  onceAsk(page, (d) => void d.dismiss())
   await files.getByRole('button', { name: 'Slett fra Dropbox: forside.png' }).click()
+  await answered(page)
   expect(db.has('/Bilder/forside.png')).toBe(true)
-  page.once('dialog', (d) => void d.accept())
+  onceAsk(page, (d) => void d.accept())
   await files.getByRole('button', { name: 'Slett fra Dropbox: forside.png' }).click()
+  await answered(page)
   await expect.poll(() => db.has('/Bilder/forside.png')).toBe(false)
 
   // samme mappe etter omlasting, og kopien ligger i nettleseren

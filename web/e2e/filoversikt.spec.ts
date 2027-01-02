@@ -1,10 +1,11 @@
+import { answered, onAsk } from './ask'
 import { expect, test, type Page } from '@playwright/test'
 
 /** Filoversikten fra Campaign i Photo, Motion og Thumbnail: flervalg, mapper/kategorier, kopi, navn, dra og slipp, sletting og omlasting. */
 test.beforeEach(({ page }, info) => {
   test.skip(info.project.name === 'mobil', 'mus og tastatur')
   test.setTimeout(120_000)
-  page.on('dialog', (d) => void d.accept(d.type() === 'prompt' ? 'Kor' : undefined))
+  onAsk(page, (d) => void d.accept(d.type() === 'prompt' ? 'Kor' : undefined))
 })
 const names = (p: Page) => p.locator('[data-file-key] [title]:not(button)').evaluateAll((l) => l.map((x) => (x as HTMLElement).title).sort())
 const pick = (p: Page, n: string) => p.getByRole('checkbox', { name: `Velg «${n}»`, exact: true })
@@ -29,12 +30,12 @@ test('Photo: kategorier som tar imot, kopier, navn, søk, last ned og slett fler
   await expect(tile(page, 'Alfa')).toBeVisible()
 
   await tile(page, 'Alfa').locator('[data-file-focus]').focus()
-  await page.keyboard.press('Control+d')
+  await page.keyboard.press('ControlOrMeta+d')
   await expect(tile(page, 'Alfa (kopi)')).toBeVisible()
   await rename(page, 'pd', 'Alfa (kopi)', 'Beta')
   await tile(page, 'Beta').locator('[data-file-focus]').focus()
-  await page.keyboard.press('Control+c')
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(tile(page, 'Beta (kopi)')).toBeVisible()
 
   // ny kategori, og to dras til den
@@ -110,9 +111,9 @@ test('Motion: mapper som overlever omlasting, kopi, klipp ut og lim inn, og slet
   await tile(page, 'Alfa').dragTo(page.locator('[data-md-folder="Jul"]'))
   await expect(tile(page, 'Alfa')).toHaveCount(0)
   await tile(page, 'Alfa (kopi)').locator('[data-file-focus]').focus()
-  await page.keyboard.press('Control+x')
+  await page.keyboard.press('ControlOrMeta+x')
   await page.locator('[data-md-folder="Jul"]').click()
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(page.locator('[data-file-key]')).toHaveCount(2)
   await page.locator('[data-md-folder-rename]').click()
   await page.locator('[data-md-ask-input]').fill('Advent')
@@ -124,10 +125,11 @@ test('Motion: mapper som overlever omlasting, kopi, klipp ut og lim inn, og slet
 
   // mappen fjernes, prosjektene blir; så slettes begge
   await page.locator('[data-md-folder-del]').click()
+  await answered(page)
   await expect(page.locator('[data-md-folder]')).toHaveCount(0)
   await expect(page.locator('[data-file-key]')).toHaveCount(2)
   await tile(page, 'Alfa').locator('[data-file-focus]').focus()
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.press('Delete')
   await expect(page.getByText('2 slettet.')).toBeVisible()
   await expect(page.locator('[data-file-key]')).toHaveCount(0)
@@ -136,7 +138,7 @@ test('Motion: mapper som overlever omlasting, kopi, klipp ut og lim inn, og slet
   await expect(page.locator('[data-file-key]')).toHaveCount(0)
   await page.locator('[data-md-trash="2"]').click()
   await expect(page.locator('[data-file-key]')).toHaveCount(2)
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.locator('[data-md-restore]').click()
   await expect(page.getByText('2 hentet tilbake.')).toBeVisible()
   await page.reload()
@@ -160,12 +162,19 @@ test('Thumbnail: maler dras til en kategori, grensen på fem holdes, og flere sl
   const [first] = await names(page)
   await rename(page, 'ts', first ?? '', 'Alfa')
   const all = page.locator('[data-file-key]')
+  // smalt vindu med mus: avkrysningen vises uten at pekeren er over
+  const wide = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.mouse.move(0, 0)
+  await expect(all.first().locator('label:has([data-ts-pick])')).toHaveCSS('opacity', '1')
+  await page.setViewportSize(wide)
   // 1 → 2 → 4 → 5 (bare én får plass)
   for (const n of [2, 4, 5]) {
     await page.locator('[data-ts-view-list]').click()
     await tile(page, 'Alfa').locator('[data-file-focus]').focus()
-    await page.keyboard.press('Control+a')
-    await page.keyboard.press('Control+d')
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('ControlOrMeta+d')
     await expect(all).toHaveCount(n)
     await idle(page)
   }
@@ -178,7 +187,7 @@ test('Thumbnail: maler dras til en kategori, grensen på fem holdes, og flere sl
   await expect(page.locator('[data-ts-cat="sunday"]')).toContainText('4 av 5')
   await expect(all).toHaveCount(5)
   await tile(page, 'Alfa').locator('[data-file-focus]').focus()
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.press('Delete')
   await expect(page.getByText('5 slettet.')).toBeVisible()
   await expect(page.locator('[data-file-key]')).toHaveCount(0)
@@ -186,7 +195,7 @@ test('Thumbnail: maler dras til en kategori, grensen på fem holdes, og flere sl
   await expect(page.locator('[data-ts-cat="sunday"]')).toContainText('0 av 5')
   await page.locator('[data-ts-trash="5"]').click()
   await expect(page.locator('[data-file-key]')).toHaveCount(5)
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.locator('[data-ts-restore]').click()
   await expect(page.getByText('5 hentet tilbake.')).toBeVisible()
   await page.reload()

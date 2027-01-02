@@ -11,7 +11,7 @@ export function PersonStatus({ c, tx }: { c: MotionController; tx: Tx }) {
       {none && <span>{tx('Legg teksten over en video eller et bilde med en person på videosporet.')}</span>}
       {!st && !none && <span>{tx('Personen er klar.')}</span>}
       {st?.at === 'wait' && <span>{tx('Gjør klar personen …')}</span>}
-      {st?.at === 'load' && <span>{tx('Laster AI-modellen … {pct} %', { pct: st.pct })}</span>}
+      {st?.at === 'load' && <span>{st.pct ? tx('Laster ned AI-modellen … {pct} %', { pct: st.pct }) : tx('Starter AI-modellen …')}</span>}
       {st?.at === 'run' && <span>{tx('Finner personen i videoen … {pct} %. Du kan jobbe videre imens.', { pct: st.pct })}</span>}
       {(st?.at === 'load' || st?.at === 'run') && <button type="button" className={s.linkBtn} onClick={() => c.stopPerson()}>{tx('Avbryt')}</button>}
       {st?.at === 'ask' && (
