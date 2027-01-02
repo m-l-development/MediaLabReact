@@ -27,6 +27,8 @@
 }
 /* mørk visning: et eget nattbilde */
 .hub[data-look='dark'] .photo::before { background-image: url('/images/hub/natt-a.webp'); background-position: center; }
+/* svarte ikoner forsvinner på svart glass: grafitt med lysere topp */
+.hub[data-look='dark'] .tool { --ink-top: hsl(215 8% 62%); --ink: hsl(215 7% 42%); --ink-end: hsl(215 8% 27%); }
 /* teksten står på bildet i begge visningene, så venstre side og bunnen er alltid mørkere */
 .photo::after {
   content: '';
