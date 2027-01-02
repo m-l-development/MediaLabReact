@@ -84,7 +84,7 @@ html { scroll-behavior: smooth; }
    Hver del går over i den neste uten kant. Nye bilder må få samme farger, ellers flyter ikke siden. */
 .lp-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .lp-room { position: absolute; right: 0; pointer-events: none; background: linear-gradient(var(--dim), var(--dim)), url('/images/login/kirke.webp'); --on: hsl(0 0% 0%); }
-.lp-window { position: relative; z-index: 2; box-sizing: border-box; width: min(1120px, 100%); padding: 6px; border-radius: 20px; background: var(--frame); --frame: hsl(0 0% 100% / 0.5); box-shadow: 0 50px 90px -40px var(--under); --under: hsl(26 40% 14% / 0.55); transform: translateY(var(--rise, 0)); will-change: transform; }
+.lp-window { position: relative; z-index: 2; box-sizing: border-box; width: min(1120px, 100%); padding: 6px; border-radius: 20px; background: var(--frame); --frame: hsl(0 0% 100% / 0.5); box-shadow: 0 50px 90px -40px var(--under); --under: hsl(26 40% 14% / 0.55); }
 @media (min-width: 901px) {   /* teksten til venstre, kirkerommet toner fram til høyre, innloggingen legger seg over det */
   .lp-hero { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(860px, auto) auto; align-items: start; gap: 0 40px; padding: 0 60px; }
   .lp-hero[data-login] { grid-template-columns: minmax(0, 1fr) 400px; }   /* fast bredde: ruten skal stå stille uansett hva som står i den */
@@ -235,20 +235,21 @@ html { scroll-behavior: smooth; }
 
 @media (max-width: 900px) {
   /* himmelen over bildet gir plass til teksten, og appvinduet stiger opp nederst i det */
-  .lp-hero { --win: max(560px, 100vw - 32px); --w: 900px; --top: 300px; --h: calc(var(--w) * 0.6668); align-content: start; gap: 28px; padding: 120px 16px 0; background: linear-gradient(var(--sky) calc(var(--top) + 160px), var(--sky-none) calc(var(--top) + var(--h) * 0.5)); }
+  .lp-hero { --win: calc(100vw - 32px); --w: 900px; --top: 300px; --h: calc(var(--w) * 0.6668); align-content: start; gap: 28px; padding: 120px 16px 0; background: linear-gradient(var(--sky) calc(var(--top) + 160px), var(--sky-none) calc(var(--top) + var(--h) * 0.5)); }
   .lp-room { top: var(--top); left: 0; height: var(--h); background-position: 50% 0; background-size: auto 100%; mask-image: linear-gradient(transparent, var(--on) 200px, var(--on) 74%, transparent 99%); }
   .lp-hero:not([data-login]) { box-sizing: content-box; height: calc(var(--top) + var(--h) * 0.79 + var(--win) * 0.625 - 110px); }
   .lp-intro h1 { font-size: clamp(56px, 17.5vw, 96px); }
-  .lp-window { justify-self: start; width: var(--win); max-width: none; padding: 5px; border-radius: 16px; }
-  .lp-hero:not([data-login]) .lp-window { position: absolute; top: calc(var(--top) + var(--h) * 0.79); left: 16px; }
-  .lp-hero[data-login] .lp-window { margin-top: 220px; }
+  .lp-window { width: 100%; padding: 5px; border-radius: 16px; }
+  .lp-hero:not([data-login]) .lp-window { position: absolute; top: calc(var(--top) + var(--h) * 0.79); right: 16px; left: 16px; width: auto; }
+  .lp-hero[data-login] .lp-window { margin-top: 96px; }
   .lp-hero[data-login] .lp-intro { gap: 12px; }
   .lp-hero[data-login] .lp-intro h1 { font-size: clamp(40px, 5vw, 72px); }
   .lp-hero[data-login] .lp-intro h1 br { display: none; }
   .lp-window img { border-radius: 11px; }
   .lp-window video { inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 11px; }
-  .lp-pause { right: auto; left: 12px; bottom: 12px; }
-  .lp-hero[data-login]:not(.lp[data-focused] *) { gap: 20px; padding-top: 84px; }
+  .lp-pause { right: 8px; bottom: 8px; }
+  .lp-sky::before { background-size: auto, cover; }   /* strukket i høyden ble himmelen til striper */
+  .lp-hero[data-login]:not(.lp[data-focused] *) { gap: 20px; padding-top: 100px; }
   .lp-hero[data-login] .lp-intro p { display: none; }
   .lp[data-focused] .lp-hero { padding: 84px 16px 24px; }
   .lp-top { height: 60px; padding: 0 16px; grid-template-columns: auto 1fr; }
@@ -267,8 +268,11 @@ html { scroll-behavior: smooth; }
   .lp-made { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 48px !important; }
   .lp-stage { gap: 16px; margin: 40px -8px 0; padding: 0 0 96px; }
   .lp-film video { border-radius: 10px; }
-  .lp-steps { box-sizing: border-box; width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .lp-steps button { min-height: 44px; padding: 0 16px; }
+  .lp-steps { box-sizing: border-box; width: 100%; padding: 4px; }
+  .lp-steps li { flex: 1 1 auto; }
+  .lp-steps button { width: 100%; min-height: 44px; padding: 0 2px; font-size: clamp(11px, 3.5vw, 15px); letter-spacing: -0.02em; }
+  .lp-big { font-size: clamp(34px, 10.6vw, 64px) !important; }
+  .lp-kinds button { font-size: clamp(12px, 3.6vw, 14px); }
   .lp-tools { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 40px; }
   .lp-tools::before { left: -16px; right: -16px; top: -40px; bottom: auto; height: 560px; mask-image: linear-gradient(transparent, var(--on) 30%, var(--on) 60%, transparent); }
   .lp-toolshot { margin-top: 250px; }
@@ -282,24 +286,14 @@ html { scroll-behavior: smooth; }
   .lp-room { background-image: linear-gradient(var(--dim), var(--dim)), url('/images/login/kirke-mobil.webp'); background-position: 45% 0; }
   .lp-footer::after { background-image: linear-gradient(var(--foot-none) 84%, var(--foot)), linear-gradient(var(--dim), var(--dim)), url('/images/login/bunn-mobil.webp'); background-position: 0 0, 0 0, 50% 0; }
 }
-/* Bevegelse, se useMotion i Landing.jsx */
-.lp-tools::before { translate: 0 var(--sink, 0); }
-.lp-footer { overflow: clip; }
-.lp-footer::after { transform-origin: 50% 100%; translate: 0 var(--sink, 0); scale: var(--grow, 1); }
+/* Bare bildet og overskriften øverst kommer rolig fram når siden åpnes. Ingenting flytter seg eller tones inn når man blar. */
 @media (prefers-reduced-motion: no-preference) {
-  .lp-room { translate: 0 var(--sink, 0); animation: lp-room 2.2s cubic-bezier(0.16, 0.7, 0.2, 1) both; will-change: translate; }
-  .lp-intro > * { animation: lp-up 1s cubic-bezier(0.16, 0.8, 0.2, 1) both; }
-  .lp-intro > :nth-child(2) { animation-delay: 0.12s; }
-  .lp-intro > :nth-child(3) { animation-delay: 0.22s; }
-  .lp-hero .lp-window { animation: lp-up 1.2s cubic-bezier(0.16, 0.8, 0.2, 1) 0.3s both; }
-  [data-in] { transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
-  [data-in='wait'] { opacity: 0; translate: 0 44px; }
-  .lp-made > li:nth-child(2), .lp-faq details:nth-child(2) { transition-delay: 0.1s; }
-  .lp-made > li:nth-child(3), .lp-faq details:nth-child(3) { transition-delay: 0.2s; }
+  .lp-room { animation: lp-room 1.4s ease both; }
+  .lp-intro > * { animation: lp-up 0.8s cubic-bezier(0.16, 0.8, 0.2, 1) both; }
 }
-@keyframes lp-room { from { opacity: 0; scale: 1.07; } }
-@keyframes lp-up { from { opacity: 0; translate: 0 36px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .lp-toolshot img, .lp-toolshot img[data-on], .lp-tooltext, .lp-tooltext[data-on] { transition: none; } .lp-window { transform: none; } }
+@keyframes lp-room { from { opacity: 0; } }
+@keyframes lp-up { from { opacity: 0; translate: 0 16px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .lp-toolshot img, .lp-toolshot img[data-on], .lp-tooltext, .lp-tooltext[data-on] { transition: none; } }
 /* Spørsmålsvinduet (web/src/shared/ui/ask-box.ts) med hovedsidens farger */
 .lp [data-ml-ask] {
   --color-glass: var(--glass-solid);
