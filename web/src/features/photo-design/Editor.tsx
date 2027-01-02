@@ -666,7 +666,7 @@ function MaskDialog({ c, S, tx }: EditorProps) {
       <div className={s.maskBody}>
         <MaskEditor image={e.image} mask={e.mask} onChange={() => undefined} selectObject={(x, y) => c.selectInMask(x, y)} {...(mark ? { startKeep: false, startView: 'original' as const } : {})} {...(e.purpose === 'behind' ? { startTool: 'select' as const, labels: { keep: tx('Ta bort merking'), remove: tx('Merk') } } : {})} />
       </div>
-      {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
+      {fb && <span className={s.dimSm} data-pd-fill-busy="" role="status">{tx(fb.phase === 'model' && !fb.pct ? 'Starter AI-modellen …' : fb.phase === 'model' ? 'Laster ned AI-modellen … {pct} %' : 'Fyller inn … {pct} %', { pct: Math.round(fb.pct) })}</span>}
       <div className={s.row2}>
         <button type="button" className={s.smallBtn} data-pd-mask-cancel="" onClick={() => c.closeMaskEdit()}>{tx('Avbryt')}</button>
         {e.purpose === 'remove'
@@ -1407,7 +1407,7 @@ function Stage({ c, S, tx, pickFile }: EditorProps) {
       {S.dragOver && <div className={s.dropOv}>{tx('Slipp bildet her')}</div>}
       {S.busy && S.busy !== 'exp' && (
         <div className={s.busy} role="status">
-          <span>{tx(S.busy === 'model' ? 'Laster ned AI-modell …' : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
+          <span>{tx(S.busy === 'model' ? (S.pct > 0 ? 'Laster ned AI-modell …' : 'Starter AI-modellen …') : S.busy === 'run' ? 'Klipper ut motivet …' : 'Åpner …')}</span>
           {S.busy === 'model' && S.pct > 0 && <span className={s.dimSm}>{S.pct} %</span>}
           {(S.busy === 'model' || S.busy === 'run') && <button type="button" className={s.smallBtn} data-pd-ai-cancel="" onClick={() => c.cancelAi()}>{tx('Avbryt')}</button>}
         </div>

@@ -11,7 +11,7 @@ import { Segmenter, type CutKey, type Phase, type SamPrompt, type Size } from '.
  */
 export type SegRequest =
   | { id: number; op: 'bg'; key: CutKey; bmp: ImageBitmap; size: Size; wasmOnly: boolean }
-  | { id: number; op: 'edge'; bmp: ImageBitmap; mask: Mask; size: Size }
+  | { id: number; op: 'edge'; bmp: ImageBitmap; mask: Mask }
   | { id: number; op: 'sam'; imgId: number; bmp: ImageBitmap | null; prompt: SamPrompt; negatives: { x: number; y: number }[]; whole: boolean; size: Size }
   | { id: 0; op: 'forget' }
   /** Avbrutt mens modellen lastes ned: nedlastingen fullføres (nyttig neste gang), men bildet behandles ikke. */
@@ -59,7 +59,7 @@ self.onmessage = async (ev: MessageEvent<SegRequest & { ios?: boolean }>) => {
         ? await seg.cutout(key, canvasOf(q.bmp), phase, pct, q.size)
         : await seg.removeBackground(key, canvasOf(q.bmp), phase, pct, q.size, q.wasmOnly)
     }
-    else if (q.op === 'edge') mask = await seg.edge(canvasOf(q.bmp), q.mask, phase, pct, q.size)
+    else if (q.op === 'edge') mask = await seg.edge(canvasOf(q.bmp), q.mask, phase, pct)
     else {
       if (q.bmp) {
         cur = { id: q.imgId, c: canvasOf(q.bmp) }

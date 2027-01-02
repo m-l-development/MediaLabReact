@@ -377,6 +377,7 @@ export const EN = {
   'Last opp egen logo …': 'Upload your own logo …',
   'LASTER …': 'LOADING …',
   'AI-en stoppet opp. Prøv igjen.': 'The AI stalled. Please try again.',
+  'Starter AI-modellen …': 'Starting the AI model …',
   'Laster ned AI-modellen … {pct} %': 'Downloading the AI model … {pct} %',
   'Lastet ned · {size}': 'Downloaded · {size}',
   'Legg til': 'Add',
