@@ -1,0 +1,24 @@
+name: Prove utklipp
+on:
+  push:
+    branches: [claude/project-thread-6v985f]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          (cd media-lab && npm ci --no-audit --no-fund) & (cd web && npm ci --no-audit --no-fund) & wait
+          cd web && npx playwright install chrome
+      - run: |
+          mkdir -p /tmp/b; for i in 2506698 6762415 6762414 6780201 28608689 4553668 13458833 30104965 1917604 209218 1885588 7261366; do curl -sfo /tmp/b/$i.jpg "https://images.pexels.com/photos/$i/pexels-photo-$i.jpeg?cs=srgb&fm=jpg&fit=max&w=2048&h=2048" || rm -f /tmp/b/$i.jpg; done
+      - working-directory: web
+        env:
+          ML_BILDER: /tmp/b
+        run: npx playwright test -c e2e-real zz-probe --trace off
