@@ -96,6 +96,10 @@ html { scroll-behavior: smooth; }
   .lp-hero .lp-window { grid-column: 1 / -1; }
 }
 .lp-window img { display: block; width: 100%; height: auto; border-radius: 15px; }
+.lp-window video { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); border-radius: 14px; object-fit: cover; opacity: 0; }
+.lp-window video[data-on] { opacity: 1; }
+.lp-pause { position: absolute; right: 18px; bottom: 18px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--glass); color: var(--on-photo); cursor: pointer; --glass: hsl(0 0% 12% / 0.72); }
+.lp-pause:hover { --glass: hsl(0 0% 24% / 0.85); }
 /* lenker fra e-post og nytt passord: bare panelet over bildet */
 .lp[data-focused] .lp-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-content: center; min-height: 100vh; min-height: 100dvh; padding: 96px 24px 40px; }
 .lp[data-focused] .lp-room { inset: 0; height: auto; background-position: 50% 0; background-size: cover; mask-image: none; }
@@ -238,6 +242,8 @@ html { scroll-behavior: smooth; }
   .lp-hero[data-login] .lp-intro h1 { font-size: clamp(40px, 5vw, 72px); }
   .lp-hero[data-login] .lp-intro h1 br { display: none; }
   .lp-window img { border-radius: 11px; }
+  .lp-window video { inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 11px; }
+  .lp-pause { right: auto; left: 12px; bottom: 12px; }
   .lp-hero[data-login]:not(.lp[data-focused] *) { gap: 20px; padding-top: 84px; }
   .lp-hero[data-login] .lp-intro p { display: none; }
   .lp[data-focused] .lp-hero { padding: 84px 16px 24px; }
