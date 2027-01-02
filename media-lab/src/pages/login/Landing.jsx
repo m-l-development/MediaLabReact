@@ -201,43 +201,21 @@ function Tools() {
   </section>;
 }
 
-/* Bevegelsen på siden: bildene øverst, ved verktøyene og nederst følger rullingen i hver sin fart, og delene kommer rolig fram når
-   man når dem. Bare det som ligger under skjermen, skjules først, så alt vises også uten dette. Av for dem som har slått av bevegelse. */
-const SHOWN = '.lp-section .lp-big, .lp-lead, .lp-made > li, .lp-steps, .lp-film, .lp-toollist, .lp-toolshot, .lp-request-price, .lp-faq details, .lp-end > *';
-function useMotion(ref, focused) {
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el || focused || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const room = el.querySelector('.lp-hero'), tools = el.querySelector('.lp-tools'), foot = el.querySelector('.lp-footer');
-    let id = 0;
-    const draw = () => {
-      id = 0;
-      const h = window.innerHeight, y = Math.max(0, Math.min(window.scrollY, 1200));
-      const t = tools.getBoundingClientRect(), left = Math.max(0, Math.min(1, (foot.getBoundingClientRect().bottom - h) / h));
-      room.style.setProperty('--rise', (-y * 0.07).toFixed(1) + 'px');
-      room.style.setProperty('--sink', (y * 0.14).toFixed(1) + 'px');
-      if (t.top < h && t.bottom > 0) tools.style.setProperty('--sink', ((h / 2 - t.top - t.height / 2) * 0.07).toFixed(1) + 'px');
-      foot.style.setProperty('--sink', (left * 110).toFixed(1) + 'px');
-      foot.style.setProperty('--grow', (1 + left * 0.07).toFixed(4));
-    };
-    const on = () => { if (!id) id = requestAnimationFrame(draw); };
-    const io = new IntersectionObserver(all => all.forEach(e => {
-      if (e.isIntersecting || e.boundingClientRect.top < 0) { e.target.dataset.in = 'yes'; io.unobserve(e.target); }
-    }), { rootMargin: '0px 0px -8% 0px' });
-    const parts = [...el.querySelectorAll(SHOWN)].filter(x => x.getBoundingClientRect().top > window.innerHeight);
-    parts.forEach(x => { x.dataset.in = 'wait'; io.observe(x); });
-    draw();
-    window.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
-    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(id); io.disconnect(); parts.forEach(x => { delete x.dataset.in; }); };
-  }, [focused]);
+/* Flaten bak siden (bak klokken på iPhone, og når man drar forbi toppen eller bunnen) har samme farge som siden. */
+function useGround(light) {
+  React.useLayoutEffect(() => {
+    const c = light ? 'hsl(34, 40%, 95%)' : 'hsl(24, 18%, 9%)', meta = document.querySelector('meta[name=theme-color]');
+    document.documentElement.style.background = document.body.style.background = c;
+    if (meta) meta.content = c;
+  }, [light]);
 }
 
 /* focused: bare panelet (lenker fra e-post, koder, nytt passord). open: panelet er åpent når siden kommer fram. */
 export default function Landing({ focused, open, signedIn, children }) {
   const [, redraw] = React.useReducer(n => n + 1, 0);
   const [asked, setAsked] = React.useState(false);
-  const root = React.useRef(null), light = useLook() === 'light', show = focused || open || asked;
-  useMotion(root, focused);
+  const light = useLook() === 'light', show = focused || open || asked;
+  useGround(light);
   React.useEffect(() => {
     window.addEventListener('medialab-lang', redraw);
     return () => window.removeEventListener('medialab-lang', redraw);
@@ -247,7 +225,7 @@ export default function Landing({ focused, open, signedIn, children }) {
     window.scrollTo({ top: 0 });
     setTimeout(() => { const i = document.querySelector('.lp-panel input:not([type=checkbox])'); if (i) i.focus({ preventScroll: true }); }, 60);
   };
-  return <div className="lp" id="topp" ref={root} data-look={light ? 'light' : 'dark'} data-ml-theme="1" data-focused={focused || undefined}>
+  return <div className="lp" id="topp" data-look={light ? 'light' : 'dark'} data-ml-theme="1" data-focused={focused || undefined}>
     <TopBar focused={focused} light={light} signedIn={signedIn} onLogin={login} />
     <main>
       <div className="lp-hero" data-login={show || undefined}>
