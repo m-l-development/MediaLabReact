@@ -149,7 +149,7 @@ function Window() {
 
 /* Listen går videre av seg selv mens den vises. Velger brukeren et verktøy, blir det stående til det har vært stille i ti sekunder.
    Går ikke av seg selv for dem som har slått av bevegelse. */
-const TURN = 5000, REST = 10000;
+const TURN = 3000, REST = 10000;
 function Tools() {
   const [cur, setCur] = React.useState(1);   // Motion Design står allerede øverst på siden
   const [picked, setPicked] = React.useState(0), [seen, setSeen] = React.useState(false);   // picked: teller opp for hvert valg, så ventetiden starter på nytt
@@ -160,7 +160,6 @@ function Tools() {
     io.observe(box.current);
     return () => io.disconnect();
   }, []);
-  React.useEffect(() => { if (seen) TOOLS.forEach(([k]) => { new Image().src = IMG + k + '.webp'; }); }, [seen]);
   React.useEffect(() => {
     if (!seen) return;
     const id = setTimeout(() => { setPicked(0); setCur((cur + 1) % TOOLS.length); }, picked ? REST : TURN);
@@ -168,7 +167,7 @@ function Tools() {
   }, [cur, picked, seen]);
   const pick = n => { setCur(n); setPicked(x => x + 1); };
   const tabs = React.useRef([]);
-  const [id, name] = TOOLS[cur];
+  const [id] = TOOLS[cur];
   const onKey = e => {
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
     e.preventDefault(); const n = (cur + d + TOOLS.length) % TOOLS.length; pick(n); tabs.current[n].focus();
@@ -180,13 +179,11 @@ function Tools() {
         {TOOLS.map(([k, n], i) => <button key={k} type="button" role="tab" id={'tab-' + k} aria-selected={i === cur} aria-controls="lp-tool" tabIndex={i === cur ? 0 : -1}
           ref={el => { tabs.current[i] = el; }} onClick={() => pick(i)}>{n}</button>)}
       </div>
-      <div className="lp-tooltext"><ToolGlyph id={id} />
-        {/* alle tekstene ligger på samme plass, så siden ikke flytter seg når listen går videre */}
-        <div>{TOOLS.map(([k, , t], i) => <p key={k} data-off={i !== cur || undefined}>{T(t)}</p>)}</div>
-      </div>
+      {/* alle tekstene og bildene ligger på samme plass: siden står stille, og det nye toner fram oppå det gamle */}
+      <div className="lp-tooltexts">{TOOLS.map(([k, , t], i) => <div key={k} className="lp-tooltext" data-on={i === cur || undefined} aria-hidden={i !== cur}><ToolGlyph id={k} /><p>{T(t)}</p></div>)}</div>
     </div>
     <div id="lp-tool" role="tabpanel" aria-labelledby={'tab-' + id} className="lp-toolshot">
-      <img key={id} src={IMG + id + '.webp'} alt={T('Skjermbilde av') + ' ' + name} width="1680" height="1050" loading="lazy" />
+      {TOOLS.map(([k, n], i) => <img key={k} data-on={i === cur || undefined} aria-hidden={i !== cur} src={IMG + k + '.webp'} alt={T('Skjermbilde av') + ' ' + n} width="1680" height="1050" loading="lazy" />)}
     </div>
   </section>;
 }
